@@ -13,14 +13,15 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Activity, AlertOctagon, Lock, Search, ShieldCheck, TriangleAlert, Truck, LockOpen, QrCode, Printer, FileUp, Star } from 'lucide-react';
+import { Activity, AlertOctagon, Lock, Search, ShieldCheck, TriangleAlert, Truck, LockOpen, QrCode, Printer, FileUp, Star, Download } from 'lucide-react';
 import { VehicleLabelsPrint, VehicleQrDialog, openLabelsWindow } from '@/components/vehicle-qr';
 import { PassengerLabelsPrint, type PassengerLabel } from '@/components/passenger-qr';
 import { formatKm } from '@/lib/utils';
 import { VehicleImportDialog } from '@/components/vehicle-import';
 import { confirmAction, notify } from '@/components/feedback';
 import { useStoredUser } from '@/lib/use-stored-user';
-import { EM_STATE, emShortText } from '@/lib/electromechanical';
+import { downloadCsv } from '@/lib/csv';
+import { EM_STATE, emExportRows, emShortText, localIsoToday } from '@/lib/electromechanical';
 import { ElectromechanicalDialog } from '@/components/electromechanical-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
@@ -155,6 +156,16 @@ function VehiclesContent() {
               onClick={() => printPassengerQr(filtered.filter((v) => v.isActive).map((v) => v.id))}
             >
               <Star className="h-4 w-4 mr-2" />QR do passageiro ({filtered.filter((v) => v.isActive).length})
+            </Button>
+          )}
+          {manager && (
+            <Button
+              variant="outline"
+              disabled={loading || filtered.length === 0}
+              title="Planilha (.csv) com a validade do laudo eletromecânico dos veículos da lista, dos que vencem primeiro para os que vencem depois"
+              onClick={() => downloadCsv(`laudos-eletromecanicos-${localIsoToday()}.csv`, emExportRows(filtered))}
+            >
+              <Download className="h-4 w-4 mr-2" />Exportar laudos ({filtered.length})
             </Button>
           )}
           {manager && (

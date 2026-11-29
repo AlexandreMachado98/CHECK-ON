@@ -1,4 +1,4 @@
-import type { EmState, EmStatus } from './types';
+import type { EmState, EmStatus, Vehicle } from './types';
 
 /** "10/03/2027" a partir de AAAA-MM-DD (sem passar pelo fuso). */
 export function dayBr(iso: string | null | undefined): string {
@@ -40,4 +40,30 @@ export function addMonthsIso(iso: string, months: number): string {
 }
 export function addDaysIso(iso: string, days: number): string {
   return new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * Linhas da planilha de laudos (cabeçalho + um veículo por linha), dos que vencem primeiro
+ * para os que vencem depois; sem laudo registrado vão por último.
+ */
+export function emExportRows(vehicles: Vehicle[]): string[][] {
+  const withEm = vehicles.map((v) => ({ v, em: v.electromechanical ?? ({ state: 'SEM_REGISTRO', expiresAt: null, daysLeft: null, releasedUntil: null } as EmStatus) }));
+  withEm.sort((a, b) => {
+    if (!a.em.expiresAt && !b.em.expiresAt) return a.v.plate.localeCompare(b.v.plate);
+    if (!a.em.expiresAt) return 1;
+    if (!b.em.expiresAt) return -1;
+    return a.em.expiresAt.localeCompare(b.em.expiresAt) || a.v.plate.localeCompare(b.v.plate);
+  });
+  return [
+    ['Placa', 'Prefixo', 'Frota', 'Situação', 'Validade do laudo', 'Dias restantes', 'Liberado até'],
+    ...withEm.map(({ v, em }) => [
+      v.plate,
+      v.prefix ?? '',
+      v.fleet?.name ?? '',
+      EM_STATE[em.state].label,
+      dayBr(em.expiresAt),
+      em.daysLeft === null ? '' : String(em.daysLeft),
+      dayBr(em.releasedUntil),
+    ]),
+  ];
 }
