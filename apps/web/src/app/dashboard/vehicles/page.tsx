@@ -248,7 +248,10 @@ function VehiclesContent() {
               <Link href="/dashboard/fleets"><Button size="sm">Cadastrar o primeiro veículo</Button></Link>
             </div>
           ) : filtered.length === 0 ? (
-            <div className="py-12 text-center text-sm text-slate-500">Nenhum veículo para os filtros escolhidos.</div>
+            <div className="py-12 text-center text-sm text-slate-500">
+              <p className="mb-3">Nenhum veículo para os filtros escolhidos.</p>
+              <Button variant="outline" size="sm" onClick={() => { setSearch(''); setStatusFilter('ALL'); setEmFilter('ALL'); }}>Limpar filtros</Button>
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <Table>
