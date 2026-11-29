@@ -62,7 +62,8 @@ export function emExportRows(vehicles: Vehicle[]): string[][] {
       v.fleet?.name ?? '',
       EM_STATE[em.state].label,
       dayBr(em.expiresAt),
-      em.daysLeft === null ? '' : String(em.daysLeft),
+      // Laudo vencido (inclusive o liberado provisoriamente) fica em branco, em vez de um número negativo.
+      em.daysLeft === null || em.daysLeft < 0 ? '' : String(em.daysLeft),
       dayBr(em.releasedUntil),
     ]),
   ];
