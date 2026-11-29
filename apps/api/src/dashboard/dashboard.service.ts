@@ -28,6 +28,7 @@ type SummaryRow = {
   hasInspection: boolean;
   hasMaintenancePlan: boolean;
   hasPassengerQr: boolean;
+  hasElectromechanical: boolean;
 };
 
 
@@ -84,7 +85,8 @@ export class DashboardService {
         EXISTS (SELECT 1 FROM "User" WHERE "tenantId" = ${tenantId} AND "isActive" AND "employeeId" IS NOT NULL) AS "hasAppAccess",
         EXISTS (SELECT 1 FROM "Checklist" WHERE "tenantId" = ${tenantId}) AS "hasInspection",
         EXISTS (SELECT 1 FROM "MaintenancePlan" WHERE "tenantId" = ${tenantId} AND "isActive") AS "hasMaintenancePlan",
-        EXISTS (SELECT 1 FROM "Vehicle" WHERE "tenantId" = ${tenantId} AND "isActive" AND "passengerToken" IS NOT NULL) AS "hasPassengerQr"
+        EXISTS (SELECT 1 FROM "Vehicle" WHERE "tenantId" = ${tenantId} AND "isActive" AND "passengerToken" IS NOT NULL) AS "hasPassengerQr",
+        EXISTS (SELECT 1 FROM "ElectromechanicalInspection" WHERE "tenantId" = ${tenantId}) AS "hasElectromechanical"
     `;
 
     return {
@@ -102,6 +104,7 @@ export class DashboardService {
         hasInspection: row.hasInspection,
         hasMaintenancePlan: row.hasMaintenancePlan,
         hasPassengerQr: row.hasPassengerQr,
+        hasElectromechanical: row.hasElectromechanical,
       },
     };
   }
