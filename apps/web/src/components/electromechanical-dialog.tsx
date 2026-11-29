@@ -265,7 +265,7 @@ export function ElectromechanicalDialog({ vehicleId, manager, onClose, onChanged
                     <li key={i.id} className="flex items-start gap-3 p-3 text-sm">
                       {i.photoUrl && (
                         <a href={photoAtWidth(i.photoUrl, 900)} target="_blank" rel="noreferrer" className="shrink-0">
-                          <img src={photoAtWidth(i.photoUrl, 320)} alt={`Laudo de ${dayBr(i.performedAt)}`} className="h-14 w-14 rounded object-cover" />
+                          <img src={photoAtWidth(i.photoUrl, 320)} alt={`Laudo de ${dayBr(i.performedAt)}`} loading="lazy" decoding="async" className="h-14 w-14 rounded object-cover" />
                         </a>
                       )}
                       <div className="min-w-0 flex-1">
