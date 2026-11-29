@@ -23,6 +23,9 @@ export function firstSteps(summary: DashboardSummary): Step[] {
     ...(setup && 'hasPassengerQr' in setup
       ? [{ done: !!setup.hasPassengerQr, title: 'Colar o QR do passageiro nos veículos', hint: 'Adesivo "Como estou dirigindo?": o passageiro avalia o motorista do dia e envia sugestões de melhoria.', href: '/dashboard/vehicles', action: 'Imprimir QR', extra: true }]
       : []),
+    ...(setup && 'hasElectromechanical' in setup
+      ? [{ done: !!setup.hasElectromechanical, title: 'Registrar a 1ª inspeção eletromecânica', hint: 'Validade do laudo de cada veículo: vencida, o veículo é bloqueado sozinho até o laudo novo (ou liberação provisória).', href: '/dashboard/vehicles', action: 'Registrar inspeção', extra: true }]
+      : []),
   ];
 }
 
