@@ -98,9 +98,13 @@ fun VehicleScreen(vm: AppViewModel, vehicleId: String, onStart: (vehicleId: Stri
                 fontWeight = if (today) FontWeight.SemiBold else FontWeight.Normal,
             )
         }
-        if (vehicle.status == "BLOQUEADO") {
+        // Laudo vencido bloqueia sozinho (sem NC): o aviso próprio explica o motivo, sem dizer que há problema crítico.
+        val emNotice = Rules.emNotice(vehicle.electromechanical)
+        val blockedByEmOnly = emNotice?.level == Rules.EmLevel.Danger && ncs.none { it.severity == "CRITICAL" }
+        if (vehicle.status == "BLOQUEADO" && !blockedByEmOnly) {
             Banner("Veículo bloqueado", "Este veículo tem problema crítico em aberto e não deve circular até ser liberado pelo gestor.", Tone.Danger)
         }
+        emNotice?.let { Banner(it.title, it.text, if (it.level == Rules.EmLevel.Danger) Tone.Danger else Tone.Warning) }
 
         SectionTitle("Escolha o checklist")
         if (templates.isEmpty()) Muted("Não há checklist ativo para a frente de trabalho deste veículo. Fale com o seu gestor.")

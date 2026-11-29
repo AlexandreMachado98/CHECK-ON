@@ -2,6 +2,8 @@ package com.checkon.app.data
 
 import java.text.Normalizer
 import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -409,4 +411,60 @@ object Rules {
     /** Texto do aparelho só com ASCII (o cabeçalho HTTP não aceita acentos). */
     fun asciiOnly(text: String): String =
         Normalizer.normalize(text, Normalizer.Form.NFD).filter { it.code in 0x20..0x7e }.take(200)
+
+    /** Dias de antecedência do aviso de laudo a vencer (igual ao EM_WARN_DAYS da API). */
+    const val EM_WARN_DAYS = 15
+
+    enum class EmLevel { Danger, Warning }
+
+    /** [title] e [text] vão no aviso da tela do veículo; [shortText] na etiqueta da lista. */
+    data class EmNotice(val level: EmLevel, val title: String, val text: String, val shortText: String)
+
+    /** "2027-03-10" (ou com hora) vira "10/03/2027"; texto inválido vira vazio. */
+    fun dayBr(iso: String?): String {
+        val parts = iso?.take(10)?.split("-").orEmpty()
+        return if (parts.size == 3 && parts.all { it.isNotBlank() }) "${parts[2]}/${parts[1]}/${parts[0]}" else ""
+    }
+
+    private fun isoDay(iso: String?): LocalDate? = try {
+        iso?.take(10)?.let { LocalDate.parse(it) }
+    } catch (e: java.time.format.DateTimeParseException) {
+        null
+    }
+
+    /**
+     * Aviso do laudo eletromecânico para o motorista. Recalcula pelas datas (a lista fica no aparelho,
+     * e "vence em 6 dias" ficaria errado dias depois, sem internet). Sem laudo ou em dia: sem aviso.
+     */
+    fun emNotice(em: EmStatus?, today: LocalDate = LocalDate.now()): EmNotice? {
+        val expires = isoDay(em?.expiresAt) ?: return null
+        val daysLeft = ChronoUnit.DAYS.between(today, expires).toInt()
+        val expiresText = dayBr(em?.expiresAt)
+        if (daysLeft < 0) {
+            val releasedUntil = isoDay(em?.releasedUntil)
+            if (releasedUntil != null && !releasedUntil.isBefore(today)) {
+                val untilText = dayBr(em?.releasedUntil)
+                return EmNotice(
+                    EmLevel.Warning,
+                    "Liberado provisoriamente",
+                    "O laudo eletromecânico venceu em $expiresText, mas o gestor liberou o veículo até $untilText. Depois dessa data ele volta a ser bloqueado se não houver laudo novo.",
+                    "Liberado até $untilText",
+                )
+            }
+            return EmNotice(
+                EmLevel.Danger,
+                "Eletromecânica vencida",
+                "O laudo venceu em $expiresText. O veículo fica bloqueado até o laudo novo ser registrado: fale com o seu gestor.",
+                "Laudo vencido",
+            )
+        }
+        if (daysLeft > EM_WARN_DAYS) return null
+        val vence = if (daysLeft == 0) "vence hoje" else "vence em ${plural(daysLeft, "dia", "dias")}"
+        return EmNotice(
+            EmLevel.Warning,
+            "Eletromecânica $vence",
+            "Validade do laudo: $expiresText. Avise o gestor para renovar a tempo, antes de o veículo ser bloqueado.",
+            "Laudo $vence",
+        )
+    }
 }

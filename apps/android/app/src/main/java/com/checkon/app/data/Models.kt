@@ -64,6 +64,15 @@ data class Fleet(val id: String, val name: String, val unitId: String? = null, v
 @Serializable
 data class FleetUnit(val name: String)
 
+/** Laudo eletromecânico do veículo, como a API devolve (datas AAAA-MM-DD). */
+@Serializable
+data class EmStatus(
+    val state: String = "SEM_REGISTRO", // SEM_REGISTRO, EM_DIA, VENCE_EM_BREVE, VENCIDA, LIBERADA
+    val expiresAt: String? = null,
+    val daysLeft: Int? = null,
+    val releasedUntil: String? = null,
+)
+
 @Serializable
 data class Vehicle(
     val id: String,
@@ -79,6 +88,8 @@ data class Vehicle(
     val lastInspection: LastInspection? = null,
     /** Maior km registrado nas inspeções (0: nenhum ainda). */
     val mileage: Int = 0,
+    /** Laudo da inspeção eletromecânica (validade e liberação provisória); null: servidor antigo. */
+    val electromechanical: EmStatus? = null,
 ) {
     val label: String get() = if (prefix.isNullOrBlank()) plate else "$plate · $prefix"
     val description: String get() = listOfNotNull(brand, model, year?.toString()).joinToString(" ")

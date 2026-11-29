@@ -445,4 +445,50 @@ class RulesTest {
         assertEquals("menor que o último registro (50.000 km). Confira o painel.", Rules.kmWarning(49_000, 50_000))
         assertEquals("2.001 km a mais que o último registro. Confira o número.", Rules.kmWarning(52_001, 50_000))
     }
+
+    private fun em(expires: String?, released: String? = null) = EmStatus(expiresAt = expires, releasedUntil = released)
+    private val today = java.time.LocalDate.of(2026, 11, 29)
+
+    @Test fun `laudo em dia ou ausente nao gera aviso`() {
+        assertNull(Rules.emNotice(null, today))
+        assertNull(Rules.emNotice(em(null), today))
+        assertNull(Rules.emNotice(em("2027-03-10"), today))
+        assertNull(Rules.emNotice(em("2026-12-15"), today)) // 16 dias: ainda cedo
+        assertEquals("Laudo vence em 15 dias", Rules.emNotice(em("2026-12-14"), today)!!.shortText) // 15 dias: avisa
+    }
+
+    @Test fun `laudo que vence em ate 15 dias avisa com a contagem de hoje`() {
+        val soon = Rules.emNotice(em("2026-12-05"), today)!!
+        assertEquals(Rules.EmLevel.Warning, soon.level)
+        assertEquals("Eletromecânica vence em 6 dias", soon.title)
+        assertEquals("Laudo vence em 6 dias", soon.shortText)
+        assertTrue(soon.text.contains("05/12/2026"))
+        assertEquals("Laudo vence hoje", Rules.emNotice(em("2026-11-29"), today)!!.shortText)
+        assertEquals("Laudo vence em 1 dia", Rules.emNotice(em("2026-11-30"), today)!!.shortText)
+        // Passados os dias sem abrir o app, a contagem acompanha a data de hoje.
+        assertEquals("Laudo vence em 2 dias", Rules.emNotice(em("2026-12-05"), java.time.LocalDate.of(2026, 12, 3))!!.shortText)
+    }
+
+    @Test fun `laudo vencido sem liberacao e perigo`() {
+        val expired = Rules.emNotice(em("2026-01-10"), today)!!
+        assertEquals(Rules.EmLevel.Danger, expired.level)
+        assertEquals("Eletromecânica vencida", expired.title)
+        assertEquals("Laudo vencido", expired.shortText)
+        assertTrue(expired.text.contains("10/01/2026"))
+    }
+
+    @Test fun `laudo vencido com liberacao valida avisa ate quando`() {
+        val released = Rules.emNotice(em("2026-11-20", released = "2026-12-10"), today)!!
+        assertEquals(Rules.EmLevel.Warning, released.level)
+        assertEquals("Liberado até 10/12/2026", released.shortText)
+        // Liberacao que acabou volta a ser vencido; a que acaba hoje ainda vale.
+        assertEquals(Rules.EmLevel.Danger, Rules.emNotice(em("2026-11-20", released = "2026-11-28"), today)!!.level)
+        assertEquals(Rules.EmLevel.Warning, Rules.emNotice(em("2026-11-20", released = "2026-11-29"), today)!!.level)
+    }
+
+    @Test fun `data invalida do laudo nao quebra o app`() {
+        assertNull(Rules.emNotice(em("sem-data"), today))
+        assertEquals("", Rules.dayBr(null))
+        assertEquals("10/03/2027", Rules.dayBr("2027-03-10T00:00:00.000Z"))
+    }
 }
