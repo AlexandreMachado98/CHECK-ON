@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
-import { Phone, Star } from 'lucide-react';
+import { Download, Phone, Search, Star } from 'lucide-react';
 import api from '@/lib/api';
 import { canManage } from '@/lib/roles';
 import { apiErrorMessage } from '@/lib/types';
@@ -13,6 +13,8 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { notify } from '@/components/feedback';
+import { matchesSearch } from '@/lib/search';
+import { csvSafe, downloadCsv } from '@/lib/csv';
 import { useStoredUser } from '@/lib/use-stored-user';
 
 type Status = 'RECEBIDA' | 'PRIORIZADA' | 'EM_ANDAMENTO' | 'RESOLVIDA' | 'ARQUIVADA';
@@ -170,6 +172,7 @@ export default function SuggestionsPage() {
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
   const [acting, setActing] = useState<{ item: SuggestionItem; action: 'PRIORIZAR' | 'RESOLVER' | 'ARQUIVAR' } | null>(null);
 
   // Estado só muda quando a resposta chega.
@@ -200,6 +203,28 @@ export default function SuggestionsPage() {
 
   const score = data?.score;
   const todayIso = format(new Date(), 'yyyy-MM-dd');
+  // Busca na lista já carregada (protocolo, placa, prefixo, frente, categoria e texto).
+  const items = (data?.items ?? []).filter((i) => matchesSearch(search, i.protocol, i.vehicle.plate, i.vehicle.prefix, i.unit.name, i.categoryLabel, i.text));
+
+  function exportCsv() {
+    downloadCsv(`sugestoes-${todayIso}.csv`, [
+      ['Protocolo', 'Data', 'Situação', 'Prioridade', 'Prazo', 'Categoria', 'Frente', 'Veículo', 'Sugestão', 'Contato', 'Resposta', 'Nota do passageiro'],
+      ...items.map((i) => [
+        i.protocol,
+        day(i.createdAt),
+        STATUS[i.status].label,
+        i.priority ? PRIORITY[i.priority].label : '',
+        i.dueDate ? dueDay(i.dueDate) : '',
+        i.categoryLabel,
+        i.unit.name,
+        [i.vehicle.prefix, i.vehicle.plate].filter(Boolean).join(' · '),
+        csvSafe(i.text),
+        csvSafe(i.contact),
+        csvSafe(i.response),
+        i.rating == null ? '' : String(i.rating),
+      ]),
+    ]);
+  }
   const total = data ? Object.values(data.counts).reduce((a, b) => a + (b ?? 0), 0) : 0;
 
   return (
@@ -261,13 +286,23 @@ export default function SuggestionsPage() {
         })}
       </div>
 
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative w-full sm:w-72">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" aria-hidden="true" />
+          <Input aria-label="Buscar sugestões" placeholder="Buscar protocolo, placa ou texto..." value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 bg-white pl-9 text-sm" />
+        </div>
+        <Button variant="outline" size="sm" disabled={loading || items.length === 0} onClick={exportCsv} title="Planilha (.csv) das sugestões desta lista">
+          <Download className="mr-2 h-4 w-4" />Exportar ({items.length})
+        </Button>
+      </div>
+
       <Card className="shadow-sm">
         <CardContent className="p-0">
-          {!data?.items.length ? (
-            <p className="p-8 text-center text-sm text-slate-500">{loading ? 'Carregando...' : tab === 'RECEBIDA' ? 'Nenhuma sugestão esperando avaliação.' : 'Nenhuma sugestão nesta situação.'}</p>
+          {!items.length ? (
+            <p className="p-8 text-center text-sm text-slate-500">{loading ? 'Carregando...' : search && data?.items.length ? 'Nenhuma sugestão para a busca.' : tab === 'RECEBIDA' ? 'Nenhuma sugestão esperando avaliação.' : 'Nenhuma sugestão nesta situação.'}</p>
           ) : (
             <ul className="divide-y">
-              {data.items.map((item) => (
+              {items.map((item) => (
                 <li key={item.id} className="flex flex-col gap-3 p-4 lg:flex-row">
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">

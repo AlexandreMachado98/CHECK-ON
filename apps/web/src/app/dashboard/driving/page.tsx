@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
-import { AlertTriangle, MessageSquare, Phone, Star, X } from 'lucide-react';
+import { AlertTriangle, Download, MessageSquare, Phone, Search, Star, X } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { FEEDBACK_STATUS, type DrivingFeedbackItem, type DrivingOverview, type FeedbackStatus } from '@/lib/driving';
@@ -13,6 +13,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { notify } from '@/components/feedback';
+import { Input } from '@/components/ui/input';
+import { matchesSearch } from '@/lib/search';
+import { csvSafe, downloadCsv } from '@/lib/csv';
 
 const PERIODS = [
   { value: '7', label: 'Últimos 7 dias' },
@@ -119,6 +122,7 @@ export default function DrivingPage() {
   const [data, setData] = useState<DrivingOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
   const [treating, setTreating] = useState<DrivingFeedbackItem | null>(null);
 
   // Estado só muda quando a resposta chega (nada é regravado na hora em que o efeito roda).
@@ -143,6 +147,26 @@ export default function DrivingPage() {
   const tags = data?.tags ?? {};
   // Pontos positivos em verde, de atenção em vermelho (API antiga: todos de atenção).
   const positiveTags = new Set(data?.tagGroups?.positive ?? []);
+  // Busca na lista já carregada (placa, prefixo, motorista e comentário).
+  const items = (data?.items ?? []).filter((i) => matchesSearch(search, i.vehicle.plate, i.vehicle.prefix, i.driver?.name, i.comment));
+
+  function exportCsv() {
+    downloadCsv(`avaliacoes-motorista-${format(new Date(), 'yyyy-MM-dd')}.csv`, [
+      ['Data', 'Motorista', 'Veículo', 'Nota', 'Alerta', 'Situação', 'Pontos', 'Comentário', 'Contato', 'Tratativa'],
+      ...items.map((i) => [
+        format(new Date(i.createdAt), 'dd/MM/yyyy HH:mm'),
+        i.driver?.name ?? 'Motorista não identificado',
+        [i.vehicle.prefix, i.vehicle.plate].filter(Boolean).join(' · '),
+        String(i.rating),
+        i.alert ? 'Sim' : 'Não',
+        FEEDBACK_STATUS[i.status].label,
+        i.tags.map((t) => tags[t] ?? t).join(' | '),
+        csvSafe(i.comment),
+        csvSafe(i.contact),
+        csvSafe(i.treatment),
+      ]),
+    ]);
+  }
 
   return (
     <>
@@ -232,6 +256,13 @@ export default function DrivingPage() {
           <CardHeader className="flex flex-col gap-3 border-b sm:flex-row sm:items-center sm:justify-between">
             <CardTitle className="text-base font-semibold text-slate-800">Avaliações</CardTitle>
             <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" aria-hidden="true" />
+                <Input aria-label="Buscar avaliações" placeholder="Placa, motorista ou comentário" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-56 pl-9 text-sm" />
+              </div>
+              <Button variant="outline" size="sm" disabled={loading || items.length === 0} onClick={exportCsv} title="Planilha (.csv) das avaliações desta lista">
+                <Download className="mr-2 h-4 w-4" />Exportar ({items.length})
+              </Button>
               {driver && (
                 <span className="inline-flex items-center rounded-md border bg-slate-100 px-2 py-1 text-xs font-medium text-slate-800">
                   {driver.name}
@@ -252,11 +283,11 @@ export default function DrivingPage() {
             </div>
           </CardHeader>
           <CardContent className="p-0">
-            {!data?.items.length ? (
-              <p className="p-6 text-center text-sm text-slate-500">{loading ? 'Carregando...' : 'Nenhuma avaliação com estes filtros.'}</p>
+            {!items.length ? (
+              <p className="p-6 text-center text-sm text-slate-500">{loading ? 'Carregando...' : search && data?.items.length ? 'Nenhuma avaliação para a busca.' : 'Nenhuma avaliação com estes filtros.'}</p>
             ) : (
               <ul className="divide-y">
-                {data.items.map((item) => (
+                {items.map((item) => (
                   <li key={item.id} className={`flex flex-col gap-2 p-4 sm:flex-row ${item.alert && item.status !== 'TRATADA' ? 'bg-rose-50/50' : ''}`}>
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">

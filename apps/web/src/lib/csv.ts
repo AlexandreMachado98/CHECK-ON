@@ -40,6 +40,16 @@ export function headerKey(text: string): string {
   return text.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 }
 
+/**
+ * Texto de passageiro (comentário, contato) vai para planilha: começar com = ou @ (ou +/- que não seja só
+ * telefone ou número) o faria rodar como fórmula no Excel. Um apóstrofo na frente deixa só texto.
+ * Telefone como "+55 11 9..." e números não mudam.
+ */
+export function csvSafe(value: string | null | undefined): string {
+  const v = value ?? '';
+  return /^[=@]/.test(v) || (/^[+-]/.test(v) && !/^[+-][\d\s().-]+$/.test(v)) ? `'${v}` : v;
+}
+
 /** Arquivo CSV para baixar (BOM para o Excel abrir com acento, separador ";"). */
 export function downloadCsv(fileName: string, rows: string[][]) {
   const escape = (v: string) => (/[";\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
