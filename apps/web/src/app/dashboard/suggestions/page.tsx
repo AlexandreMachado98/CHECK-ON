@@ -84,6 +84,8 @@ function ActionDialog({ item, action, onClose, onDone }: { item: SuggestionItem;
   const [response, setResponse] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // A API exige 10 caracteres na resposta ao resolver e ao arquivar.
+  const tooShort = action !== 'PRIORIZAR' && response.trim().length < 10;
   const title = action === 'PRIORIZAR' ? 'Priorizar sugestão' : action === 'RESOLVER' ? 'Resolver sugestão' : 'Arquivar sugestão';
 
   async function save(e: React.FormEvent) {
@@ -147,12 +149,13 @@ function ActionDialog({ item, action, onClose, onDone }: { item: SuggestionItem;
                 placeholder={action === 'RESOLVER' ? 'Ex.: a saída passou para 5h50 a partir de segunda-feira.' : 'Ex.: o horário depende do contrato com o cliente e não pode mudar agora.'}
                 className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
               />
+              {tooShort && <p className="text-xs text-slate-600">Mínimo de 10 caracteres ({response.trim().length}/10).</p>}
             </div>
           )}
           {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Salvando...' : title.split(' ')[0]}</Button>
+            <Button type="submit" disabled={saving || tooShort}>{saving ? 'Salvando...' : title.split(' ')[0]}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -196,6 +199,7 @@ export default function SuggestionsPage() {
   }
 
   const score = data?.score;
+  const todayIso = format(new Date(), 'yyyy-MM-dd');
   const total = data ? Object.values(data.counts).reduce((a, b) => a + (b ?? 0), 0) : 0;
 
   return (
@@ -270,7 +274,11 @@ export default function SuggestionsPage() {
                       <span className="font-mono text-sm font-bold text-slate-900">{item.protocol}</span>
                       <span className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-semibold ${STATUS[item.status].badge}`}>{STATUS[item.status].label}</span>
                       {item.priority && <span className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-semibold ${PRIORITY[item.priority].badge}`}>{PRIORITY[item.priority].label}</span>}
-                      {item.dueDate && item.status !== 'RESOLVIDA' && <span className="text-xs text-slate-600">prazo {dueDay(item.dueDate)}</span>}
+                      {item.dueDate && item.status !== 'RESOLVIDA' && item.status !== 'ARQUIVADA' && (
+                        item.dueDate.slice(0, 10) < todayIso
+                          ? <span className="inline-flex rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-800">Atrasada · prazo {dueDay(item.dueDate)}</span>
+                          : <span className="text-xs text-slate-600">prazo {dueDay(item.dueDate)}</span>
+                      )}
                     </div>
                     <p className="text-xs text-slate-600">
                       {item.categoryLabel} · {item.unit.name} · {item.vehicle.prefix ? `${item.vehicle.prefix} · ` : ''}{item.vehicle.plate} · {format(new Date(item.createdAt), "dd/MM/yyyy 'às' HH:mm")}

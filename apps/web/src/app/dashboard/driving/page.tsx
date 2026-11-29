@@ -43,6 +43,9 @@ function TreatDialog({ item, tags, onClose, onSaved }: { item: DrivingFeedbackIt
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // A API exige o que foi feito (5 caracteres ou mais) para marcar como tratada.
+  const tooShort = status === 'TRATADA' && treatment.trim().length < 5;
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -95,11 +98,12 @@ function TreatDialog({ item, tags, onClose, onSaved }: { item: DrivingFeedbackIt
               placeholder="Ex.: conversa com o motorista, reciclagem de direção defensiva, retorno ao passageiro..."
               className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
             />
+            {tooShort && <p className="text-xs text-slate-600">Para marcar como tratada, descreva o que foi feito (mínimo de 5 caracteres).</p>}
           </div>
           {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Salvando...' : 'Salvar'}</Button>
+            <Button type="submit" disabled={saving || tooShort}>{saving ? 'Salvando...' : 'Salvar'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
