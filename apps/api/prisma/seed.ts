@@ -88,7 +88,7 @@ async function main() {
   });
 
   // 6. Create Gestor User
-  await prisma.user.upsert({
+  const gestor = await prisma.user.upsert({
     where: { email: 'gestor@alpha.com' },
     update: {
       passwordHash: hash,
@@ -100,6 +100,17 @@ async function main() {
       passwordHash: hash,
       roleId: gestorRole.id,
     },
+  });
+
+  // 7. Frente de trabalho da Empresa A: sem ela não dá para cadastrar frotas nem veículos.
+  // A migração já cria a "Unidade principal" das empresas existentes; o seed cria a das novas.
+  const unit =
+    (await prisma.unit.findFirst({ where: { tenantId: empA.id, name: 'Unidade principal' } })) ??
+    (await prisma.unit.create({ data: { tenantId: empA.id, name: 'Unidade principal' } }));
+  await prisma.userUnit.upsert({
+    where: { userId_unitId: { userId: gestor.id, unitId: unit.id } },
+    update: {},
+    create: { userId: gestor.id, unitId: unit.id },
   });
 
   console.log('Seeding finished successfully.');
