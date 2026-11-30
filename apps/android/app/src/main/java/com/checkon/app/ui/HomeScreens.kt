@@ -457,6 +457,7 @@ fun VehiclesScreen(vm: AppViewModel, onVehicle: (String) -> Unit) {
                     }
                     if (ncs > 0) Text(Rules.plural(ncs, "NC em aberto", "NCs em aberto"), color = Palette.Warning, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
+                Rules.emNotice(vehicle.electromechanical)?.let { Tag(it.shortText, if (it.level == Rules.EmLevel.Danger) Tone.Danger else Tone.Warning) }
             }
         }
     }
