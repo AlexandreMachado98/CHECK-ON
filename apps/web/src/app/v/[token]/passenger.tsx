@@ -163,6 +163,8 @@ export default function PassengerPage({ token }: { token: string }) {
   const [category, setCategory] = useState('');
   const [text, setText] = useState('');
   const [created, setCreated] = useState<SavedSuggestion | null>(null);
+  // Aviso da tela "obrigado": calculado ao enviar, porque o formulário é limpo logo depois.
+  const [serious, setSerious] = useState(false);
   // Protocolos guardados neste celular: lidos depois da hidratação (só existem no navegador).
   const hydrated = useHydrated();
   const mine = hydrated ? savedSuggestions() : [];
@@ -173,9 +175,49 @@ export default function PassengerPage({ token }: { token: string }) {
       .catch((err) => setError(apiErrorMessage(err, 'Não foi possível abrir esta página. Confira a internet e leia o QR Code de novo.')));
   }, [token]);
 
+  // Cada etapa entra no histórico do navegador. A página abre direto pelo QR Code, e sem isso o botão
+  // Voltar do celular fechava o navegador. `depth` conta quantas etapas há acima do início.
+  useEffect(() => {
+    // Volta de outra página (ex.: acompanhar a sugestão): recomeça no início, sem etapa antiga no histórico.
+    window.history.replaceState({ step: 'menu', depth: 0 }, '', window.location.href);
+    const onPop = (event: PopStateEvent) => setStep((event.state?.step as Step | undefined) ?? 'menu');
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  function depth(): number {
+    return (window.history.state?.depth as number | undefined) ?? 0;
+  }
+
+  /** Abre a próxima etapa como uma entrada nova do histórico (o Voltar do navegador volta para a anterior). */
+  function go(next: Step) {
+    setSendError('');
+    window.history.pushState({ step: next, depth: depth() + 1 }, '', window.location.href);
+    setStep(next);
+  }
+
+  /** Troca a etapa atual sem criar entrada (depois de enviar, o Voltar não reabre o formulário preenchido). */
+  function finish(next: Step) {
+    window.history.replaceState({ step: next, depth: depth() }, '', window.location.href);
+    setStep(next);
+  }
+
+  /** Volta uma etapa, como o botão do navegador. */
+  function goBack(fallback: Step) {
+    if (depth() > 0) window.history.back();
+    else setStep(fallback);
+  }
+
+  /** Volta direto ao início, passando por cima das etapas intermediárias. */
+  function goHome() {
+    const d = depth();
+    if (d > 0) window.history.go(-d);
+    else setStep('menu');
+  }
+
   function chooseDriver(option: DriverOption | null) {
     setDriver(option);
-    setStep('rate');
+    go('rate');
   }
 
   async function send(e: React.FormEvent) {
@@ -192,7 +234,14 @@ export default function PassengerPage({ token }: { token: string }) {
         ...(contact.trim() ? { contact: contact.trim() } : {}),
         deviceId: deviceId(),
       });
-      setStep('done');
+      // Formulário limpo: voltar pelo navegador não deixa reenviar a mesma avaliação.
+      setSerious(rating <= 2 || tags.includes('CELULAR'));
+      setRating(0);
+      setTags([]);
+      setComment('');
+      setContact('');
+      setDriver(null);
+      finish('done');
     } catch (err) {
       setSendError(apiErrorMessage(err, 'Não foi possível enviar. Confira a internet e tente de novo.'));
     } finally {
@@ -216,7 +265,10 @@ export default function PassengerPage({ token }: { token: string }) {
       const item = { ...res.data, at: new Date().toISOString() };
       saveSuggestion(item);
       setCreated(item);
-      setStep('suggested');
+      setCategory('');
+      setText('');
+      setContact('');
+      finish('suggested');
     } catch (err) {
       setSendError(apiErrorMessage(err, 'Não foi possível enviar. Confira a internet e tente de novo.'));
     } finally {
@@ -224,13 +276,8 @@ export default function PassengerPage({ token }: { token: string }) {
     }
   }
 
-  function openStep(next: Step) {
-    setSendError('');
-    setStep(next);
-  }
-
   const back = (to: Step) => (
-    <button type="button" onClick={() => openStep(to)} className="mb-3 inline-flex items-center text-sm font-medium text-slate-600 hover:text-slate-900">
+    <button type="button" onClick={() => goBack(to)} className="mb-3 inline-flex items-center text-sm font-medium text-slate-600 hover:text-slate-900">
       <ArrowLeft className="mr-1 h-4 w-4" aria-hidden="true" /> Voltar
     </button>
   );
@@ -266,7 +313,7 @@ export default function PassengerPage({ token }: { token: string }) {
                   onReport={(message) => {
                     setCategory('SEGURANCA');
                     setText(message);
-                    openStep('suggest');
+                    go('suggest');
                   }}
                 />
               )}
@@ -274,7 +321,7 @@ export default function PassengerPage({ token }: { token: string }) {
               <p className="mt-1 text-sm text-slate-600">Sua opinião vai direto para a gestão da frota.</p>
               <button
                 type="button"
-                onClick={() => setStep('driver')}
+                onClick={() => go('driver')}
                 className="mt-4 flex w-full items-center gap-3 rounded-lg border border-slate-200 p-4 text-left transition-colors hover:border-emerald-600 hover:bg-emerald-50"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800"><Star className="h-5 w-5" aria-hidden="true" /></span>
@@ -286,7 +333,7 @@ export default function PassengerPage({ token }: { token: string }) {
               </button>
               <button
                 type="button"
-                onClick={() => openStep('suggest')}
+                onClick={() => go('suggest')}
                 className="mt-3 flex w-full items-center gap-3 rounded-lg border border-slate-200 p-4 text-left transition-colors hover:border-emerald-600 hover:bg-emerald-50"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-800"><Lightbulb className="h-5 w-5" aria-hidden="true" /></span>
@@ -355,6 +402,9 @@ export default function PassengerPage({ token }: { token: string }) {
               <Link href={`/s/${created.followToken}`} className="mt-4 inline-block w-full rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800">
                 Acompanhar a sugestão
               </Link>
+              <button type="button" onClick={goHome} className="mt-3 w-full rounded-lg border border-slate-300 px-4 py-3 font-semibold text-slate-800 hover:bg-slate-50">
+                Voltar ao início
+              </button>
               <p className="mt-3 text-xs text-slate-600">O link fica salvo neste celular: é só ler o QR Code de novo. Quando a empresa resolver, você pode dar uma nota para a solução.</p>
             </div>
           ) : step === 'driver' ? (
@@ -493,7 +543,10 @@ export default function PassengerPage({ token }: { token: string }) {
             <div className="py-4 text-center">
               <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" aria-hidden="true" />
               <h2 className="mt-3 text-lg font-bold">Obrigado pela avaliação!</h2>
-              <p className="mt-1 text-sm text-slate-600">Ela foi enviada para a gestão da frota{rating <= 2 || tags.includes('CELULAR') ? ', que vai tratar o caso' : ''}.</p>
+              <p className="mt-1 text-sm text-slate-600">Ela foi enviada para a gestão da frota{serious ? ', que vai tratar o caso' : ''}.</p>
+              <button type="button" onClick={goHome} className="mt-4 w-full rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800">
+                Voltar ao início
+              </button>
             </div>
           )}
         </section>

@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Circle, LoaderCircle, Star, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Circle, LoaderCircle, Star, TriangleAlert } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
+import { useHydrated } from '@/lib/use-stored-user';
 
 type Status = 'RECEBIDA' | 'PRIORIZADA' | 'EM_ANDAMENTO' | 'RESOLVIDA' | 'ARQUIVADA';
 type Follow = {
@@ -41,6 +42,9 @@ export default function FollowSuggestion({ token }: { token: string }) {
   const [comment, setComment] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
+  // Voltar só aparece se há página anterior (aberta pelo QR Code ou por um link direto, não há).
+  const hydrated = useHydrated();
+  const canGoBack = hydrated && window.history.length > 1;
 
   const load = useCallback(() => {
     api.get<Follow>(`/public/suggestions/${encodeURIComponent(token)}`)
@@ -78,6 +82,11 @@ export default function FollowSuggestion({ token }: { token: string }) {
       </header>
       <div className="mx-auto -mt-3 max-w-md px-4 pb-10">
         <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          {canGoBack && (
+            <button type="button" onClick={() => window.history.back()} className="mb-3 inline-flex items-center text-sm font-medium text-slate-600 hover:text-slate-900">
+              <ArrowLeft className="mr-1 h-4 w-4" aria-hidden="true" /> Voltar
+            </button>
+          )}
           {error ? (
             <div role="alert" className="flex items-start gap-3 text-sm text-rose-800">
               <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
