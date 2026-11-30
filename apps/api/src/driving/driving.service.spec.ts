@@ -134,3 +134,33 @@ describe('Regras', () => {
     expect(isAlert(3, ['VELOCIDADE'])).toBe(false);
   });
 });
+
+describe('Como estou dirigindo — lista do portal', () => {
+  function listService() {
+    const prisma = {
+      drivingFeedback: {
+        findMany: vi.fn().mockResolvedValue([]),
+        groupBy: vi.fn().mockResolvedValue([]),
+        aggregate: vi.fn().mockResolvedValue({ _avg: { rating: null }, _count: { _all: 0 } }),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      employee: { findMany: vi.fn().mockResolvedValue([]) },
+      user: { findMany: vi.fn().mockResolvedValue([]) },
+    };
+    return { driving: new DrivingService(prisma as never), prisma };
+  }
+
+  it('filtro por veículo restringe só a lista de avaliações; ranking e totais seguem o período', async () => {
+    const { driving, prisma } = listService();
+    await driving.list({ days: '30', vehicleId: 'v1' });
+    expect(prisma.drivingFeedback.findMany.mock.calls[0][0].where.vehicleId).toBe('v1');
+    expect(prisma.drivingFeedback.groupBy.mock.calls[0][0].where.vehicleId).toBeUndefined();
+    expect(prisma.drivingFeedback.aggregate.mock.calls[0][0].where.vehicleId).toBeUndefined();
+  });
+
+  it('sem filtro de veículo, a lista não restringe por veículo', async () => {
+    const { driving, prisma } = listService();
+    await driving.list({ days: '30' });
+    expect(prisma.drivingFeedback.findMany.mock.calls[0][0].where).not.toHaveProperty('vehicleId');
+  });
+});

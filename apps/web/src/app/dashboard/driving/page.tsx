@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { AlertTriangle, Download, MessageSquare, Phone, Search, Star, X } from 'lucide-react';
 import api from '@/lib/api';
-import { apiErrorMessage } from '@/lib/types';
+import { apiErrorMessage, type Vehicle } from '@/lib/types';
 import { FEEDBACK_STATUS, type DrivingFeedbackItem, type DrivingOverview, type FeedbackStatus } from '@/lib/driving';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -123,6 +123,8 @@ export default function DrivingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [vehicleId, setVehicleId] = useState('ALL');
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [treating, setTreating] = useState<DrivingFeedbackItem | null>(null);
 
   // Estado só muda quando a resposta chega (nada é regravado na hora em que o efeito roda).
@@ -130,7 +132,7 @@ export default function DrivingPage() {
     () =>
       api
         .get<DrivingOverview>('/driving-feedback', {
-          params: { days, ...(status !== 'ALL' ? { status } : {}), ...(alertsOnly ? { alerts: 'true' } : {}), ...(driver ? { driverId: driver.id } : {}) },
+          params: { days, ...(status !== 'ALL' ? { status } : {}), ...(alertsOnly ? { alerts: 'true' } : {}), ...(driver ? { driverId: driver.id } : {}), ...(vehicleId !== 'ALL' ? { vehicleId } : {}) },
         })
         .then((res) => {
           setData(res.data);
@@ -138,10 +140,14 @@ export default function DrivingPage() {
         })
         .catch((err) => setError(apiErrorMessage(err, 'Não foi possível carregar as avaliações.')))
         .finally(() => setLoading(false)),
-    [days, status, alertsOnly, driver],
+    [days, status, alertsOnly, driver, vehicleId],
   );
 
   useEffect(() => { void load(); }, [load]);
+  // Veículos para o filtro; se não carregar, o filtro some e a tela segue funcionando.
+  useEffect(() => {
+    api.get<Vehicle[]>('/vehicles').then((res) => setVehicles(res.data.filter((v) => v.isActive))).catch(() => setVehicles([]));
+  }, []);
 
   const summary = data?.summary;
   const tags = data?.tags ?? {};
@@ -268,6 +274,15 @@ export default function DrivingPage() {
                   {driver.name}
                   <button type="button" onClick={() => setDriver(null)} className="ml-1 rounded p-0.5 hover:bg-slate-200" aria-label={`Tirar o filtro de ${driver.name}`}><X className="h-3 w-3" /></button>
                 </span>
+              )}
+              {vehicles.length > 0 && (
+                <Select value={vehicleId} onValueChange={(v) => setVehicleId((v as string) || 'ALL')}>
+                  <SelectTrigger aria-label="Veículo" className="h-9 w-44 text-sm"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">Todos os veículos</SelectItem>
+                    {vehicles.map((v) => <SelectItem key={v.id} value={v.id}>{v.prefix ? `${v.plate} · ${v.prefix}` : v.plate}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               )}
               <label className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-slate-700">
                 <input type="checkbox" className="h-4 w-4 accent-rose-700" checked={alertsOnly} onChange={(e) => setAlertsOnly(e.target.checked)} /> Só alertas

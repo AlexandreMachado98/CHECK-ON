@@ -15,7 +15,7 @@ export class DrivingController {
   constructor(private readonly service: DrivingService) {}
 
   @Get()
-  list(@Query() query: { days?: string; status?: string; alerts?: string; driverId?: string }) {
+  list(@Query() query: { days?: string; status?: string; alerts?: string; driverId?: string; vehicleId?: string }) {
     return this.service.list(query);
   }
 
