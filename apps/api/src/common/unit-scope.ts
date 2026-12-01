@@ -99,6 +99,9 @@ export function unitScopeFilter(model: string, scope: UnitScope): Record<string,
     case 'ElectromechanicalRelease':
     case 'RouteLeg':
       return { vehicle: vehicleFilter(unitIds) };
+    case 'WorkFront':
+      // Frente de trabalho: a do contrato (unitId), como a sugestão.
+      return { unitId: inUnits(unitIds) };
     case 'Suggestion':
       // Contrato gravada no envio (a da placa naquele momento).
       return { unitId: inUnits(unitIds) };

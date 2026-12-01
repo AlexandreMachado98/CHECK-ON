@@ -138,7 +138,7 @@ export default function FrentesPage() {
                         variant="secondary"
                         className={unit.isActive ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-100 text-slate-500'}
                       >
-                        {unit.isActive ? 'Ativa' : 'Inativa'}
+                        {unit.isActive ? 'Ativo' : 'Inativo'}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
@@ -174,6 +174,7 @@ export default function FrentesPage() {
         <CardContent className="space-y-1 p-4 text-sm text-slate-600">
           <p className="font-medium text-slate-800">Como funciona</p>
           <p>• <strong>Frotas:</strong> cada frota pertence a um contrato (escolha em Frotas).</p>
+          <p>• <strong>Frentes de trabalho:</strong> cadastre em Frentes de trabalho as frentes de cada contrato. O motorista escolhe uma ao iniciar a rota no aplicativo.</p>
           <p>• <strong>Gestores e supervisores:</strong> escolha os contratos de cada um em Usuários.</p>
           <p>• <strong>Motoristas:</strong> escolha os contratos em Colaboradores. No aplicativo, eles só veem os veículos desses contratos.</p>
           <p>• <strong>Modelos de checklist:</strong> valem para todos os contratos ou só para os escolhidos.</p>

@@ -30,7 +30,8 @@ import {
   Building2,
   KeyRound,
   Briefcase,
-  Route
+  Route,
+  Layers
 } from 'lucide-react';
 import { hardNavigate } from '@/lib/navigation';
 
@@ -58,6 +59,7 @@ const MENU_GROUPS = [
     items: [
       { name: 'Veículos', path: '/dashboard/vehicles', icon: Truck },
       { name: 'Frotas', path: '/dashboard/fleets', icon: FolderTree },
+      { name: 'Frentes de trabalho', path: '/dashboard/frentes', icon: Layers },
       { name: 'Manutenção', path: '/dashboard/maintenance', icon: Wrench },
       { name: 'Contratos', path: '/dashboard/contratos', icon: Briefcase },
     ]
