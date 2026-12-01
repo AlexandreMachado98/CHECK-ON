@@ -107,7 +107,7 @@ export default function RoutesPage() {
   async function removeTrip(trip: RouteTrip) {
     const ok = await confirmAction({
       title: 'Excluir esta viagem?',
-      message: `${trip.driver.name} · ${trip.vehicle.plate} · ${dayBr(trip.day)}. Os trechos de ida e volta e os km registrados saem do relatório. O km do veículo não volta atrás. Não tem como desfazer.`,
+      message: `${trip.driver.name} · ${trip.vehicle.plate} · ${dayBr(trip.day)}. Os destinos de ida e volta e os km registrados saem do relatório. O km do veículo não volta atrás. Não tem como desfazer.`,
       confirmLabel: 'Excluir',
       danger: true,
     });
@@ -164,7 +164,7 @@ export default function RoutesPage() {
   }
 
   const stats = [
-    { label: 'Km rodados', value: formatKm(summary.kmDriven), hint: summary.openLegs ? `${summary.openLegs} trecho${summary.openLegs === 1 ? '' : 's'} em andamento` : `${summary.legs} trecho${summary.legs === 1 ? '' : 's'}`, icon: Gauge, tone: 'bg-emerald-50 text-emerald-700' },
+    { label: 'Km rodados', value: formatKm(summary.kmDriven), hint: summary.openLegs ? `${summary.openLegs} destino${summary.openLegs === 1 ? '' : 's'} em andamento` : `${summary.legs} destino${summary.legs === 1 ? '' : 's'}`, icon: Gauge, tone: 'bg-emerald-50 text-emerald-700' },
     { label: 'Viagens', value: String(trips.length), hint: average != null ? `média de ${formatKm(average)} por viagem` : 'ida e volta', icon: RouteIcon, tone: 'bg-sky-50 text-sky-700' },
     { label: 'Motoristas', value: String(summary.drivers), hint: 'com rota no período', icon: Users, tone: 'bg-violet-50 text-violet-700' },
     { label: 'Dias sem checklist', value: String(summary.daysWithoutChecklist), hint: 'motorista e veículo no dia', icon: summary.daysWithoutChecklist ? ClipboardX : CheckCircle2, tone: summary.daysWithoutChecklist ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700' },
@@ -181,7 +181,7 @@ export default function RoutesPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" disabled={loading || legs.length === 0} onClick={() => downloadCsv(`km-por-rota-${today}.csv`, routeExportRows(legs))} title="Planilha (.csv) de cada trecho, com o motorista completo, o contrato, a frente e o checklist do dia">
-            <Download className="mr-2 h-4 w-4" />Exportar trechos
+            <Download className="mr-2 h-4 w-4" />Exportar destinos
           </Button>
           <Button variant="outline" size="sm" disabled={loading || blocks.length === 0} onClick={() => downloadCsv(frontFileName('csv'), frontExportRows(blocks))} title="Planilha (.csv) com os registros de km de cada van, agrupados por frente de trabalho">
             <Download className="mr-2 h-4 w-4" />CSV por frente
@@ -204,7 +204,7 @@ export default function RoutesPage() {
       {report?.truncated && (
         <div role="status" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <p>O período tem mais de {report.maxRows.toLocaleString('pt-BR')} trechos, e só os primeiros aparecem. Escolha um período menor para ver tudo.</p>
+          <p>O período tem mais de {report.maxRows.toLocaleString('pt-BR')} destinos, e só os primeiros aparecem. Escolha um período menor para ver tudo.</p>
         </div>
       )}
 

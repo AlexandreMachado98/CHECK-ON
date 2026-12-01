@@ -91,7 +91,7 @@ export function RoutesByFront({ blocks, loading }: { blocks: FrontBlock[]; loadi
                               <th className="px-3 py-2 font-medium">Data</th>
                               <th className="px-3 py-2 font-medium">Saída → chegada</th>
                               <th className="px-3 py-2 font-medium">Motorista</th>
-                              <th className="hidden px-3 py-2 font-medium md:table-cell">Trecho</th>
+                              <th className="hidden px-3 py-2 font-medium md:table-cell">Destino</th>
                               <th className="px-3 py-2 text-right font-medium">Km inicial → final</th>
                               <th className="px-3 py-2 text-right font-medium">Km rodado</th>
                             </tr>

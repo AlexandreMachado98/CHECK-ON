@@ -164,7 +164,7 @@ export async function downloadFrontPdf(blocks: FrontBlock[], context: FrontPdfCo
 
       autoTable(doc, {
         startY: y + 5,
-        head: [['Data', 'Saída', 'Chegada', 'Motorista', 'Trecho', 'Km inicial', 'Km final', 'Km rodado']],
+        head: [['Data', 'Saída', 'Chegada', 'Motorista', 'Destino', 'Km inicial', 'Km final', 'Km rodado']],
         body: vehicle.legs.map((r) => [
           dayBr(r.day),
           hhmm(r.startedAt),

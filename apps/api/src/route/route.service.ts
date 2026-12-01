@@ -107,7 +107,7 @@ export class RouteService {
     driverId: string,
     endedAt: Date | null,
   ): Promise<SaveLegResult> {
-    if (existing.driverId !== driverId) throw new ForbiddenException('Este trecho pertence a outro motorista.');
+    if (existing.driverId !== driverId) throw new ForbiddenException('Este destino pertence a outro motorista.');
     const duplicate: SaveLegResult = { status: 'DUPLICATE', clientId: dto.clientId, legId: existing.id, kmDriven: kmDriven(existing) };
     if (existing.endKm != null || dto.endKm == null || !endedAt) return duplicate;
     if (dto.endKm < existing.startKm) throw new BadRequestException('O km de chegada não pode ser menor que o km inicial.');
@@ -132,7 +132,7 @@ export class RouteService {
         if (error instanceof HttpException && error.getStatus() < 500) {
           results.push({ status: 'REJECTED', clientId: leg.clientId, message: messageOf(error) });
         } else {
-          this.logger.error(`Falha ao sincronizar o trecho ${leg.clientId}`, error as Error);
+          this.logger.error(`Falha ao sincronizar o destino ${leg.clientId}`, error as Error);
           results.push({ status: 'RETRY', clientId: leg.clientId, message: 'Erro temporário no servidor.' });
         }
       }

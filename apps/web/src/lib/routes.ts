@@ -112,7 +112,7 @@ const time = (iso: string | null) => (iso ? format(new Date(iso), 'HH:mm') : '')
 /** Planilha por trecho: o motorista completo, a rota, os km e se ele fez o checklist do veículo no dia. */
 export function routeExportRows(rows: RouteRow[]): string[][] {
   return [
-    ['Data', 'Saída', 'Chegada', 'Motorista', 'Matrícula', 'Função', 'Setor', 'Supervisor', 'Admissão', 'Placa', 'Prefixo', 'Contrato', 'Frente de trabalho', 'Trecho', 'Rota', 'Origem', 'Destino', 'Km inicial', 'Km final', 'Km rodados', 'Km da viagem', 'Situação', 'Checklist do veículo no dia', 'Horário do checklist'],
+    ['Data', 'Saída', 'Chegada', 'Motorista', 'Matrícula', 'Função', 'Setor', 'Supervisor', 'Admissão', 'Placa', 'Prefixo', 'Contrato', 'Frente de trabalho', 'Ida ou volta', 'Destino da rota', 'Origem', 'Destino', 'Km inicial', 'Km final', 'Km rodados', 'Km da viagem', 'Situação', 'Checklist do veículo no dia', 'Horário do checklist'],
     ...rows.map((r) => [
       dayBr(r.day),
       time(r.startedAt),
@@ -145,7 +145,7 @@ export function routeExportRows(rows: RouteRow[]): string[][] {
 /** Planilha com o total de km de cada motorista no período. */
 export function driverExportRows(totals: DriverTotal[]): string[][] {
   return [
-    ['Motorista', 'Matrícula', 'Função', 'Setor', 'Supervisor', 'Trechos', 'Em andamento', 'Viagens', 'Km rodados', 'Dias com rota', 'Dias sem checklist'],
+    ['Motorista', 'Matrícula', 'Função', 'Setor', 'Supervisor', 'Destinos', 'Em andamento', 'Viagens', 'Km rodados', 'Dias com rota', 'Dias sem checklist'],
     ...totals.map((d) => [d.name, d.matricula ?? '', d.jobTitle ?? '', d.departmentName ?? '', d.supervisorName ?? '', String(d.legs), String(d.openLegs), String(d.trips), String(d.kmDriven), String(d.daysWithRoute), String(d.daysWithoutChecklist)]),
   ];
 }

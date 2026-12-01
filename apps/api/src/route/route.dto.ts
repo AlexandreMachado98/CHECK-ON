@@ -8,7 +8,7 @@ const MAX_KM = 9_999_999;
 /** Um trecho da rota (ida ou volta). Aberto (sem chegada) ao sair; fechado ao chegar. O app reenvia o mesmo clientId. */
 export class RouteLegDto {
   /** UUID gerado no celular: o envio pode se repetir sem duplicar. */
-  @IsUUID('all', { message: 'Identificador do trecho inválido.' })
+  @IsUUID('all', { message: 'Identificador do destino inválido.' })
   clientId: string;
 
   /** Agrupa a ida e a volta da mesma viagem. */
@@ -23,7 +23,7 @@ export class RouteLegDto {
   @IsUUID('all', { message: 'Frente de trabalho inválida.' })
   workFrontId?: string;
 
-  @IsIn(ROUTE_KINDS, { message: 'O trecho precisa ser IDA ou VOLTA.' })
+  @IsIn(ROUTE_KINDS, { message: 'O destino precisa ser IDA ou VOLTA.' })
   kind: (typeof ROUTE_KINDS)[number];
 
   /** Ponto de partida (obrigatório na volta). */

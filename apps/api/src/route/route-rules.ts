@@ -30,7 +30,7 @@ export function legProblem(leg: LegInput, now: Date): string | null {
   if (leg.startedAt.getTime() > now.getTime() + MAX_FUTURE_MS) return 'A data e hora de início está no futuro. Confira o relógio do celular.';
   const hasEndKm = leg.endKm != null;
   const hasEndedAt = leg.endedAt != null;
-  if (hasEndKm !== hasEndedAt) return 'Para encerrar o trecho, informe o km de chegada e o horário juntos.';
+  if (hasEndKm !== hasEndedAt) return 'Para encerrar o destino, informe o km de chegada e o horário juntos.';
   if (hasEndKm && leg.endKm! < leg.startKm) return 'O km de chegada não pode ser menor que o km inicial.';
   if (hasEndedAt && leg.endedAt!.getTime() < leg.startedAt.getTime()) return 'O horário de chegada é anterior ao de saída.';
   return null;

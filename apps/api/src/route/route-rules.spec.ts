@@ -20,8 +20,8 @@ describe('Rota — regras', () => {
   });
 
   it('encerrar exige o km de chegada e o horário juntos, sem km menor nem horário anterior', () => {
-    expect(legProblem({ ...ida, endKm: 1050 }, now)).toBe('Para encerrar o trecho, informe o km de chegada e o horário juntos.');
-    expect(legProblem({ ...ida, endedAt: new Date('2026-12-01T11:00:00Z') }, now)).toBe('Para encerrar o trecho, informe o km de chegada e o horário juntos.');
+    expect(legProblem({ ...ida, endKm: 1050 }, now)).toBe('Para encerrar o destino, informe o km de chegada e o horário juntos.');
+    expect(legProblem({ ...ida, endedAt: new Date('2026-12-01T11:00:00Z') }, now)).toBe('Para encerrar o destino, informe o km de chegada e o horário juntos.');
     expect(legProblem({ ...ida, endKm: 999, endedAt: new Date('2026-12-01T11:00:00Z') }, now)).toBe('O km de chegada não pode ser menor que o km inicial.');
     expect(legProblem({ ...ida, endKm: 1050, endedAt: new Date('2026-12-01T09:00:00Z') }, now)).toBe('O horário de chegada é anterior ao de saída.');
     expect(legProblem({ ...ida, endKm: 1000, endedAt: new Date('2026-12-01T10:00:00Z') }, now)).toBeNull(); // 0 km é válido

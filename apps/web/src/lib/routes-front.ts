@@ -116,8 +116,7 @@ export function frontExportRows(blocks: FrontBlock[]): string[][] {
           time(r.endedAt),
           r.driver.name,
           r.driver.matricula ?? '',
-          r.kind === 'IDA' ? 'Ida' : 'Volta',
-          csvSafe(r.routeLabel),
+          csvSafe(`${r.kind === 'IDA' ? 'Ida' : 'Volta'}: ${r.routeLabel}`),
           String(r.startKm),
           r.endKm == null ? '' : String(r.endKm),
           r.kmDriven == null ? '' : String(r.kmDriven),
@@ -127,7 +126,7 @@ export function frontExportRows(blocks: FrontBlock[]): string[][] {
     }
   }
   return [
-    ['Frente de trabalho', 'Contrato', 'Placa', 'Prefixo', 'Data', 'Saída', 'Chegada', 'Motorista', 'Matrícula', 'Trecho', 'Rota', 'Km inicial', 'Km final', 'Km rodado', 'Situação'],
+    ['Frente de trabalho', 'Contrato', 'Placa', 'Prefixo', 'Data', 'Saída', 'Chegada', 'Motorista', 'Matrícula', 'Destino', 'Km inicial', 'Km final', 'Km rodado', 'Situação'],
     ...rows,
   ];
 }

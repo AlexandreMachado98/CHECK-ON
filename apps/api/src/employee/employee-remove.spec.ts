@@ -25,7 +25,7 @@ describe('Excluir colaborador', () => {
   it('com inspeção ou viagem no histórico, recusa e explica', async () => {
     const { service, tx } = build({ inspections: 3, trips: 1 });
     await expect(service.remove('e1')).rejects.toBeInstanceOf(ConflictException);
-    await expect(service.remove('e1')).rejects.toThrow('Ana tem 3 inspeções e 1 trecho de rota no histórico');
+    await expect(service.remove('e1')).rejects.toThrow('Ana tem 3 inspeções e 1 destino de rota no histórico');
     expect(tx.employee.delete).not.toHaveBeenCalled();
   });
 

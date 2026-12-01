@@ -117,7 +117,7 @@ export function KmDashboard() {
           <>
             <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
               {[
-                { label: 'Km rodados', value: km(data.totals.km), hint: data.totals.openLegs ? `${data.totals.openLegs} em andamento` : 'trechos encerrados' },
+                { label: 'Km rodados', value: km(data.totals.km), hint: data.totals.openLegs ? `${data.totals.openLegs} em andamento` : 'destinos encerrados' },
                 { label: 'Viagens', value: km(data.totals.trips), hint: 'ida e volta' },
                 { label: 'Vans usadas', value: km(data.totals.vehicles), hint: 'com rota no período' },
                 { label: 'Média por dia', value: `${km(average)} km`, hint: `${activeDays} ${activeDays === 1 ? 'dia' : 'dias'} com rota` },

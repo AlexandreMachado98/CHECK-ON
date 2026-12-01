@@ -140,7 +140,7 @@ object RouteRules {
                     if (snapshot != null && snapshot.endKm == leg.endKm && snapshot.endedAt == leg.endedAt) leg.copy(synced = true, error = null) else leg
                 }
                 // Erro de dado: reenviar não adianta. A pessoa lê o motivo e descarta o trecho.
-                "REJECTED" -> leg.copy(error = result.message ?: "O servidor recusou este trecho.")
+                "REJECTED" -> leg.copy(error = result.message ?: "O servidor recusou este destino.")
                 else -> leg // RETRY ou desconhecido: tenta de novo mais tarde
             }
         }
