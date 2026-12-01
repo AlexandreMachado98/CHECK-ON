@@ -58,7 +58,7 @@ object RouteRules {
     fun frontProblem(available: List<WorkFront>, chosen: WorkFront?): String? =
         if (available.isNotEmpty() && chosen == null) "Escolha a frente de trabalho." else null
 
-    fun startIda(vehicle: Vehicle, destination: String, startKm: Int, now: Instant, workFront: WorkFront? = null, clientId: String = newId(), tripId: String = newId()) = RouteLeg(
+    fun startIda(vehicle: Vehicle, destination: String, startKm: Int, now: Instant, workFront: WorkFront? = null, origin: String = "", clientId: String = newId(), tripId: String = newId()) = RouteLeg(
         clientId = clientId,
         tripId = tripId,
         vehicleId = vehicle.id,
@@ -66,6 +66,7 @@ object RouteRules {
         workFrontId = workFront?.id,
         workFrontName = workFront?.name,
         kind = IDA,
+        originName = cleanPlace(origin),
         destinationName = cleanPlace(destination),
         startKm = startKm,
         startedAt = now.toString(),
@@ -85,7 +86,15 @@ object RouteRules {
         startedAt = now.toString(),
     )
 
-    fun finish(leg: RouteLeg, endKm: Int, now: Instant) = leg.copy(endKm = endKm, endedAt = now.toString(), synced = false, error = null)
+    /** Fecha o trecho. Na volta, [arrival] é o local de chegada (ex.: garagem), que vai no texto do WhatsApp. */
+    fun finish(leg: RouteLeg, endKm: Int, now: Instant, arrival: String = "") =
+        leg.copy(
+            endKm = endKm,
+            endedAt = now.toString(),
+            destinationName = if (leg.kind == VOLTA) cleanPlace(arrival) ?: leg.destinationName else leg.destinationName,
+            synced = false,
+            error = null,
+        )
 
     private fun newId() = java.util.UUID.randomUUID().toString()
 

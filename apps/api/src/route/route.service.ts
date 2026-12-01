@@ -101,7 +101,7 @@ export class RouteService {
 
   /** Trecho que já existe: fecha se estava aberto e agora chegou a chegada; senão, é reenvio. */
   private async closeExisting(
-    existing: { id: string; driverId: string; vehicleId: string; startKm: number; endKm: number | null },
+    existing: { id: string; driverId: string; vehicleId: string; startKm: number; endKm: number | null; destinationName: string | null },
     dto: RouteLegDto,
     driverId: string,
     endedAt: Date | null,
@@ -113,7 +113,9 @@ export class RouteService {
 
     const endKm = dto.endKm;
     await this.prisma.$transaction(async (tx) => {
-      await tx.routeLeg.update({ where: { id: existing.id }, data: { endKm, endedAt } });
+      // O local de chegada (ex.: garagem, no fim da volta) vem junto com a chegada.
+      const arrival = existing.destinationName ? undefined : cleanPlace(dto.destinationName);
+      await tx.routeLeg.update({ where: { id: existing.id }, data: { endKm, endedAt, ...(arrival ? { destinationName: arrival } : {}) } });
       await this.raiseMileage(tx, existing.vehicleId, endKm);
     }, TRANSACTION);
     return { status: 'UPDATED', clientId: dto.clientId, legId: existing.id, kmDriven: endKm - existing.startKm };

@@ -29,11 +29,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.checkon.app.data.RouteLeg
+import com.checkon.app.data.RouteMessage
 import com.checkon.app.data.RouteRules
 import com.checkon.app.data.Rules
 import com.checkon.app.data.Vehicle
@@ -87,12 +90,23 @@ fun RouteScreen(vm: AppViewModel) {
     val scope = rememberCoroutineScope()
     var saveError by remember { mutableStateOf<String?>(null) }
     val last = legs.lastOrNull()
+    val session by vm.session.collectAsState()
+    // Texto do WhatsApp do último início ou fim de trecho (aparece sozinho ao salvar; dá para abrir de novo).
+    var whatsappText by remember { mutableStateOf<String?>(null) }
+
+    fun messageFor(leg: RouteLeg): String = RouteMessage.build(
+        leg = leg,
+        event = RouteMessage.eventOf(leg),
+        driverName = session?.user?.name ?: "",
+        ida = legs.lastOrNull { it.tripId == leg.tripId && it.kind == RouteRules.IDA && it.clientId != leg.clientId },
+    )
 
     suspend fun save(leg: RouteLeg) {
         saveError = if (vm.saveLeg(leg)) null else NO_SPACE
         if (saveError == null) {
             newRoute = false
             pickedId = null
+            whatsappText = messageFor(leg)
         }
     }
 
@@ -108,6 +122,10 @@ fun RouteScreen(vm: AppViewModel) {
             Banner("Guardado no celular", "Este trecho será enviado quando houver internet.", Tone.Info)
         }
 
+        if (last != null && last.error == null) {
+            SecondaryButton("Texto para o WhatsApp", onClick = { whatsappText = messageFor(last) })
+        }
+
         when (state) {
             is RouteRules.State.Idle -> {
                 RouteRules.lastTripSummary(legs)?.let { Banner("Rota concluída", it, Tone.Success) }
@@ -117,7 +135,8 @@ fun RouteScreen(vm: AppViewModel) {
                     initialVehicleId = pickedId ?: last?.vehicleId,
                     onPick = { picking = true },
                     pickedVehicle = vehicles.firstOrNull { it.id == (pickedId ?: last?.vehicleId) },
-                    onStart = { vehicle, front, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front)) },
+                    originInitial = legs.lastOrNull { it.kind == RouteRules.VOLTA }?.destinationName ?: "Garagem",
+                    onStart = { vehicle, front, origin, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front, origin = origin)) },
                 )
             }
             is RouteRules.State.AwaitingReturn -> {
@@ -128,7 +147,8 @@ fun RouteScreen(vm: AppViewModel) {
                         initialVehicleId = pickedId ?: state.ida.vehicleId,
                         onPick = { picking = true },
                         pickedVehicle = vehicles.firstOrNull { it.id == (pickedId ?: state.ida.vehicleId) },
-                        onStart = { vehicle, front, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front)) },
+                        originInitial = legs.lastOrNull { it.kind == RouteRules.VOLTA }?.destinationName ?: "Garagem",
+                        onStart = { vehicle, front, origin, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front, origin = origin)) },
                     )
                     SecondaryButton("Voltar para a volta", onClick = { newRoute = false })
                 } else {
@@ -145,7 +165,7 @@ fun RouteScreen(vm: AppViewModel) {
                         lastKm = arrival,
                         minKm = null,
                         button = "Iniciar volta",
-                        onSubmit = { place, km -> save(RouteRules.startVolta(state.ida, place, km, Instant.now())) },
+                        onSubmit = { place, km, _ -> save(RouteRules.startVolta(state.ida, place, km, Instant.now())) },
                     )
                     SecondaryButton("Fazer uma nova rota", onClick = { newRoute = true })
                 }
@@ -157,19 +177,21 @@ fun RouteScreen(vm: AppViewModel) {
                     formKey = "fim-${leg.clientId}",
                     title = if (isIda) "Rota em andamento (ida)" else "Rota em andamento (volta)",
                     subtitle = "${RouteRules.label(leg)} · ${leg.vehicleLabel}${leg.workFrontName?.let { " · $it" } ?: ""} · saída ${Rules.formatKm(leg.startKm)} em ${formatDateTime(leg.startedAt)}.",
-                    placeLabel = null,
-                    placeInitial = "",
-                    placeWhat = "",
+                    placeLabel = if (isIda) null else "Local de chegada (ex.: garagem)",
+                    placeInitial = if (isIda) "" else legs.lastOrNull { it.tripId == leg.tripId && it.kind == RouteRules.IDA }?.originName ?: "Garagem",
+                    placeWhat = "o local de chegada",
                     kmLabel = if (isIda) "Km de chegada" else "Km final da volta",
                     kmInitial = "",
                     lastKm = 0,
                     minKm = leg.startKm,
                     button = if (isIda) "Cheguei ao destino" else "Concluir a rota",
-                    onSubmit = { _, km -> save(RouteRules.finish(leg, km, Instant.now())) },
+                    onSubmit = { place, km, _ -> save(RouteRules.finish(leg, km, Instant.now(), arrival = place)) },
                 )
             }
         }
     }
+
+    whatsappText?.let { text -> WhatsappTextDialog(text = text, onDismiss = { whatsappText = null }) }
 
     if (picking) {
         VehiclePickerDialog(vehicles, onPick = { pickedId = it.id; picking = false }, onDismiss = { picking = false })
@@ -184,7 +206,9 @@ private fun NewIdaForm(
     initialVehicleId: String?,
     pickedVehicle: Vehicle?,
     onPick: () -> Unit,
-    onStart: suspend (Vehicle, WorkFront?, String, Int) -> Unit,
+    /** Local de saída que já vem preenchido: o último local de chegada, ou Garagem. */
+    originInitial: String,
+    onStart: suspend (Vehicle, WorkFront?, String, String, Int) -> Unit,
 ) {
     var missingVehicle by remember { mutableStateOf(false) }
     // Frentes de trabalho do contrato do veículo; a escolha vale para o veículo atual (trocar de veículo limpa).
@@ -226,12 +250,15 @@ private fun NewIdaForm(
         lastKm = pickedVehicle?.mileage ?: 0,
         minKm = null,
         button = "Iniciar rota",
+        extraLabel = "Local de saída (ex.: garagem)",
+        extraInitial = originInitial,
+        extraWhat = "o local de saída",
         beforeSubmit = {
             missingVehicle = pickedVehicle == null
             missingFront = RouteRules.frontProblem(available, chosenFront) != null
             pickedVehicle != null && !missingFront
         },
-        onSubmit = { place, km -> pickedVehicle?.let { onStart(it, chosenFront, place, km) } },
+        onSubmit = { place, km, extra -> pickedVehicle?.let { onStart(it, chosenFront, extra, place, km) } },
     )
 }
 
@@ -252,16 +279,22 @@ private fun LegForm(
     lastKm: Int,
     minKm: Int?,
     button: String,
+    /** Segundo campo de lugar (ex.: o local de saída da ida); obrigatório quando tem rótulo. */
+    extraLabel: String? = null,
+    extraInitial: String = "",
+    extraWhat: String = "",
     beforeSubmit: () -> Boolean = { true },
-    onSubmit: suspend (place: String, km: Int) -> Unit,
+    onSubmit: suspend (place: String, km: Int, extra: String) -> Unit,
 ) {
     var place by rememberSaveable(formKey) { mutableStateOf(placeInitial) }
+    var extra by rememberSaveable(formKey) { mutableStateOf(extraInitial) }
     var kmText by rememberSaveable(formKey) { mutableStateOf(kmInitial) }
     var tried by remember(formKey) { mutableStateOf(false) }
     var busy by remember(formKey) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val km = Rules.parseKm(kmText)
     val placeError = if (placeLabel != null) RouteRules.placeProblem(place, placeWhat) else null
+    val extraError = if (extraLabel != null) RouteRules.placeProblem(extra, extraWhat) else null
     val kmError = when {
         kmText.isNotBlank() && km == null -> "Digite só números, até 7 dígitos."
         minKm != null -> if (km == null) "Informe o km." else RouteRules.endKmProblem(minKm, km)
@@ -270,7 +303,7 @@ private fun LegForm(
     }
     val warning = Rules.kmWarning(km, lastKm)
 
-    AppCard(accent = if (tried && (placeError != null || kmError != null)) Palette.Danger else Palette.Primary) {
+    AppCard(accent = if (tried && (placeError != null || extraError != null || kmError != null)) Palette.Danger else Palette.Primary) {
         Text(title, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Text)
         Muted(subtitle)
         if (placeLabel != null) {
@@ -281,6 +314,17 @@ private fun LegForm(
                 singleLine = true,
                 isError = tried && placeError != null,
                 supportingText = { if (tried && placeError != null) Text(placeError) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (extraLabel != null) {
+            OutlinedTextField(
+                value = extra,
+                onValueChange = { extra = it.take(RouteRules.MAX_PLACE) },
+                label = { Text(extraLabel) },
+                singleLine = true,
+                isError = tried && extraError != null,
+                supportingText = { if (tried && extraError != null) Text(extraError) },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -308,11 +352,11 @@ private fun LegForm(
             onClick = {
                 tried = true
                 val allowed = beforeSubmit()
-                if (!allowed || placeError != null || kmError != null || km == null) return@PrimaryButton
+                if (!allowed || placeError != null || extraError != null || kmError != null || km == null) return@PrimaryButton
                 busy = true
                 scope.launch {
                     try {
-                        onSubmit(RouteRules.cleanPlace(place) ?: "", km)
+                        onSubmit(RouteRules.cleanPlace(place) ?: "", km, RouteRules.cleanPlace(extra) ?: "")
                     } finally {
                         busy = false
                     }
@@ -351,3 +395,21 @@ private fun VehiclePickerDialog(vehicles: List<Vehicle>, onPick: (Vehicle) -> Un
 
 private fun plain(text: String): String =
     Normalizer.normalize(text, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().trim()
+
+/** Texto pronto para colar no grupo do WhatsApp: o motorista só toca em Copiar. */
+@Composable
+private fun WhatsappTextDialog(text: String, onDismiss: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember(text) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Texto para o WhatsApp") },
+        text = { Text(text, color = Palette.Text) },
+        confirmButton = {
+            TextButton(onClick = { clipboard.setText(AnnotatedString(text)); copied = true }) {
+                Text(if (copied) "Copiado! Cole no grupo" else "Copiar")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Fechar") } },
+    )
+}
