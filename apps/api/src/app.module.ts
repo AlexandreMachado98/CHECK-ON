@@ -11,6 +11,7 @@ import { EmployeeModule } from './employee/employee.module';
 import { FleetModule } from './fleet/fleet.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
 import { DrivingModule } from './driving/driving.module';
+import { RouteModule } from './route/route.module';
 import { SuggestionModule } from './suggestion/suggestion.module';
 import { ElectromechanicalModule } from './electromechanical/em.module';
 import { VehicleModule } from './vehicle/vehicle.module';
@@ -43,6 +44,7 @@ import { TenantInterceptor } from './tenant/tenant.interceptor';
     FleetModule,
     MaintenanceModule,
     DrivingModule,
+    RouteModule,
     SuggestionModule,
     ElectromechanicalModule,
     VehicleModule,

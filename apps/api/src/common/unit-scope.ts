@@ -97,6 +97,7 @@ export function unitScopeFilter(model: string, scope: UnitScope): Record<string,
     case 'DrivingFeedback':
     case 'ElectromechanicalInspection':
     case 'ElectromechanicalRelease':
+    case 'RouteLeg':
       return { vehicle: vehicleFilter(unitIds) };
     case 'Suggestion':
       // Frente gravada no envio (a da placa naquele momento).

@@ -1,0 +1,84 @@
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ReportQueryDto } from '../dashboard/report-period';
+import { MAX_PLACE_LENGTH, ROUTE_KINDS } from './route-rules';
+
+const MAX_KM = 9_999_999;
+
+/** Um trecho da rota (ida ou volta). Aberto (sem chegada) ao sair; fechado ao chegar. O app reenvia o mesmo clientId. */
+export class RouteLegDto {
+  /** UUID gerado no celular: o envio pode se repetir sem duplicar. */
+  @IsUUID('all', { message: 'Identificador do trecho inválido.' })
+  clientId: string;
+
+  /** Agrupa a ida e a volta da mesma viagem. */
+  @IsUUID('all', { message: 'Identificador da viagem inválido.' })
+  tripId: string;
+
+  @IsUUID('all', { message: 'Veículo inválido.' })
+  vehicleId: string;
+
+  @IsIn(ROUTE_KINDS, { message: 'O trecho precisa ser IDA ou VOLTA.' })
+  kind: (typeof ROUTE_KINDS)[number];
+
+  /** Ponto de partida (obrigatório na volta). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_PLACE_LENGTH * 2)
+  originName?: string;
+
+  /** Destino (obrigatório na ida). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_PLACE_LENGTH * 2)
+  destinationName?: string;
+
+  @IsInt({ message: 'Informe o km inicial (número inteiro).' })
+  @Min(0, { message: 'O km inicial não pode ser negativo.' })
+  @Max(MAX_KM, { message: 'O km inicial está alto demais. Confira o número.' })
+  startKm: number;
+
+  @IsOptional()
+  @IsInt({ message: 'Informe o km de chegada (número inteiro).' })
+  @Min(0, { message: 'O km de chegada não pode ser negativo.' })
+  @Max(MAX_KM, { message: 'O km de chegada está alto demais. Confira o número.' })
+  endKm?: number;
+
+  @IsDateString({}, { message: 'Informe a data e hora de início.' })
+  startedAt: string;
+
+  @IsOptional()
+  @IsDateString({}, { message: 'Data e hora de chegada inválidas.' })
+  endedAt?: string;
+}
+
+export class SyncRouteLegsDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => RouteLegDto)
+  legs: RouteLegDto[];
+}
+
+/** Relatório de km rodados: o período e a frente seguem os outros relatórios. */
+export class RouteReportQueryDto extends ReportQueryDto {
+  @IsOptional()
+  @IsUUID('all', { message: 'Motorista inválido.' })
+  driverId?: string;
+
+  @IsOptional()
+  @IsUUID('all', { message: 'Veículo inválido.' })
+  vehicleId?: string;
+
+  /** Trechos "em andamento" (sem chegada), concluídos ou todos. */
+  @IsOptional()
+  @IsIn(['ALL', 'OPEN', 'DONE'], { message: 'Situação inválida. Use ALL, OPEN ou DONE.' })
+  status?: 'ALL' | 'OPEN' | 'DONE';
+
+  /** Parte do nome do destino ou do ponto de partida. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_PLACE_LENGTH)
+  place?: string;
+}

@@ -1,0 +1,312 @@
+import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { ClsService } from 'nestjs-cls';
+import { resolveReportRange } from '../dashboard/report-period';
+import { dashboardTimeZone, startOfDayInTimeZone } from '../dashboard/time-zone';
+import { PrismaService } from '../prisma/prisma.service';
+import { RouteLegDto, RouteReportQueryDto } from './route.dto';
+import { cleanPlace, kmDriven, legMaxKm, legProblem, localDay, routeLabel } from './route-rules';
+
+export interface RouteUser {
+  id: string;
+  tenantId: string;
+  role: string;
+}
+
+export type SaveLegResult = { status: 'CREATED' | 'UPDATED' | 'DUPLICATE'; clientId: string; legId: string; kmDriven: number | null };
+export type SyncLegResult =
+  | SaveLegResult
+  | { status: 'REJECTED'; clientId: string; message: string } // erro de dados: não adianta reenviar
+  | { status: 'RETRY'; clientId: string; message: string }; // falha temporária: o app deve tentar de novo
+
+/** Linhas do relatório de uma vez. Acima disso, o relatório avisa que foi cortado e pede um período menor. */
+export const MAX_REPORT_ROWS = 5000;
+const TRANSACTION = { maxWait: 10_000, timeout: 20_000 } as const;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+@Injectable()
+export class RouteService {
+  private readonly logger = new Logger(RouteService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cls: ClsService,
+  ) {}
+
+  /**
+   * Grava um trecho pelo clientId. Primeiro envio cria (trecho aberto ou já fechado); um segundo envio do
+   * mesmo trecho aberto, agora com a chegada, fecha. Reenvio de trecho já gravado não muda nada (DUPLICATE).
+   * O km do veículo sobe para o maior km informado, como na inspeção.
+   */
+  async save(dto: RouteLegDto, user: RouteUser): Promise<SaveLegResult> {
+    const startedAt = new Date(dto.startedAt);
+    const endedAt = dto.endedAt ? new Date(dto.endedAt) : null;
+    const input = { kind: dto.kind, originName: dto.originName, destinationName: dto.destinationName, startKm: dto.startKm, endKm: dto.endKm ?? null, startedAt, endedAt };
+    const problem = legProblem(input, new Date());
+    if (problem) throw new BadRequestException(problem);
+
+    const tenantId = this.requireTenant();
+    const driverId = await this.ownDriverId(user);
+
+    const existing = await this.prisma.routeLeg.findFirst({ where: { tenantId, clientId: dto.clientId } });
+    if (existing) return this.closeExisting(existing, dto, driverId, endedAt);
+
+    const vehicle = await this.prisma.vehicle.findFirst({ where: { id: dto.vehicleId, isActive: true }, select: { id: true } });
+    if (!vehicle) throw new NotFoundException('Veículo não encontrado ou inativo.');
+
+    try {
+      const leg = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.routeLeg.create({
+          data: {
+            tenantId,
+            vehicleId: vehicle.id,
+            driverId,
+            clientId: dto.clientId,
+            tripId: dto.tripId,
+            kind: dto.kind,
+            originName: cleanPlace(dto.originName),
+            destinationName: cleanPlace(dto.destinationName),
+            startKm: dto.startKm,
+            endKm: input.endKm,
+            startedAt,
+            endedAt,
+          },
+        });
+        await this.raiseMileage(tx, vehicle.id, legMaxKm(input));
+        return created;
+      }, TRANSACTION);
+      return { status: 'CREATED', clientId: dto.clientId, legId: leg.id, kmDriven: kmDriven(leg) };
+    } catch (error) {
+      // Dois envios simultâneos do mesmo clientId: o segundo esbarra no índice único.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const duplicate = await this.prisma.routeLeg.findFirst({ where: { tenantId, clientId: dto.clientId } });
+        if (duplicate) return { status: 'DUPLICATE', clientId: dto.clientId, legId: duplicate.id, kmDriven: kmDriven(duplicate) };
+      }
+      throw error;
+    }
+  }
+
+  /** Trecho que já existe: fecha se estava aberto e agora chegou a chegada; senão, é reenvio. */
+  private async closeExisting(
+    existing: { id: string; driverId: string; vehicleId: string; startKm: number; endKm: number | null },
+    dto: RouteLegDto,
+    driverId: string,
+    endedAt: Date | null,
+  ): Promise<SaveLegResult> {
+    if (existing.driverId !== driverId) throw new ForbiddenException('Este trecho pertence a outro motorista.');
+    const duplicate: SaveLegResult = { status: 'DUPLICATE', clientId: dto.clientId, legId: existing.id, kmDriven: kmDriven(existing) };
+    if (existing.endKm != null || dto.endKm == null || !endedAt) return duplicate;
+    if (dto.endKm < existing.startKm) throw new BadRequestException('O km de chegada não pode ser menor que o km inicial.');
+
+    const endKm = dto.endKm;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.routeLeg.update({ where: { id: existing.id }, data: { endKm, endedAt } });
+      await this.raiseMileage(tx, existing.vehicleId, endKm);
+    }, TRANSACTION);
+    return { status: 'UPDATED', clientId: dto.clientId, legId: existing.id, kmDriven: endKm - existing.startKm };
+  }
+
+  /** Processa um lote vindo do app, na ordem. Cada item é independente: um erro não derruba os demais. */
+  async sync(legs: RouteLegDto[], user: RouteUser): Promise<SyncLegResult[]> {
+    const results: SyncLegResult[] = [];
+    for (const leg of legs) {
+      try {
+        results.push(await this.save(leg, user));
+      } catch (error) {
+        if (error instanceof HttpException && error.getStatus() < 500) {
+          results.push({ status: 'REJECTED', clientId: leg.clientId, message: messageOf(error) });
+        } else {
+          this.logger.error(`Falha ao sincronizar o trecho ${leg.clientId}`, error as Error);
+          results.push({ status: 'RETRY', clientId: leg.clientId, message: 'Erro temporário no servidor.' });
+        }
+      }
+    }
+    return results;
+  }
+
+  /** Trechos em andamento do próprio motorista, do mais recente ao mais antigo. */
+  async open(user: RouteUser) {
+    const driverId = await this.ownDriverId(user);
+    const legs = await this.prisma.routeLeg.findMany({
+      where: { driverId, endedAt: null },
+      orderBy: { startedAt: 'desc' },
+      take: 5,
+      include: { vehicle: { select: { id: true, plate: true, prefix: true } } },
+    });
+    return legs.map((leg) => ({ ...leg, routeLabel: routeLabel(leg) }));
+  }
+
+  /**
+   * Relatório de km rodados: um trecho por linha, com o motorista completo e se ele fez o checklist daquele
+   * veículo no dia (no fuso da empresa), mais o total da viagem, o resumo e o total por motorista.
+   */
+  async report(query: RouteReportQueryDto) {
+    const timeZone = dashboardTimeZone();
+    const range = resolveReportRange(query, new Date(), timeZone);
+    const place = cleanPlace(query.place);
+    const where: Prisma.RouteLegWhereInput = {
+      ...(range.from || range.to ? { startedAt: { ...(range.from ? { gte: range.from } : {}), ...(range.to ? { lt: range.to } : {}) } } : {}),
+      ...(query.driverId ? { driverId: query.driverId } : {}),
+      ...(query.vehicleId ? { vehicleId: query.vehicleId } : {}),
+      ...(query.unitId ? { vehicle: { fleet: { unitId: query.unitId } } } : {}),
+      ...(query.status === 'OPEN' ? { endedAt: null } : query.status === 'DONE' ? { endedAt: { not: null } } : {}),
+      ...(place ? { OR: [{ originName: { contains: place, mode: 'insensitive' } }, { destinationName: { contains: place, mode: 'insensitive' } }] } : {}),
+    };
+
+    const found = await this.prisma.routeLeg.findMany({
+      where,
+      orderBy: [{ startedAt: 'asc' }, { createdAt: 'asc' }],
+      take: MAX_REPORT_ROWS + 1,
+      include: {
+        vehicle: { select: { id: true, plate: true, prefix: true } },
+        driver: { select: { id: true, name: true, matricula: true, jobTitle: true, departmentName: true, admissionDate: true, supervisor: { select: { name: true } } } },
+      },
+    });
+    const truncated = found.length > MAX_REPORT_ROWS;
+    const legs = truncated ? found.slice(0, MAX_REPORT_ROWS) : found;
+
+    const checklistAt = await this.checklistDays(legs, timeZone);
+
+    // Total da viagem: soma dos trechos já encerrados com o mesmo tripId (dentro do que o relatório trouxe).
+    const tripKm = new Map<string, number>();
+    for (const leg of legs) {
+      const km = kmDriven(leg);
+      if (km != null) tripKm.set(leg.tripId, (tripKm.get(leg.tripId) ?? 0) + km);
+    }
+
+    const rows = legs.map((leg) => {
+      const day = localDay(leg.startedAt, timeZone);
+      const at = checklistAt.get(`${leg.driverId}|${leg.vehicleId}|${day}`) ?? null;
+      return {
+        id: leg.id,
+        tripId: leg.tripId,
+        kind: leg.kind,
+        routeLabel: routeLabel(leg),
+        originName: leg.originName,
+        destinationName: leg.destinationName,
+        day,
+        startedAt: leg.startedAt,
+        endedAt: leg.endedAt,
+        startKm: leg.startKm,
+        endKm: leg.endKm,
+        kmDriven: kmDriven(leg),
+        tripKm: tripKm.get(leg.tripId) ?? null,
+        status: leg.endedAt ? ('DONE' as const) : ('OPEN' as const),
+        vehicle: leg.vehicle,
+        driver: {
+          id: leg.driver.id,
+          name: leg.driver.name,
+          matricula: leg.driver.matricula,
+          jobTitle: leg.driver.jobTitle,
+          departmentName: leg.driver.departmentName,
+          supervisorName: leg.driver.supervisor?.name ?? null,
+          admissionDate: leg.driver.admissionDate,
+        },
+        checklist: { done: at != null, at },
+      };
+    });
+
+    return { period: { from: range.from, to: range.to, timeZone }, truncated, maxRows: MAX_REPORT_ROWS, summary: summarize(rows), byDriver: byDriver(rows), rows };
+  }
+
+  /** Quando cada motorista concluiu checklist de cada veículo em cada dia: chave "motorista|veículo|AAAA-MM-DD". */
+  private async checklistDays(legs: { driverId: string; vehicleId: string; startedAt: Date }[], timeZone: string): Promise<Map<string, Date>> {
+    const found = new Map<string, Date>();
+    if (legs.length === 0) return found;
+    const times = legs.map((leg) => leg.startedAt.getTime());
+    const from = startOfDayInTimeZone(new Date(Math.min(...times)), timeZone);
+    // Dia seguinte ao último trecho, com folga para o horário de verão.
+    const to = new Date(startOfDayInTimeZone(new Date(Math.max(...times)), timeZone).getTime() + DAY_MS * 1.5);
+    const checklists = await this.prisma.checklist.findMany({
+      where: {
+        driverId: { in: [...new Set(legs.map((leg) => leg.driverId))] },
+        vehicleId: { in: [...new Set(legs.map((leg) => leg.vehicleId))] },
+        completedAt: { gte: from, lt: to },
+      },
+      select: { driverId: true, vehicleId: true, completedAt: true },
+      orderBy: { completedAt: 'asc' },
+    });
+    for (const checklist of checklists) {
+      if (!checklist.completedAt) continue;
+      const key = `${checklist.driverId}|${checklist.vehicleId}|${localDay(checklist.completedAt, timeZone)}`;
+      if (!found.has(key)) found.set(key, checklist.completedAt); // o primeiro do dia
+    }
+    return found;
+  }
+
+  /** O km do veículo só sobe (mesma regra da inspeção). */
+  private raiseMileage(tx: Pick<PrismaService, 'vehicle'>, vehicleId: string, km: number) {
+    return tx.vehicle.updateMany({ where: { id: vehicleId, mileage: { lt: km } }, data: { mileage: km } });
+  }
+
+  private async ownDriverId(user: RouteUser): Promise<string> {
+    const account = await this.prisma.user.findFirst({ where: { id: user.id }, select: { employeeId: true } });
+    if (!account?.employeeId) {
+      throw new BadRequestException('Seu usuário não está vinculado a um funcionário. Peça ao gestor para fazer o vínculo.');
+    }
+    const employee = await this.prisma.employee.findFirst({ where: { id: account.employeeId, isActive: true }, select: { id: true } });
+    if (!employee) throw new ForbiddenException('Seu cadastro de colaborador está inativo. Procure o gestor.');
+    return employee.id;
+  }
+
+  private requireTenant(): string {
+    const tenantId = this.cls.get('tenantId');
+    if (!tenantId) throw new ForbiddenException('Contexto de empresa ausente.');
+    return tenantId;
+  }
+}
+
+type Row = {
+  kmDriven: number | null;
+  tripId: string;
+  day: string;
+  status: 'OPEN' | 'DONE';
+  vehicle: { id: string };
+  driver: { id: string; name: string; matricula: string | null; jobTitle: string | null; departmentName: string | null; supervisorName: string | null };
+  checklist: { done: boolean };
+};
+
+/** Dias de rota sem checklist: um por motorista, veículo e dia (não por trecho). */
+function missingChecklistDays(rows: Row[]): number {
+  return new Set(rows.filter((row) => !row.checklist.done).map((row) => `${row.driver.id}|${row.vehicle.id}|${row.day}`)).size;
+}
+
+function summarize(rows: Row[]) {
+  return {
+    legs: rows.length,
+    openLegs: rows.filter((row) => row.status === 'OPEN').length,
+    kmDriven: rows.reduce((total, row) => total + (row.kmDriven ?? 0), 0),
+    trips: new Set(rows.map((row) => row.tripId)).size,
+    drivers: new Set(rows.map((row) => row.driver.id)).size,
+    daysWithoutChecklist: missingChecklistDays(rows),
+  };
+}
+
+/** Total por motorista, de quem rodou mais para quem rodou menos. */
+function byDriver(rows: Row[]) {
+  const groups = new Map<string, Row[]>();
+  for (const row of rows) groups.set(row.driver.id, [...(groups.get(row.driver.id) ?? []), row]);
+  return [...groups.values()]
+    .map((list) => ({
+      driverId: list[0].driver.id,
+      name: list[0].driver.name,
+      matricula: list[0].driver.matricula,
+      jobTitle: list[0].driver.jobTitle,
+      departmentName: list[0].driver.departmentName,
+      supervisorName: list[0].driver.supervisorName,
+      legs: list.length,
+      openLegs: list.filter((row) => row.status === 'OPEN').length,
+      trips: new Set(list.map((row) => row.tripId)).size,
+      kmDriven: list.reduce((total, row) => total + (row.kmDriven ?? 0), 0),
+      daysWithRoute: new Set(list.map((row) => row.day)).size,
+      daysWithoutChecklist: missingChecklistDays(list),
+    }))
+    .sort((a, b) => b.kmDriven - a.kmDriven || a.name.localeCompare(b.name));
+}
+
+function messageOf(error: HttpException): string {
+  const response = error.getResponse();
+  if (typeof response === 'string') return response;
+  const message = (response as { message?: string | string[] }).message;
+  return Array.isArray(message) ? message.join(' ') : message ?? error.message;
+}
