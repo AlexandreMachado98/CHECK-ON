@@ -70,7 +70,7 @@ export function KmDashboard() {
   const empty = !loading && !error && (data?.totals.legs ?? 0) === 0;
 
   return (
-    <Card className="mt-6 shadow-sm">
+    <Card className="shadow-sm">
       <CardContent className="p-4 sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
