@@ -230,3 +230,54 @@ data class PhotoResponse(val photoUrl: String)
 /** Última inspeção de um veículo: quando foi concluída e por quem. */
 @Serializable
 data class LastInspection(val completedAt: String, val driverName: String? = null)
+
+/**
+ * Trecho de uma rota (ida ou volta) como o app guarda. A ida e a volta da mesma viagem têm o mesmo [tripId].
+ * [synced]: o servidor já tem o trecho neste estado. [error]: o servidor recusou (o motivo para o motorista ler).
+ */
+@Serializable
+data class RouteLeg(
+    val clientId: String,
+    val tripId: String,
+    val vehicleId: String,
+    val vehicleLabel: String,
+    /** IDA ou VOLTA. */
+    val kind: String,
+    /** Ponto de partida (volta). */
+    val originName: String? = null,
+    /** Destino (ida). */
+    val destinationName: String? = null,
+    val startKm: Int,
+    /** Momento da saída (ISO, UTC). */
+    val startedAt: String,
+    /** Vazios enquanto o trecho está em andamento. */
+    val endKm: Int? = null,
+    val endedAt: String? = null,
+    val synced: Boolean = false,
+    val error: String? = null,
+)
+
+/** Trecho como a API recebe em /routes/sync. */
+@Serializable
+data class RouteLegPayload(
+    val clientId: String,
+    val tripId: String,
+    val vehicleId: String,
+    val kind: String,
+    val originName: String? = null,
+    val destinationName: String? = null,
+    val startKm: Int,
+    val endKm: Int? = null,
+    val startedAt: String,
+    val endedAt: String? = null,
+)
+
+@Serializable
+data class RouteSyncRequest(val legs: List<RouteLegPayload>)
+
+/** CREATED, UPDATED, DUPLICATE (o servidor já tem), REJECTED (dado inválido) ou RETRY (falha temporária). */
+@Serializable
+data class RouteSyncResult(val status: String, val clientId: String, val message: String? = null)
+
+@Serializable
+data class RouteSyncResponse(val results: List<RouteSyncResult> = emptyList())

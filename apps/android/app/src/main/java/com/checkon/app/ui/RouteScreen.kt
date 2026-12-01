@@ -1,0 +1,322 @@
+package com.checkon.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.checkon.app.data.RouteLeg
+import com.checkon.app.data.RouteRules
+import com.checkon.app.data.Rules
+import com.checkon.app.data.Vehicle
+import kotlinx.coroutines.launch
+import java.text.Normalizer
+import java.time.Instant
+
+private const val NO_SPACE = "O celular está sem espaço para guardar a rota. Libere espaço (fotos e vídeos antigos) e tente de novo."
+
+/** Atalho da tela inicial: iniciar a rota ou voltar para a que está em andamento. */
+@Composable
+fun RouteHomeCard(legs: List<RouteLeg>, enabled: Boolean, onClick: () -> Unit) {
+    when (val state = RouteRules.state(legs)) {
+        is RouteRules.State.Idle -> SecondaryButton("Iniciar rota", icon = Icons.Filled.Place, enabled = enabled, onClick = onClick)
+        is RouteRules.State.InProgress -> AppCard(accent = Palette.Primary, onClick = onClick) {
+            IconRow(Icons.Filled.Place, Palette.Primary) {
+                Column {
+                    Text(if (state.leg.kind == RouteRules.IDA) "Rota em andamento (ida)" else "Rota em andamento (volta)", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Muted("${RouteRules.label(state.leg)} · saída ${Rules.formatKm(state.leg.startKm)} · ${state.leg.vehicleLabel}")
+                    Muted("Toque para informar a chegada.")
+                }
+            }
+        }
+        is RouteRules.State.AwaitingReturn -> AppCard(accent = Palette.Warning, onClick = onClick) {
+            IconRow(Icons.Filled.Place, Palette.Warning) {
+                Column {
+                    Text("Chegada registrada", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Muted("${state.ida.destinationName ?: "Destino"} · ${Rules.formatKm(state.ida.endKm ?: state.ida.startKm)}")
+                    Muted("Toque para iniciar a volta.")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Rota: o motorista informa o destino e o km ao sair, o km ao chegar, o ponto de partida e o km ao voltar
+ * e o km ao concluir. Funciona sem internet: o trecho fica no celular e é enviado quando houver sinal.
+ */
+@Composable
+fun RouteScreen(vm: AppViewModel) {
+    val legs by vm.routes.collectAsState()
+    val bootstrap by vm.bootstrap.collectAsState()
+    val vehicles = bootstrap?.vehicles ?: emptyList()
+    val state = RouteRules.state(legs)
+    var newRoute by rememberSaveable { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    var pickedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var saveError by remember { mutableStateOf<String?>(null) }
+    val last = legs.lastOrNull()
+
+    suspend fun save(leg: RouteLeg) {
+        saveError = if (vm.saveLeg(leg)) null else NO_SPACE
+        if (saveError == null) {
+            newRoute = false
+            pickedId = null
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding).imePadding(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        saveError?.let { Banner("Não foi possível guardar", it, Tone.Danger) }
+        if (last?.error != null) {
+            Banner("O servidor recusou o trecho", last.error, Tone.Danger)
+            SecondaryButton("Descartar este trecho", onClick = { vm.discardLeg(last.clientId) })
+        } else if (last != null && !last.synced) {
+            Banner("Guardado no celular", "Este trecho será enviado quando houver internet.", Tone.Info)
+        }
+
+        when (state) {
+            is RouteRules.State.Idle -> {
+                RouteRules.lastTripSummary(legs)?.let { Banner("Rota concluída", it, Tone.Success) }
+                NewIdaForm(
+                    vehicles = vehicles,
+                    initialVehicleId = pickedId ?: last?.vehicleId,
+                    onPick = { picking = true },
+                    pickedVehicle = vehicles.firstOrNull { it.id == (pickedId ?: last?.vehicleId) },
+                    onStart = { vehicle, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now())) },
+                )
+            }
+            is RouteRules.State.AwaitingReturn -> {
+                if (newRoute) {
+                    NewIdaForm(
+                        vehicles = vehicles,
+                        initialVehicleId = pickedId ?: state.ida.vehicleId,
+                        onPick = { picking = true },
+                        pickedVehicle = vehicles.firstOrNull { it.id == (pickedId ?: state.ida.vehicleId) },
+                        onStart = { vehicle, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now())) },
+                    )
+                    SecondaryButton("Voltar para a volta", onClick = { newRoute = false })
+                } else {
+                    val arrival = state.ida.endKm ?: state.ida.startKm
+                    LegForm(
+                        formKey = "volta-${state.ida.clientId}",
+                        title = "Iniciar a volta",
+                        subtitle = "${state.ida.vehicleLabel} · chegou em ${state.ida.destinationName ?: "destino"} com ${Rules.formatKm(arrival)}.",
+                        placeLabel = "Ponto de partida",
+                        placeInitial = state.ida.destinationName ?: "",
+                        placeWhat = "o ponto de partida",
+                        kmLabel = "Km inicial da volta",
+                        kmInitial = arrival.toString(),
+                        lastKm = arrival,
+                        minKm = null,
+                        button = "Iniciar volta",
+                        onSubmit = { place, km -> save(RouteRules.startVolta(state.ida, place, km, Instant.now())) },
+                    )
+                    SecondaryButton("Fazer uma nova rota", onClick = { newRoute = true })
+                }
+            }
+            is RouteRules.State.InProgress -> {
+                val leg = state.leg
+                val isIda = leg.kind == RouteRules.IDA
+                LegForm(
+                    formKey = "fim-${leg.clientId}",
+                    title = if (isIda) "Rota em andamento (ida)" else "Rota em andamento (volta)",
+                    subtitle = "${RouteRules.label(leg)} · ${leg.vehicleLabel} · saída ${Rules.formatKm(leg.startKm)} em ${formatDateTime(leg.startedAt)}.",
+                    placeLabel = null,
+                    placeInitial = "",
+                    placeWhat = "",
+                    kmLabel = if (isIda) "Km de chegada" else "Km final da volta",
+                    kmInitial = "",
+                    lastKm = 0,
+                    minKm = leg.startKm,
+                    button = if (isIda) "Cheguei ao destino" else "Concluir a rota",
+                    onSubmit = { _, km -> save(RouteRules.finish(leg, km, Instant.now())) },
+                )
+            }
+        }
+    }
+
+    if (picking) {
+        VehiclePickerDialog(vehicles, onPick = { pickedId = it.id; picking = false }, onDismiss = { picking = false })
+    }
+}
+
+/** Começo de uma rota: veículo, destino e km inicial. */
+@Composable
+private fun NewIdaForm(
+    vehicles: List<Vehicle>,
+    initialVehicleId: String?,
+    pickedVehicle: Vehicle?,
+    onPick: () -> Unit,
+    onStart: suspend (Vehicle, String, Int) -> Unit,
+) {
+    var missingVehicle by remember { mutableStateOf(false) }
+    AppCard(accent = if (missingVehicle && pickedVehicle == null) Palette.Danger else null) {
+        Text("Veículo", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Palette.Text)
+        Muted(pickedVehicle?.let { "${it.label}${if (it.description.isNotBlank()) " · ${it.description}" else ""}" } ?: if (vehicles.isEmpty()) "Os veículos ainda não foram baixados. Volte à tela inicial e atualize." else "Escolha o veículo da rota.")
+        SecondaryButton(if (pickedVehicle == null) "Escolher veículo" else "Trocar veículo", onClick = onPick, enabled = vehicles.isNotEmpty())
+        if (missingVehicle && pickedVehicle == null) Text("Escolha o veículo.", color = Palette.Danger, fontSize = 13.sp)
+    }
+    LegForm(
+        formKey = "ida-${initialVehicleId ?: "nenhum"}",
+        title = "Nova rota",
+        subtitle = "Informe o destino e o km do painel ao sair.",
+        placeLabel = "Destino",
+        placeInitial = "",
+        placeWhat = "o nome do destino",
+        kmLabel = "Km inicial",
+        kmInitial = "",
+        lastKm = pickedVehicle?.mileage ?: 0,
+        minKm = null,
+        button = "Iniciar rota",
+        beforeSubmit = {
+            missingVehicle = pickedVehicle == null
+            pickedVehicle != null
+        },
+        onSubmit = { place, km -> pickedVehicle?.let { onStart(it, place, km) } },
+    )
+}
+
+/**
+ * Formulário de um passo da rota: o nome do lugar (opcional) e o km. O km menor que o último registro só
+ * avisa; o km de chegada menor que o de saída ([minKm]) não deixa seguir.
+ */
+@Composable
+private fun LegForm(
+    formKey: String,
+    title: String,
+    subtitle: String,
+    placeLabel: String?,
+    placeInitial: String,
+    placeWhat: String,
+    kmLabel: String,
+    kmInitial: String,
+    lastKm: Int,
+    minKm: Int?,
+    button: String,
+    beforeSubmit: () -> Boolean = { true },
+    onSubmit: suspend (place: String, km: Int) -> Unit,
+) {
+    var place by rememberSaveable(formKey) { mutableStateOf(placeInitial) }
+    var kmText by rememberSaveable(formKey) { mutableStateOf(kmInitial) }
+    var tried by remember(formKey) { mutableStateOf(false) }
+    var busy by remember(formKey) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val km = Rules.parseKm(kmText)
+    val placeError = if (placeLabel != null) RouteRules.placeProblem(place, placeWhat) else null
+    val kmError = when {
+        kmText.isNotBlank() && km == null -> "Digite só números, até 7 dígitos."
+        minKm != null -> if (km == null) "Informe o km." else RouteRules.endKmProblem(minKm, km)
+        km == null -> "Informe o km do painel."
+        else -> null
+    }
+    val warning = Rules.kmWarning(km, lastKm)
+
+    AppCard(accent = if (tried && (placeError != null || kmError != null)) Palette.Danger else Palette.Primary) {
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Text)
+        Muted(subtitle)
+        if (placeLabel != null) {
+            OutlinedTextField(
+                value = place,
+                onValueChange = { place = it.take(RouteRules.MAX_PLACE) },
+                label = { Text(placeLabel) },
+                singleLine = true,
+                isError = tried && placeError != null,
+                supportingText = { if (tried && placeError != null) Text(placeError) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        OutlinedTextField(
+            value = kmText,
+            onValueChange = { typed -> kmText = typed.filter { it.isDigit() || it == '.' }.take(9) },
+            label = { Text(kmLabel) },
+            suffix = { Text("km") },
+            singleLine = true,
+            isError = (tried || (minKm != null && km != null)) && kmError != null,
+            supportingText = {
+                when {
+                    (tried || (minKm != null && km != null)) && kmError != null -> Text(kmError)
+                    warning != null -> Text("Atenção: $warning", color = Palette.Text)
+                    lastKm > 0 -> Text("Último registro do veículo: ${Rules.formatKm(lastKm)}.")
+                }
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        PrimaryButton(
+            button,
+            loading = busy,
+            enabled = !busy,
+            onClick = {
+                tried = true
+                val allowed = beforeSubmit()
+                if (!allowed || placeError != null || kmError != null || km == null) return@PrimaryButton
+                busy = true
+                scope.launch {
+                    try {
+                        onSubmit(RouteRules.cleanPlace(place) ?: "", km)
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+        )
+    }
+}
+
+/** Lista de veículos para escolher, com busca por placa, prefixo ou modelo (sem acento). */
+@Composable
+private fun VehiclePickerDialog(vehicles: List<Vehicle>, onPick: (Vehicle) -> Unit, onDismiss: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val needle = plain(query)
+    val shown = vehicles.filter { needle.isEmpty() || plain("${it.label} ${it.description}").contains(needle) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Escolher veículo") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Buscar placa, prefixo ou modelo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    if (shown.isEmpty()) Muted("Nenhum veículo encontrado.")
+                    shown.take(60).forEach { vehicle ->
+                        TextButton(onClick = { onPick(vehicle) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("${vehicle.label}${if (vehicle.description.isNotBlank()) " · ${vehicle.description}" else ""}", color = Palette.Text)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+private fun plain(text: String): String =
+    Normalizer.normalize(text, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().trim()

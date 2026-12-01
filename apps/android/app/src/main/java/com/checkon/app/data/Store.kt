@@ -97,6 +97,18 @@ class LocalStore(context: Context) {
         next
     }
 
+    private val routesSerializer = ListSerializer(RouteLeg.serializer())
+    suspend fun readRoutes(userId: String): List<RouteLeg> = lock.withLock { read(file(userId, "routes.json"), routesSerializer) ?: emptyList() }
+
+    /** Alteração dos trechos da rota com exclusividade (salvar e enviar não se atropelam). */
+    suspend fun updateRoutes(userId: String, change: (List<RouteLeg>) -> List<RouteLeg>): List<RouteLeg> =
+        lock.withLock {
+            val f = file(userId, "routes.json")
+            val next = change(read(f, routesSerializer) ?: emptyList())
+            write(f, routesSerializer, next)
+            next
+        }
+
     private val queueSerializer = ListSerializer(QueuedInspection.serializer())
     suspend fun readQueue(userId: String): List<QueuedInspection> = lock.withLock { read(file(userId, "outbox.json"), queueSerializer) ?: emptyList() }
 

@@ -1,0 +1,145 @@
+package com.checkon.app.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+
+class RouteRulesTest {
+    private val now = Instant.parse("2026-12-01T12:00:00Z")
+    private val vehicle = Vehicle(id = "v1", plate = "ABC1D23", prefix = "P-1")
+
+    private fun ida(id: String = "c1", trip: String = "t1", endKm: Int? = null) =
+        RouteRules.startIda(vehicle, "  Pátio   Sul ", 1000, now, clientId = id, tripId = trip).let {
+            if (endKm == null) it else RouteRules.finish(it, endKm, now)
+        }
+
+    private fun volta(of: RouteLeg, id: String = "c2", endKm: Int? = null) =
+        RouteRules.startVolta(of, " Pátio Sul", of.endKm ?: of.startKm, now, clientId = id).let {
+            if (endKm == null) it else RouteRules.finish(it, endKm, now)
+        }
+
+    @Test fun `sem trechos ou com a volta concluida a pessoa esta livre`() {
+        assertEquals(RouteRules.State.Idle, RouteRules.state(emptyList()))
+        val done = ida(endKm = 1042).let { listOf(it, volta(it, endKm = 1090)) }
+        assertEquals(RouteRules.State.Idle, RouteRules.state(done))
+    }
+
+    @Test fun `trecho aberto esta em andamento e ida concluida espera a volta`() {
+        val open = ida()
+        assertEquals(RouteRules.State.InProgress(open), RouteRules.state(listOf(open)))
+        val closed = ida(endKm = 1042)
+        assertEquals(RouteRules.State.AwaitingReturn(closed), RouteRules.state(listOf(closed)))
+        val returning = volta(closed)
+        assertEquals(RouteRules.State.InProgress(returning), RouteRules.state(listOf(closed, returning)))
+    }
+
+    @Test fun `ida e volta sao da mesma viagem e do mesmo veiculo, com o nome do lugar limpo`() {
+        val i = ida(endKm = 1042)
+        val v = volta(i)
+        assertEquals("Pátio Sul", i.destinationName)
+        assertEquals("Pátio Sul", v.originName)
+        assertEquals(i.tripId, v.tripId)
+        assertEquals(i.vehicleId, v.vehicleId)
+        assertEquals(1042, v.startKm)
+        assertEquals("Para Pátio Sul", RouteRules.label(i))
+        assertEquals("De Pátio Sul", RouteRules.label(v))
+    }
+
+    @Test fun `nome do lugar vazio nao serve`() {
+        assertNull(RouteRules.cleanPlace("   "))
+        assertEquals("Informe o nome do destino.", RouteRules.placeProblem("  ", "o nome do destino"))
+        assertNull(RouteRules.placeProblem("Porto", "o nome do destino"))
+        assertEquals(RouteRules.MAX_PLACE, RouteRules.cleanPlace("x".repeat(500))!!.length)
+    }
+
+    @Test fun `km de chegada nao pode ser menor que o de saida`() {
+        assertEquals("Informe o km de chegada.", RouteRules.endKmProblem(1000, null))
+        assertTrue(RouteRules.endKmProblem(1000, 999)!!.startsWith("O km de chegada não pode ser menor que o km inicial"))
+        assertNull(RouteRules.endKmProblem(1000, 1000)) // 0 km rodado e valido
+        assertNull(RouteRules.endKmProblem(1000, 1042))
+    }
+
+    @Test fun `km rodados so existem com o trecho encerrado`() {
+        assertNull(RouteRules.km(ida()))
+        assertEquals(42, RouteRules.km(ida(endKm = 1042)))
+    }
+
+    @Test fun `grava no lugar do mesmo trecho ou no fim`() {
+        val a = ida("a")
+        val b = ida("b")
+        val closedA = RouteRules.finish(a, 1050, now)
+        assertEquals(listOf(closedA, b), RouteRules.upsert(listOf(a, b), closedA))
+        assertEquals(listOf(a, b), RouteRules.upsert(listOf(a), b))
+    }
+
+    @Test fun `so envia o que o servidor ainda nao tem e nao recusou`() {
+        val pendente = ida("p")
+        val enviado = ida("e").copy(synced = true)
+        val recusado = ida("r").copy(error = "Veículo inativo")
+        assertEquals(listOf("p"), RouteRules.pending(listOf(pendente, enviado, recusado)).map { it.clientId })
+    }
+
+    @Test fun `resultado do envio marca como enviado, recusado ou deixa pendente`() {
+        val a = ida("a")
+        val b = ida("b")
+        val c = ida("c")
+        val sent = listOf(a, b, c).map(RouteRules::payload)
+        val results = listOf(
+            RouteSyncResult("CREATED", "a"),
+            RouteSyncResult("REJECTED", "b", "Veículo não encontrado ou inativo."),
+            RouteSyncResult("RETRY", "c", "Erro temporário no servidor."),
+        )
+        val out = RouteRules.applyResults(listOf(a, b, c), sent, results)
+        assertTrue(out[0].synced)
+        assertFalse(out[1].synced)
+        assertEquals("Veículo não encontrado ou inativo.", out[1].error)
+        assertFalse(out[2].synced)
+        assertNull(out[2].error)
+    }
+
+    @Test fun `trecho que mudou durante o envio continua pendente`() {
+        val open = ida("a")
+        val sent = listOf(RouteRules.payload(open))
+        val closedMeanwhile = RouteRules.finish(open, 1042, now) // a chegada foi informada enquanto enviava
+        val out = RouteRules.applyResults(listOf(closedMeanwhile), sent, listOf(RouteSyncResult("CREATED", "a")))
+        assertFalse(out[0].synced)
+        assertEquals(1042, out[0].endKm)
+        // No envio seguinte, o servidor responde UPDATED e agora bate.
+        val out2 = RouteRules.applyResults(out, listOf(RouteRules.payload(closedMeanwhile)), listOf(RouteSyncResult("UPDATED", "a")))
+        assertTrue(out2[0].synced)
+    }
+
+    @Test fun `duplicado conta como enviado`() {
+        val a = ida("a", endKm = 1042)
+        val out = RouteRules.applyResults(listOf(a), listOf(RouteRules.payload(a)), listOf(RouteSyncResult("DUPLICATE", "a")))
+        assertTrue(out[0].synced)
+    }
+
+    @Test fun `limpeza guarda os nao enviados, os recusados e so os ultimos enviados`() {
+        val synced = (1..25).map { ida("s$it").copy(synced = true) }
+        val pending = ida("p")
+        val rejected = ida("r").copy(synced = false, error = "x")
+        val kept = RouteRules.prune(synced + rejected + pending).map { it.clientId }
+        assertTrue("p" in kept && "r" in kept)
+        assertEquals((6..25).map { "s$it" }, kept.filter { it.startsWith("s") })
+    }
+
+    @Test fun `resumo da ultima viagem so existe quando terminou com a volta`() {
+        val i = ida(endKm = 1042)
+        assertNull(RouteRules.lastTripSummary(listOf(i)))
+        val v = volta(i, endKm = 1090)
+        assertEquals("Ida 42 km + volta 48 km = 90 km", RouteRules.lastTripSummary(listOf(i, v)))
+        assertNull(RouteRules.lastTripSummary(listOf(i, volta(i))))
+    }
+
+    @Test fun `recusar marca so o trecho certo`() {
+        val a = ida("a")
+        val b = ida("b")
+        val out = RouteRules.reject(listOf(a, b), "b", "Dado inválido")
+        assertNull(out[0].error)
+        assertEquals("Dado inválido", out[1].error)
+    }
+}
