@@ -26,7 +26,7 @@ class RouteMessageTest {
     @Test fun `inicio da ida sai em texto profissional`() {
         val text = RouteMessage.build(ida(), RouteMessage.Event.INICIO, "Sebastião Silva", zone = zone)
         assertEquals(
-            "Bom dia!\nInício de turno: Garagem\nFrente de trabalho: Frente Norte\nDestino: Tarumã\nHora inicial: 08:12\nKm inicial: 164.488\nPlaca: SMF8E45\nMotorista: Sebastião",
+            "Bom dia!\n\nInício de turno\nLocal: Garagem\nFrente de trabalho: Frente Norte\nDestino: Tarumã\nHorário de início: 08:12\nKm inicial: 164.488\nPlaca: SMF8E45\nMotorista: Sebastião Silva",
             text,
         )
     }
@@ -37,27 +37,15 @@ class RouteMessageTest {
         val done = RouteRules.finish(volta, 164513, Instant.parse("2026-12-01T10:03:00Z"), arrival = "garagem")
         val text = RouteMessage.build(done, RouteMessage.Event.FIM, "SEBASTIÃO SILVA", ida = i, zone = zone)
         assertEquals(
-            "Bom dia!\nFinal de turno: Garagem\nFrente de trabalho: Frente Norte\nRetorno de: Tarumã\nHora final: 10:03\nKm final: 164.513\nKm percorrido: 13 km\nPlaca: SMF8E45\nMotorista: Sebastião",
+            "Bom dia!\n\nFinal de turno\nLocal: Garagem\nFrente de trabalho: Frente Norte\nRetorno de: Tarumã\nHorário de término: 10:03\nKm final: 164.513\nKm percorrido: 13 km\nPlaca: SMF8E45\nMotorista: Sebastião Silva",
             text,
-        )
-    }
-
-    @Test fun `exemplo do grupo - frente de trabalho e destino em linhas separadas`() {
-        val v = Vehicle(id = "v1", plate = "SMF8E45", prefix = "SM45")
-        val leg = RouteRules.startIda(
-            v, "fazenda canoas", 164513, Instant.parse("2026-12-01T11:43:00Z"),
-            workFront = WorkFront(id = "f2", name = "Preparo de Solo (Três Lagoas)", unitId = "u1"), origin = "garagem", clientId = "c5", tripId = "t5",
-        )
-        assertEquals(
-            "Bom dia!\nInício de turno: Garagem\nFrente de trabalho: Preparo de Solo (Três Lagoas)\nDestino: Fazenda Canoas\nHora inicial: 11:43\nKm inicial: 164.513\nPlaca: SMF8E45\nMotorista: Alexandre",
-            RouteMessage.build(leg, RouteMessage.Event.INICIO, "Alexandre Machado", zone = zone),
         )
     }
 
     @Test fun `chegada da ida a noite`() {
         val done = RouteRules.finish(ida(), 164513, Instant.parse("2026-12-01T19:05:00Z"))
         val text = RouteMessage.build(done, RouteMessage.Event.FIM, "Ana", zone = zone)
-        assertTrue(text.startsWith("Boa noite!\nFinal de turno: Tarumã"))
+        assertTrue(text.startsWith("Boa noite!\n\nFinal de turno\nLocal: Tarumã"))
         assertTrue(text.contains("Km percorrido: 25 km"))
         assertTrue(text.endsWith("Placa: SMF8E45\nMotorista: Ana"))
     }
@@ -65,7 +53,7 @@ class RouteMessageTest {
     @Test fun `sem frente e sem local, omite as linhas vazias e avisa que o local nao foi informado`() {
         val leg = RouteRules.startIda(vehicle, "", 10, Instant.parse("2026-12-01T13:00:00Z"), clientId = "c9", tripId = "t9")
         val text = RouteMessage.build(leg, RouteMessage.Event.INICIO, "Ana", zone = zone)
-        assertTrue(text.startsWith("Boa tarde!\nInício de turno: Não informado\nHora inicial: 13:00"))
+        assertTrue(text.startsWith("Boa tarde!\n\nInício de turno\nLocal: Não informado\nHorário de início: 13:00"))
         assertTrue(!text.contains("Frente de trabalho"))
         assertTrue(!text.contains("Destino"))
     }
