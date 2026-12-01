@@ -135,6 +135,13 @@ export class SuggestionService {
     return { received: await this.prisma.suggestion.count({ where: { status: 'RECEBIDA' } }) };
   }
 
+  async remove(id: string) {
+    const s = await this.prisma.suggestion.findFirst({ where: { id }, select: { id: true } });
+    if (!s) throw new NotFoundException('Sugestão não encontrada.');
+    await this.prisma.suggestion.delete({ where: { id } });
+    return { ok: true };
+  }
+
   async handle(id: string, dto: HandleSuggestionDto, actor: Actor) {
     const s = await this.prisma.suggestion.findFirst({ where: { id }, select: { id: true, status: true, prioritizedAt: true } });
     if (!s) throw new NotFoundException('Sugestão não encontrada.');

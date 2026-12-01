@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -26,6 +26,11 @@ export class DrivingController {
   treat(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TreatDrivingFeedbackDto, @Req() req: Request) {
     return this.service.treat(id, dto, { id: (req.user as { id: string }).id });
   }
+
+  /** Exclui a avaliação (dado de teste, por exemplo). Não tem como desfazer: só administrador e gestor. */
+  @Delete(':id')
+  @Roles(...PANEL_ROLES)
+  remove(@Param('id', ParseUUIDPipe) id: string) { return this.service.remove(id); }
 
   /** Códigos do QR do passageiro para imprimir (cria os que faltam; rotate troca). */
   @Post('passenger-qr')

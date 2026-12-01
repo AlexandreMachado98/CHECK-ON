@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
-import { Download, Phone, Search, Star } from 'lucide-react';
+import { Download, Phone, Search, Star, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { canManage } from '@/lib/roles';
 import { apiErrorMessage } from '@/lib/types';
@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { notify } from '@/components/feedback';
+import { confirmAction, notify } from '@/components/feedback';
 import { matchesSearch } from '@/lib/search';
 import { csvSafe, downloadCsv } from '@/lib/csv';
 import { useStoredUser } from '@/lib/use-stored-user';
@@ -201,6 +201,23 @@ export default function SuggestionsPage() {
     }
   }
 
+  async function remove(item: SuggestionItem) {
+    const ok = await confirmAction({
+      title: `Excluir ${item.protocol}?`,
+      message: 'A sugestão sai da lista e da nota da empresa, e o link de acompanhamento do passageiro deixa de funcionar. Não tem como desfazer.',
+      confirmLabel: 'Excluir',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/suggestions/${item.id}`);
+      notify(`${item.protocol} excluída.`, 'success');
+      void load();
+    } catch (err) {
+      notify(apiErrorMessage(err, 'Não foi possível excluir a sugestão.'));
+    }
+  }
+
   const score = data?.score;
   const todayIso = format(new Date(), 'yyyy-MM-dd');
   // Busca na lista já carregada (protocolo, placa, prefixo, contrato, categoria e texto).
@@ -333,7 +350,7 @@ export default function SuggestionsPage() {
                     )}
                     {item.status === 'RESOLVIDA' && item.rating == null && <p className="text-xs text-slate-600">Aguardando a nota do passageiro.</p>}
                   </div>
-                  {manager && ACTIONS[item.status].length > 0 && (
+                  {manager && (
                     <div className="flex shrink-0 flex-wrap gap-2 lg:w-44 lg:flex-col">
                       {ACTIONS[item.status].map(({ action, label, primary }) => (
                         <Button
@@ -346,6 +363,16 @@ export default function SuggestionsPage() {
                           {label}
                         </Button>
                       ))}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                        aria-label={`Excluir ${item.protocol}`}
+                        onClick={() => remove(item)}
+                      >
+                        <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                        Excluir
+                      </Button>
                     </div>
                   )}
                 </li>

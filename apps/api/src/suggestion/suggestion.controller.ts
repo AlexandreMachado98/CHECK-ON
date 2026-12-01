@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -26,6 +26,11 @@ export class SuggestionController {
   handle(@Param('id', ParseUUIDPipe) id: string, @Body() dto: HandleSuggestionDto, @Req() req: Request) {
     return this.service.handle(id, dto, { id: (req.user as { id: string }).id });
   }
+
+  /** Exclui a sugestão (o link de acompanhamento do passageiro deixa de existir). Só administrador e gestor. */
+  @Delete(':id')
+  @Roles(...PANEL_ROLES)
+  remove(@Param('id', ParseUUIDPipe) id: string) { return this.service.remove(id); }
 }
 
 /** Passageiro (sem login): enviar pela página do QR e acompanhar pelo link do protocolo. */

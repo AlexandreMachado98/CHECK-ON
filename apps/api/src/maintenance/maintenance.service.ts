@@ -76,11 +76,11 @@ export class MaintenanceService {
     });
   }
 
-  /** Desativa: some da lista e da situação dos veículos; o histórico das manutenções feitas fica. */
+  /** Exclui o plano de vez; as manutenções já feitas ficam no histórico dos veículos (sem o vínculo com o plano). */
   async removePlan(id: string) {
     const plan = await this.findPlan(id);
     this.assertCanEdit(plan);
-    await this.prisma.maintenancePlan.update({ where: { id }, data: { isActive: false } });
+    await this.prisma.maintenancePlan.delete({ where: { id } });
     return { ok: true };
   }
 

@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { Briefcase, CheckCircle2, ChevronDown, Clock, Download, Gauge, Layers, MapPin, MapPinned, Route as RouteIcon, Search, TriangleAlert, Users, X, ClipboardX } from 'lucide-react';
+import { Briefcase, CheckCircle2, ChevronDown, Clock, Download, Gauge, Layers, MapPin, MapPinned, Route as RouteIcon, Search, TriangleAlert, Users, X, ClipboardX, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { downloadCsv } from '@/lib/csv';
 import { dayBr, localIsoToday } from '@/lib/electromechanical';
 import { matchesSearch } from '@/lib/search';
 import { buildTimeline, driverExportRows, driverTotals, groupTrips, routeExportRows, summarizeRoutes, type RouteReport, type RouteTrip, type TimelineItem } from '@/lib/routes';
 import { apiErrorMessage } from '@/lib/types';
+import { canManage } from '@/lib/roles';
+import { useStoredUser } from '@/lib/use-stored-user';
+import { confirmAction, notify } from '@/components/feedback';
 import { formatKm } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -38,6 +41,7 @@ function dayTile(day: string) {
 
 /** Km rodados por rota e por motorista: uma linha por viagem, que abre na linha do tempo dos trechos. */
 export default function RoutesPage() {
+  const manager = canManage(useStoredUser()?.role);
   const [period, setPeriod] = useState<PeriodKey>('30d');
   const [from, setFrom] = useState(() => `${localIsoToday().slice(0, 8)}01`);
   const [to, setTo] = useState(() => localIsoToday());
@@ -93,6 +97,23 @@ export default function RoutesPage() {
   const average = finishedTrips ? Math.round(summary.kmDriven / finishedTrips) : null;
   const today = localIsoToday();
   const filtered = driverId !== ALL || vehicleId !== ALL || frontId !== ALL || status !== ALL || search.trim() !== '';
+
+  async function removeTrip(trip: RouteTrip) {
+    const ok = await confirmAction({
+      title: 'Excluir esta viagem?',
+      message: `${trip.driver.name} · ${trip.vehicle.plate} · ${dayBr(trip.day)}. Os trechos de ida e volta e os km registrados saem do relatório. O km do veículo não volta atrás. Não tem como desfazer.`,
+      confirmLabel: 'Excluir',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/routes/trips/${trip.tripId}`);
+      notify('Viagem excluída.', 'success');
+      void load();
+    } catch (err) {
+      notify(apiErrorMessage(err, 'Não foi possível excluir a viagem.'));
+    }
+  }
 
   function changePeriod(next: PeriodKey) {
     if (next !== period) setLoading(true);
@@ -270,7 +291,7 @@ export default function RoutesPage() {
             ) : (
               <ul className="divide-y divide-slate-100">
                 {trips.map((trip) => (
-                  <TripItem key={trip.tripId} trip={trip} open={!!opened[trip.tripId]} onToggle={() => setOpened((o) => ({ ...o, [trip.tripId]: !o[trip.tripId] }))} />
+                  <TripItem key={trip.tripId} trip={trip} open={!!opened[trip.tripId]} onToggle={() => setOpened((o) => ({ ...o, [trip.tripId]: !o[trip.tripId] }))} onDelete={manager ? () => removeTrip(trip) : undefined} />
                 ))}
               </ul>
             )}
@@ -342,7 +363,7 @@ function Chip({ icon: Icon, children, cls }: { icon: React.ElementType; children
 }
 
 /** Uma viagem na lista: o total e os dados do destino. Abre na linha do tempo dos trechos. */
-function TripItem({ trip, open, onToggle }: { trip: RouteTrip; open: boolean; onToggle: () => void }) {
+function TripItem({ trip, open, onToggle, onDelete }: { trip: RouteTrip; open: boolean; onToggle: () => void; onDelete?: () => void }) {
   const tile = dayTile(trip.day);
   const status = STATUS_BADGE[trip.status];
   const panelId = `trip-${trip.tripId}`;
@@ -419,6 +440,18 @@ function TripItem({ trip, open, onToggle }: { trip: RouteTrip; open: boolean; on
                     : <span className="inline-flex items-center gap-1 text-amber-800"><ClipboardX className="h-4 w-4" aria-hidden="true" />Não fez neste veículo</span>}
                 </dd>
               </dl>
+              {onDelete && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="mt-3 border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                  onClick={onDelete}
+                >
+                  <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                  Excluir viagem
+                </Button>
+              )}
             </div>
           </div>
         </div>

@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ClipboardList, Search, Activity, Calendar, Car, User, Clock, ArrowRight, MessageSquare, Download, Trash2 } from 'lucide-react';
-import { seesAllUnits } from '@/lib/roles';
+import { canManage } from '@/lib/roles';
 import { getStoredUser } from '@/lib/session';
 import { NC_SEVERITY, NC_STATUS } from '@/lib/status';
 import { format } from 'date-fns';
@@ -34,8 +34,8 @@ export default function ExecutionsPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
   const [pdfWorking, setPdfWorking] = useState(false);
-  // Excluir inspeção: só o administrador (não tem como desfazer).
-  const canDelete = seesAllUnits(useStoredUser()?.role);
+  // Excluir inspeção: administrador e gestor (não tem como desfazer).
+  const canDelete = canManage(useStoredUser()?.role);
   const [deleting, setDeleting] = useState(false);
 
   async function handleDelete() {
@@ -316,7 +316,7 @@ export default function ExecutionsPage() {
                 onClick={handleDelete}
                 disabled={deleting || !selectedChecklist}
                 className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-                title="Excluir esta inspeção (só o administrador)"
+                title="Excluir esta inspeção"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 {deleting ? 'Excluindo...' : 'Excluir'}

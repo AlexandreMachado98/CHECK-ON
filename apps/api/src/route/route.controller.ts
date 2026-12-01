@@ -1,9 +1,9 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, HttpCode, HttpStatus, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { OPERATION_ROLES } from '../role/role-definitions';
+import { OPERATION_ROLES, PANEL_ROLES } from '../role/role-definitions';
 import { RouteLegDto, RouteReportQueryDto, SyncRouteLegsDto } from './route.dto';
 import { RouteService, type RouteUser } from './route.service';
 
@@ -47,5 +47,12 @@ export class RouteController {
   @Roles(...OPERATION_ROLES)
   report(@Query() query: RouteReportQueryDto) {
     return this.service.report(query);
+  }
+
+  /** Exclui a viagem (ida e volta) com os km registrados. Não tem como desfazer: só administrador e gestor. */
+  @Delete('trips/:tripId')
+  @Roles(...PANEL_ROLES)
+  removeTrip(@Param('tripId', ParseUUIDPipe) tripId: string) {
+    return this.service.removeTrip(tripId);
   }
 }

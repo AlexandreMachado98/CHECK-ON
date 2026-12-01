@@ -153,6 +153,14 @@ export class RouteService {
    * Relatório de km rodados: um trecho por linha, com o motorista completo e se ele fez o checklist daquele
    * veículo no dia (no fuso da empresa), mais o total da viagem, o resumo e o total por motorista.
    */
+  /** Exclui todos os trechos da viagem (do contrato de quem pede). O km do veículo não volta atrás. */
+  async removeTrip(tripId: string) {
+    const legs = await this.prisma.routeLeg.findMany({ where: { tripId }, select: { id: true } });
+    if (!legs.length) throw new NotFoundException('Viagem não encontrada.');
+    await this.prisma.routeLeg.deleteMany({ where: { id: { in: legs.map((leg) => leg.id) } } });
+    return { ok: true, removed: legs.length };
+  }
+
   async report(query: RouteReportQueryDto) {
     const timeZone = dashboardTimeZone();
     const range = resolveReportRange(query, new Date(), timeZone);

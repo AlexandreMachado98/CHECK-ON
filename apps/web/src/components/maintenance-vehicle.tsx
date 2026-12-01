@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
-import { Gauge, Loader2, Plus, Trash2, Wrench } from 'lucide-react';
+import { Gauge, Loader2, Pencil, Plus, Trash2, Wrench } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { formatKm } from '@/lib/utils';
 import { STATE_INFO, dueText, formatMoney, intervalText, type MaintenanceVehicleDetail, type VehicleMaintenanceState } from '@/lib/maintenance';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { confirmAction, notify } from '@/components/feedback';
 import { MaintenanceRecordDialog, type RecordTarget } from '@/components/maintenance-record';
@@ -33,6 +34,28 @@ export function MaintenanceVehicleDialog({ vehicleId, manager, onClose, onChange
   const [error, setError] = useState('');
   const [recordTarget, setRecordTarget] = useState<RecordTarget | null>(null);
   const [allReadings, setAllReadings] = useState(false);
+  const [editingKm, setEditingKm] = useState(false);
+  const [kmText, setKmText] = useState('');
+  const [savingKm, setSavingKm] = useState(false);
+
+  async function saveKm() {
+    const km = Number(kmText.replace(/\./g, '').replace(',', '.'));
+    if (!kmText.trim() || !Number.isInteger(km) || km < 0 || km > 9_999_999) {
+      notify('Informe o km como número inteiro, entre 0 e 9.999.999.');
+      return;
+    }
+    setSavingKm(true);
+    try {
+      await api.patch(`/vehicles/${vehicleId}`, { mileage: km });
+      notify('Km atualizado.', 'success');
+      setEditingKm(false);
+      changed();
+    } catch (err) {
+      notify(apiErrorMessage(err, 'Não foi possível atualizar o km.'));
+    } finally {
+      setSavingKm(false);
+    }
+  }
 
   // Estado só muda quando a resposta chega.
   const load = useCallback(
@@ -92,7 +115,29 @@ export function MaintenanceVehicleDialog({ vehicleId, manager, onClose, onChange
                   <Gauge className="h-5 w-5 text-slate-500" aria-hidden="true" />
                   <div>
                     <p className="text-xs text-slate-500">Km atual</p>
-                    <p className="text-lg font-bold tabular-nums text-slate-900">{v.mileage ? formatKm(v.mileage) : 'Sem km registrado'}</p>
+                    {editingKm ? (
+                      <form className="mt-1 flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void saveKm(); }}>
+                        <Input
+                          autoFocus
+                          inputMode="numeric"
+                          aria-label="Km atual do veículo"
+                          className="h-9 w-36 tabular-nums"
+                          value={kmText}
+                          onChange={(e) => setKmText(e.target.value.replace(/[^\d]/g, ''))}
+                        />
+                        <Button type="submit" size="sm" disabled={savingKm}>{savingKm ? 'Salvando...' : 'Salvar'}</Button>
+                        <Button type="button" size="sm" variant="ghost" onClick={() => setEditingKm(false)} disabled={savingKm}>Cancelar</Button>
+                      </form>
+                    ) : (
+                      <p className="flex items-center gap-2 text-lg font-bold tabular-nums text-slate-900">
+                        {v.mileage ? formatKm(v.mileage) : 'Sem km registrado'}
+                        {manager && (
+                          <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs font-medium text-slate-600" onClick={() => { setKmText(v.mileage ? String(v.mileage) : ''); setEditingKm(true); }}>
+                            <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />{v.mileage ? 'Corrigir km' : 'Informar km'}
+                          </Button>
+                        )}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
