@@ -23,37 +23,52 @@ class RouteMessageTest {
         assertEquals("Boa noite!", RouteMessage.greeting(23))
     }
 
-    @Test fun `inicio da ida segue o modelo do grupo`() {
+    @Test fun `inicio da ida sai em texto profissional`() {
         val text = RouteMessage.build(ida(), RouteMessage.Event.INICIO, "Sebastião Silva", zone = zone)
         assertEquals(
-            "Bom dia!\nInício turno: (garagem)\nFaz: Frente Norte - Tarumã\nHr inicial 08:12\nKm inicial 164488\nPlaca: SMF8E45\nMotorista: Sebastião",
+            "Bom dia!\n\nInício de turno\nLocal: Garagem\nFrente de trabalho: Frente Norte\nDestino: Tarumã\nHorário de início: 08:12\nKm inicial: 164.488\nPlaca: SMF8E45\nMotorista: Sebastião Silva",
             text,
         )
     }
 
-    @Test fun `fim da volta traz o local de chegada, km final e km percorrido`() {
+    @Test fun `fim da volta traz local de chegada, km final e km percorrido`() {
         val i = RouteRules.finish(ida(), 164500, Instant.parse("2026-12-01T09:00:00Z"))
         val volta = RouteRules.startVolta(i, "Tarumã", 164500, Instant.parse("2026-12-01T09:30:00Z"), clientId = "c2")
         val done = RouteRules.finish(volta, 164513, Instant.parse("2026-12-01T10:03:00Z"), arrival = "garagem")
-        val text = RouteMessage.build(done, RouteMessage.Event.FIM, "Sebastião", ida = i, zone = zone)
+        val text = RouteMessage.build(done, RouteMessage.Event.FIM, "SEBASTIÃO SILVA", ida = i, zone = zone)
         assertEquals(
-            "Bom dia!\nFinal turno: (garagem)\nFaz: Frente Norte - Tarumã\nHr final 10:03\nKm final 164513\nPlaca: SMF8E45\nMotorista: Sebastião\nKm percorrido: 13",
+            "Bom dia!\n\nFinal de turno\nLocal: Garagem\nFrente de trabalho: Frente Norte\nRetorno de: Tarumã\nHorário de término: 10:03\nKm final: 164.513\nKm percorrido: 13 km\nPlaca: SMF8E45\nMotorista: Sebastião Silva",
             text,
         )
     }
 
-    @Test fun `chegada da ida e a noite`() {
+    @Test fun `chegada da ida a noite`() {
         val done = RouteRules.finish(ida(), 164513, Instant.parse("2026-12-01T19:05:00Z"))
         val text = RouteMessage.build(done, RouteMessage.Event.FIM, "Ana", zone = zone)
-        assertTrue(text.startsWith("Boa noite!\nFinal turno: (Tarumã)"))
-        assertTrue(text.endsWith("Km percorrido: 25"))
+        assertTrue(text.startsWith("Boa noite!\n\nFinal de turno\nLocal: Tarumã"))
+        assertTrue(text.contains("Km percorrido: 25 km"))
+        assertTrue(text.endsWith("Placa: SMF8E45\nMotorista: Ana"))
     }
 
-    @Test fun `sem frente e sem local, omite o Faz e avisa que o local nao foi informado`() {
+    @Test fun `sem frente e sem local, omite as linhas vazias e avisa que o local nao foi informado`() {
         val leg = RouteRules.startIda(vehicle, "", 10, Instant.parse("2026-12-01T13:00:00Z"), clientId = "c9", tripId = "t9")
         val text = RouteMessage.build(leg, RouteMessage.Event.INICIO, "Ana", zone = zone)
-        assertTrue(text.startsWith("Boa tarde!\nInício turno: (não informado)\nHr inicial 13:00"))
-        assertTrue(!text.contains("Faz:"))
+        assertTrue(text.startsWith("Boa tarde!\n\nInício de turno\nLocal: Não informado\nHorário de início: 13:00"))
+        assertTrue(!text.contains("Frente de trabalho"))
+        assertTrue(!text.contains("Destino"))
+    }
+
+    @Test fun `nomes digitados em minusculas ou em caixa alta saem com iniciais maiusculas`() {
+        assertEquals("Garagem", RouteMessage.properName("  garagem "))
+        assertEquals("Sebastião Silva", RouteMessage.properName("SEBASTIÃO SILVA"))
+        assertEquals("Pátio de Manobras", RouteMessage.properName("pátio DE manobras"))
+        assertEquals("Av. BR 116", RouteMessage.properName("av. BR 116"))
+        assertEquals("Base SM45", RouteMessage.properName("base sm45"))
+    }
+
+    @Test fun `km sai com ponto de milhar`() {
+        assertEquals("164.513", RouteMessage.kmText(164513))
+        assertEquals("24", RouteMessage.kmText(24))
     }
 
     @Test fun `evento vem do estado do trecho`() {
