@@ -21,6 +21,10 @@ export interface RouteRow {
   tripKm: number | null;
   status: 'OPEN' | 'DONE';
   vehicle: { id: string; plate: string; prefix: string | null };
+  /** Contrato do veículo. */
+  contract: string | null;
+  /** Frente de trabalho que o motorista escolheu ao iniciar a rota (vazia nas rotas antigas e nos contratos sem frentes). */
+  workFront: { id: string; name: string } | null;
   driver: {
     id: string;
     name: string;
@@ -108,7 +112,7 @@ const time = (iso: string | null) => (iso ? format(new Date(iso), 'HH:mm') : '')
 /** Planilha por trecho: o motorista completo, a rota, os km e se ele fez o checklist do veículo no dia. */
 export function routeExportRows(rows: RouteRow[]): string[][] {
   return [
-    ['Data', 'Saída', 'Chegada', 'Motorista', 'Matrícula', 'Função', 'Setor', 'Supervisor', 'Admissão', 'Placa', 'Prefixo', 'Trecho', 'Rota', 'Origem', 'Destino', 'Km inicial', 'Km final', 'Km rodados', 'Km da viagem', 'Situação', 'Checklist do veículo no dia', 'Horário do checklist'],
+    ['Data', 'Saída', 'Chegada', 'Motorista', 'Matrícula', 'Função', 'Setor', 'Supervisor', 'Admissão', 'Placa', 'Prefixo', 'Contrato', 'Frente de trabalho', 'Trecho', 'Rota', 'Origem', 'Destino', 'Km inicial', 'Km final', 'Km rodados', 'Km da viagem', 'Situação', 'Checklist do veículo no dia', 'Horário do checklist'],
     ...rows.map((r) => [
       dayBr(r.day),
       time(r.startedAt),
@@ -121,6 +125,8 @@ export function routeExportRows(rows: RouteRow[]): string[][] {
       dayBr(r.driver.admissionDate),
       r.vehicle.plate,
       r.vehicle.prefix ?? '',
+      r.contract ?? '',
+      csvSafe(r.workFront?.name),
       r.kind === 'IDA' ? 'Ida' : 'Volta',
       csvSafe(r.routeLabel),
       csvSafe(r.originName),
@@ -142,4 +148,109 @@ export function driverExportRows(totals: DriverTotal[]): string[][] {
     ['Motorista', 'Matrícula', 'Função', 'Setor', 'Supervisor', 'Trechos', 'Em andamento', 'Viagens', 'Km rodados', 'Dias com rota', 'Dias sem checklist'],
     ...totals.map((d) => [d.name, d.matricula ?? '', d.jobTitle ?? '', d.departmentName ?? '', d.supervisorName ?? '', String(d.legs), String(d.openLegs), String(d.trips), String(d.kmDriven), String(d.daysWithRoute), String(d.daysWithoutChecklist)]),
   ];
+}
+
+/** Uma viagem: a ida e a volta (os trechos com o mesmo tripId), para a lista e a linha do tempo. */
+export interface RouteTrip {
+  tripId: string;
+  day: string;
+  startedAt: string;
+  endedAt: string | null;
+  /** Destino da viagem (o da ida). */
+  title: string;
+  driver: RouteRow['driver'];
+  vehicle: RouteRow['vehicle'];
+  contract: string | null;
+  workFront: { id: string; name: string } | null;
+  /** Trechos em ordem de saída. */
+  legs: RouteRow[];
+  /** Soma dos trechos encerrados; null se nenhum terminou. */
+  kmDriven: number | null;
+  idaKm: number | null;
+  voltaKm: number | null;
+  /** OPEN: algum trecho em andamento. NO_RETURN: a ida terminou e a volta não começou. DONE: terminou com a volta. */
+  status: 'OPEN' | 'NO_RETURN' | 'DONE';
+  checklist: RouteRow['checklist'];
+}
+
+const sumKm = (legs: RouteRow[]) => {
+  const done = legs.filter((l) => l.kmDriven != null);
+  return done.length ? done.reduce((total, l) => total + (l.kmDriven ?? 0), 0) : null;
+};
+
+/** Agrupa os trechos por viagem; as mais recentes primeiro. */
+export function groupTrips(rows: RouteRow[]): RouteTrip[] {
+  const groups = new Map<string, RouteRow[]>();
+  for (const row of rows) groups.set(row.tripId, [...(groups.get(row.tripId) ?? []), row]);
+  return [...groups.values()]
+    .map((group): RouteTrip => {
+      const legs = [...group].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+      const first = legs[0];
+      const last = legs[legs.length - 1];
+      const ida = legs.find((l) => l.kind === 'IDA');
+      return {
+        tripId: first.tripId,
+        day: first.day,
+        startedAt: first.startedAt,
+        endedAt: last.endedAt,
+        title: ida?.destinationName ?? first.destinationName ?? first.originName ?? '—',
+        driver: first.driver,
+        vehicle: first.vehicle,
+        contract: first.contract,
+        workFront: legs.find((l) => l.workFront)?.workFront ?? null,
+        legs,
+        kmDriven: sumKm(legs),
+        idaKm: sumKm(legs.filter((l) => l.kind === 'IDA')),
+        voltaKm: sumKm(legs.filter((l) => l.kind === 'VOLTA')),
+        status: legs.some((l) => l.status === 'OPEN') ? 'OPEN' : last.kind === 'IDA' ? 'NO_RETURN' : 'DONE',
+        checklist: legs.find((l) => l.checklist.done)?.checklist ?? first.checklist,
+      };
+    })
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+/** "35 min", "1 h 12 min", "2 h"; menos de um minuto vira "menos de 1 min". */
+export function formatDuration(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  if (ms < 30_000 || minutes < 1) return 'menos de 1 min';
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+/** Passo da linha do tempo de uma viagem: parada (ponto), trecho (faixa entre pontos) ou intervalo entre trechos. */
+export type TimelineItem =
+  | { type: 'stop'; key: string; title: string; time: string; km: number | null; tone: 'start' | 'arrive' | 'depart' | 'end' | 'open' }
+  | { type: 'leg'; key: string; kind: 'IDA' | 'VOLTA'; km: number | null; duration: string | null; open: boolean }
+  | { type: 'pause'; key: string; text: string };
+
+/** A viagem como linha do tempo: saída, trecho, chegada, parada, saída da volta, trecho e fim. */
+export function buildTimeline(trip: RouteTrip): TimelineItem[] {
+  const items: TimelineItem[] = [];
+  trip.legs.forEach((leg, i) => {
+    const prev = trip.legs[i - 1];
+    if (prev?.endedAt) {
+      const gap = Date.parse(leg.startedAt) - Date.parse(prev.endedAt);
+      if (gap >= 60_000) items.push({ type: 'pause', key: `p${i}`, text: `Parada de ${formatDuration(gap)}` });
+    }
+    const leaving = leg.originName ? `Saída de ${leg.originName}` : i === 0 ? 'Saída' : 'Saída para a volta';
+    items.push({ type: 'stop', key: `s${i}`, title: leaving, time: time(leg.startedAt), km: leg.startKm, tone: i === 0 ? 'start' : 'depart' });
+    items.push({
+      type: 'leg',
+      key: `l${i}`,
+      kind: leg.kind,
+      km: leg.kmDriven,
+      duration: leg.endedAt ? formatDuration(Date.parse(leg.endedAt) - Date.parse(leg.startedAt)) : null,
+      open: !leg.endedAt,
+    });
+    if (leg.endedAt) {
+      const lastLeg = i === trip.legs.length - 1;
+      const arriving = leg.kind === 'IDA' ? (leg.destinationName ? `Chegada em ${leg.destinationName}` : 'Chegada') : lastLeg ? 'Fim da rota' : 'Chegada';
+      items.push({ type: 'stop', key: `e${i}`, title: arriving, time: time(leg.endedAt), km: leg.endKm, tone: leg.kind === 'VOLTA' ? 'end' : 'arrive' });
+    } else {
+      items.push({ type: 'stop', key: `o${i}`, title: 'Em andamento', time: '', km: null, tone: 'open' });
+    }
+  });
+  return items;
 }
