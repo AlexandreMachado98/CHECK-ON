@@ -1,6 +1,6 @@
 'use client';
 
-import { ChangeEvent, useEffect, useMemo, useState } from 'react';
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { matchesSearch } from '@/lib/search';
 import api from '@/lib/api';
@@ -99,6 +99,7 @@ function EmployeeForm({
   mode,
   units = [],
   functions,
+  onDirtyChange,
 }: {
   initial?: EmployeeFormData;
   /** Funções para escolher (as fixas e as cadastradas). */
@@ -111,6 +112,8 @@ function EmployeeForm({
   onCancel: () => void;
   submitting: boolean;
   mode: 'create' | 'edit';
+  /** Avisa a janela se há dados digitados ainda não salvos (para perguntar antes de fechar). */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [form, setForm] = useState<EmployeeFormData>(initial);
 
@@ -119,6 +122,12 @@ function EmployeeForm({
   if (mode === 'create' && units.length === 1 && form.unitIds.length === 0) {
     setForm((current) => ({ ...current, unitIds: [units[0].id] }));
   }
+
+  // Mudou alguma coisa em relação ao que abriu? Cadastro com um contrato só já vem com ele marcado: isso não conta.
+  const ignoreUnits = mode === 'create' && units.length === 1;
+  const snapshot = (data: EmployeeFormData) => JSON.stringify({ ...data, photoFile: data.photoFile?.name ?? null, unitIds: ignoreUnits ? [] : data.unitIds });
+  const dirty = snapshot(form) !== snapshot(initial);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
   // Prévia da foto escolhida; o endereço temporário é liberado quando a foto muda ou a tela fecha.
   const objectUrl = useMemo(() => (form.photoFile ? URL.createObjectURL(form.photoFile) : null), [form.photoFile]);
@@ -569,6 +578,22 @@ export default function EmployeesPage() {
   const chooseUnit = units.length > 0;
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
+  // O formulário aberto tem dados digitados e ainda não salvos? Fechar sem salvar pergunta antes (um clique ou Esc sem querer não perde o cadastro).
+  const dirtyRef = useRef(false);
+  const markDirty = useMemo(() => (dirty: boolean) => { dirtyRef.current = dirty; }, []);
+  async function requestClose(close: () => void) {
+    if (dirtyRef.current) {
+      const discard = await confirmAction({
+        title: 'Descartar o que foi digitado?',
+        message: 'Os dados deste formulário ainda não foram salvos. Se fechar agora, eles serão perdidos.',
+        confirmLabel: 'Descartar',
+        danger: true,
+      });
+      if (!discard) return;
+    }
+    dirtyRef.current = false;
+    close();
+  }
   const [createSubmitting, setCreateSubmitting] = useState(false);
   const [editTarget, setEditTarget] = useState<Employee | null>(null);
   const [editSubmitting, setEditSubmitting] = useState(false);
@@ -765,7 +790,7 @@ export default function EmployeesPage() {
             <FileUp className="mr-2 h-4 w-4" aria-hidden="true" /> Importar planilha
           </Button>
         )}
-        {manager && <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        {manager && <Dialog open={createOpen} onOpenChange={(open) => { if (open) setCreateOpen(true); else void requestClose(() => setCreateOpen(false)); }}>
           {/* O próprio Trigger vira o botão (antes era um botão dentro de outro). */}
           <DialogTrigger render={<Button className="w-full shrink-0 shadow-sm sm:w-auto" />}>
               <Plus className="mr-2 h-4 w-4" aria-hidden="true" /> Cadastrar colaborador
@@ -782,7 +807,8 @@ export default function EmployeesPage() {
               supervisors={employees}
               submitting={createSubmitting}
               onSubmit={handleCreate}
-              onCancel={() => setCreateOpen(false)}
+              onCancel={() => void requestClose(() => setCreateOpen(false))}
+              onDirtyChange={markDirty}
             />
           </DialogContent>
         </Dialog>}
@@ -996,7 +1022,7 @@ export default function EmployeesPage() {
       {functionsOpen && <JobFunctionsDialog custom={customFunctions} onClose={() => setFunctionsOpen(false)} onChanged={() => { void reloadFunctions(); void fetchEmployees(); }} />}
 
       {editTarget && (
-        <Dialog open onOpenChange={(open) => !open && setEditTarget(null)}>
+        <Dialog open onOpenChange={(open) => { if (!open) void requestClose(() => setEditTarget(null)); }}>
           <DialogContent className="w-[calc(100vw-2rem)] max-w-none max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl">
             <DialogHeader>
               <DialogTitle>Editar colaborador</DialogTitle>
@@ -1011,7 +1037,8 @@ export default function EmployeesPage() {
               currentEmployeeId={editTarget.id}
               submitting={editSubmitting}
               onSubmit={handleEdit}
-              onCancel={() => setEditTarget(null)}
+              onCancel={() => void requestClose(() => setEditTarget(null))}
+              onDirtyChange={markDirty}
             />
           </DialogContent>
         </Dialog>
