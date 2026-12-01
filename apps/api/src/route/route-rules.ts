@@ -55,3 +55,86 @@ export function localDay(date: Date, timeZone: string): string {
 export function legMaxKm(leg: { startKm: number; endKm?: number | null }): number {
   return Math.max(leg.startKm, leg.endKm ?? 0);
 }
+
+/** Um trecho reduzido ao que o painel de km precisa. */
+export interface KmLeg {
+  day: string;
+  tripId: string;
+  km: number | null;
+  open: boolean;
+  vehicle: { id: string; plate: string; prefix: string | null };
+  front: { id: string; name: string } | null;
+  contract: string | null;
+}
+
+export interface KmSummary {
+  totals: { km: number; trips: number; vehicles: number; legs: number; openLegs: number };
+  byDay: { day: string; km: number }[];
+  byFront: {
+    id: string | null;
+    name: string;
+    contract: string | null;
+    km: number;
+    trips: number;
+    vehicles: { id: string; plate: string; prefix: string | null; km: number; trips: number }[];
+  }[];
+  byVehicle: { id: string; plate: string; prefix: string | null; km: number; trips: number; fronts: string[] }[];
+}
+
+export const NO_FRONT_LABEL = 'Sem frente de trabalho';
+
+/**
+ * Km rodados por dia, por frente de trabalho (com as vans usadas em cada uma: a van não é fixa de uma frente)
+ * e por veículo. Só trecho encerrado soma km; o dia sem rota entra com zero para o gráfico não ter buracos.
+ */
+export function buildKmSummary(legs: KmLeg[], days: string[]): KmSummary {
+  const perDay = new Map(days.map((day) => [day, 0]));
+  const fronts = new Map<string, { id: string | null; name: string; contract: string | null; km: number; trips: Set<string>; vehicles: Map<string, { id: string; plate: string; prefix: string | null; km: number; trips: Set<string> }> }>();
+  const vehicles = new Map<string, { id: string; plate: string; prefix: string | null; km: number; trips: Set<string>; fronts: Set<string> }>();
+  const allTrips = new Set<string>();
+  let totalKm = 0;
+
+  for (const leg of legs) {
+    const km = leg.km ?? 0;
+    totalKm += km;
+    allTrips.add(leg.tripId);
+    if (perDay.has(leg.day)) perDay.set(leg.day, (perDay.get(leg.day) ?? 0) + km);
+
+    const frontKey = leg.front?.id ?? '-';
+    const frontName = leg.front?.name ?? NO_FRONT_LABEL;
+    const front = fronts.get(frontKey) ?? { id: leg.front?.id ?? null, name: frontName, contract: leg.contract, km: 0, trips: new Set<string>(), vehicles: new Map() };
+    front.km += km;
+    front.trips.add(leg.tripId);
+    const inFront = front.vehicles.get(leg.vehicle.id) ?? { ...leg.vehicle, km: 0, trips: new Set<string>() };
+    inFront.km += km;
+    inFront.trips.add(leg.tripId);
+    front.vehicles.set(leg.vehicle.id, inFront);
+    fronts.set(frontKey, front);
+
+    const vehicle = vehicles.get(leg.vehicle.id) ?? { ...leg.vehicle, km: 0, trips: new Set<string>(), fronts: new Set<string>() };
+    vehicle.km += km;
+    vehicle.trips.add(leg.tripId);
+    vehicle.fronts.add(frontName);
+    vehicles.set(leg.vehicle.id, vehicle);
+  }
+
+  return {
+    totals: { km: totalKm, trips: allTrips.size, vehicles: vehicles.size, legs: legs.length, openLegs: legs.filter((leg) => leg.open).length },
+    byDay: [...perDay].map(([day, km]) => ({ day, km })),
+    byFront: [...fronts.values()]
+      .map((front) => ({
+        id: front.id,
+        name: front.name,
+        contract: front.contract,
+        km: front.km,
+        trips: front.trips.size,
+        vehicles: [...front.vehicles.values()]
+          .map((v) => ({ id: v.id, plate: v.plate, prefix: v.prefix, km: v.km, trips: v.trips.size }))
+          .sort((a, b) => b.km - a.km || a.plate.localeCompare(b.plate)),
+      }))
+      .sort((a, b) => b.km - a.km || a.name.localeCompare(b.name)),
+    byVehicle: [...vehicles.values()]
+      .map((v) => ({ id: v.id, plate: v.plate, prefix: v.prefix, km: v.km, trips: v.trips.size, fronts: [...v.fronts].sort() }))
+      .sort((a, b) => b.km - a.km || a.plate.localeCompare(b.plate)),
+  };
+}

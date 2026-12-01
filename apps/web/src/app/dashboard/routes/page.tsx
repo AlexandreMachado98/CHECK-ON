@@ -9,6 +9,9 @@ import { dayBr, localIsoToday } from '@/lib/electromechanical';
 import { matchesSearch } from '@/lib/search';
 import { buildTimeline, driverExportRows, driverTotals, groupTrips, routeExportRows, summarizeRoutes, type RouteReport, type RouteTrip, type TimelineItem } from '@/lib/routes';
 import { apiErrorMessage } from '@/lib/types';
+import { frontExportRows, frontTotals } from '@/lib/routes-front';
+import { downloadFrontPdf, frontFileName } from '@/lib/routes-pdf';
+import { RoutesByFront } from '@/components/routes-fronts';
 import { canManage } from '@/lib/roles';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { confirmAction, notify } from '@/components/feedback';
@@ -28,7 +31,7 @@ const PERIODS = [
 ] as const;
 type PeriodKey = (typeof PERIODS)[number]['key'];
 type TripStatus = 'ALL' | 'OPEN' | 'DONE';
-type View = 'trips' | 'drivers';
+type View = 'trips' | 'drivers' | 'fronts';
 const ALL = 'ALL';
 const NONE = 'NONE';
 const hhmm = (iso: string | null) => (iso ? format(new Date(iso), 'HH:mm') : '—');
@@ -41,7 +44,9 @@ function dayTile(day: string) {
 
 /** Km rodados por rota e por motorista: uma linha por viagem, que abre na linha do tempo dos trechos. */
 export default function RoutesPage() {
-  const manager = canManage(useStoredUser()?.role);
+  const user = useStoredUser();
+  const manager = canManage(user?.role);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [period, setPeriod] = useState<PeriodKey>('30d');
   const [from, setFrom] = useState(() => `${localIsoToday().slice(0, 8)}01`);
   const [to, setTo] = useState(() => localIsoToday());
@@ -93,6 +98,7 @@ export default function RoutesPage() {
   const legs = useMemo(() => trips.flatMap((t) => t.legs), [trips]);
   const summary = useMemo(() => summarizeRoutes(legs), [legs]);
   const totals = useMemo(() => driverTotals(legs), [legs]);
+  const blocks = useMemo(() => frontTotals(legs), [legs]);
   const finishedTrips = trips.filter((t) => t.kmDriven != null).length;
   const average = finishedTrips ? Math.round(summary.kmDriven / finishedTrips) : null;
   const today = localIsoToday();
@@ -112,6 +118,32 @@ export default function RoutesPage() {
       void load();
     } catch (err) {
       notify(apiErrorMessage(err, 'Não foi possível excluir a viagem.'));
+    }
+  }
+
+  /** Texto do período e dos filtros que vão no cabeçalho do PDF. */
+  function reportContext() {
+    const days = legs.map((r) => r.day).sort();
+    const label = period === 'custom' ? '' : PERIODS.find((p) => p.key === period)?.label ?? '';
+    const range = period === 'custom' ? `${dayBr(from)} a ${dayBr(to)}` : days.length ? `${dayBr(days[0])} a ${dayBr(days[days.length - 1])}` : '';
+    const filters = [
+      driverId !== ALL && `Motorista: ${all.find((r) => r.driver.id === driverId)?.driver.name ?? ''}`,
+      vehicleId !== ALL && `Veículo: ${all.find((r) => r.vehicle.id === vehicleId)?.vehicle.plate ?? ''}`,
+      frontId !== ALL && `Frente: ${frontId === NONE ? 'sem frente' : all.find((r) => r.workFront?.id === frontId)?.workFront?.name ?? ''}`,
+      status !== ALL && `Situação: ${status === 'OPEN' ? 'em andamento' : 'concluídas'}`,
+      search.trim() && `Busca: ${search.trim()}`,
+    ].filter(Boolean).join('  ·  ');
+    return { companyName: user?.tenantName, generatedBy: user?.name, periodText: [label, range && (label ? `(${range})` : range)].filter(Boolean).join(' '), filtersText: filters };
+  }
+
+  async function exportFrontPdf() {
+    setPdfBusy(true);
+    try {
+      await downloadFrontPdf(blocks, reportContext());
+    } catch {
+      notify('Não foi possível gerar o PDF. Tente de novo.');
+    } finally {
+      setPdfBusy(false);
     }
   }
 
@@ -144,12 +176,18 @@ export default function RoutesPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Km por rota</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Km rodados em cada viagem, informados pelos motoristas no aplicativo. Toque numa viagem para ver o percurso, o motorista e o checklist do dia.
+            Km rodados em cada viagem, informados pelos motoristas no aplicativo. Veja por viagem, por frente de trabalho (com as vans usadas em cada uma) ou por motorista, e baixe em PDF ou CSV.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" disabled={loading || legs.length === 0} onClick={() => downloadCsv(`km-por-rota-${today}.csv`, routeExportRows(legs))} title="Planilha (.csv) de cada trecho, com o motorista completo, o contrato, a frente e o checklist do dia">
             <Download className="mr-2 h-4 w-4" />Exportar trechos
+          </Button>
+          <Button variant="outline" size="sm" disabled={loading || blocks.length === 0} onClick={() => downloadCsv(frontFileName('csv'), frontExportRows(blocks))} title="Planilha (.csv) com os registros de km de cada van, agrupados por frente de trabalho">
+            <Download className="mr-2 h-4 w-4" />CSV por frente
+          </Button>
+          <Button size="sm" disabled={loading || blocks.length === 0 || pdfBusy} onClick={exportFrontPdf} title="Relatório em PDF, no layout do CHECK-ON, com o km de cada van em cada frente de trabalho">
+            <Download className="mr-2 h-4 w-4" />{pdfBusy ? 'Gerando PDF...' : 'PDF por frente'}
           </Button>
           <Button variant="outline" size="sm" disabled={loading || totals.length === 0} onClick={() => downloadCsv(`km-por-motorista-${today}.csv`, driverExportRows(totals))} title="Planilha (.csv) com o total de km de cada motorista">
             <Download className="mr-2 h-4 w-4" />Exportar por motorista
@@ -261,7 +299,7 @@ export default function RoutesPage() {
 
       <div className="space-y-3">
         <div role="tablist" aria-label="Visão" className="inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
-          {([['trips', `Viagens${loading ? '' : ` (${trips.length})`}`], ['drivers', `Por motorista${loading ? '' : ` (${totals.length})`}`]] as const).map(([key, label]) => (
+          {([['trips', `Viagens${loading ? '' : ` (${trips.length})`}`], ['fronts', `Por frente de trabalho${loading ? '' : ` (${blocks.length})`}`], ['drivers', `Por motorista${loading ? '' : ` (${totals.length})`}`]] as const).map(([key, label]) => (
             <button
               key={key}
               type="button"
@@ -275,7 +313,9 @@ export default function RoutesPage() {
           ))}
         </div>
 
-        {view === 'trips' ? (
+        {view === 'fronts' ? (
+          <RoutesByFront blocks={blocks} loading={loading} />
+        ) : view === 'trips' ? (
           <Card className="overflow-hidden shadow-sm">
             {loading ? (
               <div className="space-y-px" aria-label="Carregando viagens">
