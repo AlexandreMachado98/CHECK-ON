@@ -39,7 +39,7 @@ export class MaintenanceService {
       include: { fleet: { select: { id: true, name: true, unit: { select: { name: true } } } } },
     });
     const sees = currentUnitIds() === null;
-    // Plano da empresa toda: quem é limitado a algumas frentes consulta, mas só o administrador altera.
+    // Plano da empresa toda: quem é limitado a alguns contratos consulta, mas só o administrador altera.
     return plans.map((plan) => ({ ...plan, canEdit: sees || plan.fleetId !== null }));
   }
 
@@ -87,7 +87,7 @@ export class MaintenanceService {
   // ── Situação ──────────────────────────────────────────────────────────────
 
   /**
-   * Situação de manutenção de cada veículo ativo (só os das frentes de quem pede): os planos que valem
+   * Situação de manutenção de cada veículo ativo (só os dos contratos de quem pede): os planos que valem
    * para ele, a pior situação e o resumo para o painel. Os veículos vêm na ordem de urgência.
    */
   async overview(now = new Date()) {
@@ -242,7 +242,7 @@ export class MaintenanceService {
     }
   }
 
-  /** Frota do plano: precisa existir e estar nas frentes de quem pede. Vazio (empresa toda): só quem vê todas. */
+  /** Frota do plano: precisa existir e estar nos contratos de quem pede. Vazio (empresa toda): só quem vê todos. */
   private async resolveFleet(fleetId: string | null): Promise<string | null> {
     if (fleetId === null) {
       if (currentUnitIds() !== null) throw new ForbiddenException('Escolha a frota do plano. Só o administrador cria planos para todos os veículos.');

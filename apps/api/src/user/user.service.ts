@@ -12,7 +12,7 @@ import { CreateAccessDto } from './dto/create-access.dto';
 /** Quem faz a alteração (vem do token). */
 export type Requester = { id: string; role: string };
 
-/** Perfis cujo acesso depende das frentes vinculadas ao login. */
+/** Perfis cujo acesso depende dos contratos vinculados ao login. */
 const UNIT_SCOPED_PANEL_ROLES = [GESTOR, SUPERVISOR];
 
 const USER_SELECT_BASE = {
@@ -28,7 +28,7 @@ const USER_SELECT_BASE = {
   lockedUntil: true,
 } as const;
 
-/** Campos do login, com as frentes que quem pede pode ver. */
+/** Campos do login, com os contratos que quem pede pode ver. */
 function userSelect() {
   return { ...USER_SELECT_BASE, units: visibleUnitsInclude() };
 }
@@ -132,7 +132,7 @@ export class UserService {
       where: { id: dto.employeeId },
       select: { id: true, name: true, matricula: true, isActive: true, tenant: { select: { code: true } }, units: visibleUnitsInclude() },
     });
-    // Sem frentes escolhidas, o gestor/supervisor fica com as frentes do colaborador (as que quem cria vê).
+    // Sem contratos escolhidos, o gestor/supervisor fica com os contratos do colaborador (as que quem cria vê).
     const employeeUnits = employee?.units.map((link) => link.unit.id) ?? [];
     const units = await this.unitsForNewLogin(roleName, dto.unitIds ?? (employeeUnits.length ? employeeUnits : undefined));
     if (!employee) throw new BadRequestException('Colaborador não encontrado.');
@@ -223,15 +223,15 @@ export class UserService {
   }
 
   /**
-   * Frentes de um login novo. Só gestor e supervisor têm frentes no login: o administrador vê
-   * todas e o motorista segue as frentes do funcionário dele.
+   * Contratos de um login novo. Só gestor e supervisor têm contratos no login: o administrador vê
+   * todas e o motorista segue os contratos do funcionário dele.
    */
   private async unitsForNewLogin(roleName: string, requested: string[] | undefined): Promise<string[]> {
     if (!UNIT_SCOPED_PANEL_ROLES.includes(roleName)) return [];
     return (await resolveUnitAssignment(this.prisma, requested, null)) ?? [];
   }
 
-  /** Frentes depois de editar um login; undefined quando não mudam. */
+  /** Contratos depois de editar um login; undefined quando não mudam. */
   private async unitsForUpdatedLogin(
     userId: string,
     roleName: string,
@@ -239,7 +239,7 @@ export class UserService {
     requested: string[] | undefined,
   ): Promise<string[] | undefined> {
     if (!UNIT_SCOPED_PANEL_ROLES.includes(roleName)) return roleChanged ? [] : undefined;
-    // Virou gestor/supervisor agora: começa como um login novo (padrão de frentes).
+    // Virou gestor/supervisor agora: começa como um login novo (padrão de contratos).
     if (roleChanged) return (await resolveUnitAssignment(this.prisma, requested, null)) ?? [];
     const current = await this.prisma.user.findFirst({ where: { id: userId }, select: { units: { select: { unitId: true } } } });
     return resolveUnitAssignment(this.prisma, requested, current?.units.map((row) => row.unitId) ?? []);

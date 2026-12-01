@@ -13,9 +13,9 @@ import { currentUnitIds } from '../common/unit-scope';
 import { resolveUnitAssignment, visibleUnitsInclude } from '../unit/unit-assignment';
 
 const SHARED_TEMPLATE_MESSAGE =
-  'Este modelo também vale para outras frentes de trabalho. Só o administrador da empresa pode alterá-lo.';
+  'Este modelo também vale para outros contratos. Só o administrador da empresa pode alterá-lo.';
 
-/** Quem é limitado a algumas frentes só altera modelos que valem apenas nas frentes dele. */
+/** Quem é limitado a alguns contratos só altera modelos que valem apenas nos contratos dele. */
 function canEditTemplate(template: { allUnits: boolean; units: { unitId: string }[] }): boolean {
   const scope = currentUnitIds();
   if (!scope) return true;
@@ -42,7 +42,7 @@ export class TemplateService {
     return templates.map((template) => ({ ...template, canEdit: editable.has(template.id) }));
   }
 
-  /** Modelos que quem pede pode alterar (considera todas as frentes do modelo, não só as visíveis). */
+  /** Modelos que quem pede pode alterar (considera todos os contratos do modelo, não só as visíveis). */
   private async editableIds(ids: string[]): Promise<Set<string>> {
     if (!currentUnitIds()) return new Set(ids);
     const rows = await this.prisma.template.findMany({
@@ -52,7 +52,7 @@ export class TemplateService {
     return new Set(rows.filter(canEditTemplate).map((row) => row.id));
   }
 
-  /** Recusa a alteração de um modelo compartilhado com frentes que quem pede não vê. */
+  /** Recusa a alteração de um modelo compartilhado com contratos que quem pede não vê. */
   private async assertEditable(templateId: string) {
     if (!currentUnitIds()) return;
     const template = await this.prisma.template.findFirst({
@@ -64,8 +64,8 @@ export class TemplateService {
   }
 
   /**
-   * Frentes do modelo depois de salvar. Devolve undefined quando não mudam.
-   * Quem é limitado a algumas frentes não marca "todas as frentes".
+   * Contratos do modelo depois de salvar. Devolve undefined quando não mudam.
+   * Quem é limitado a alguns contratos não marca "todos os contratos".
    */
   private async resolveTemplateUnits(
     data: { allUnits?: boolean; unitIds?: string[] },
@@ -75,7 +75,7 @@ export class TemplateService {
     if (current && data.allUnits === undefined && data.unitIds === undefined) return undefined;
 
     if (scoped) {
-      if (data.allUnits === true) throw new ForbiddenException('Só o administrador da empresa cria modelos para todas as frentes de trabalho.');
+      if (data.allUnits === true) throw new ForbiddenException('Só o administrador da empresa cria modelos para todos os contratos.');
       const unitIds = (await resolveUnitAssignment(this.prisma, data.unitIds, current ? current.unitIds : null)) ?? [];
       return { allUnits: false, unitIds };
     }
@@ -83,7 +83,7 @@ export class TemplateService {
     const allUnits = data.allUnits ?? (current ? (data.unitIds !== undefined ? false : current.allUnits) : !data.unitIds?.length);
     if (allUnits) return { allUnits: true, unitIds: [] };
     const unitIds = (await resolveUnitAssignment(this.prisma, data.unitIds ?? current?.unitIds ?? [], current ? current.unitIds : null)) ?? [];
-    if (unitIds.length === 0) throw new BadRequestException('Escolha as frentes de trabalho do modelo ou marque "todas as frentes".');
+    if (unitIds.length === 0) throw new BadRequestException('Escolha os contratos do modelo ou marque "todos os contratos".');
     return { allUnits: false, unitIds };
   }
 
@@ -149,9 +149,9 @@ export class TemplateService {
   }
 
   /**
-   * Copia o modelo para outra(s) frente(s) de trabalho: um modelo novo e independente, com as seções
+   * Copia o modelo para outra(s) contrato(s) de trabalho: um modelo novo e independente, com as seções
    * e os itens ativos, na versão 1 e como rascunho (para revisar antes de ativar no app).
-   * O original não muda. Quem é limitado só copia modelos que vê, e só para as frentes dele.
+   * O original não muda. Quem é limitado só copia modelos que vê, e só para os contratos dele.
    */
   async copy(id: string, data: CopyTemplateDto) {
     const source = await this.prisma.template.findUnique({

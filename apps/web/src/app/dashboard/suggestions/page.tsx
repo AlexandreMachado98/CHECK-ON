@@ -203,12 +203,12 @@ export default function SuggestionsPage() {
 
   const score = data?.score;
   const todayIso = format(new Date(), 'yyyy-MM-dd');
-  // Busca na lista já carregada (protocolo, placa, prefixo, frente, categoria e texto).
+  // Busca na lista já carregada (protocolo, placa, prefixo, contrato, categoria e texto).
   const items = (data?.items ?? []).filter((i) => matchesSearch(search, i.protocol, i.vehicle.plate, i.vehicle.prefix, i.unit.name, i.categoryLabel, i.text));
 
   function exportCsv() {
     downloadCsv(`sugestoes-${todayIso}.csv`, [
-      ['Protocolo', 'Data', 'Situação', 'Prioridade', 'Prazo', 'Categoria', 'Frente', 'Veículo', 'Sugestão', 'Contato', 'Resposta', 'Nota do passageiro'],
+      ['Protocolo', 'Data', 'Situação', 'Prioridade', 'Prazo', 'Categoria', 'Contrato', 'Veículo', 'Sugestão', 'Contato', 'Resposta', 'Nota do passageiro'],
       ...items.map((i) => [
         i.protocol,
         day(i.createdAt),
@@ -232,7 +232,7 @@ export default function SuggestionsPage() {
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Sugestões de melhoria</h1>
-          <p className="mt-1 text-sm text-slate-500">Enviadas pelos passageiros pelo QR Code do veículo, na frente de trabalho em que a placa está cadastrada.</p>
+          <p className="mt-1 text-sm text-slate-500">Enviadas pelos passageiros pelo QR Code do veículo, no contrato em que a placa está cadastrada.</p>
         </div>
         <Select value={days} onValueChange={(v) => setDays((v as string) || '90')}>
           <SelectTrigger aria-label="Período" className="w-full sm:w-48"><SelectValue /></SelectTrigger>

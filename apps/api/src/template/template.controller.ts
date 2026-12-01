@@ -48,7 +48,7 @@ export class TemplateController {
     return this.service.update(id, body);
   }
 
-  /** Copia o modelo (ex.: para outra frente de trabalho) como um rascunho novo e independente. */
+  /** Copia o modelo (ex.: para outro contrato) como um rascunho novo e independente. */
   @Post(':id/copy')
   copy(@Param('id') id: string, @Body() body: CopyTemplateDto) {
     return this.service.copy(id, body);

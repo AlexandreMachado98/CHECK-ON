@@ -72,9 +72,9 @@ describe('Período da tela de Relatórios', () => {
     expect(() => resolveReportRange({ from: '2020-01-01', to: '2026-01-01' }, now, SP)).toThrow('3 anos');
   });
 
-  it('a rota valida o formato das datas e da frente', async () => {
+  it('a rota valida o formato das datas e do contrato', async () => {
     expect(await validate(plainToInstance(ReportQueryDto, { from: '2026-10-01', to: '2026-10-31', unitId: '5f72213e-6964-41ff-8c2c-2231facd6d94' }))).toHaveLength(0);
     expect((await validate(plainToInstance(ReportQueryDto, { from: '01/10/2026' })))[0].constraints?.matches).toContain('AAAA-MM-DD');
-    expect((await validate(plainToInstance(ReportQueryDto, { unitId: 'frente-1' })))[0].constraints?.isUuid).toContain('Frente');
+    expect((await validate(plainToInstance(ReportQueryDto, { unitId: 'contrato-1' })))[0].constraints?.isUuid).toContain('Contrato');
   });
 });

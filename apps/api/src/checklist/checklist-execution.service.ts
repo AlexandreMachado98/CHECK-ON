@@ -99,9 +99,9 @@ export class ChecklistExecutionService {
 
         const vehicle = await tx.vehicle.findFirst({ where: { id: dto.vehicleId, isActive: true }, include: { fleet: { select: { unitId: true } } } });
         if (!vehicle) throw new NotFoundException('Veículo não encontrado ou inativo.');
-        // Modelo de algumas frentes só vale nos veículos delas (o motorista pode estar em várias frentes).
+        // Modelo de alguns contratos só vale nos veículos deles (o motorista pode estar em vários contratos).
         if (!template.allUnits && !template.units.some((unit) => unit.unitId === vehicle.fleet.unitId)) {
-          throw new UnprocessableEntityException(['Este checklist não vale para a frente de trabalho deste veículo.']);
+          throw new UnprocessableEntityException(['Este checklist não vale para o contrato deste veículo.']);
         }
 
         const driver = await tx.employee.findFirst({ where: { id: driverId, isActive: true } });

@@ -24,8 +24,8 @@ export class FleetService {
 
   /**
    * Importação de frotas por planilha (implantação de cliente novo). Cada linha tem a frota e a
-   * frente pelo nome. Frente que ainda não existe é criada junto, mas só por quem cadastra frentes
-   * (administrador); o gestor importa só para as frentes dele. Confere tudo antes de gravar: com
+   * contrato pelo nome. Contrato que ainda não existe é criado junto, mas só por quem cadastra contratos
+   * (administrador); o gestor importa só para os contratos dele. Confere tudo antes de gravar: com
    * qualquer problema não grava nada e devolve o motivo de cada linha.
    */
   async importFleets(dto: ImportFleetsDto, canCreateUnits: boolean) {
@@ -38,7 +38,7 @@ export class FleetService {
     const unitsByName = new Map<string, string[]>();
     for (const u of units) unitsByName.set(plain(u.name), [...(unitsByName.get(plain(u.name)) ?? []), u.id]);
     const existing = new Set(fleets.map((f) => `${f.unitId}|${plain(f.name)}`));
-    // Frentes novas da planilha (chave sem acento): nome como veio na primeira linha e o cliente.
+    // Contratos novos da planilha (chave sem acento): nome como veio na primeira linha e o cliente.
     const newUnits = new Map<string, { name: string; client: string | null }>();
     const seen = new Map<string, number>();
 
@@ -48,17 +48,17 @@ export class FleetService {
       const unitName = (row.unit ?? '').trim().replace(/\s+/g, ' ');
       const errors: string[] = [];
       if (!fleet) errors.push('frota em branco');
-      // Frente: pelo nome; em branco, a única frente da empresa.
+      // Contrato: pelo nome; em branco, o único contrato da empresa.
       let unitKey: string | null = null;
       let newUnit = false;
       if (!unitName) {
         if (units.length === 1) unitKey = units[0].id;
-        else errors.push(units.length ? 'frente em branco (a empresa tem mais de uma)' : 'frente em branco');
+        else errors.push(units.length ? 'contrato em branco (a empresa tem mais de uma)' : 'contrato em branco');
       } else {
         const ids = unitsByName.get(plain(unitName)) ?? [];
         if (ids.length === 1) unitKey = ids[0];
-        else if (ids.length > 1) errors.push(`há mais de uma frente "${unitName}" (renomeie uma delas)`);
-        else if (!canCreateUnits) errors.push(`frente "${unitName}" não está entre as suas frentes de trabalho (só o administrador cria frentes novas)`);
+        else if (ids.length > 1) errors.push(`há mais de um contrato "${unitName}" (renomeie um deles)`);
+        else if (!canCreateUnits) errors.push(`contrato "${unitName}" não está entre os seus contratos (só o administrador cria contratos novos)`);
         else {
           newUnit = true;
           unitKey = `nova:${plain(unitName)}`;
@@ -68,7 +68,7 @@ export class FleetService {
       }
       if (fleet && unitKey) {
         const key = `${unitKey}|${plain(fleet)}`;
-        if (existing.has(key)) errors.push(`já existe a frota "${fleet}" nesta frente`);
+        if (existing.has(key)) errors.push(`já existe a frota "${fleet}" neste contrato`);
         else if (seen.has(key)) errors.push(`frota repetida na linha ${seen.get(key)}`);
         else seen.set(key, line);
       }
@@ -102,8 +102,8 @@ export class FleetService {
   }
 
   /**
-   * Duas frotas com o mesmo nome na mesma frente confundem quem escolhe a frota (ao cadastrar
-   * veículo, nos filtros e relatórios). Em frentes diferentes o mesmo nome é permitido.
+   * Duas frotas com o mesmo nome no mesmo contrato confundem quem escolhe a frota (ao cadastrar
+   * veículo, nos filtros e relatórios). Em contratos diferentes o mesmo nome é permitido.
    * Compara sem diferenciar maiúsculas e minúsculas.
    */
   private async assertNameFree(name: string, unitId: string, exceptId?: string) {
@@ -111,27 +111,27 @@ export class FleetService {
       where: { unitId, name: { equals: name, mode: 'insensitive' }, ...(exceptId ? { NOT: { id: exceptId } } : {}) },
       select: { id: true },
     });
-    if (clash) throw new ConflictException(`Já existe a frota "${name}" nesta frente de trabalho. Use outro nome.`);
+    if (clash) throw new ConflictException(`Já existe a frota "${name}" neste contrato. Use outro nome.`);
   }
 
   /**
-   * Frente de trabalho da frota. Sem unitId: a única frente de quem cadastra (ou da empresa);
-   * com mais de uma, é preciso escolher. Empresa sem frente nenhuma ganha a "Unidade principal".
+   * Contrato da frota. Sem unitId: o único contrato de quem cadastra (ou da empresa);
+   * com mais de uma, é preciso escolher. Empresa sem contrato nenhum ganha a "Unidade principal".
    */
   private async resolveUnitId(unitId?: string): Promise<string> {
     if (unitId) {
-      // A extensão do Prisma restringe a busca à empresa e às frentes de quem está logado.
+      // A extensão do Prisma restringe a busca à empresa e aos contratos de quem está logado.
       const unit = await this.prisma.unit.findFirst({ where: { id: unitId }, select: { id: true } });
-      if (!unit) throw new NotFoundException('Frente de trabalho não encontrada.');
+      if (!unit) throw new NotFoundException('Contrato não encontrada.');
       return unit.id;
     }
     const scope = currentUnitIds();
     if (scope) {
       if (scope.length === 1) return scope[0];
-      throw new BadRequestException('Escolha a frente de trabalho da frota.');
+      throw new BadRequestException('Escolha o contrato da frota.');
     }
     const active = await this.prisma.unit.findMany({ where: { isActive: true }, select: { id: true }, take: 2 });
-    if (active.length > 1) throw new BadRequestException('Escolha a frente de trabalho da frota.');
+    if (active.length > 1) throw new BadRequestException('Escolha o contrato da frota.');
     if (active.length === 1) return active[0].id;
     const created = await this.prisma.unit.create({ data: { name: 'Unidade principal' } as never, select: { id: true } });
     return created.id;

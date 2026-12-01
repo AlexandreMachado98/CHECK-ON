@@ -18,7 +18,7 @@ export class FleetController {
   @Post()
   create(@Body() createDto: CreateFleetDto) { return this.service.create(createDto); }
 
-  /** Importação por planilha: dryRun só confere; frente nova só é criada pelo administrador. */
+  /** Importação por planilha: dryRun só confere; contrato novo só é criada pelo administrador. */
   @Post('import')
   import(@Body() dto: ImportFleetsDto, @Req() req: Request) {
     const role = (req.user as { role?: string }).role;

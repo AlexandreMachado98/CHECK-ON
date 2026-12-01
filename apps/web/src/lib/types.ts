@@ -1,6 +1,6 @@
 // Shared domain types for the web app
 
-/** Frente de trabalho / contrato. Cada frota pertence a uma; gestores e supervisores veem só as deles. */
+/** Contrato. Cada frota pertence a um; gestores e supervisores veem só as deles. */
 export interface Unit {
   id: string;
   name: string;
@@ -10,7 +10,7 @@ export interface Unit {
   _count?: { fleets: number; employees: number; users: number };
 }
 
-/** Vínculo com uma frente, como a API devolve em colaboradores, usuários e modelos. */
+/** Vínculo com um contrato, como a API devolve em colaboradores, usuários e modelos. */
 export interface UnitLink {
   unit: Pick<Unit, 'id' | 'name'> & { client?: string | null };
 }
@@ -22,7 +22,7 @@ export interface Fleet {
   isActive: boolean;
   vehicles?: Vehicle[];
   _count?: { vehicles: number };
-  /** Frente de trabalho da frota. */
+  /** Contrato da frota. */
   unitId?: string;
   unit?: Pick<Unit, 'id' | 'name'> & { client?: string | null };
 }
@@ -77,7 +77,7 @@ export interface User {
   employee?: { id: string; name: string; matricula?: string | null } | null;
   mustChangePassword?: boolean;
   lockedUntil?: string | null;
-  /** Frentes que o gestor ou supervisor enxerga. */
+  /** Contratos que o gestor ou supervisor enxerga. */
   units?: UnitLink[];
 }
 
@@ -116,7 +116,7 @@ export interface Employee {
   userId?: string;
   /** Login do colaborador (aplicativo / portal), se a empresa criou. */
   user?: EmployeeAccess | null;
-  /** Frentes em que o colaborador trabalha (o motorista vê os veículos delas no app). */
+  /** Contratos em que o colaborador trabalha (o motorista vê os veículos deles no app). */
   units?: UnitLink[];
 }
 
@@ -204,12 +204,12 @@ export interface Template {
   createdAt: string;
   categories: TemplateCategory[];
   _count?: { categories: number };
-  /** Vale em todas as frentes de trabalho. Falso: só nas frentes de `units`. */
+  /** Vale em todos os contratos. Falso: só nos contratos de `units`. */
   allUnits?: boolean;
   units?: UnitLink[];
   /** Pede o km do veículo no checklist do app (obrigatório quando ligado). */
   askOdometer?: boolean;
-  /** Falso quando o modelo também vale para frentes que quem está logado não vê (só o admin altera). */
+  /** Falso quando o modelo também vale para contratos que quem está logado não vê (só o admin altera). */
   canEdit?: boolean;
 }
 

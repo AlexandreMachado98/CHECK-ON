@@ -55,7 +55,7 @@ export class DashboardService {
     // Só quem usa o painel; motoristas e supervisores usam o app.
     const panelRoles = Prisma.join(PANEL_ROLES);
 
-    // Frentes de trabalho: SQL direto não passa pela extensão do Prisma; o filtro vai à mão.
+    // Contratos: SQL direto não passa pela extensão do Prisma; o filtro vai à mão.
     const vehicleScope = sqlFleetInScope('"fleetId"');
     const fleetScope = sqlUnitInScope('"unitId"');
     const employeeScope = sqlEmployeeInScope('"id"');
@@ -80,7 +80,7 @@ export class DashboardService {
         (SELECT COUNT(*) FROM "NonConformity" WHERE "tenantId" = ${tenantId} AND "status" IN (${activeStatuses}) AND "occurrences" > 1${ncScope})::int AS "ncsRecurrent",
         (SELECT COUNT(*) FROM "Checklist" WHERE "tenantId" = ${tenantId} AND "completedAt" >= ${startOfToday}${checklistScope})::int AS "inspectionsToday",
         (SELECT COUNT(*) FROM "Checklist" WHERE "tenantId" = ${tenantId} AND "completedAt" >= ${sevenDaysAgo}${checklistScope})::int AS "inspectionsWeek",
-        -- Primeiros passos da empresa (implantação): valem para a empresa toda, sem filtro de frente.
+        -- Primeiros passos da empresa (implantação): valem para a empresa toda, sem filtro de contrato.
         EXISTS (SELECT 1 FROM "Template" WHERE "tenantId" = ${tenantId} AND "isActive") AS "hasTemplate",
         EXISTS (SELECT 1 FROM "User" WHERE "tenantId" = ${tenantId} AND "isActive" AND "employeeId" IS NOT NULL) AS "hasAppAccess",
         EXISTS (SELECT 1 FROM "Checklist" WHERE "tenantId" = ${tenantId}) AS "hasInspection",
@@ -111,7 +111,7 @@ export class DashboardService {
 
   /**
    * Números da tela de Relatórios, calculados no banco, para o período escolhido (padrão: 30 dias) e,
-   * opcionalmente, uma frente de trabalho. Traz também o período anterior de mesmo tamanho, para comparar.
+   * opcionalmente, um contrato. Traz também o período anterior de mesmo tamanho, para comparar.
    * Inspeções contam pela data de conclusão (ou de início, se ainda não concluída); NCs pela abertura.
    * Conformidade = inspeções finalizadas sem nenhum item não conforme / inspeções finalizadas.
    */
@@ -207,8 +207,8 @@ export class DashboardService {
   /**
    * Canais do passageiro no período: avaliações de direção (nota média e alertas) e sugestões de
    * melhoria (nota da empresa, que conta só as priorizadas). A extensão do Prisma já limita à
-   * empresa e às frentes de quem pede; o filtro de frente do relatório vem da placa (frota do veículo)
-   * nas avaliações e da frente gravada na sugestão.
+   * empresa e aos contratos de quem pede; o filtro de contrato do relatório vem da placa (frota do veículo)
+   * nas avaliações e do contrato gravado na sugestão.
    */
   private async passengerTotals(from: Date | null, to: Date | null, unitId: string | null) {
     const createdAt = from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } } : {};
@@ -240,11 +240,11 @@ export class DashboardService {
     return tenantId;
   }
 
-  /** Frente pedida no filtro. Passa pelo filtro automático: frente de fora do escopo da pessoa não existe. */
+  /** Contrato pedida no filtro. Passa pelo filtro automático: contrato de fora do escopo da pessoa não existe. */
   private async reportUnit(unitId?: string) {
     if (!unitId) return null;
     const unit = await this.prisma.unit.findFirst({ where: { id: unitId }, select: { id: true, name: true, client: true } });
-    if (!unit) throw new NotFoundException('Frente de trabalho não encontrada.');
+    if (!unit) throw new NotFoundException('Contrato não encontrada.');
     return unit;
   }
 
@@ -289,7 +289,7 @@ function ncInRange(column: string, from: Date | null, to: Date | null): Prisma.S
   return Prisma.sql`${from ? Prisma.sql` AND ${col} >= ${from}` : Prisma.empty}${to ? Prisma.sql` AND ${col} < ${to}` : Prisma.empty}`;
 }
 
-/** Veículo de uma frente específica. `column` é SQL confiável. */
+/** Veículo de um contrato específico. `column` é SQL confiável. */
 function sqlVehicleInUnit(column: string, unitId: string): Prisma.Sql {
   return Prisma.sql` AND ${Prisma.raw(column)} IN (
     SELECT v3."id" FROM "Vehicle" v3 JOIN "Fleet" f3 ON f3."id" = v3."fleetId" WHERE f3."unitId" = ${unitId})`;

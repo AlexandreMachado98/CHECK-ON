@@ -42,7 +42,7 @@ describe('Como estou dirigindo — página do passageiro', () => {
     expect(res.companyName).toBe('Transportes Sul');
     expect(res.current).toMatchObject({ checklistId: 'c4', driverName: 'Bruno L.', plate: 'ABC1D23' });
     expect(res.others.map((o) => [o.checklistId, o.driverName])).toEqual([['c2', 'Carlos S.']]);
-    // Consulta restrita ao veículo da placa e à janela de horas (não à frente inteira).
+    // Consulta restrita ao veículo da placa e à janela de horas (não ao contrato inteiro).
     const where = prisma.checklist.findMany.mock.calls[0][0].where;
     expect(where.vehicleId).toBe('v1');
     expect(where.vehicle?.fleet).toBeUndefined();

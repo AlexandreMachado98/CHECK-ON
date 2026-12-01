@@ -227,8 +227,8 @@ model EmployeeTraining {
 // ORGANIZATIONAL STRUCTURE
 // ---------------------------------------------------------
 
-/// Frente de trabalho / contrato. Cada frota pertence a uma frente; gestores, supervisores e
-/// motoristas só enxergam as frentes em que estão vinculados (o administrador da empresa vê todas).
+/// Contrato. Cada frota pertence a um contrato; gestores, supervisores e
+/// motoristas só enxergam os contratos em que estão vinculados (o administrador da empresa vê todos).
 model Unit {
   id        String   @id @default(uuid())
   tenantId  String
@@ -249,7 +249,7 @@ model Unit {
   @@index([tenantId])
 }
 
-/// Frentes que um login do portal (gestor, supervisor) pode ver.
+/// Contratos que um login do portal (gestor, supervisor) pode ver.
 model UserUnit {
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -260,7 +260,7 @@ model UserUnit {
   @@index([unitId])
 }
 
-/// Frentes em que um funcionário trabalha. O motorista do app vê os veículos e checklists delas.
+/// Contratos em que um funcionário trabalha. O motorista do app vê os veículos e checklists deles.
 model EmployeeUnit {
   employeeId String
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
@@ -271,7 +271,7 @@ model EmployeeUnit {
   @@index([unitId])
 }
 
-/// Frentes em que um modelo de checklist vale (quando Template.allUnits é falso).
+/// Contratos em que um modelo de checklist vale (quando Template.allUnits é falso).
 model TemplateUnit {
   templateId String
   template   Template @relation(fields: [templateId], references: [id], onDelete: Cascade)
@@ -369,7 +369,7 @@ model Template {
   isActive    Boolean  @default(true)
   // Sobe a cada mudança em seções ou itens; o app envia a versão que usou no checklist
   version     Int      @default(1)
-  // Vale em todas as frentes de trabalho. Falso: só nas frentes de TemplateUnit.
+  // Vale em todos os contratos. Falso: só nos contratos de TemplateUnit.
   allUnits    Boolean  @default(true)
   // Pede o km do veículo (hodômetro) no checklist do app; obrigatório no app quando ligado.
   askOdometer Boolean  @default(true)
@@ -642,7 +642,7 @@ model DrivingFeedback {
   @@index([vehicleId])
 }
 
-// Sugestão de melhoria enviada pelo passageiro pela página do QR do veículo. A frente é a da placa
+// Sugestão de melhoria enviada pelo passageiro pela página do QR do veículo. O contrato é a da placa
 // (frota do veículo) no momento do envio. Só as priorizadas pelo gestor contam na nota da empresa.
 model Suggestion {
   id            String    @id @default(uuid())

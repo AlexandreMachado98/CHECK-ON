@@ -121,7 +121,7 @@ describe('TemplateService — histórico', () => {
   });
 });
 
-describe('TemplateService — copiar para outra frente', () => {
+describe('TemplateService — copiar para outro contrato', () => {
   const source = {
     id: 'tpl-1',
     tenantId: 't1',
@@ -168,7 +168,7 @@ describe('TemplateService — copiar para outra frente', () => {
     expect((prisma.template as any).create.mock.calls[0][0].data.name).toBe('Diário Mina Norte');
   });
 
-  it('modelo que não existe ou de outra frente: não encontrado', async () => {
+  it('modelo que não existe ou de outro contrato: não encontrado', async () => {
     const { prisma, service } = buildService();
     prisma.template.findUnique.mockResolvedValue(null);
     await expect(service.copy('outro', {})).rejects.toThrow('Template não encontrado');

@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { UnitBadges, UnitMultiPicker, UnitScopeHint, defaultUnitIds, useUnits } from '@/components/unit-picker';
 import { notify, confirmAction } from '@/components/feedback';
 
-/** Perfis que só veem as frentes de trabalho marcadas no login. */
+/** Perfis que só veem os contratos marcados no login. */
 const UNIT_SCOPED_ROLES = ['GESTOR', 'SUPERVISOR'];
 
 /** Onde cada perfil entra: motorista só no aplicativo; os demais no portal e no aplicativo. */
@@ -146,9 +146,9 @@ export function CreateAccessDialog({
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  // Frentes do gestor/supervisor: começam com as frentes do colaborador.
+  // Contratos do gestor/supervisor: começam com os contratos do colaborador.
   const { active: units, error: unitsError } = useUnits();
-  // Até a pessoa mexer, valem as frentes do colaborador (calculadas na hora, sem estado copiado).
+  // Até a pessoa mexer, valem os contratos do colaborador (calculadas na hora, sem estado copiado).
   const [chosenUnitIds, setUnitIds] = useState<string[] | null>(null);
   const unitIds = chosenUnitIds ?? defaultUnitIds(units, employee.units);
 
@@ -223,13 +223,13 @@ export function CreateAccessDialog({
               units={units}
               value={unitIds}
               onChange={(ids) => setUnitIds(ids)}
-              help="Este login só vê frotas, veículos, inspeções, NCs e colaboradores das frentes marcadas."
+              help="Este login só vê frotas, veículos, inspeções, NCs e colaboradores dos contratos marcados."
             />
           )}
           {selected?.name === 'MOTORISTA' && units.length > 0 && (
             <div className="space-y-1">
-              <p className="text-xs font-medium text-slate-700">Frentes do colaborador</p>
-              <UnitBadges links={employee.units} emptyText="Nenhuma: no app, ele não verá veículos. Marque as frentes em Editar colaborador." />
+              <p className="text-xs font-medium text-slate-700">Contratos do colaborador</p>
+              <UnitBadges links={employee.units} emptyText="Nenhuma: no app, ele não verá veículos. Marque os contratos em Editar colaborador." />
             </div>
           )}
           {selected && !pickUnits && <UnitScopeHint roleName={selected.name} />}

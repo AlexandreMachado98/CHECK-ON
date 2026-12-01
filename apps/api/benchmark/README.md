@@ -1,7 +1,7 @@
 # Benchmark da API (frota de 250 veículos)
 
 Mede velocidade, carga e segurança da API com uma empresa do tamanho de um cliente grande:
-3 frentes de trabalho, 6 frotas, 250 veículos/máquinas, 300 motoristas, checklists de 40 e 30
+3 contratos, 6 frotas, 250 veículos/máquinas, 300 motoristas, checklists de 40 e 30
 itens e 90 dias de histórico (22.500 inspeções, ~790 mil respostas, ~15 mil NCs).
 
 Roda só em banco **local** (`checkon_bench`). Não aponte para produção: o teste cria e apaga dados

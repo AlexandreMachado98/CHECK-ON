@@ -42,7 +42,7 @@ export function headerKey(text: string): string {
 
 /**
  * Texto de passageiro (comentário, contato) vai para planilha: começar com = ou @ (ou +/- que não seja só
- * telefone ou número) o faria rodar como fórmula no Excel. Um apóstrofo na frente deixa só texto.
+ * telefone ou número) o faria rodar como fórmula no Excel. Um apóstrofo no contrato deixa só texto.
  * Telefone como "+55 11 9..." e números não mudam.
  */
 export function csvSafe(value: string | null | undefined): string {

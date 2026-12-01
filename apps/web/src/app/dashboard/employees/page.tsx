@@ -73,7 +73,7 @@ interface EmployeeFormData {
   trainings: TrainingFormData[];
   photoFile: File | null;
   photoUrl: string;
-  /** Frentes de trabalho (o motorista vê os veículos delas no aplicativo). */
+  /** Contratos (o motorista vê os veículos deles no aplicativo). */
   unitIds: string[];
 }
 
@@ -105,7 +105,7 @@ function EmployeeForm({
   units = [],
 }: {
   initial?: EmployeeFormData;
-  /** Frentes para escolher; vazio quando a empresa tem uma frente só (nada a escolher). */
+  /** Contratos para escolher; vazio quando a empresa tem um contrato só (nada a escolher). */
   units?: Unit[];
   supervisors: Employee[];
   currentEmployeeId?: string;
@@ -116,8 +116,8 @@ function EmployeeForm({
 }) {
   const [form, setForm] = useState<EmployeeFormData>(initial);
 
-  // Cadastro novo numa empresa com uma frente só: ela já vem marcada (ajuste na própria
-  // renderização, quando as frentes chegam; não precisa de efeito).
+  // Cadastro novo numa empresa com um contrato só: ele já vem marcado (ajuste na própria
+  // renderização, quando os contratos chegam; não precisa de efeito).
   if (mode === 'create' && units.length === 1 && form.unitIds.length === 0) {
     setForm((current) => ({ ...current, unitIds: [units[0].id] }));
   }
@@ -219,7 +219,7 @@ function EmployeeForm({
                 units={units}
                 value={form.unitIds}
                 onChange={(unitIds) => setForm((current) => ({ ...current, unitIds }))}
-                help="No aplicativo, o motorista só vê os veículos e checklists das frentes marcadas."
+                help="No aplicativo, o motorista só vê os veículos e checklists dos contratos marcados."
               />
             </div>
           )}
@@ -536,7 +536,7 @@ function InfoCell({ icon, label, value }: { icon: React.ReactNode; label: string
 
 function buildPayload(data: EmployeeFormData, withUnits: boolean) {
   return {
-    // Só manda as frentes quando a empresa tem mais de uma (com uma só, a API usa ela).
+    // Só manda os contratos quando a empresa tem mais de uma (com um só, a API usa ele).
     ...(withUnits ? { unitIds: data.unitIds } : {}),
     name: data.name.trim(),
     matricula: data.matricula.trim(),
@@ -567,7 +567,7 @@ async function uploadEmployeePhoto(employeeId: string, file: File) {
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const { active: units } = useUnits();
-  // Frentes aparecem sempre que a empresa tem alguma (com uma só, ela já vem marcada).
+  // Contratos aparecem sempre que a empresa tem alguma (com um só, ele já vem marcado).
   const chooseUnit = units.length > 0;
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
@@ -601,10 +601,10 @@ export default function EmployeesPage() {
     }
   }
 
-  /** Com várias frentes, colaborador sem frente não vê nenhum veículo no app: confirma antes. */
+  /** Com vários contratos, colaborador sem contrato não vê nenhum veículo no app: confirma antes. */
   async function confirmUnits(data: EmployeeFormData): Promise<boolean> {
     if (!chooseUnit || data.unitIds.length > 0) return true;
-    return (await confirmAction({ message: 'Nenhuma frente de trabalho marcada. Sem frente, o colaborador não vê nenhum veículo no aplicativo. Salvar mesmo assim?', title: 'Colaborador sem frente', confirmLabel: 'Salvar mesmo assim' }));
+    return (await confirmAction({ message: 'Nenhum contrato marcado. Sem contrato, o colaborador não vê nenhum veículo no aplicativo. Salvar mesmo assim?', title: 'Colaborador sem contrato', confirmLabel: 'Salvar mesmo assim' }));
   }
 
   async function handleCreate(data: EmployeeFormData) {
@@ -908,7 +908,7 @@ export default function EmployeesPage() {
                             {roleLabelMap[role] || role || 'Não definida'}
                           </Badge>
                           <p className="text-xs text-slate-500">{employee.departmentName || 'Setor não informado'}</p>
-                          {chooseUnit && <UnitBadges links={employee.units} emptyText="Sem frente: não vê veículos no app" />}
+                          {chooseUnit && <UnitBadges links={employee.units} emptyText="Sem contrato: não vê veículos no app" />}
                         </div>
                       </TableCell>
                       <TableCell className="hidden xl:table-cell">

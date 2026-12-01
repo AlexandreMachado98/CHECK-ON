@@ -27,9 +27,9 @@ export class ReportQueryDto {
   @Matches(ISO_DATE, { message: 'Data final inválida. Use AAAA-MM-DD.' })
   to?: string;
 
-  /** Só uma frente de trabalho (dentro das que a pessoa pode ver). */
+  /** Só um contrato (dentro das que a pessoa pode ver). */
   @IsOptional()
-  @IsUUID('all', { message: 'Frente de trabalho inválida.' })
+  @IsUUID('all', { message: 'Contrato inválida.' })
   unitId?: string;
 }
 

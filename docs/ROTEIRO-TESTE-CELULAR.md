@@ -121,7 +121,7 @@ Use dados móveis com 1 ou 2 barras de sinal, ou o modo "rede lenta" do celular,
 - [ ] 9.2 Ler o QR do crachá com outro celular: a página de verificação abre rápido no 4G e mostra a foto.
 - [ ] 9.3 **Relatórios:**
   - período de 30 dias;
-  - filtro por frente;
+  - filtro por contrato;
   - **Baixar PDF** e **Planilha** abrem certo (a planilha no Excel, com acentos corretos).
 - [ ] 9.4 **Não Conformidades:** o painel mostra as mais graves primeiro.
 
@@ -138,7 +138,7 @@ Não precisa testar à mão:
 - tamanho e qualidade das fotos;
 - miniaturas;
 - textos das telas;
-- isolamento entre empresas e frentes;
+- isolamento entre empresas e contratos;
 - segurança da API (28 verificações);
 - carga de 200 motoristas ao mesmo tempo.
 

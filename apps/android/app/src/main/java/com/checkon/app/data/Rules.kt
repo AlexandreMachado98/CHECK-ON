@@ -390,19 +390,19 @@ object Rules {
     fun plural(count: Int, singular: String, plural: String): String = "$count ${if (count == 1) singular else plural}"
 
     /**
-     * Checklists que valem para o veículo: os de todas as frentes e os da frente de trabalho dele.
-     * Sem a frente do veículo (servidor antigo), mostra todos, como antes.
+     * Checklists que valem para o veículo: os de todos os contratos e os do contrato dele.
+     * Sem o contrato do veículo (servidor antigo), mostra todos, como antes.
      */
     fun templatesForVehicle(templates: List<Template>, vehicle: Vehicle): List<Template> {
         val unitId = vehicle.fleet?.unitId ?: return templates
         return templates.filter { it.allUnits || it.units.any { unit -> unit.unitId == unitId } }
     }
 
-    /** Frentes de trabalho dos veículos (id → nome), na ordem do nome. Vazio se o servidor não informa. */
+    /** Contratos dos veículos (id → nome), na ordem do nome. Vazio se o servidor não informa. */
     fun vehicleUnits(vehicles: List<Vehicle>): List<Pair<String, String>> =
         vehicles.mapNotNull { vehicle ->
             val id = vehicle.fleet?.unitId ?: return@mapNotNull null
-            id to (vehicle.fleet.unit?.name ?: "Frente")
+            id to (vehicle.fleet.unit?.name ?: "Contrato")
         }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
 
     val STATUS_LABEL = mapOf("LIBERADO" to "Liberado", "ATENCAO" to "Atenção", "BLOQUEADO" to "Bloqueado")

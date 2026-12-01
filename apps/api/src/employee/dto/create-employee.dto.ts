@@ -12,7 +12,7 @@ import { Type } from 'class-transformer';
 import { EmployeeTrainingDto } from './employee-training.dto';
 
 export class CreateEmployeeDto {
-  /** Frentes de trabalho em que o funcionário trabalha. O motorista do app vê os veículos delas. */
+  /** Contratos em que o funcionário trabalha. O motorista do app vê os veículos deles. */
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(100)

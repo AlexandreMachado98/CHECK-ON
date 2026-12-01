@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateUnitDto } from './dto/create-unit.dto';
 import { UpdateUnitDto } from './dto/update-unit.dto';
 
-/** Frentes de trabalho / contratos. A lista já vem filtrada pelas frentes de quem pede. */
+/** Contratos. A lista já vem filtrada pelos contratos de quem pede. */
 @Injectable()
 export class UnitService {
   constructor(private readonly prisma: PrismaService) {}
@@ -21,7 +21,7 @@ export class UnitService {
 
   async findOne(id: string) {
     const record = await this.prisma.unit.findUnique({ where: { id }, include: this.counts() });
-    if (!record) throw new NotFoundException('Frente de trabalho não encontrada.');
+    if (!record) throw new NotFoundException('Contrato não encontrada.');
     return record;
   }
 
@@ -38,11 +38,11 @@ export class UnitService {
     });
   }
 
-  /** Só exclui frente sem frotas; com frotas, mova-as para outra frente ou desative a frente. */
+  /** Só exclui contrato sem frotas; com frotas, mova-as para outro contrato ou desative o contrato. */
   async remove(id: string) {
     const unit = await this.findOne(id);
     if (unit._count.fleets > 0) {
-      throw new ConflictException('Esta frente tem frotas. Mova as frotas para outra frente ou desative a frente.');
+      throw new ConflictException('Este contrato tem frotas. Mova as frotas para outro contrato ou desative o contrato.');
     }
     return this.prisma.unit.delete({ where: { id } });
   }

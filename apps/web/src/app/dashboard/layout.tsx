@@ -59,7 +59,7 @@ const MENU_GROUPS = [
       { name: 'Veículos', path: '/dashboard/vehicles', icon: Truck },
       { name: 'Frotas', path: '/dashboard/fleets', icon: FolderTree },
       { name: 'Manutenção', path: '/dashboard/maintenance', icon: Wrench },
-      { name: 'Frentes de trabalho', path: '/dashboard/frentes', icon: Briefcase },
+      { name: 'Contratos', path: '/dashboard/contratos', icon: Briefcase },
     ]
   },
   {

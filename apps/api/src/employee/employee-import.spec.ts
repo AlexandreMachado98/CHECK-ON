@@ -24,7 +24,7 @@ afterEach(() => vi.restoreAllMocks());
 const ok = { matricula: 'M-00', jobTitle: 'Motorista', admissionDate: '01/02/2020' };
 
 describe('Importação de colaboradores por planilha', () => {
-  it('planilha certa: aceita a função pelo nome da tela, data brasileira e frentes pelo nome', async () => {
+  it('planilha certa: aceita a função pelo nome da tela, data brasileira e contratos pelo nome', async () => {
     const { employees, prisma } = service();
     const res = await employees.importEmployees({ rows: [
       { name: '  Ana   Souza ', matricula: 'M-01', jobTitle: 'técnico de manutenção', department: 'Oficina', admissionDate: '05/03/2021', units: 'obra norte, Obra Sul' },
@@ -59,13 +59,13 @@ describe('Importação de colaboradores por planilha', () => {
       [2, true, undefined],
       [3, false, 'matrícula repetida na linha 2'],
       [4, false, 'matrícula já pertence a Carlos Dias'],
-      [5, false, 'nome em branco; função "Gerente" não reconhecida (use Motorista, Técnico, Operador ou Supervisor); admissão inválida (use dd/mm/aaaa); frente "Obra Leste" não encontrada'],
+      [5, false, 'nome em branco; função "Gerente" não reconhecida (use Motorista, Técnico, Operador ou Supervisor); admissão inválida (use dd/mm/aaaa); contrato "Obra Leste" não encontrada'],
       [6, false, 'admissão no futuro'],
       [7, false, 'matrícula em branco; função em branco; admissão em branco'],
     ]);
   });
 
-  it('a matrícula é conferida na empresa inteira (SQL com a empresa, fora do filtro de frente)', async () => {
+  it('a matrícula é conferida na empresa inteira (SQL com a empresa, fora do filtro de contrato)', async () => {
     const { employees, prisma } = service();
     await employees.importEmployees({ rows: [{ ...ok, name: 'Ana', matricula: ' M-01 ' }], dryRun: true });
     const [, tenant, matriculas] = prisma.$queryRaw.mock.calls[0];
@@ -80,20 +80,20 @@ describe('Importação de colaboradores por planilha', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('frente em branco: usa a única frente da empresa; gestor limitado sem frente própria precisa informar', async () => {
+  it('contrato em branco: usa o único contrato da empresa; gestor limitado sem contrato próprio precisa informar', async () => {
     const one = service({ units: [{ id: 'u1', name: 'Única' }] });
     await one.employees.importEmployees({ rows: [{ ...ok, name: 'Ana' }] });
     expect(one.prisma.employeeUnit.createMany.mock.calls[0][0].data).toEqual([{ employeeId: expect.any(String), unitId: 'u1' }]);
     vi.restoreAllMocks();
     const scoped = service({ scope: [] });
     const res = await scoped.employees.importEmployees({ rows: [{ ...ok, name: 'Ana' }] });
-    expect(res.results[0].error).toBe('informe a frente de trabalho');
+    expect(res.results[0].error).toBe('informe o contrato');
   });
 
-  it('frente com o mesmo nome duas vezes: pede para desfazer a dúvida', async () => {
+  it('contrato com o mesmo nome duas vezes: pede para desfazer a dúvida', async () => {
     const { employees } = service({ units: [{ id: 'a', name: 'Base' }, { id: 'b', name: 'base' }] });
     const res = await employees.importEmployees({ rows: [{ ...ok, name: 'Ana', units: 'Base' }] });
-    expect(res.results[0].error).toBe('há mais de uma frente "Base" (renomeie uma delas)');
+    expect(res.results[0].error).toBe('há mais de um contrato "Base" (renomeie um deles)');
   });
 
   it('datas: dd/mm/aaaa e aaaa-mm-dd; recusa data que não existe', () => {

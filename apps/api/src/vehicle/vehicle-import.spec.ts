@@ -55,13 +55,13 @@ describe('Importação de veículos por planilha', () => {
     expect(prisma.vehicle.createMany).not.toHaveBeenCalled();
   });
 
-  it('frota com o mesmo nome em duas frentes: pede para desfazer a dúvida', async () => {
+  it('frota com o mesmo nome em dois contratos: pede para desfazer a dúvida', async () => {
     const { vehicles } = service({ fleets: [{ id: 'a', name: 'Base' }, { id: 'b', name: 'base' }] });
     const res = await vehicles.importVehicles({ rows: [{ plate: 'ABC1D23', fleet: 'Base' }] });
-    expect(res.results[0].error).toBe('há mais de uma frota "Base" (renomeie uma delas)');
+    expect(res.results[0].error).toBe('há mais de uma frota "Base" (renomeie um deles)');
   });
 
-  it('placa que já existe em outra frente (invisível para este usuário) vira aviso claro', async () => {
+  it('placa que já existe em outro contrato (invisível para este usuário) vira aviso claro', async () => {
     const { vehicles } = service({ createError: Object.assign(new Error('unique'), { code: 'P2002' }) });
     await expect(vehicles.importVehicles({ rows: [{ plate: 'ABC1D23', fleet: 'Caminhões 1' }] })).rejects.toBeInstanceOf(ConflictException);
   });

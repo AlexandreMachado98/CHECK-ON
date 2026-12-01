@@ -14,7 +14,7 @@ export class CreateTemplateDto {
   @IsBoolean()
   askOdometer?: boolean;
 
-  /** Vale em todas as frentes de trabalho. Falso: só nas frentes de unitIds. */
+  /** Vale em todos os contratos. Falso: só nos contratos de unitIds. */
   @IsOptional()
   @IsBoolean()
   allUnits?: boolean;

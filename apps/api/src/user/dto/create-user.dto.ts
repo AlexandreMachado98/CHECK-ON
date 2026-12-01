@@ -3,7 +3,7 @@ import { IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 
 import { ArrayMaxSize, IsArray, IsUUID } from 'class-validator';
 
 export class CreateUserDto {
-  /** Frentes de trabalho que o gestor ou supervisor enxerga (ignorado para administrador e motorista). */
+  /** Contratos que o gestor ou supervisor enxerga (ignorado para administrador e motorista). */
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(100)

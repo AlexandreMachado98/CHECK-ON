@@ -363,7 +363,7 @@ export default function PassengerPage({ token }: { token: string }) {
             <form onSubmit={sendSuggestion}>
               {back('menu')}
               <h2 className="text-lg font-bold">Sugestão de melhoria</h2>
-              <p className="mt-1 text-sm text-slate-600">A sugestão vai para a gestão da frente de trabalho deste veículo. Você recebe um protocolo para acompanhar.</p>
+              <p className="mt-1 text-sm text-slate-600">A sugestão vai para a gestão do contrato deste veículo. Você recebe um protocolo para acompanhar.</p>
               <fieldset className="mt-4">
                 <legend className="text-sm font-semibold">Assunto</legend>
                 <div className="mt-2 grid grid-cols-2 gap-2">

@@ -43,7 +43,7 @@ function today(): string {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 }
 
-/** Filtro padrão: 30 dias, todas as frentes; as datas começam no dia 1º do mês atual. */
+/** Filtro padrão: 30 dias, todos os contratos; as datas começam no dia 1º do mês atual. */
 function defaultFilter(): Filter {
   const now = today();
   return { period: DEFAULT_PERIOD, from: `${now.slice(0, 8)}01`, to: now, unitId: '' };
@@ -97,7 +97,7 @@ export default function ReportsPage() {
   const lastRequest = useRef(0);
   function fetchReport(selected: Filter) {
     const request = ++lastRequest.current;
-    // Calculado no servidor, só do período (e da frente) escolhidos.
+    // Calculado no servidor, só do período (e do contrato) escolhidos.
     return api
       .get<Report>('/dashboard/report', { params: filterParams(selected) })
       .then((res) => {
@@ -230,12 +230,12 @@ export default function ReportsPage() {
           </div>
           {chooseUnit && filter && (
             <select
-              aria-label="Frente de trabalho"
+              aria-label="Contrato"
               value={filter.unitId}
               onChange={(event) => apply({ ...filter, unitId: event.target.value })}
               className="h-10 rounded-lg border border-slate-200 bg-white px-3 pr-8 text-sm text-slate-700 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 lg:w-auto lg:min-w-64"
             >
-              <option value="">Todas as frentes</option>
+              <option value="">Todos os contratos</option>
               {units.map((unit) => (
                 <option key={unit.id} value={unit.id}>{unitLabel(unit)}</option>
               ))}

@@ -48,7 +48,7 @@ export class VehicleService {
       const fleetIds = byName.get((row.fleet ?? '').trim().toLowerCase()) ?? [];
       if (!row.fleet?.trim()) errors.push('frota em branco');
       else if (fleetIds.length === 0) errors.push(`frota "${row.fleet.trim()}" não encontrada`);
-      else if (fleetIds.length > 1) errors.push(`há mais de uma frota "${row.fleet.trim()}" (renomeie uma delas)`);
+      else if (fleetIds.length > 1) errors.push(`há mais de uma frota "${row.fleet.trim()}" (renomeie um deles)`);
       let year: number | undefined;
       if (row.year?.trim()) {
         year = Number(row.year.trim());
@@ -76,9 +76,9 @@ export class VehicleService {
       const { count } = await this.prisma.vehicle.createMany({ data: results.map((r) => r.data) as never });
       return { created: count, invalid: 0, results: summary };
     } catch (error) {
-      // Placa cadastrada em outra frente (fora do que este usuário vê) ou gravada por outra pessoa agora.
+      // Placa cadastrada em outro contrato (fora do que este usuário vê) ou gravada por outra pessoa agora.
       if ((error as { code?: string }).code === 'P2002') {
-        throw new ConflictException('Alguma placa da planilha já está cadastrada na empresa (talvez em outra frente). Nada foi importado.');
+        throw new ConflictException('Alguma placa da planilha já está cadastrada na empresa (talvez em outro contrato). Nada foi importado.');
       }
       throw error;
     }

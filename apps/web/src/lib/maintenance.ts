@@ -12,7 +12,7 @@ export interface MaintenancePlan {
   warnBeforeKm: number;
   fleetId: string | null;
   fleet?: { id: string; name: string; unit?: { name: string } | null } | null;
-  /** Falso para quem é limitado a frentes num plano da empresa toda (só o administrador altera). */
+  /** Falso para quem é limitado o contratos num plano da empresa toda (só o administrador altera). */
   canEdit?: boolean;
 }
 

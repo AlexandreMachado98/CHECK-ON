@@ -17,7 +17,7 @@ const template = {
   id: 'tpl-1',
   name: 'Inspeção diária',
   version: 3,
-  // Vale em todas as frentes de trabalho (caso da maioria das empresas).
+  // Vale em todos os contratos (caso da maioria das empresas).
   allUnits: true,
   units: [] as { unitId: string }[],
   categories: [
@@ -58,7 +58,7 @@ function buildMocks() {
     tenant: { findUnique: vi.fn().mockResolvedValue({ autoBlockCriticalNc: true }) },
     template: { findFirst: vi.fn().mockResolvedValue(template) },
     vehicle: {
-      findFirst: vi.fn().mockResolvedValue({ id: 'veh-1', status: 'LIBERADO', mileage: 50_000, fleet: { unitId: 'frente-a' } }),
+      findFirst: vi.fn().mockResolvedValue({ id: 'veh-1', status: 'LIBERADO', mileage: 50_000, fleet: { unitId: 'contrato-a' } }),
       update: vi.fn().mockResolvedValue({}),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
@@ -114,12 +114,12 @@ describe('ChecklistExecutionService', () => {
     expect(old.tx.vehicle.updateMany).not.toHaveBeenCalled();
   });
 
-  it('checklist de uma frente de trabalho é recusado em veículo de outra frente', async () => {
+  it('checklist de um contrato é recusado em veículo de outro contrato', async () => {
     const { service, tx } = buildMocks();
-    tx.template.findFirst.mockResolvedValue({ ...template, allUnits: false, units: [{ unitId: 'frente-b' }] });
+    tx.template.findFirst.mockResolvedValue({ ...template, allUnits: false, units: [{ unitId: 'contrato-b' }] });
     await expect(service.submit(baseDto(), motorista)).rejects.toThrow();
     expect(tx.checklist.create).not.toHaveBeenCalled();
-    tx.template.findFirst.mockResolvedValue({ ...template, allUnits: false, units: [{ unitId: 'frente-a' }] });
+    tx.template.findFirst.mockResolvedValue({ ...template, allUnits: false, units: [{ unitId: 'contrato-a' }] });
     await expect(service.submit(baseDto({ clientId: '7a1c2a8e-3b4d-4f5a-9c6b-7d8e9f0a1b2c' }), motorista)).resolves.toMatchObject({ status: 'CREATED' });
   });
 
