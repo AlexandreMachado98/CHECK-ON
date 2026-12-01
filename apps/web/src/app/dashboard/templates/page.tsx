@@ -56,13 +56,15 @@ export default function TemplatesPage() {
     try {
       setSaving(true);
       const units = !chooseUnit ? {} : admin && allUnits ? { allUnits: true } : { allUnits: false, unitIds };
-      await api.post('/templates', { name, description, ...units });
+      const res = await api.post<{ id?: string }>('/templates', { name, description, ...units });
       setCreateOpen(false);
       setName(''); 
       setDescription('');
       setAllUnits(true);
       setUnitIds([]);
-      fetchTemplates();
+      // O botão diz "Iniciar Construção": leva direto ao construtor, como o Copiar já faz.
+      if (res.data?.id) router.push(`/dashboard/templates/${res.data.id}`);
+      else fetchTemplates();
     } catch (error) {
       notify(apiErrorMessage(error, 'Erro ao criar template.'));
     } finally {
