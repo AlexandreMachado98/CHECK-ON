@@ -13,6 +13,7 @@ import { MaintenanceModule } from './maintenance/maintenance.module';
 import { DrivingModule } from './driving/driving.module';
 import { RouteModule } from './route/route.module';
 import { WorkFrontModule } from './work-front/work-front.module';
+import { JobFunctionModule } from './job-function/job-function.module';
 import { SuggestionModule } from './suggestion/suggestion.module';
 import { ElectromechanicalModule } from './electromechanical/em.module';
 import { VehicleModule } from './vehicle/vehicle.module';
@@ -47,6 +48,7 @@ import { TenantInterceptor } from './tenant/tenant.interceptor';
     DrivingModule,
     RouteModule,
     WorkFrontModule,
+    JobFunctionModule,
     SuggestionModule,
     ElectromechanicalModule,
     VehicleModule,

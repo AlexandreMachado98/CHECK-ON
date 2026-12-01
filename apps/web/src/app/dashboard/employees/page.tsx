@@ -19,22 +19,17 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { photoAtWidth } from '@/lib/photo-url';
 import { notify, confirmAction } from '@/components/feedback';
+import { JobFunctionsDialog, useJobFunctions } from '@/components/job-functions';
 import { BadgesPrint, openBadgesWindow, type BadgeCard } from '@/components/badge-print';
 import { EmployeeImportDialog } from '@/components/employee-import';
 import {
   Activity, AlertTriangle, BriefcaseBusiness, Building2, CalendarDays, Camera, Check, CheckCircle2,
-  Clock3, Copy, Edit2, ExternalLink, GraduationCap, Hash, KeyRound, Plus, QrCode, RotateCcw, Search,
+  Briefcase, Clock3, Copy, Edit2, ExternalLink, GraduationCap, Hash, KeyRound, Plus, QrCode, RotateCcw, Search,
   ShieldCheck, ShieldOff, Trash2, User, Users,
   Printer, FileUp,
 } from 'lucide-react';
 import { useAppOrigin, useStoredUser } from '@/lib/use-stored-user';
 
-const EMPLOYEE_ROLES = [
-  { value: 'MOTORISTA', label: 'Motorista' },
-  { value: 'TECNICO', label: 'Técnico de Manutenção' },
-  { value: 'OPERADOR', label: 'Operador de Frota' },
-  { value: 'SUPERVISOR', label: 'Supervisor Operacional' },
-];
 
 const ROLE_COLOR: Record<string, string> = {
   MOTORISTA: 'bg-blue-50 text-blue-700 border-blue-200',
@@ -103,8 +98,11 @@ function EmployeeForm({
   submitting,
   mode,
   units = [],
+  functions,
 }: {
   initial?: EmployeeFormData;
+  /** Funções para escolher (as fixas e as cadastradas). */
+  functions: { value: string; label: string }[];
   /** Contratos para escolher; vazio quando a empresa tem um contrato só (nada a escolher). */
   units?: Unit[];
   supervisors: Employee[];
@@ -185,7 +183,7 @@ function EmployeeForm({
             <Select value={form.jobTitle} onValueChange={(value) => setForm((current) => ({ ...current, jobTitle: value || '' }))}>
               <SelectTrigger id="employee-role"><SelectValue placeholder="Selecione a função" /></SelectTrigger>
               <SelectContent>
-                {EMPLOYEE_ROLES.map((role) => <SelectItem key={role.value} value={role.value}>{role.label}</SelectItem>)}
+                {functions.map((role) => <SelectItem key={role.value} value={role.value}>{role.label}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
@@ -584,6 +582,8 @@ export default function EmployeesPage() {
   const [issued, setIssued] = useState<{ name: string; credentials: AccessCredentials } | null>(null);
   // Supervisor consulta: não cadastra, não edita e não cria acessos.
   const manager = canManage(useStoredUser()?.role);
+  const { custom: customFunctions, options: functions, reload: reloadFunctions } = useJobFunctions();
+  const [functionsOpen, setFunctionsOpen] = useState(false);
 
   useEffect(() => {
     void fetchEmployees();
@@ -659,6 +659,23 @@ export default function EmployeesPage() {
     }
   }
 
+  async function handleDelete(employee: Employee) {
+    const ok = await confirmAction({
+      title: `Excluir ${employee.name}?`,
+      message: 'O cadastro, o acesso ao aplicativo e a foto do crachá são apagados e o QR do crachá deixa de funcionar. Quem já tem inspeção ou viagem registrada não pode ser excluído: inative em vez disso. Não tem como desfazer.',
+      confirmLabel: 'Excluir',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/employees/${employee.id}`);
+      notify('Colaborador excluído.', 'success');
+      await fetchEmployees();
+    } catch (error) {
+      notify(apiErrorMessage(error, 'Não foi possível excluir o colaborador.'));
+    }
+  }
+
   async function handleToggleActive(employee: Employee) {
     const action = employee.isActive ? 'inativar' : 'reativar';
     const consequence = employee.isActive
@@ -673,7 +690,7 @@ export default function EmployeesPage() {
     }
   }
 
-  const roleLabelMap = Object.fromEntries(EMPLOYEE_ROLES.map((role) => [role.value, role.label]));
+  const roleLabelMap = Object.fromEntries(functions.map((role) => [role.value, role.label]));
   const filteredEmployees = employees.filter((employee) => {
     const job = employee.jobTitle || '';
     const found = matchesSearch(search, employee.name, employee.matricula, employee.departmentName);
@@ -739,6 +756,11 @@ export default function EmployeesPage() {
           </Button>
         )}
         {manager && (
+          <Button variant="outline" className="w-full shrink-0 sm:w-auto" onClick={() => setFunctionsOpen(true)} title="Cadastrar e editar as funções dos colaboradores">
+            <Briefcase className="mr-2 h-4 w-4" aria-hidden="true" /> Funções
+          </Button>
+        )}
+        {manager && (
           <Button variant="outline" className="w-full shrink-0 sm:w-auto" onClick={() => setImportOpen(true)} title="Cadastrar vários colaboradores de uma vez a partir de uma planilha">
             <FileUp className="mr-2 h-4 w-4" aria-hidden="true" /> Importar planilha
           </Button>
@@ -754,6 +776,7 @@ export default function EmployeesPage() {
               <DialogDescription>O crachá virtual e o QR individual são gerados no cadastro.</DialogDescription>
             </DialogHeader>
             <EmployeeForm
+              functions={functions}
               mode="create"
               units={units}
               supervisors={employees}
@@ -787,7 +810,7 @@ export default function EmployeesPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">Todas as funções</SelectItem>
-                {EMPLOYEE_ROLES.map((role) => <SelectItem key={role.value} value={role.value}>{role.label}</SelectItem>)}
+                {functions.map((role) => <SelectItem key={role.value} value={role.value}>{role.label}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
@@ -942,6 +965,9 @@ export default function EmployeesPage() {
                             onClick={() => handleToggleActive(employee)}
                           >
                             {employee.isActive ? <ShieldOff className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
+                          </Button>
+                          <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-rose-50 hover:text-rose-700" aria-label={`Excluir ${employee.name}`} onClick={() => handleDelete(employee)}>
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </Button></>}
                         </div>
                       </TableCell>
@@ -967,6 +993,8 @@ export default function EmployeesPage() {
       )}
       <CredentialsDialog name={issued?.name ?? ''} credentials={issued?.credentials ?? null} onClose={() => setIssued(null)} />
 
+      {functionsOpen && <JobFunctionsDialog custom={customFunctions} onClose={() => setFunctionsOpen(false)} onChanged={() => { void reloadFunctions(); void fetchEmployees(); }} />}
+
       {editTarget && (
         <Dialog open onOpenChange={(open) => !open && setEditTarget(null)}>
           <DialogContent className="w-[calc(100vw-2rem)] max-w-none max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl">
@@ -975,6 +1003,7 @@ export default function EmployeesPage() {
               <DialogDescription>Atualize o cadastro e as informações que aparecem no crachá de {editTarget.name}.</DialogDescription>
             </DialogHeader>
             <EmployeeForm
+              functions={functions}
               mode="edit"
               initial={formFromEmployee(editTarget)}
               units={units}

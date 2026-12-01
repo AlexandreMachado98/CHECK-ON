@@ -66,6 +66,7 @@ model Tenant {
   emReleases         ElectromechanicalRelease[]
   routeLegs          RouteLeg[]
   workFronts         WorkFront[]
+  jobFunctions JobFunction[]
 }
 
 // ---------------------------------------------------------
@@ -282,6 +283,19 @@ model TemplateUnit {
 
   @@id([templateId, unitId])
   @@index([unitId])
+}
+
+// Funções (cargos) cadastradas pelo gestor, além das quatro fixas (Motorista, Técnico, Operador e Supervisor).
+// O colaborador guarda o nome da função em Employee.jobTitle.
+model JobFunction {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, name])
 }
 
 model Department {
