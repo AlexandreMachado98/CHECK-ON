@@ -190,7 +190,9 @@ export default function MaintenancePage() {
                               )}
                             </span>
                           </TableCell>
-                          <TableCell className="hidden text-right tabular-nums text-slate-800 sm:table-cell">{v.mileage ? formatKm(v.mileage) : '—'}</TableCell>
+                          <TableCell className="hidden text-right tabular-nums text-slate-800 sm:table-cell">{v.mileage ? formatKm(v.mileage) : manager ? (
+                            <button type="button" className="text-xs font-medium text-emerald-700 underline-offset-2 hover:underline" onClick={() => setVehicleId(v.id)} aria-label={`Informar o km de ${v.plate}`}>Informar km</button>
+                          ) : '—'}</TableCell>
                           <TableCell className="hidden whitespace-normal md:table-cell">
                             {next ? (
                               <>
