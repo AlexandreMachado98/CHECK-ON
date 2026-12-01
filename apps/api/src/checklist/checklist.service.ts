@@ -94,7 +94,7 @@ export class ChecklistService {
       where: { id },
       include: {
         template: true,
-        // Frota e frente de trabalho: aparecem nos detalhes e no PDF da inspeção.
+        // Frota e contrato: aparecem nos detalhes e no PDF da inspeção.
         vehicle: { include: { fleet: { select: { id: true, name: true, unit: { select: { id: true, name: true, client: true } } } } } },
         driver: true,
         // Na ordem do modelo (seção, depois item): sem isso o banco devolve em qualquer ordem e

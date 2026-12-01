@@ -18,8 +18,8 @@ type FormState = { name: string; client: string };
 const EMPTY: FormState = { name: '', client: '' };
 
 /**
- * Frentes de trabalho / contratos. Cada frota pertence a uma frente; gestores, supervisores e
- * motoristas só veem as frentes em que estão vinculados. Só o administrador da empresa chega aqui.
+ * Contratos. Cada frota pertence a um contrato; gestores, supervisores e
+ * motoristas só veem os contratos em que estão vinculados. Só o administrador da empresa chega aqui.
  */
 export default function FrentesPage() {
   const { units, loaded, reload } = useUnits();
@@ -50,7 +50,7 @@ export default function FrentesPage() {
       setOpen(false);
       await reload();
     } catch (error) {
-      notify(apiErrorMessage(error, 'Não foi possível salvar a frente de trabalho.'));
+      notify(apiErrorMessage(error, 'Não foi possível salvar o contrato.'));
     } finally {
       setSaving(false);
     }
@@ -58,24 +58,24 @@ export default function FrentesPage() {
 
   async function toggleActive(unit: Unit) {
     const question = unit.isActive
-      ? `Desativar a frente "${unit.name}"? Gestores, supervisores e motoristas vinculados deixam de ver as frotas, veículos, inspeções e NCs dela. Você (administrador) continua vendo tudo.`
-      : `Reativar a frente "${unit.name}"? Quem está vinculado volta a ver os dados dela.`;
-    if (!(await confirmAction({ message: question, title: unit.isActive ? 'Desativar frente de trabalho' : 'Reativar frente de trabalho', confirmLabel: unit.isActive ? 'Desativar' : 'Reativar', danger: unit.isActive }))) return;
+      ? `Desativar o contrato "${unit.name}"? Gestores, supervisores e motoristas vinculados deixam de ver as frotas, veículos, inspeções e NCs dela. Você (administrador) continua vendo tudo.`
+      : `Reativar o contrato "${unit.name}"? Quem está vinculado volta a ver os dados dele.`;
+    if (!(await confirmAction({ message: question, title: unit.isActive ? 'Desativar contrato' : 'Reativar contrato', confirmLabel: unit.isActive ? 'Desativar' : 'Reativar', danger: unit.isActive }))) return;
     try {
       await api.patch(`/units/${unit.id}`, { isActive: !unit.isActive });
       await reload();
     } catch (error) {
-      notify(apiErrorMessage(error, 'Não foi possível alterar a frente de trabalho.'));
+      notify(apiErrorMessage(error, 'Não foi possível alterar o contrato.'));
     }
   }
 
   async function remove(unit: Unit) {
-    if (!(await confirmAction({ message: `Excluir a frente "${unit.name}"? Os vínculos de colaboradores, usuários e modelos com ela serão removidos.`, title: 'Excluir frente de trabalho', confirmLabel: 'Excluir', danger: true }))) return;
+    if (!(await confirmAction({ message: `Excluir o contrato "${unit.name}"? Os vínculos de colaboradores, usuários e modelos com ele serão removidos.`, title: 'Excluir contrato', confirmLabel: 'Excluir', danger: true }))) return;
     try {
       await api.delete(`/units/${unit.id}`);
       await reload();
     } catch (error) {
-      notify(apiErrorMessage(error, 'Não foi possível excluir a frente de trabalho.'));
+      notify(apiErrorMessage(error, 'Não foi possível excluir o contrato.'));
     }
   }
 
@@ -83,34 +83,34 @@ export default function FrentesPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Frentes de trabalho</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Contratos</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Separe a operação por frente ou contrato. Cada frota pertence a uma frente, e gestores, supervisores e
-            motoristas só veem as frentes em que estão vinculados.
+            Separe a operação por contrato. Cada frota pertence a um contrato, e gestores, supervisores e
+            motoristas só veem os contratos em que estão vinculados.
           </p>
         </div>
         <Button className="shrink-0 bg-emerald-700 text-white hover:bg-emerald-800" onClick={startCreate}>
-          <Plus className="mr-2 h-4 w-4" /> Nova frente
+          <Plus className="mr-2 h-4 w-4" /> Novo contrato
         </Button>
       </div>
 
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="border-b border-slate-100 pb-3">
-          <CardTitle className="text-base font-semibold text-slate-700">Frentes e contratos</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-700">Contratos</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {!loaded ? (
             <div className="flex flex-col items-center p-8 text-center text-sm text-slate-500">
               <Activity className="mb-2 h-6 w-6 animate-pulse text-slate-300" />
-              Carregando frentes...
+              Carregando contratos...
             </div>
           ) : units.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500">Nenhuma frente de trabalho cadastrada.</div>
+            <div className="p-8 text-center text-sm text-slate-500">Nenhum contrato cadastrado.</div>
           ) : (
             <Table>
               <TableHeader className="bg-slate-50/50">
                 <TableRow>
-                  <TableHead>Frente / contrato</TableHead>
+                  <TableHead>Contrato</TableHead>
                   <TableHead className="hidden sm:table-cell">Cliente</TableHead>
                   <TableHead className="hidden md:table-cell">Vínculos</TableHead>
                   <TableHead className="hidden sm:table-cell">Situação</TableHead>
@@ -173,23 +173,23 @@ export default function FrentesPage() {
       <Card className="border-slate-200 bg-slate-50/60 shadow-none">
         <CardContent className="space-y-1 p-4 text-sm text-slate-600">
           <p className="font-medium text-slate-800">Como funciona</p>
-          <p>• <strong>Frotas:</strong> cada frota pertence a uma frente (escolha em Frotas).</p>
-          <p>• <strong>Gestores e supervisores:</strong> escolha as frentes de cada um em Usuários.</p>
-          <p>• <strong>Motoristas:</strong> escolha as frentes em Colaboradores. No aplicativo, eles só veem os veículos dessas frentes.</p>
-          <p>• <strong>Modelos de checklist:</strong> valem para todas as frentes ou só para as escolhidas.</p>
-          <p>• <strong>Administradores</strong> veem todas as frentes.</p>
+          <p>• <strong>Frotas:</strong> cada frota pertence a um contrato (escolha em Frotas).</p>
+          <p>• <strong>Gestores e supervisores:</strong> escolha os contratos de cada um em Usuários.</p>
+          <p>• <strong>Motoristas:</strong> escolha os contratos em Colaboradores. No aplicativo, eles só veem os veículos desses contratos.</p>
+          <p>• <strong>Modelos de checklist:</strong> valem para todos os contratos ou só para as escolhidas.</p>
+          <p>• <strong>Administradores</strong> veem todos os contratos.</p>
         </CardContent>
       </Card>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{editing ? 'Editar frente de trabalho' : 'Nova frente de trabalho'}</DialogTitle>
+            <DialogTitle>{editing ? 'Editar contrato' : 'Novo contrato'}</DialogTitle>
             <DialogDescription>Ex.: um contrato com um cliente, uma obra ou uma base de operação.</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4 pt-2">
             <div className="space-y-2">
-              <Label htmlFor="unit-name">Nome da frente / contrato *</Label>
+              <Label htmlFor="unit-name">Nome do contrato *</Label>
               <Input
                 id="unit-name"
                 placeholder="Ex.: Contrato Mina Norte"

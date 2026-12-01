@@ -21,7 +21,7 @@ function service({ units = [{ id: 'u1', name: 'Contrato Porto' }, { id: 'u2', na
 afterEach(() => vi.restoreAllMocks());
 
 describe('Importação de frotas por planilha', () => {
-  it('acha a frente pelo nome (sem acento/caixa) e cria as frentes novas só uma vez', async () => {
+  it('acha o contrato pelo nome (sem acento/caixa) e cria os contratos novos só uma vez', async () => {
     const { fleetsService, tx } = service();
     const res = await fleetsService.importFleets({ rows: [
       { fleet: 'Caminhões 1', unit: 'contrato porto' },
@@ -49,20 +49,20 @@ describe('Importação de frotas por planilha', () => {
     ] }, true);
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(res.results.map((r) => [r.line, r.ok, r.error])).toEqual([
-      [2, false, 'já existe a frota "CAMINHÕES 1" nesta frente'],
+      [2, false, 'já existe a frota "CAMINHÕES 1" neste contrato'],
       [3, true, undefined],
       [4, false, 'frota repetida na linha 3'],
-      [5, false, 'frota em branco; frente em branco (a empresa tem mais de uma)'],
+      [5, false, 'frota em branco; contrato em branco (a empresa tem mais de uma)'],
     ]);
   });
 
-  it('gestor (não cria frentes): frente que não existe é recusada', async () => {
+  it('gestor (não cria contratos): contrato que não existe é recusada', async () => {
     const { fleetsService } = service();
     const res = await fleetsService.importFleets({ rows: [{ fleet: 'Ônibus', unit: 'Mina Sul' }] }, false);
-    expect(res.results[0].error).toBe('frente "Mina Sul" não está entre as suas frentes de trabalho (só o administrador cria frentes novas)');
+    expect(res.results[0].error).toBe('contrato "Mina Sul" não está entre os seus contratos (só o administrador cria contratos novos)');
   });
 
-  it('frente em branco usa a única frente da empresa; prévia não grava', async () => {
+  it('contrato em branco usa o único contrato da empresa; prévia não grava', async () => {
     const { fleetsService, prisma } = service({ units: [{ id: 'u1', name: 'Única' }] });
     const res = await fleetsService.importFleets({ rows: [{ fleet: 'Caminhões' }], dryRun: true }, true);
     expect(res).toMatchObject({ created: 0, invalid: 0 });

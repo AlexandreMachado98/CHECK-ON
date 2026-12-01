@@ -25,11 +25,11 @@ interface UserFormData {
   roleId: string;
   /** 'none' = sem colaborador vinculado. */
   employeeId: string;
-  /** Frentes de trabalho do gestor ou supervisor. */
+  /** Contratos do gestor ou supervisor. */
   unitIds: string[];
 }
 
-/** Perfis que só veem as frentes de trabalho marcadas no login. */
+/** Perfis que só veem os contratos marcados no login. */
 const UNIT_SCOPED_ROLES = ['GESTOR', 'SUPERVISOR'];
 
 const NO_EMPLOYEE = 'none';
@@ -42,12 +42,12 @@ function employeeIdPayload(value: string) {
 
 function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsError, onSubmit, onCancel, submitting, mode, error }: { initial?: Partial<UserFormData>; roles: Role[]; employees: Employee[]; units?: Unit[]; unitsError?: string; onSubmit: (data: UserFormData) => Promise<void>; onCancel: () => void; submitting: boolean; mode: 'create' | 'edit'; error?: string; }) {
   const [form, setForm] = useState<UserFormData>({ ...EMPTY_FORM, ...initial });
-  // Gestor e supervisor: escolher as frentes que o login enxerga.
+  // Gestor e supervisor: escolher os contratos que o login enxerga.
   const roleName = roles.find((role) => role.id === form.roleId)?.name ?? '';
   const pickUnits = units.length > 0 && UNIT_SCOPED_ROLES.includes(roleName);
 
-  // Login novo: já marca as frentes do colaborador vinculado (ou a única frente da empresa).
-  // Ajuste na própria renderização (sem efeito): só enquanto nenhuma frente foi marcada.
+  // Login novo: já marca os contratos do colaborador vinculado (ou o único contrato da empresa).
+  // Ajuste na própria renderização (sem efeito): só enquanto nenhum contrato foi marcada.
   if (mode === 'create' && pickUnits && form.unitIds.length === 0) {
     const employee = employees.find((item) => item.id === form.employeeId);
     const suggested = defaultUnitIds(units, employee?.units);
@@ -128,7 +128,7 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
           units={units}
           value={form.unitIds}
           onChange={(unitIds) => setForm((prev) => ({ ...prev, unitIds }))}
-          help="Este login só vê frotas, veículos, inspeções, NCs e colaboradores das frentes marcadas."
+          help="Este login só vê frotas, veículos, inspeções, NCs e colaboradores dos contratos marcados."
         />
       )}
       {!pickUnits && <UnitScopeHint roleName={roleName} />}
@@ -152,7 +152,7 @@ export default function UsersPage() {
   const [roles, setRoles] = useState<Role[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const { active: units, error: unitsError } = useUnits();
-  // Frentes vão para a API sempre que a empresa tem alguma (a escolha aparece para gestor e supervisor).
+  // Contratos vão para a API sempre que a empresa tem alguma (a escolha aparece para gestor e supervisor).
   const chooseUnit = units.length > 0;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -212,7 +212,7 @@ export default function UsersPage() {
       setFormError('');
       const { employeeId, unitIds, ...rest } = data;
       const linked = employeeIdPayload(employeeId);
-      // Frentes só quando a empresa tem mais de uma (com uma só, a API usa ela).
+      // Contratos só quando a empresa tem mais de uma (com um só, a API usa ele).
       const withUnits = chooseUnit ? { ...rest, unitIds } : rest;
       await api.post('/users', linked ? { ...withUnits, employeeId: linked } : withUnits);
       setCreateOpen(false);
@@ -381,7 +381,7 @@ export default function UsersPage() {
                         {u.role?.label ?? roleLabel(u.role?.name)}
                       </div>
                       {chooseUnit && UNIT_SCOPED_ROLES.includes(u.role?.name ?? '') && (
-                        <div className="mt-1"><UnitBadges links={u.units} emptyText="Sem frente: não vê nada" /></div>
+                        <div className="mt-1"><UnitBadges links={u.units} emptyText="Sem contrato: não vê nada" /></div>
                       )}
                     </TableCell>
                     <TableCell>

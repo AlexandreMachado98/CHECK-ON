@@ -12,7 +12,7 @@ export class UpdateUnitDto {
   @MaxLength(120)
   client?: string | null;
 
-  /** Frente desativada: gestores, supervisores e motoristas deixam de ver os dados dela. */
+  /** Contrato desativado: gestores, supervisores e motoristas deixam de ver os dados dela. */
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;

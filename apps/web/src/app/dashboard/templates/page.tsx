@@ -29,9 +29,9 @@ export default function TemplatesPage() {
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
   const router = useRouter();
-  // Copiar modelo (ex.: para outra frente de trabalho).
+  // Copiar modelo (ex.: para outro contrato).
   const [copyTarget, setCopyTarget] = useState<Template | null>(null);
-  // Frentes de trabalho: o modelo vale em todas ou só nas escolhidas (só aparece com mais de uma frente).
+  // Contratos: o modelo vale em todos ou só nos escolhidos (só aparece com mais de um contrato).
   const { active: units, choose: chooseUnit } = useUnits();
   const admin = seesAllUnits(useStoredUser()?.role);
   const [allUnits, setAllUnits] = useState(true);
@@ -150,7 +150,7 @@ export default function TemplatesPage() {
                   all={allUnits}
                   onAllChange={setAllUnits}
                   label="Vale para"
-                  help="O checklist só aparece no aplicativo para os veículos das frentes marcadas."
+                  help="O checklist só aparece no aplicativo para os veículos dos contratos marcados."
                 />
               )}
               <DialogFooter className="mt-6">
@@ -252,7 +252,7 @@ export default function TemplatesPage() {
                           size="sm"
                           className="h-8 text-xs font-medium text-slate-700 bg-white"
                           onClick={() => setCopyTarget(tpl)}
-                          title="Copiar este modelo (ex.: para outra frente de trabalho)"
+                          title="Copiar este modelo (ex.: para outro contrato)"
                         >
                           <Copy className="h-3.5 w-3.5 sm:mr-2 text-slate-500" />
                           <span className="hidden sm:inline">Copiar</span>

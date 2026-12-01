@@ -1,7 +1,7 @@
 // ─── Relatório gerencial: período, comparação e exportação (PDF e planilha) ─────────────────
 //
 // Os números vêm prontos da API (GET /dashboard/report e /dashboard/report/vehicles), já
-// filtrados pela empresa e pelas frentes de trabalho de quem está logado. Aqui só se formata.
+// filtrados pela empresa e pelos contratos de quem está logado. Aqui só se formata.
 
 import { formatDateTime } from './checklist-pdf';
 
@@ -117,7 +117,7 @@ function percent(value: number | null): string {
 
 /** Linhas da planilha/tabela por veículo, no mesmo formato nos dois arquivos. */
 export const VEHICLE_COLUMNS = [
-  'Placa', 'Prefixo', 'Modelo', 'Frota', 'Frente', 'Situação', 'Inspeções', 'Com NC', 'Conformidade', 'NCs abertas no período', 'NCs ativas hoje', 'Última inspeção',
+  'Placa', 'Prefixo', 'Modelo', 'Frota', 'Contrato', 'Situação', 'Inspeções', 'Com NC', 'Conformidade', 'NCs abertas no período', 'NCs ativas hoje', 'Última inspeção',
 ];
 
 export function vehicleCells(row: VehicleReportRow): string[] {
@@ -166,7 +166,7 @@ export function reportCsv(report: Report, rows: VehicleReportRow[], context: Rep
   const header = [
     line(['Relatório de inspeções', context.companyName ?? '']),
     line(['Período', describePeriod(report.period)]),
-    line(['Frente de trabalho', report.unit ? report.unit.name : 'Todas as frentes']),
+    line(['Contrato', report.unit ? report.unit.name : 'Todos os contratos']),
     line(['Inspeções', report.inspections.total]),
     line(['Conformidade', percent(report.complianceRate)]),
     line(['Não conformidades abertas no período', report.ncs.total]),
@@ -217,7 +217,7 @@ export async function downloadReportPdf(report: Report, rows: VehicleReportRow[]
   doc.text('Relatório de inspeções', MARGIN, 10);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  const subtitle = [context.companyName, report.unit ? `Frente: ${report.unit.name}` : 'Todas as frentes', describePeriod(report.period)].filter(Boolean).join(' · ');
+  const subtitle = [context.companyName, report.unit ? `Contrato: ${report.unit.name}` : 'Todos os contratos', describePeriod(report.period)].filter(Boolean).join(' · ');
   doc.text(subtitle, MARGIN, 17);
 
   const prev = report.previous;

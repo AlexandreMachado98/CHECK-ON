@@ -23,7 +23,7 @@ export function roleLabel(role?: string | null): string {
 /** Perfis que usam o portal. O motorista usa só o aplicativo. */
 export const PANEL_ROLES = [SUPER_ADMIN, ADMIN_EMPRESA, GESTOR, SUPERVISOR];
 
-/** Administrador da empresa (e super admin): vê todas as frentes de trabalho. */
+/** Administrador da empresa (e super admin): vê todos os contratos. */
 export function seesAllUnits(role?: string | null): boolean {
   return role === SUPER_ADMIN || role === ADMIN_EMPRESA;
 }
@@ -50,8 +50,8 @@ const COMPANY_PATHS = [
   '/dashboard/reports',
   '/dashboard/settings',
 ];
-/** Frentes de trabalho: só o administrador cadastra (os demais veem só as frentes deles). */
-const ADMIN_ONLY_PATHS = ['/dashboard/frentes'];
+/** Contratos: só o administrador cadastra (os demais veem só os contratos deles). */
+const ADMIN_ONLY_PATHS = ['/dashboard/contratos'];
 /** Tela de troca da própria senha: todos os perfis do portal. */
 const ACCOUNT_PATHS = ['/dashboard/conta'];
 

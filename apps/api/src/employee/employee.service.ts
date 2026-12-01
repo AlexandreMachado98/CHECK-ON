@@ -84,7 +84,7 @@ export class EmployeeService {
    * Importação por planilha. Confere todas as linhas antes de gravar; com qualquer problema não grava
    * nada e devolve o motivo de cada linha. Exige o mesmo que o cadastro da tela (nome, matrícula,
    * função e admissão). A matrícula é o login do app, então não pode repetir na empresa inteira
-   * (inclusive em frentes que quem importa não vê) nem dentro da planilha.
+   * (inclusive em contratos que quem importa não vê) nem dentro da planilha.
    */
   async importEmployees(dto: ImportEmployeesDto) {
     const tenantId = ClsServiceManager.getClsService()?.get<string>('tenantId');
@@ -137,12 +137,12 @@ export class EmployeeService {
         unitIds = [];
         for (const n of unitNames) {
           const ids = unitsByName.get(plain(n)) ?? [];
-          if (ids.length === 0) errors.push(`frente "${n}" não encontrada`);
-          else if (ids.length > 1) errors.push(`há mais de uma frente "${n}" (renomeie uma delas)`);
+          if (ids.length === 0) errors.push(`contrato "${n}" não encontrada`);
+          else if (ids.length > 1) errors.push(`há mais de um contrato "${n}" (renomeie um deles)`);
           else if (!unitIds.includes(ids[0])) unitIds.push(ids[0]);
         }
       } else if (currentUnitIds() && defaultUnits.length === 0) {
-        errors.push('informe a frente de trabalho');
+        errors.push('informe o contrato');
       }
       return {
         line,
@@ -231,7 +231,7 @@ export class EmployeeService {
     });
   }
 
-  /** Todas as frentes do funcionário, inclusive as que quem edita não vê (para preservá-las). */
+  /** Todos os contratos do funcionário, inclusive as que quem edita não vê (para preservá-las). */
   private async currentUnitIds(employeeId: string): Promise<string[]> {
     const rows = await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { units: { select: { unitId: true } } } });
     return rows?.units.map((row) => row.unitId) ?? [];

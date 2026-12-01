@@ -20,7 +20,7 @@ type Actor = { id: string };
 /**
  * "Como estou dirigindo": o passageiro lê o QR dentro do veículo e avalia quem está dirigindo.
  * O motorista é quem fez o checklist do veículo hoje; a página também lista os motoristas que
- * inspecionaram veículos da mesma frente hoje, para quando outra pessoa assumiu o volante.
+ * inspecionaram veículos do mesmo contrato hoje, para quando outra pessoa assumiu o volante.
  */
 @Injectable()
 export class DrivingService {
@@ -102,7 +102,7 @@ export class DrivingService {
 
   // ── Gestão (portal) ───────────────────────────────────────────────────────
 
-  /** Avaliações do período, com o ranking por motorista. Só as dos veículos das frentes de quem pede. */
+  /** Avaliações do período, com o ranking por motorista. Só as dos veículos dos contratos de quem pede. */
   async list(query: { days?: string; status?: string; alerts?: string; driverId?: string; vehicleId?: string }) {
     const days = [7, 30, 90, 365].includes(Number(query.days)) ? Number(query.days) : 30;
     const since = new Date(Date.now() - days * DAY_MS);
@@ -213,7 +213,7 @@ export class DrivingService {
   /**
    * Motoristas que fizeram a inspeção DESTE veículo (desta placa) nas últimas horas: a mais recente
    * de cada motorista, o atual primeiro. Só deste veículo, para o passageiro não avaliar, por engano,
-   * o motorista de outro veículo da frente (ex.: a van do prefixo 45 puxando o motorista do 61).
+   * o motorista de outro veículo do contrato (ex.: a van do prefixo 45 puxando o motorista do 61).
    */
   private async driversToday(vehicle: { id: string; tenantId: string }) {
     const since = new Date(Date.now() - DRIVER_WINDOW_HOURS * 60 * 60 * 1000);

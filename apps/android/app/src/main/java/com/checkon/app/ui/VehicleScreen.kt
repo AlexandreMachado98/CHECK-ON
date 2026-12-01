@@ -55,7 +55,7 @@ fun VehicleScreen(vm: AppViewModel, vehicleId: String, onStart: (vehicleId: Stri
         return
     }
     val ncs = freshNcs ?: bootstrap?.openNcs?.filter { it.vehicleId == vehicleId } ?: emptyList()
-    // Só os checklists que valem na frente de trabalho deste veículo.
+    // Só os checklists que valem no contrato deste veículo.
     val templates = Rules.templatesForVehicle(bootstrap?.templates ?: emptyList(), vehicle)
 
     // Última inspeção (servidor + este celular), para evitar inspecionar duas vezes no mesmo dia.
@@ -107,7 +107,7 @@ fun VehicleScreen(vm: AppViewModel, vehicleId: String, onStart: (vehicleId: Stri
         emNotice?.let { Banner(it.title, it.text, if (it.level == Rules.EmLevel.Danger) Tone.Danger else Tone.Warning) }
 
         SectionTitle("Escolha o checklist")
-        if (templates.isEmpty()) Muted("Não há checklist ativo para a frente de trabalho deste veículo. Fale com o seu gestor.")
+        if (templates.isEmpty()) Muted("Não há checklist ativo para o contrato deste veículo. Fale com o seu gestor.")
         templates.forEach { template ->
             AppCard(onClick = { start(template) }) {
                 IconRow(Icons.AutoMirrored.Filled.Assignment, Palette.Primary) {

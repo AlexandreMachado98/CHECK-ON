@@ -54,7 +54,7 @@ describe('Manutenção por km', () => {
     expect(res.summary).toMatchObject({ VENCIDA: 1, PROXIMA: 0, SEM_KM: 1, EM_DIA: 2, SEM_PLANO: 0 });
   });
 
-  it('gestor limitado a frentes: não cria nem altera plano da empresa toda', async () => {
+  it('gestor limitado o contratos: não cria nem altera plano da empresa toda', async () => {
     const { maintenance, prisma } = service({ scope: ['u1'] });
     await expect(maintenance.createPlan({ name: 'Óleo', intervalKm: 10_000 })).rejects.toBeInstanceOf(ForbiddenException);
     await expect(maintenance.createPlan({ name: 'Óleo', intervalKm: 10_000, fleetId: 'f1' })).resolves.toMatchObject({ fleetId: 'f1', warnBeforeKm: 1_000 });

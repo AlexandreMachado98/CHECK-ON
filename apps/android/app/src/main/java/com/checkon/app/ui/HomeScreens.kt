@@ -366,7 +366,7 @@ fun VehiclesScreen(vm: AppViewModel, onVehicle: (String) -> Unit) {
     var qrMessage by remember { mutableStateOf<QrNotice?>(null) }
     val loading by vm.loadingBootstrap.collectAsState()
     val allVehicles = bootstrap?.vehicles ?: emptyList()
-    // Frentes de trabalho: com mais de uma, aparece o filtro e o nome da frente em cada veículo.
+    // Contratos: com mais de um, aparece o filtro e o nome do contrato em cada veículo.
     val units = Rules.vehicleUnits(allVehicles)
     val multipleUnits = units.size > 1
     var unitFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -424,7 +424,7 @@ fun VehiclesScreen(vm: AppViewModel, onVehicle: (String) -> Unit) {
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilterChip(selected = unitFilter == null, onClick = { unitFilter = null }, label = { Text("Todas as frentes") })
+                    FilterChip(selected = unitFilter == null, onClick = { unitFilter = null }, label = { Text("Todos os contratos") })
                     units.forEach { (id, name) ->
                         FilterChip(selected = unitFilter == id, onClick = { unitFilter = if (unitFilter == id) null else id }, label = { Text(name) })
                     }

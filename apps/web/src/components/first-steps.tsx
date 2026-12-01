@@ -11,7 +11,7 @@ type Step = { done: boolean; title: string; hint: string; href?: string; action?
 export function firstSteps(summary: DashboardSummary): Step[] {
   const setup = summary.setup;
   return [
-    { done: summary.activeFleets > 0, title: 'Criar as frotas', hint: 'Agrupe os veículos por base, contrato ou tipo. Muitas frotas? Importe uma planilha com frotas e frentes.', href: '/dashboard/fleets', action: 'Criar frota' },
+    { done: summary.activeFleets > 0, title: 'Criar as frotas', hint: 'Agrupe os veículos por base, contrato ou tipo. Muitas frotas? Importe uma planilha com frotas e contratos.', href: '/dashboard/fleets', action: 'Criar frota' },
     { done: summary.activeVehicles > 0, title: 'Cadastrar os veículos', hint: 'Placa e prefixo, um a um ou por planilha; cada veículo ganha um QR Code para a inspeção.', href: '/dashboard/vehicles', action: 'Cadastrar veículos' },
     { done: !!setup?.hasTemplate, title: 'Montar o checklist', hint: 'Os itens que o motorista vai conferir, com os críticos que bloqueiam o veículo.', href: '/dashboard/templates', action: 'Criar modelo' },
     { done: !!setup?.hasAppAccess, title: 'Cadastrar os motoristas e liberar o aplicativo', hint: 'Cada um entra no app com o código da empresa e a matrícula.', href: '/dashboard/employees', action: 'Cadastrar colaborador' },

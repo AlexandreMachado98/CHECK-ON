@@ -45,7 +45,7 @@ data class Template(
     val description: String? = null,
     val version: Int = 1,
     val categories: List<TemplateCategory> = emptyList(),
-    /** Vale em todas as frentes de trabalho. Falso: só nos veículos das frentes em [units]. */
+    /** Vale em todos os contratos. Falso: só nos veículos dos contratos em [units]. */
     val allUnits: Boolean = true,
     val units: List<TemplateUnit> = emptyList(),
     /** Pede o km do veículo (obrigatório para concluir). Servidor antigo não informa: não pede. */
@@ -60,7 +60,7 @@ data class TemplateUnit(val unitId: String)
 @Serializable
 data class Fleet(val id: String, val name: String, val unitId: String? = null, val unit: FleetUnit? = null)
 
-/** Frente de trabalho da frota (só o nome; o filtro usa Fleet.unitId). */
+/** Contrato da frota (só o nome; o filtro usa Fleet.unitId). */
 @Serializable
 data class FleetUnit(val name: String)
 

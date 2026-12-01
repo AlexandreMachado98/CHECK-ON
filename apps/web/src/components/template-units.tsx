@@ -10,21 +10,21 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Briefcase } from 'lucide-react';
 import { notify } from '@/components/feedback';
 
-/** Onde o modelo vale: "Todas as frentes" ou as frentes dele. */
+/** Onde o modelo vale: "Todos os contratos" ou os contratos dele. */
 export function TemplateUnitsLabel({ template }: { template: Pick<Template, 'allUnits' | 'units'> }) {
   if (template.allUnits !== false) {
     return (
       <Badge variant="outline" className="border-emerald-200 bg-emerald-50 font-normal text-emerald-700">
-        <Briefcase className="mr-1 h-3 w-3" /> Todas as frentes
+        <Briefcase className="mr-1 h-3 w-3" /> Todos os contratos
       </Badge>
     );
   }
-  return <UnitBadges links={template.units} emptyText="Sem frente: não aparece no app" />;
+  return <UnitBadges links={template.units} emptyText="Sem contrato: não aparece no app" />;
 }
 
 /**
- * Janela para escolher onde o modelo vale. Só o administrador marca "todas as frentes";
- * quem é limitado escolhe entre as frentes dele.
+ * Janela para escolher onde o modelo vale. Só o administrador marca "todos os contratos";
+ * quem é limitado escolhe entre os contratos dele.
  */
 export function TemplateUnitsDialog({
   template,
@@ -52,7 +52,7 @@ export function TemplateUnitsDialog({
       onSaved();
       onClose();
     } catch (error) {
-      notify(apiErrorMessage(error, 'Não foi possível salvar as frentes do modelo.'));
+      notify(apiErrorMessage(error, 'Não foi possível salvar os contratos do modelo.'));
     } finally {
       setSaving(false);
     }
@@ -62,9 +62,9 @@ export function TemplateUnitsDialog({
     <Dialog open={open} onOpenChange={(value) => { if (!value) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Frentes de trabalho do modelo</DialogTitle>
+          <DialogTitle>Contratos do modelo</DialogTitle>
           <DialogDescription>
-            O checklist só aparece no aplicativo para os veículos das frentes marcadas.
+            O checklist só aparece no aplicativo para os veículos dos contratos marcados.
           </DialogDescription>
         </DialogHeader>
         <UnitMultiPicker
@@ -89,8 +89,8 @@ export function TemplateUnitsDialog({
 }
 
 /**
- * Copiar o modelo para outra(s) frente(s): cria um modelo novo e independente, como rascunho.
- * O original não muda. Quem é limitado escolhe entre as frentes dele.
+ * Copiar o modelo para outra(s) contrato(s): cria um modelo novo e independente, como rascunho.
+ * O original não muda. Quem é limitado escolhe entre os contratos dele.
  */
 export function CopyTemplateDialog({
   template,
@@ -107,7 +107,7 @@ export function CopyTemplateDialog({
 }) {
   const [name, setName] = useState(`${template.name} (cópia)`);
   const [all, setAll] = useState(false);
-  // Empresa com uma frente só: ela já vem marcada.
+  // Empresa com um contrato só: ele já vem marcado.
   const [unitIds, setUnitIds] = useState<string[]>(units.length === 1 ? [units[0].id] : []);
   const [saving, setSaving] = useState(false);
   const pickUnits = units.length > 0;
@@ -156,7 +156,7 @@ export function CopyTemplateDialog({
               all={all}
               onAllChange={setAll}
               label="Copiar para"
-              help="A cópia só aparece no aplicativo para os veículos das frentes marcadas."
+              help="A cópia só aparece no aplicativo para os veículos dos contratos marcados."
             />
           )}
         </div>

@@ -9,14 +9,14 @@ export interface UnitReader {
 }
 
 /**
- * Frentes de trabalho que um funcionário, login ou modelo deve ter depois de salvar.
+ * Contratos que um funcionário, login ou modelo deve ter depois de salvar.
  *
  * - `requested` undefined: na criação usa o padrão; na edição mantém como está (devolve undefined).
- * - Toda frente pedida precisa existir e estar no escopo de quem pede (a busca já é filtrada).
- * - Quem é limitado a algumas frentes não apaga vínculos com as frentes que ele não vê:
+ * - Todo contrato pedido precisa existir e estar no escopo de quem pede (a busca já é filtrada).
+ * - Quem é limitado a alguns contratos não apaga vínculos com os contratos que ele não vê:
  *   eles são mantidos. E precisa deixar pelo menos uma das suas, senão o registro some para ele.
- * - Padrão na criação: as frentes de quem cria (se limitado); senão, a única frente da empresa,
- *   quando só existe uma (empresa com uma frente continua funcionando sem escolher nada).
+ * - Padrão na criação: os contratos de quem cria (se limitado); senão, o único contrato da empresa,
+ *   quando só existe uma (empresa com um contrato continua funcionando sem escolher nada).
  */
 export async function resolveUnitAssignment(
   prisma: UnitReader,
@@ -36,16 +36,16 @@ export async function resolveUnitAssignment(
   const ids = [...new Set(requested)];
   if (ids.length) {
     const found = await prisma.unit.findMany({ where: { id: { in: ids } }, select: { id: true } });
-    if (found.length !== ids.length) throw new BadRequestException('Frente de trabalho não encontrada.');
+    if (found.length !== ids.length) throw new BadRequestException('Contrato não encontrada.');
   }
   if (!scope) return ids;
 
-  if (ids.length === 0) throw new BadRequestException('Escolha pelo menos uma frente de trabalho.');
+  if (ids.length === 0) throw new BadRequestException('Escolha pelo menos um contrato.');
   const keptOutside = (current ?? []).filter((id) => !scope.includes(id));
   return [...new Set([...keptOutside, ...ids])];
 }
 
-/** Include das frentes de um registro, mostrando só as que quem pede pode ver. */
+/** Include dos contratos de um registro, mostrando só as que quem pede pode ver. */
 export function visibleUnitsInclude() {
   const scope = currentUnitIds();
   return {

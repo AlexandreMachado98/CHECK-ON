@@ -18,7 +18,7 @@ const VEHICLE_SELECT = {
   // Eletromecânica vencida bloqueia o veículo no app (situação efetiva, ver withEffectiveStatus).
   emExpiresAt: true,
   emReleasedUntil: true,
-  // unitId: frente de trabalho do veículo (o app filtra os checklists por ela).
+  // unitId: contrato do veículo (o app filtra os checklists por ele).
   fleet: { select: { id: true, name: true, unitId: true, unit: { select: { name: true } } } },
 } as const;
 
@@ -66,7 +66,7 @@ export class MobileService {
           version: true,
           updatedAt: true,
           askOdometer: true,
-          // Frentes do modelo: o app só oferece o checklist nos veículos dessas frentes.
+          // Contratos do modelo: o app só oferece o checklist nos veículos desses contratos.
           allUnits: true,
           units: { select: { unitId: true } },
           categories: {
@@ -118,7 +118,7 @@ export class MobileService {
 
   /**
    * Última inspeção concluída de cada veículo (data e motorista). Duas consultas leves: o máximo por
-   * veículo (groupBy) e depois só essas inspeções. Já filtradas pela empresa e pelas frentes de quem pede.
+   * veículo (groupBy) e depois só essas inspeções. Já filtradas pela empresa e pelos contratos de quem pede.
    */
   private async lastInspections(vehicleIds: string[]): Promise<Map<string, { completedAt: string; driverName: string | null }>> {
     const result = new Map<string, { completedAt: string; driverName: string | null }>();

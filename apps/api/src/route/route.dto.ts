@@ -61,7 +61,7 @@ export class SyncRouteLegsDto {
   legs: RouteLegDto[];
 }
 
-/** Relatório de km rodados: o período e a frente seguem os outros relatórios. */
+/** Relatório de km rodados: o período e o contrato seguem os outros relatórios. */
 export class RouteReportQueryDto extends ReportQueryDto {
   @IsOptional()
   @IsUUID('all', { message: 'Motorista inválido.' })

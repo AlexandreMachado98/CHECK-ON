@@ -46,7 +46,7 @@ export function createTenantPrismaClient() {
             // Operações de Leitura / Atualização / Deleção
             if (TENANT_FILTERED_OPERATIONS.includes(operation)) {
               (args as any).where = { ...(args as any).where, tenantId };
-              // Frente de trabalho: gestor, supervisor e motorista só alcançam as frentes em que estão vinculados.
+              // Contrato: gestor, supervisor e motorista só alcançam os contratos em que estão vinculados.
               const scope = cls?.get<UnitScope | undefined>(UNIT_SCOPE_KEY);
               const filter = scope ? unitScopeFilter(model, scope) : null;
               if (filter) (args as any).where = withUnitScope((args as any).where, filter);

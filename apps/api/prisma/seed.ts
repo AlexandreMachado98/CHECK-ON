@@ -102,7 +102,7 @@ async function main() {
     },
   });
 
-  // 7. Frente de trabalho da Empresa A: sem ela não dá para cadastrar frotas nem veículos.
+  // 7. Contrato da Empresa A: sem ele não dá para cadastrar frotas nem veículos.
   // A migração já cria a "Unidade principal" das empresas existentes; o seed cria a das novas.
   const unit =
     (await prisma.unit.findFirst({ where: { tenantId: empA.id, name: 'Unidade principal' } })) ??

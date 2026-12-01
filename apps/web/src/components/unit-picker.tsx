@@ -9,8 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Briefcase } from 'lucide-react';
 
 /**
- * Frentes de trabalho que quem está logado enxerga (o administrador vê todas).
- * Com uma frente só, as telas não pedem para escolher: tudo cai nela.
+ * Contratos que quem está logado enxerga (o administrador vê todos).
+ * Com um contrato só, as telas não pedem para escolher: tudo cai nela.
  */
 export function useUnits() {
   const [units, setUnits] = useState<Unit[]>([]);
@@ -28,7 +28,7 @@ export function useUnits() {
         })
         .catch(() => {
           setUnits([]);
-          setError('Não foi possível carregar as frentes de trabalho. Feche e abra de novo; se continuar, avise o suporte.');
+          setError('Não foi possível carregar os contratos. Feche e abra de novo; se continuar, avise o suporte.');
         })
         .finally(() => setLoaded(true)),
     [],
@@ -40,18 +40,18 @@ export function useUnits() {
   return { units, active, loaded, reload, error, choose: active.length > 1 };
 }
 
-/** Ids das frentes de um vínculo vindo da API. */
+/** Ids dos contratos de um vínculo vindo da API. */
 export function unitIdsOf(links?: UnitLink[]): string[] {
   return (links ?? []).map((link) => link.unit.id);
 }
 
-/** Nome da frente com o cliente, quando houver: "Mina Norte · Vale". */
+/** Nome do contrato com o cliente, quando houver: "Mina Norte · Vale". */
 export function unitLabel(unit: { name: string; client?: string | null }): string {
   return unit.client ? `${unit.name} · ${unit.client}` : unit.name;
 }
 
-/** Etiquetas das frentes de um registro (só as que quem está logado enxerga). */
-export function UnitBadges({ links, emptyText = 'Sem frente' }: { links?: UnitLink[]; emptyText?: string }) {
+/** Etiquetas dos contratos de um registro (só as que quem está logado enxerga). */
+export function UnitBadges({ links, emptyText = 'Sem contrato' }: { links?: UnitLink[]; emptyText?: string }) {
   if (!links?.length) return <span className="text-xs text-amber-700">{emptyText}</span>;
   return (
     <div className="flex flex-wrap gap-1">
@@ -66,14 +66,14 @@ export function UnitBadges({ links, emptyText = 'Sem frente' }: { links?: UnitLi
 }
 
 /**
- * Escolha de várias frentes (colaborador, usuário, modelo). Com `allowAll`, mostra antes a opção
- * "Todas as frentes" (modelos de checklist).
+ * Escolha de vários contratos (colaborador, usuário, modelo). Com `allowAll`, mostra antes a opção
+ * "Todos os contratos" (modelos de checklist).
  */
 export function UnitMultiPicker({
   units,
   value,
   onChange,
-  label = 'Frentes de trabalho',
+  label = 'Contratos',
   help,
   allowAll = false,
   all = false,
@@ -108,10 +108,10 @@ export function UnitMultiPicker({
               onChange={(event) => onAllChange?.(event.target.checked)}
               className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
             />
-            Todas as frentes de trabalho
+            Todos os contratos
           </label>
         )}
-        {units.length === 0 && <p className="text-xs text-slate-500">Nenhuma frente de trabalho cadastrada.</p>}
+        {units.length === 0 && <p className="text-xs text-slate-500">Nenhum contrato cadastrado.</p>}
         {units.map((unit) => (
           <label
             key={unit.id}
@@ -135,8 +135,8 @@ export function UnitMultiPicker({
 }
 
 /**
- * Frentes de um login novo de gestor ou supervisor, já marcadas: as do colaborador vinculado
- * ou, com uma frente só na empresa, essa frente.
+ * Contratos de um login novo de gestor ou supervisor, já marcadas: as do colaborador vinculado
+ * ou, com um contrato só na empresa, esse contrato.
  */
 export function defaultUnitIds(units: Unit[], employeeLinks?: UnitLink[]): string[] {
   const fromEmployee = unitIdsOf(employeeLinks).filter((id) => units.some((unit) => unit.id === id));
@@ -144,22 +144,22 @@ export function defaultUnitIds(units: Unit[], employeeLinks?: UnitLink[]): strin
   return units.length === 1 ? [units[0].id] : [];
 }
 
-/** Explicação, por perfil, de onde vêm as frentes do acesso. */
+/** Explicação, por perfil, de onde vêm os contratos do acesso. */
 export function UnitScopeHint({ roleName }: { roleName: string }) {
   if (roleName === 'ADMIN_EMPRESA') {
-    return <p className="text-xs text-slate-500">Administrador vê todas as frentes de trabalho.</p>;
+    return <p className="text-xs text-slate-500">Administrador vê todos os contratos.</p>;
   }
   if (roleName === 'MOTORISTA') {
     return (
       <p className="text-xs text-slate-500">
-        O motorista vê os veículos das frentes marcadas no cadastro do colaborador (Colaboradores → Editar).
+        O motorista vê os veículos dos contratos marcados no cadastro do colaborador (Colaboradores → Editar).
       </p>
     );
   }
   return null;
 }
 
-/** Escolha de uma frente (frota). */
+/** Escolha de um contrato (frota). */
 export function UnitSelect({
   units,
   value,
@@ -175,7 +175,7 @@ export function UnitSelect({
 }) {
   return (
     <div className="space-y-2">
-      <Label htmlFor={id}>Frente de trabalho{required ? ' *' : ''}</Label>
+      <Label htmlFor={id}>Contrato{required ? ' *' : ''}</Label>
       <Select
         items={units.map((unit) => ({ value: unit.id, label: unitLabel(unit) }))}
         value={value}
@@ -183,7 +183,7 @@ export function UnitSelect({
         required={required}
       >
         <SelectTrigger id={id}>
-          <SelectValue placeholder="Selecione a frente de trabalho" />
+          <SelectValue placeholder="Selecione o contrato" />
         </SelectTrigger>
         <SelectContent>
           {units.map((unit) => (

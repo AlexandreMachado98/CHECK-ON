@@ -306,7 +306,7 @@ export default function TemplateBuilderPage() {
 
   const [newCatName, setNewCatName] = useState('');
   const [addingCat, setAddingCat] = useState(false);
-  // Frentes de trabalho do modelo (só com mais de uma frente na empresa).
+  // Contratos do modelo (só com mais de um contrato na empresa).
   const { active: units, choose: chooseUnit } = useUnits();
   const admin = seesAllUnits(useStoredUser()?.role);
   const [unitsOpen, setUnitsOpen] = useState(false);
@@ -433,13 +433,13 @@ export default function TemplateBuilderPage() {
         {readOnly ? (
           <div className="flex max-w-sm items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            Este modelo também vale para outras frentes de trabalho. Você pode consultar, mas só o administrador da empresa pode alterá-lo.
+            Este modelo também vale para outros contratos. Você pode consultar, mas só o administrador da empresa pode alterá-lo.
           </div>
         ) : (
         <div className="flex flex-wrap items-center gap-2">
           {chooseUnit && (
             <Button variant="outline" size="sm" className="shadow-sm text-xs" onClick={() => setUnitsOpen(true)}>
-              Frentes de trabalho
+              Contratos
             </Button>
           )}
           <Button 
@@ -539,7 +539,7 @@ export default function TemplateBuilderPage() {
           </fieldset>
         </div>
 
-        {/* Right Content (Editor). Modelo compartilhado com outras frentes: só leitura. */}
+        {/* Right Content (Editor). Modelo compartilhado com outros contratos: só leitura. */}
         <fieldset disabled={readOnly} className="flex-1 min-w-0 lg:overflow-y-auto custom-scrollbar pb-20 lg:pr-2">
           {template.categories.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-slate-500">

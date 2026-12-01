@@ -352,7 +352,7 @@ export default function ExecutionsPage() {
                 )}
                 {selectedChecklist.vehicle?.fleet && (
                   <div>
-                    <span className="text-xs text-slate-500 block">Frota / frente</span>
+                    <span className="text-xs text-slate-500 block">Frota / contrato</span>
                     <span className="font-semibold text-slate-800">{selectedChecklist.vehicle.fleet.name}</span>
                     {selectedChecklist.vehicle.fleet.unit && (
                       <span className="text-xs text-slate-500 block">{selectedChecklist.vehicle.fleet.unit.name}</span>

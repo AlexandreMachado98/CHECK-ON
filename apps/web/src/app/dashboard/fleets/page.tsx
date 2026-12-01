@@ -23,15 +23,15 @@ export default function FleetsPage() {
   // Supervisor consulta as frotas, mas não cadastra nem altera.
   const role = useStoredUser()?.role;
   const manager = canManage(role);
-  // Administrador: a importação também cria as frentes que ainda não existem.
+  // Administrador: a importação também cria os contratos que ainda não existem.
   const admin = seesAllUnits(role);
   const [importOpen, setImportOpen] = useState(false);
   const [fleets, setFleets] = useState<Fleet[]>([]);
-  // Frentes de trabalho: cada frota pertence a uma (com uma frente só, ela já vem escolhida).
+  // Contratos: cada frota pertence a um (com um contrato só, ele já vem escolhido).
   const { active: units, reload: reloadUnits } = useUnits();
   const chooseUnit = units.length > 0;
   const [unitId, setUnitId] = useState('');
-  // Uma frente só: já vem escolhida (ajuste na própria renderização, quando as frentes chegam).
+  // Um contrato só: já vem escolhida (ajuste na própria renderização, quando os contratos chegam).
   if (units.length === 1 && !unitId) setUnitId(units[0].id);
   const [editUnitId, setEditUnitId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -232,7 +232,7 @@ export default function FleetsPage() {
               {chooseUnit && (
                 <div className="space-y-1">
                   <UnitSelect id="fleet-unit" units={units} value={unitId} onChange={setUnitId} />
-                  <p className="text-xs text-slate-500">Para criar outra frente ou contrato, use o menu Frentes de trabalho.</p>
+                  <p className="text-xs text-slate-500">Para criar outro contrato, use o menu Contratos.</p>
                 </div>
               )}
               <div className="space-y-2">
@@ -300,7 +300,7 @@ export default function FleetsPage() {
                 <TableRow>
                   <TableHead className="w-[28%]">Nome do Grupo</TableHead>
                   <TableHead className="w-[20%]">Veículos<span className="hidden sm:inline"> Vinculados</span></TableHead>
-                  {chooseUnit && <TableHead className="hidden md:table-cell">Frente de trabalho</TableHead>}
+                  {chooseUnit && <TableHead className="hidden md:table-cell">Contrato</TableHead>}
                   <TableHead className="hidden xl:table-cell">Descrição</TableHead>
                   <TableHead className="w-[12%] hidden sm:table-cell">Situação</TableHead>
                   <TableHead className="text-right w-[20%]">Ações</TableHead>
@@ -570,7 +570,7 @@ export default function FleetsPage() {
           <DialogHeader>
             <DialogTitle>Editar Grupo de Frota</DialogTitle>
             <DialogDescription>
-              Atualize o nome, a frente de trabalho e as observações desta frota.
+              Atualize o nome, o contrato e as observações desta frota.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleEdit} className="space-y-4 pt-2">
@@ -586,7 +586,7 @@ export default function FleetsPage() {
             {chooseUnit && (
               <div className="space-y-1">
                 <UnitSelect id="edit-fleet-unit" units={units} value={editUnitId} onChange={setEditUnitId} />
-                <p className="text-xs text-slate-500">Mudar a frente move os veículos, inspeções e NCs desta frota junto.</p>
+                <p className="text-xs text-slate-500">Mudar o contrato move os veículos, inspeções e NCs desta frota junto.</p>
               </div>
             )}
             <div className="space-y-2">

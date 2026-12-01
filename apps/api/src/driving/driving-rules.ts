@@ -69,7 +69,7 @@ export function shortName(fullName: string): string {
 export const PASSENGER_TOKEN_PATTERN = /^[A-Za-z0-9_-]{32}$/;
 
 /**
- * Veículo do QR do passageiro (página pública, sem login): a empresa e a frente vêm do cadastro da
+ * Veículo do QR do passageiro (página pública, sem login): a empresa e o contrato vêm do cadastro da
  * placa (frota do veículo). Veículo inativo, empresa desativada ou código trocado: 404.
  */
 export async function findPassengerVehicle(prisma: PrismaService, token: string) {

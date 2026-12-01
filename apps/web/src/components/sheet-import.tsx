@@ -29,7 +29,7 @@ export type SheetImportConfig = {
   noun: [string, string];
   /** Campo do resultado que identifica a linha na tabela de problemas e o título da coluna. */
   resultKey: { field: string; header: string; mono?: boolean };
-  /** Aviso extra na prévia, a partir da resposta da conferência (ex.: frentes novas que serão criadas). */
+  /** Aviso extra na prévia, a partir da resposta da conferência (ex.: contratos novos que serão criadas). */
   previewNote?: (response: Record<string, unknown>) => string | null;
   /** Mensagem depois de importar (padrão: "N itens importados."). */
   doneMessage?: (response: Record<string, unknown>) => string;

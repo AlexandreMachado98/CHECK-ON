@@ -1,7 +1,7 @@
 // ─── PDF da inspeção ─────────────────────────────────────────────────────────
 //
 // Gerado no navegador, a partir dos mesmos dados dos detalhes da inspeção (já filtrados pela
-// empresa e pelas frentes de trabalho de quem está logado). As bibliotecas só são carregadas
+// empresa e pelos contratos de quem está logado). As bibliotecas só são carregadas
 // quando a pessoa pede o PDF. Fotos entram reduzidas, para o arquivo não ficar pesado.
 
 import type { Checklist, ChecklistAnswer } from './types';
@@ -155,7 +155,7 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
     ['Veículo', vehicleText || '—'],
     ['Frota', vehicle?.fleet?.name ?? '—'],
     ['Km do veículo', checklist.odometerKm != null ? formatKm(checklist.odometerKm) : 'Não informado'],
-    ['Frente de trabalho', unit ? `${unit.name}${unit.client ? ` · ${unit.client}` : ''}` : '—'],
+    ['Contrato', unit ? `${unit.name}${unit.client ? ` · ${unit.client}` : ''}` : '—'],
     ['Motorista / inspetor', driver ? `${driver.name}${driver.matricula ? ` · matrícula ${driver.matricula}` : ''}` : '—'],
     ['Início', formatDateTime(checklist.startedAt)],
     ['Conclusão', formatDateTime(checklist.completedAt)],

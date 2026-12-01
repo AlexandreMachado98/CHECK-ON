@@ -25,7 +25,7 @@ export class SuggestionService {
 
   // ── Passageiro (sem login) ────────────────────────────────────────────────
 
-  /** Grava a sugestão na frente em que a placa do QR está cadastrada e devolve o protocolo. */
+  /** Grava a sugestão no contrato em que a placa do QR está cadastrada e devolve o protocolo. */
   async submit(token: string, dto: SubmitSuggestionDto, ip: string | undefined) {
     const ipKey = `suggestion-ip:${ip ?? 'desconhecido'}`;
     if (await this.ipLimiter.isBlocked(ipKey)) {
