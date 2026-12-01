@@ -97,6 +97,44 @@ export function dueText(s: PlanStatus): string {
   return `Vence aos ${formatKm(s.dueKm)} (${km})${days}`;
 }
 
+/** "10/03/2027" a partir de AAAA-MM-DD (sem passar pelo fuso); vazio sem data. */
+function dayBr(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+}
+
+/**
+ * Linhas da planilha de manutenção (cabeçalho + uma por plano de cada veículo; veículo sem plano
+ * ganha uma linha só), dos mais urgentes para os menos. Nos planos, o prazo em km e em dias
+ * vão em colunas separadas: "faltam" negativo é km já passado.
+ */
+export function maintenanceExportRows(vehicles: MaintenanceVehicle[]): string[][] {
+  const order = (s: VehicleMaintenanceState) => STATE_ORDER.indexOf(s);
+  const sorted = [...vehicles].sort((a, b) => order(a.state) - order(b.state) || a.plate.localeCompare(b.plate));
+  const rows: string[][] = [['Placa', 'Prefixo', 'Frota', 'Km atual', 'Situação do veículo', 'Plano', 'Intervalo', 'Vence aos (km)', 'Faltam (km)', 'Vence em (data)', 'Faltam (dias)', 'Situação do plano']];
+  for (const v of sorted) {
+    const head = [v.plate, v.prefix ?? '', v.fleet?.name ?? '', v.mileage ? String(v.mileage) : '', STATE_INFO[v.state].label];
+    if (v.plans.length === 0) {
+      rows.push([...head, '', '', '', '', '', '', '']);
+      continue;
+    }
+    for (const p of v.plans) {
+      rows.push([
+        ...head,
+        p.planName,
+        intervalText(p),
+        p.state === 'SEM_KM' ? '' : String(p.dueKm),
+        p.state === 'SEM_KM' ? '' : String(p.remainingKm),
+        dayBr(p.dueDate),
+        p.remainingDays === null ? '' : String(p.remainingDays),
+        STATE_INFO[p.state].label,
+      ]);
+    }
+  }
+  return rows;
+}
+
 /** "R$ 1.234,56". */
 export function formatMoney(value: number | null | undefined): string {
   return value == null ? '' : value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });

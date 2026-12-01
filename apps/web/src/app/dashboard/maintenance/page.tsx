@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ClipboardList, Search, Wrench } from 'lucide-react';
+import { ClipboardList, Download, Search, Wrench } from 'lucide-react';
 import api from '@/lib/api';
 import { canManage, seesAllUnits } from '@/lib/roles';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage, type Fleet } from '@/lib/types';
 import { formatKm } from '@/lib/utils';
-import { STATE_INFO, STATE_ORDER, dueText, type MaintenanceOverview, type MaintenancePlan, type MaintenanceVehicle, type VehicleMaintenanceState } from '@/lib/maintenance';
+import { downloadCsv } from '@/lib/csv';
+import { STATE_INFO, STATE_ORDER, dueText, maintenanceExportRows, type MaintenanceOverview, type MaintenancePlan, type MaintenanceVehicle, type VehicleMaintenanceState } from '@/lib/maintenance';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -130,6 +131,15 @@ export default function MaintenancePage() {
                   <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
                   <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar placa, prefixo ou modelo" aria-label="Buscar veículos" className="h-9 pl-8 sm:w-64" />
                 </div>
+                <Button
+                  variant="outline"
+                  className="h-9"
+                  disabled={loading || vehicles.length === 0}
+                  title="Planilha (.csv) dos veículos desta lista, com um plano por linha, dos mais urgentes para os menos"
+                  onClick={() => downloadCsv(`manutencao-${new Date().toLocaleDateString('sv-SE')}.csv`, maintenanceExportRows(vehicles))}
+                >
+                  <Download className="mr-2 h-4 w-4" />Exportar ({vehicles.length})
+                </Button>
                 {fleets.length > 1 && (
                   <Select value={fleetFilter} onValueChange={(v) => setFleetFilter((v as string) || ALL)}>
                     <SelectTrigger aria-label="Filtrar por frota" className="h-9 sm:w-48"><SelectValue placeholder="Todas as frotas" /></SelectTrigger>
