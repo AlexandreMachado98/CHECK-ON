@@ -8,16 +8,14 @@ import java.util.Locale
  * Texto para o motorista copiar e colar no grupo do WhatsApp a cada início ou fim de trecho:
  *
  *     Boa tarde!
- *
- *     Final de turno
- *     Local: Garagem
- *     Frente de trabalho: Frente Norte
- *     Destino: Tarumã
- *     Horário de término: 10:03
+ *     Final de turno: Garagem
+ *     Frente de trabalho: Preparo de Solo (Três Lagoas)
+ *     Destino: Fazenda Canoas
+ *     Hora final: 10:03
  *     Km final: 164.513
  *     Km percorrido: 24 km
  *     Placa: SMF8E45
- *     Motorista: Sebastião Silva
+ *     Motorista: Sebastião
  */
 object RouteMessage {
     enum class Event { INICIO, FIM }
@@ -65,17 +63,16 @@ object RouteMessage {
         val destination = (if (leg.kind == RouteRules.IDA) leg.destinationName else ida?.destinationName ?: leg.originName)
             ?.takeIf { it.isNotBlank() }?.let { properName(it) }
         val plate = leg.vehicleLabel.substringBefore(" · ").trim().uppercase(ptBr)
-        val driver = properName(driverName)
+        // Só o primeiro nome, como o pessoal assina no grupo.
+        val driver = properName(driverName).substringBefore(' ')
         val km = if (start) leg.startKm else leg.endKm ?: leg.startKm
 
         return buildList {
             add(greeting(moment.hour))
-            add("")
-            add(if (start) "Início de turno" else "Final de turno")
-            add("Local: $place")
+            add("${if (start) "Início" else "Final"} de turno: $place")
             if (front != null) add("Frente de trabalho: $front")
             if (destination != null) add(if (leg.kind == RouteRules.IDA) "Destino: $destination" else "Retorno de: $destination")
-            add("${if (start) "Horário de início" else "Horário de término"}: ${"%02d:%02d".format(moment.hour, moment.minute)}")
+            add("${if (start) "Hora inicial" else "Hora final"}: ${"%02d:%02d".format(moment.hour, moment.minute)}")
             add("${if (start) "Km inicial" else "Km final"}: ${kmText(km)}")
             if (!start) add("Km percorrido: ${kmText(km - leg.startKm)} km")
             add("Placa: $plate")
