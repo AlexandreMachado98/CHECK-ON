@@ -47,7 +47,7 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
   const pickUnits = units.length > 0 && UNIT_SCOPED_ROLES.includes(roleName);
 
   // Login novo: já marca os contratos do colaborador vinculado (ou o único contrato da empresa).
-  // Ajuste na própria renderização (sem efeito): só enquanto nenhum contrato foi marcada.
+  // Ajuste na própria renderização (sem efeito): só enquanto nenhum contrato foi marcado.
   if (mode === 'create' && pickUnits && form.unitIds.length === 0) {
     const employee = employees.find((item) => item.id === form.employeeId);
     const suggested = defaultUnitIds(units, employee?.units);

@@ -119,7 +119,7 @@ describe('contratos: vínculos ao salvar', () => {
 
   it('contrato que não existe ou que o gestor não vê: recusada', async () => {
     withScope(scope);
-    await expect(resolveUnitAssignment(unitReader(['a']), ['b'], [])).rejects.toThrow('Contrato não encontrada.');
+    await expect(resolveUnitAssignment(unitReader(['a']), ['b'], [])).rejects.toThrow('Contrato não encontrado.');
   });
 
   it('gestor edita: mantém os contratos que ele não vê', async () => {

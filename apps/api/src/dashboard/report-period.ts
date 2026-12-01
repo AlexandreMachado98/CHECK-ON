@@ -29,7 +29,7 @@ export class ReportQueryDto {
 
   /** Só um contrato (dentro das que a pessoa pode ver). */
   @IsOptional()
-  @IsUUID('all', { message: 'Contrato inválida.' })
+  @IsUUID('all', { message: 'Contrato inválido.' })
   unitId?: string;
 }
 

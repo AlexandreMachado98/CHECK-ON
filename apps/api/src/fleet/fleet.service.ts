@@ -122,7 +122,7 @@ export class FleetService {
     if (unitId) {
       // A extensão do Prisma restringe a busca à empresa e aos contratos de quem está logado.
       const unit = await this.prisma.unit.findFirst({ where: { id: unitId }, select: { id: true } });
-      if (!unit) throw new NotFoundException('Contrato não encontrada.');
+      if (!unit) throw new NotFoundException('Contrato não encontrado.');
       return unit.id;
     }
     const scope = currentUnitIds();

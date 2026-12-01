@@ -174,7 +174,7 @@ export function sqlUserInScope(userIdColumn: string): Prisma.Sql {
     OR ${Prisma.raw(userIdColumn)} IN (SELECT x."id" FROM "User" x JOIN "EmployeeUnit" eu ON eu."employeeId" = x."employeeId" WHERE eu."unitId" IN (${units})))`;
 }
 
-/** Condição SQL "o contrato está entre as permitidas". `unitIdColumn` é SQL confiável. */
+/** Condição SQL "o contrato está entre os permitidos". `unitIdColumn` é SQL confiável. */
 export function sqlUnitInScope(unitIdColumn: string): Prisma.Sql {
   const unitIds = currentUnitIds();
   if (!unitIds) return Prisma.empty;

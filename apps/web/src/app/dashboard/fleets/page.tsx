@@ -31,7 +31,7 @@ export default function FleetsPage() {
   const { active: units, reload: reloadUnits } = useUnits();
   const chooseUnit = units.length > 0;
   const [unitId, setUnitId] = useState('');
-  // Um contrato só: já vem escolhida (ajuste na própria renderização, quando os contratos chegam).
+  // Um contrato só: já vem escolhido (ajuste na própria renderização, quando os contratos chegam).
   if (units.length === 1 && !unitId) setUnitId(units[0].id);
   const [editUnitId, setEditUnitId] = useState('');
   const [loading, setLoading] = useState(true);

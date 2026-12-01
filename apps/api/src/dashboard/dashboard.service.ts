@@ -244,7 +244,7 @@ export class DashboardService {
   private async reportUnit(unitId?: string) {
     if (!unitId) return null;
     const unit = await this.prisma.unit.findFirst({ where: { id: unitId }, select: { id: true, name: true, client: true } });
-    if (!unit) throw new NotFoundException('Contrato não encontrada.');
+    if (!unit) throw new NotFoundException('Contrato não encontrado.');
     return unit;
   }
 

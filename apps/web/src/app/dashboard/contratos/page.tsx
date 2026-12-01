@@ -176,7 +176,7 @@ export default function FrentesPage() {
           <p>• <strong>Frotas:</strong> cada frota pertence a um contrato (escolha em Frotas).</p>
           <p>• <strong>Gestores e supervisores:</strong> escolha os contratos de cada um em Usuários.</p>
           <p>• <strong>Motoristas:</strong> escolha os contratos em Colaboradores. No aplicativo, eles só veem os veículos desses contratos.</p>
-          <p>• <strong>Modelos de checklist:</strong> valem para todos os contratos ou só para as escolhidas.</p>
+          <p>• <strong>Modelos de checklist:</strong> valem para todos os contratos ou só para os escolhidos.</p>
           <p>• <strong>Administradores</strong> veem todos os contratos.</p>
         </CardContent>
       </Card>
