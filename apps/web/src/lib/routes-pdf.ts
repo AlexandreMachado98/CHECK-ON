@@ -183,7 +183,19 @@ export async function downloadFrontPdf(blocks: FrontBlock[], context: FrontPdfCo
       });
       y = lastY() + 6;
     }
-    y += 2;
+
+    // Total de km rodados na frente (soma de todas as vans), no fim da seção.
+    ensureSpace(14);
+    doc.setFillColor(...BRAND_SOFT);
+    doc.setDrawColor(...BRAND);
+    doc.roundedRect(MARGIN, y, contentWidth, 9, 1.5, 1.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.setTextColor(...TEXT);
+    doc.text(`Total de km rodados - ${block.name}`, MARGIN + 3, y + 6);
+    doc.setTextColor(...BRAND_DARK);
+    doc.text(`${km(block.km)} km`, pageWidth - MARGIN - 3, y + 6, { align: 'right' });
+    y += 16;
   }
 
   // ── Rodapé em todas as páginas ────────────────────────────────────────────
