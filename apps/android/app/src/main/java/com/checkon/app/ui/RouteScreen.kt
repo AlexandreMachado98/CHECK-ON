@@ -1,7 +1,9 @@
 package com.checkon.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -14,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -33,6 +37,7 @@ import com.checkon.app.data.RouteLeg
 import com.checkon.app.data.RouteRules
 import com.checkon.app.data.Rules
 import com.checkon.app.data.Vehicle
+import com.checkon.app.data.WorkFront
 import kotlinx.coroutines.launch
 import java.text.Normalizer
 import java.time.Instant
@@ -48,7 +53,7 @@ fun RouteHomeCard(legs: List<RouteLeg>, enabled: Boolean, onClick: () -> Unit) {
             IconRow(Icons.Filled.Place, Palette.Primary) {
                 Column {
                     Text(if (state.leg.kind == RouteRules.IDA) "Rota em andamento (ida)" else "Rota em andamento (volta)", fontWeight = FontWeight.Bold, color = Palette.Text)
-                    Muted("${RouteRules.label(state.leg)} · saída ${Rules.formatKm(state.leg.startKm)} · ${state.leg.vehicleLabel}")
+                    Muted("${RouteRules.label(state.leg)} · saída ${Rules.formatKm(state.leg.startKm)} · ${state.leg.vehicleLabel}${state.leg.workFrontName?.let { " · $it" } ?: ""}")
                     Muted("Toque para informar a chegada.")
                 }
             }
@@ -74,6 +79,7 @@ fun RouteScreen(vm: AppViewModel) {
     val legs by vm.routes.collectAsState()
     val bootstrap by vm.bootstrap.collectAsState()
     val vehicles = bootstrap?.vehicles ?: emptyList()
+    val fronts = bootstrap?.workFronts ?: emptyList()
     val state = RouteRules.state(legs)
     var newRoute by rememberSaveable { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
@@ -107,20 +113,22 @@ fun RouteScreen(vm: AppViewModel) {
                 RouteRules.lastTripSummary(legs)?.let { Banner("Rota concluída", it, Tone.Success) }
                 NewIdaForm(
                     vehicles = vehicles,
+                    fronts = fronts,
                     initialVehicleId = pickedId ?: last?.vehicleId,
                     onPick = { picking = true },
                     pickedVehicle = vehicles.firstOrNull { it.id == (pickedId ?: last?.vehicleId) },
-                    onStart = { vehicle, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now())) },
+                    onStart = { vehicle, front, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front)) },
                 )
             }
             is RouteRules.State.AwaitingReturn -> {
                 if (newRoute) {
                     NewIdaForm(
                         vehicles = vehicles,
+                        fronts = fronts,
                         initialVehicleId = pickedId ?: state.ida.vehicleId,
                         onPick = { picking = true },
                         pickedVehicle = vehicles.firstOrNull { it.id == (pickedId ?: state.ida.vehicleId) },
-                        onStart = { vehicle, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now())) },
+                        onStart = { vehicle, front, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front)) },
                     )
                     SecondaryButton("Voltar para a volta", onClick = { newRoute = false })
                 } else {
@@ -128,7 +136,7 @@ fun RouteScreen(vm: AppViewModel) {
                     LegForm(
                         formKey = "volta-${state.ida.clientId}",
                         title = "Iniciar a volta",
-                        subtitle = "${state.ida.vehicleLabel} · chegou em ${state.ida.destinationName ?: "destino"} com ${Rules.formatKm(arrival)}.",
+                        subtitle = "${state.ida.vehicleLabel}${state.ida.workFrontName?.let { " · $it" } ?: ""} · chegou em ${state.ida.destinationName ?: "destino"} com ${Rules.formatKm(arrival)}.",
                         placeLabel = "Ponto de partida",
                         placeInitial = state.ida.destinationName ?: "",
                         placeWhat = "o ponto de partida",
@@ -148,7 +156,7 @@ fun RouteScreen(vm: AppViewModel) {
                 LegForm(
                     formKey = "fim-${leg.clientId}",
                     title = if (isIda) "Rota em andamento (ida)" else "Rota em andamento (volta)",
-                    subtitle = "${RouteRules.label(leg)} · ${leg.vehicleLabel} · saída ${Rules.formatKm(leg.startKm)} em ${formatDateTime(leg.startedAt)}.",
+                    subtitle = "${RouteRules.label(leg)} · ${leg.vehicleLabel}${leg.workFrontName?.let { " · $it" } ?: ""} · saída ${Rules.formatKm(leg.startKm)} em ${formatDateTime(leg.startedAt)}.",
                     placeLabel = null,
                     placeInitial = "",
                     placeWhat = "",
@@ -172,17 +180,39 @@ fun RouteScreen(vm: AppViewModel) {
 @Composable
 private fun NewIdaForm(
     vehicles: List<Vehicle>,
+    fronts: List<WorkFront>,
     initialVehicleId: String?,
     pickedVehicle: Vehicle?,
     onPick: () -> Unit,
-    onStart: suspend (Vehicle, String, Int) -> Unit,
+    onStart: suspend (Vehicle, WorkFront?, String, Int) -> Unit,
 ) {
     var missingVehicle by remember { mutableStateOf(false) }
+    // Frentes de trabalho do contrato do veículo; a escolha vale para o veículo atual (trocar de veículo limpa).
+    val available = pickedVehicle?.let { RouteRules.frontsFor(it, fronts) } ?: emptyList()
+    var frontId by rememberSaveable(pickedVehicle?.id) { mutableStateOf<String?>(null) }
+    val chosenFront = available.firstOrNull { it.id == frontId }
+    var missingFront by remember { mutableStateOf(false) }
     AppCard(accent = if (missingVehicle && pickedVehicle == null) Palette.Danger else null) {
         Text("Veículo", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Palette.Text)
         Muted(pickedVehicle?.let { "${it.label}${if (it.description.isNotBlank()) " · ${it.description}" else ""}" } ?: if (vehicles.isEmpty()) "Os veículos ainda não foram baixados. Volte à tela inicial e atualize." else "Escolha o veículo da rota.")
         SecondaryButton(if (pickedVehicle == null) "Escolher veículo" else "Trocar veículo", onClick = onPick, enabled = vehicles.isNotEmpty())
         if (missingVehicle && pickedVehicle == null) Text("Escolha o veículo.", color = Palette.Danger, fontSize = 13.sp)
+    }
+    if (available.isNotEmpty()) {
+        AppCard(accent = if (missingFront && chosenFront == null) Palette.Danger else if (chosenFront != null) Palette.Primary else null) {
+            Text("Frente de trabalho", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Palette.Text)
+            Muted("Escolha a frente de trabalho desta rota.")
+            available.forEach { front ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { frontId = front.id; missingFront = false },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = front.id == frontId, onClick = { frontId = front.id; missingFront = false })
+                    Text(front.name, color = Palette.Text)
+                }
+            }
+            if (missingFront && chosenFront == null) Text("Escolha a frente de trabalho.", color = Palette.Danger, fontSize = 13.sp)
+        }
     }
     LegForm(
         formKey = "ida-${initialVehicleId ?: "nenhum"}",
@@ -198,9 +228,10 @@ private fun NewIdaForm(
         button = "Iniciar rota",
         beforeSubmit = {
             missingVehicle = pickedVehicle == null
-            pickedVehicle != null
+            missingFront = RouteRules.frontProblem(available, chosenFront) != null
+            pickedVehicle != null && !missingFront
         },
-        onSubmit = { place, km -> pickedVehicle?.let { onStart(it, place, km) } },
+        onSubmit = { place, km -> pickedVehicle?.let { onStart(it, chosenFront, place, km) } },
     )
 }
 

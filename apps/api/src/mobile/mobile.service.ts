@@ -55,7 +55,7 @@ export class MobileService {
 
   /** Pacote que o app baixa com internet para conseguir operar offline. */
   async bootstrap() {
-    const [templates, vehicles, openNcs] = await Promise.all([
+    const [templates, vehicles, openNcs, workFronts] = await Promise.all([
       this.prisma.template.findMany({
         where: { isActive: true },
         orderBy: { name: 'asc' },
@@ -104,6 +104,8 @@ export class MobileService {
         orderBy: { createdAt: 'desc' },
         select: NC_SELECT,
       }),
+      // Frentes de trabalho ativas dos contratos do motorista: ele escolhe uma ao iniciar a rota.
+      this.prisma.workFront.findMany({ where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, unitId: true } }),
     ]);
 
     // Última inspeção de cada veículo: o motorista vê se alguém já inspecionou hoje.
@@ -113,6 +115,7 @@ export class MobileService {
       templates,
       vehicles: vehicles.map((vehicle) => ({ ...withEffectiveStatus(vehicle), lastInspection: last.get(vehicle.id) ?? null })),
       openNcs,
+      workFronts,
     };
   }
 

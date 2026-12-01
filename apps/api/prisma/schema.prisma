@@ -732,13 +732,16 @@ model ElectromechanicalRelease {
 /// tem dois trechos (IDA e VOLTA) com o mesmo tripId. O app envia o trecho inteiro, aberto ou
 /// fechado, e o servidor grava pelo clientId (o envio pode se repetir sem duplicar).
 model RouteLeg {
-  id              String    @id @default(uuid())
+  id              String     @id @default(uuid())
   tenantId        String
-  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant          Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   vehicleId       String
-  vehicle         Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  vehicle         Vehicle    @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   driverId        String
-  driver          Employee  @relation(fields: [driverId], references: [id])
+  driver          Employee   @relation(fields: [driverId], references: [id])
+  // Frente de trabalho escolhida no app ao iniciar a rota (vazia nas rotas antigas e nos contratos sem frentes).
+  workFrontId     String?
+  workFront       WorkFront? @relation(fields: [workFrontId], references: [id], onDelete: SetNull)
   // UUID gerado no celular (idempotência do sync offline) e o que agrupa a ida com a volta.
   clientId        String
   tripId          String
@@ -751,8 +754,8 @@ model RouteLeg {
   endKm           Int?
   startedAt       DateTime
   endedAt         DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
   @@unique([tenantId, clientId])
   @@index([tenantId, startedAt])
@@ -773,6 +776,8 @@ model WorkFront {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  routeLegs RouteLeg[]
 
   @@unique([unitId, name])
   @@index([tenantId, unitId])

@@ -51,8 +51,9 @@ export class RouteService {
     const existing = await this.prisma.routeLeg.findFirst({ where: { tenantId, clientId: dto.clientId } });
     if (existing) return this.closeExisting(existing, dto, driverId, endedAt);
 
-    const vehicle = await this.prisma.vehicle.findFirst({ where: { id: dto.vehicleId, isActive: true }, select: { id: true } });
+    const vehicle = await this.prisma.vehicle.findFirst({ where: { id: dto.vehicleId, isActive: true }, select: { id: true, fleet: { select: { unitId: true } } } });
     if (!vehicle) throw new NotFoundException('Veículo não encontrado ou inativo.');
+    const workFrontId = await this.checkWorkFront(dto.workFrontId, vehicle.fleet.unitId);
 
     try {
       const leg = await this.prisma.$transaction(async (tx) => {
@@ -61,6 +62,7 @@ export class RouteService {
             tenantId,
             vehicleId: vehicle.id,
             driverId,
+            workFrontId,
             clientId: dto.clientId,
             tripId: dto.tripId,
             kind: dto.kind,
@@ -84,6 +86,17 @@ export class RouteService {
       }
       throw error;
     }
+  }
+
+  /**
+   * A frente escolhida precisa ser do contrato do veículo. Frente desativada depois da escolha ainda vale
+   * (a rota foi feita antes, talvez sem internet). Sem frente: segue (app antigo ou contrato sem frentes).
+   */
+  private async checkWorkFront(id: string | undefined, unitId: string): Promise<string | null> {
+    if (!id) return null;
+    const front = await this.prisma.workFront.findFirst({ where: { id, unitId }, select: { id: true } });
+    if (!front) throw new BadRequestException('Frente de trabalho inválida para este veículo. Atualize os dados do aplicativo e escolha de novo.');
+    return front.id;
   }
 
   /** Trecho que já existe: fecha se estava aberto e agora chegou a chegada; senão, é reenvio. */
@@ -131,7 +144,7 @@ export class RouteService {
       where: { driverId, endedAt: null },
       orderBy: { startedAt: 'desc' },
       take: 5,
-      include: { vehicle: { select: { id: true, plate: true, prefix: true } } },
+      include: { vehicle: { select: { id: true, plate: true, prefix: true } }, workFront: { select: { id: true, name: true } } },
     });
     return legs.map((leg) => ({ ...leg, routeLabel: routeLabel(leg) }));
   }
@@ -158,7 +171,8 @@ export class RouteService {
       orderBy: [{ startedAt: 'asc' }, { createdAt: 'asc' }],
       take: MAX_REPORT_ROWS + 1,
       include: {
-        vehicle: { select: { id: true, plate: true, prefix: true } },
+        vehicle: { select: { id: true, plate: true, prefix: true, fleet: { select: { unit: { select: { name: true } } } } } },
+        workFront: { select: { id: true, name: true } },
         driver: { select: { id: true, name: true, matricula: true, jobTitle: true, departmentName: true, admissionDate: true, supervisor: { select: { name: true } } } },
       },
     });
@@ -192,7 +206,10 @@ export class RouteService {
         kmDriven: kmDriven(leg),
         tripKm: tripKm.get(leg.tripId) ?? null,
         status: leg.endedAt ? ('DONE' as const) : ('OPEN' as const),
-        vehicle: leg.vehicle,
+        vehicle: { id: leg.vehicle.id, plate: leg.vehicle.plate, prefix: leg.vehicle.prefix },
+        // Contrato do veículo e a frente de trabalho que o motorista escolheu ao iniciar a rota (vazia nas rotas antigas).
+        contract: leg.vehicle.fleet?.unit?.name ?? null,
+        workFront: leg.workFront ? { id: leg.workFront.id, name: leg.workFront.name } : null,
         driver: {
           id: leg.driver.id,
           name: leg.driver.name,

@@ -5,7 +5,7 @@ import { RouteService, type RouteUser } from './route.service';
 import type { RouteLegDto } from './route.dto';
 
 const user: RouteUser = { id: 'u1', tenantId: 't1', role: 'MOTORISTA' };
-const ids = { client: '11111111-1111-4111-8111-111111111111', trip: '22222222-2222-4222-8222-222222222222', vehicle: '33333333-3333-4333-8333-333333333333' };
+const ids = { front: '66666666-6666-4666-8666-666666666666', client: '11111111-1111-4111-8111-111111111111', trip: '22222222-2222-4222-8222-222222222222', vehicle: '33333333-3333-4333-8333-333333333333' };
 const startedAt = new Date(Date.now() - 2 * 3600_000).toISOString();
 const endedAt = new Date(Date.now() - 3600_000).toISOString();
 
@@ -13,12 +13,12 @@ const idaDto = (over: Partial<RouteLegDto> = {}): RouteLegDto => ({
   clientId: ids.client, tripId: ids.trip, vehicleId: ids.vehicle, kind: 'IDA', destinationName: '  Pátio   Sul ', startKm: 1000, startedAt, ...over,
 });
 
-function build(opts: { existing?: unknown; account?: unknown; employee?: unknown; vehicle?: unknown; legs?: unknown[]; checklists?: unknown[] } = {}) {
+function build(opts: { existing?: unknown; account?: unknown; employee?: unknown; vehicle?: unknown; legs?: unknown[]; checklists?: unknown[]; front?: unknown } = {}) {
   const prisma = {
     user: { findFirst: vi.fn().mockResolvedValue('account' in opts ? opts.account : { employeeId: 'e1' }) },
     employee: { findFirst: vi.fn().mockResolvedValue('employee' in opts ? opts.employee : { id: 'e1' }) },
     vehicle: {
-      findFirst: vi.fn().mockResolvedValue('vehicle' in opts ? opts.vehicle : { id: ids.vehicle }),
+      findFirst: vi.fn().mockResolvedValue('vehicle' in opts ? opts.vehicle : { id: ids.vehicle, fleet: { unitId: 'u1' } }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     routeLeg: {
@@ -28,6 +28,7 @@ function build(opts: { existing?: unknown; account?: unknown; employee?: unknown
       update: vi.fn().mockResolvedValue({}),
     },
     checklist: { findMany: vi.fn().mockResolvedValue(opts.checklists ?? []) },
+    workFront: { findFirst: vi.fn().mockResolvedValue('front' in opts ? opts.front : { id: ids.front }) },
     $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
   };
   const cls = { get: vi.fn().mockReturnValue('t1') };
@@ -41,6 +42,23 @@ describe('Rota — gravar trecho', () => {
     expect(res).toEqual({ status: 'CREATED', clientId: ids.client, legId: 'leg1', kmDriven: null });
     expect(prisma.routeLeg.create.mock.calls[0][0].data).toMatchObject({ tenantId: 't1', driverId: 'e1', vehicleId: ids.vehicle, destinationName: 'Pátio Sul', originName: null, startKm: 1000, endKm: null });
     expect(prisma.vehicle.updateMany).toHaveBeenCalledWith({ where: { id: ids.vehicle, mileage: { lt: 1000 } }, data: { mileage: 1000 } });
+  });
+
+  it('grava a frente de trabalho escolhida, que precisa ser do contrato do veículo (e pode estar desativada)', async () => {
+    const { service, prisma } = build();
+    await service.save(idaDto({ workFrontId: ids.front }), user);
+    expect(prisma.workFront.findFirst.mock.calls[0][0].where).toEqual({ id: ids.front, unitId: 'u1' }); // sem filtro de ativa
+    expect(prisma.routeLeg.create.mock.calls[0][0].data).toMatchObject({ workFrontId: ids.front });
+  });
+
+  it('frente de outro contrato ou inexistente: recusa sem gravar; sem frente, grava sem ela (app antigo)', async () => {
+    const wrong = build({ front: null });
+    await expect(wrong.service.save(idaDto({ workFrontId: ids.front }), user)).rejects.toThrow('Frente de trabalho inválida para este veículo');
+    expect(wrong.prisma.routeLeg.create).not.toHaveBeenCalled();
+    const none = build();
+    await none.service.save(idaDto(), user);
+    expect(none.prisma.workFront.findFirst).not.toHaveBeenCalled();
+    expect(none.prisma.routeLeg.create.mock.calls[0][0].data.workFrontId).toBeNull();
   });
 
   it('trecho já fechado no primeiro envio (feito sem internet): grava e devolve os km rodados', async () => {
@@ -119,7 +137,7 @@ describe('Rota — relatório de km rodados', () => {
   const v2 = { id: 'v2', plate: 'EFG4H56', prefix: null };
   const leg = (over: Record<string, unknown>) => ({ endedAt: null, endKm: null, originName: null, destinationName: null, createdAt: new Date(), ...over });
   const legs = [
-    leg({ id: 'l1', tripId: 'T1', kind: 'IDA', destinationName: 'Pátio Sul', driverId: 'e1', vehicleId: 'v1', driver: d1, vehicle: v1, startKm: 1000, endKm: 1042, startedAt: new Date('2026-11-26T11:00:00Z'), endedAt: new Date('2026-11-26T12:00:00Z') }),
+    leg({ id: 'l1', tripId: 'T1', kind: 'IDA', destinationName: 'Pátio Sul', driverId: 'e1', vehicleId: 'v1', driver: d1, vehicle: { ...v1, fleet: { unit: { name: 'Contrato Norte' } } }, workFront: { id: 'w1', name: 'Coleta Norte' }, startKm: 1000, endKm: 1042, startedAt: new Date('2026-11-26T11:00:00Z'), endedAt: new Date('2026-11-26T12:00:00Z') }),
     leg({ id: 'l2', tripId: 'T1', kind: 'VOLTA', originName: 'Pátio Sul', driverId: 'e1', vehicleId: 'v1', driver: d1, vehicle: v1, startKm: 1042, endKm: 1090, startedAt: new Date('2026-11-26T20:00:00Z'), endedAt: new Date('2026-11-26T21:00:00Z') }),
     leg({ id: 'l3', tripId: 'T2', kind: 'IDA', destinationName: 'Porto', driverId: 'e2', vehicleId: 'v2', driver: d2, vehicle: v2, startKm: 500, startedAt: new Date('2026-11-27T13:00:00Z') }),
   ];
@@ -135,6 +153,9 @@ describe('Rota — relatório de km rodados', () => {
     expect(res.rows[0].driver).toEqual({ id: 'e1', name: 'Carlos Souza', matricula: 'M-1', jobTitle: 'Motorista', departmentName: 'Operações', supervisorName: 'Ana Lima', admissionDate: d1.admissionDate });
     expect(res.rows[0].day).toBe('2026-11-26');
     expect(res.rows[0].checklist.at).toEqual(new Date('2026-11-26T10:00:00Z'));
+    // Contrato do veículo e a frente escolhida; rota antiga (sem frente) vem vazia.
+    expect(res.rows[0]).toMatchObject({ contract: 'Contrato Norte', workFront: { id: 'w1', name: 'Coleta Norte' }, vehicle: { id: 'v1', plate: 'ABC1D23', prefix: 'P-1' } });
+    expect(res.rows[2]).toMatchObject({ contract: null, workFront: null });
     expect(res.rows[2].status).toBe('OPEN');
     expect(res.summary).toEqual({ legs: 3, openLegs: 1, kmDriven: 90, trips: 2, drivers: 2, daysWithoutChecklist: 1 });
     expect(res.byDriver.map((d) => [d.name, d.kmDriven, d.trips, d.daysWithRoute, d.daysWithoutChecklist])).toEqual([['Carlos Souza', 90, 1, 1, 0], ['Bruno Lima', 0, 1, 1, 1]]);

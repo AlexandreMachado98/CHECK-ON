@@ -116,9 +116,15 @@ data class Bootstrap(
     val templates: List<Template> = emptyList(),
     val vehicles: List<Vehicle> = emptyList(),
     val openNcs: List<OpenNc> = emptyList(),
+    /** Frentes de trabalho ativas dos contratos da pessoa (escolhe uma ao iniciar a rota). */
+    val workFronts: List<WorkFront> = emptyList(),
     /** Quando o celular baixou estes dados (preenchido no app, em milissegundos). */
     val downloadedAt: Long = 0,
 )
+
+/** Frente de trabalho cadastrada pelo gestor num contrato; o motorista escolhe uma ao iniciar a rota. */
+@Serializable
+data class WorkFront(val id: String, val name: String, val unitId: String)
 
 /** Resposta de um item, como o app guarda até enviar. */
 @Serializable
@@ -241,6 +247,9 @@ data class RouteLeg(
     val tripId: String,
     val vehicleId: String,
     val vehicleLabel: String,
+    /** Frente de trabalho escolhida ao iniciar a rota (a volta repete a da ida); vazia se o contrato não tem frentes. */
+    val workFrontId: String? = null,
+    val workFrontName: String? = null,
     /** IDA ou VOLTA. */
     val kind: String,
     /** Ponto de partida (volta). */
@@ -263,6 +272,7 @@ data class RouteLegPayload(
     val clientId: String,
     val tripId: String,
     val vehicleId: String,
+    val workFrontId: String? = null,
     val kind: String,
     val originName: String? = null,
     val destinationName: String? = null,
