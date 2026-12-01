@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
-import { AlertTriangle, Download, MessageSquare, Phone, Search, Star, X } from 'lucide-react';
+import { AlertTriangle, Download, MessageSquare, Phone, Search, Star, Trash2, X } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage, type Vehicle } from '@/lib/types';
 import { FEEDBACK_STATUS, type DrivingFeedbackItem, type DrivingOverview, type FeedbackStatus } from '@/lib/driving';
@@ -12,7 +12,9 @@ import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { notify } from '@/components/feedback';
+import { confirmAction, notify } from '@/components/feedback';
+import { canManage } from '@/lib/roles';
+import { useStoredUser } from '@/lib/use-stored-user';
 import { Input } from '@/components/ui/input';
 import { matchesSearch } from '@/lib/search';
 import { csvSafe, downloadCsv } from '@/lib/csv';
@@ -126,6 +128,25 @@ export default function DrivingPage() {
   const [vehicleId, setVehicleId] = useState('ALL');
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [treating, setTreating] = useState<DrivingFeedbackItem | null>(null);
+  const manager = canManage(useStoredUser()?.role);
+
+  async function remove(item: DrivingFeedbackItem) {
+    const when = format(new Date(item.createdAt), 'dd/MM/yyyy HH:mm');
+    const ok = await confirmAction({
+      title: 'Excluir esta avaliação?',
+      message: `Avaliação de ${item.driver?.name ?? 'motorista não identificado'} em ${when}. Ela sai da nota e dos alertas do motorista. Não tem como desfazer.`,
+      confirmLabel: 'Excluir',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/driving-feedback/${item.id}`);
+      notify('Avaliação excluída.', 'success');
+      void load();
+    } catch (err) {
+      notify(apiErrorMessage(err, 'Não foi possível excluir a avaliação.'));
+    }
+  }
 
   // Estado só muda quando a resposta chega (nada é regravado na hora em que o efeito roda).
   const load = useCallback(
@@ -332,12 +353,24 @@ export default function DrivingPage() {
                         </p>
                       )}
                     </div>
-                    <div className="shrink-0">
+                    <div className="flex shrink-0 flex-wrap items-start gap-2 sm:flex-col">
                       {/* Alerta aberto pede tratativa; avaliação boa ou já tratada só se consulta (ou anota). */}
                       {item.alert && item.status !== 'TRATADA' ? (
                         <Button size="sm" onClick={() => setTreating(item)} aria-label={`Tratar avaliação de ${item.driver?.name ?? 'motorista não identificado'} em ${format(new Date(item.createdAt), 'dd/MM HH:mm')}`}>Tratar</Button>
                       ) : (
                         <Button size="sm" variant="outline" onClick={() => setTreating(item)} aria-label={`Detalhes da avaliação de ${item.driver?.name ?? 'motorista não identificado'} em ${format(new Date(item.createdAt), 'dd/MM HH:mm')}`}>Detalhes</Button>
+                      )}
+                      {manager && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                          aria-label={`Excluir avaliação de ${item.driver?.name ?? 'motorista não identificado'}`}
+                          onClick={() => remove(item)}
+                        >
+                          <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                          Excluir
+                        </Button>
                       )}
                     </div>
                   </li>

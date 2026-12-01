@@ -163,6 +163,13 @@ export class DrivingService {
     return { openAlerts };
   }
 
+  async remove(id: string) {
+    const item = await this.prisma.drivingFeedback.findFirst({ where: { id }, select: { id: true } });
+    if (!item) throw new NotFoundException('Avaliação não encontrada.');
+    await this.prisma.drivingFeedback.delete({ where: { id } });
+    return { ok: true };
+  }
+
   async treat(id: string, dto: TreatDrivingFeedbackDto, actor: Actor) {
     const item = await this.prisma.drivingFeedback.findFirst({ where: { id }, select: { id: true } });
     if (!item) throw new NotFoundException('Avaliação não encontrada.');

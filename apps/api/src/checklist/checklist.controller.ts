@@ -9,7 +9,7 @@ import { ChecklistPageQueryDto } from '../common/pagination';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { ADMIN_EMPRESA, OPERATION_ROLES, PANEL_ROLES, SUPER_ADMIN } from '../role/role-definitions';
+import { OPERATION_ROLES, PANEL_ROLES } from '../role/role-definitions';
 
 /** Perfis que executam checklists em campo (app) ou registram pelo painel. */
 const EXECUTION_ROLES = ['ADMIN_EMPRESA', 'GESTOR', 'SUPERVISOR', 'MOTORISTA'];
@@ -76,10 +76,10 @@ export class ChecklistController {
 
   /**
    * Exclui a inspeção (com respostas, fotos, assinatura e as NCs abertas por ela). Não tem como desfazer:
-   * só o administrador da empresa. Gestor e supervisor recebem 403.
+   * administrador e gestor da empresa. Supervisor recebe 403.
    */
   @Delete(':id')
-  @Roles(ADMIN_EMPRESA, SUPER_ADMIN)
+  @Roles(...PANEL_ROLES)
   remove(@Param('id') id: string) { return this.service.remove(id); }
 }
 

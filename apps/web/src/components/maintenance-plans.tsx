@@ -20,7 +20,7 @@ const ALL = 'ALL';
 const digits = (text: string) => text.replace(/\D/g, '').slice(0, 7);
 
 /**
- * Planos de manutenção: cadastrar, alterar e desativar. Cada plano vale para todos os veículos
+ * Planos de manutenção: cadastrar, alterar e excluir. Cada plano vale para todos os veículos
  * (só o administrador) ou para os de uma frota. Renderize só quando aberto.
  */
 export function MaintenancePlansDialog({
@@ -96,18 +96,18 @@ export function MaintenancePlansDialog({
 
   async function remove(plan: MaintenancePlan) {
     const ok = await confirmAction({
-      title: `Desativar "${plan.name}"?`,
-      message: 'O plano sai da situação dos veículos. As manutenções já registradas continuam no histórico.',
-      confirmLabel: 'Desativar',
+      title: `Excluir "${plan.name}"?`,
+      message: 'O plano sai da situação dos veículos. As manutenções já registradas continuam no histórico. Não tem como desfazer.',
+      confirmLabel: 'Excluir',
       danger: true,
     });
     if (!ok) return;
     try {
       await api.delete(`/maintenance/plans/${plan.id}`);
-      notify('Plano desativado.', 'success');
+      notify('Plano excluído.', 'success');
       onChanged();
     } catch (err) {
-      notify(apiErrorMessage(err, 'Não foi possível desativar o plano.'));
+      notify(apiErrorMessage(err, 'Não foi possível excluir o plano.'));
     }
   }
 
@@ -185,7 +185,7 @@ export function MaintenancePlansDialog({
                         <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-slate-600" aria-label={`Alterar ${plan.name}`} onClick={() => startEdit(plan)}>
                           <Edit2 className="h-4 w-4" />
                         </Button>
-                        <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-rose-700" aria-label={`Desativar ${plan.name}`} onClick={() => remove(plan)}>
+                        <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-rose-700" aria-label={`Excluir ${plan.name}`} onClick={() => remove(plan)}>
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       </div>
