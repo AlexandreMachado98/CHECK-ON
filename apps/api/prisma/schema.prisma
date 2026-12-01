@@ -65,6 +65,7 @@ model Tenant {
   electromechanical  ElectromechanicalInspection[]
   emReleases         ElectromechanicalRelease[]
   routeLegs          RouteLeg[]
+  workFronts         WorkFront[]
 }
 
 // ---------------------------------------------------------
@@ -245,6 +246,7 @@ model Unit {
   employees   EmployeeUnit[]
   templates   TemplateUnit[]
   suggestions Suggestion[]
+  workFronts  WorkFront[]
 
   @@index([tenantId])
 }
@@ -757,4 +759,21 @@ model RouteLeg {
   @@index([tenantId, driverId, startedAt])
   @@index([tenantId, vehicleId, startedAt])
   @@index([tripId])
+}
+
+/// Frente de trabalho: cadastrada pelo gestor dentro de um contrato (Unit). O motorista escolhe uma ao
+/// iniciar a rota no aplicativo, e ela sai no relatório de km. Só desativa, não exclui (o histórico das rotas guarda o nome).
+model WorkFront {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  unitId    String
+  unit      Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([unitId, name])
+  @@index([tenantId, unitId])
 }

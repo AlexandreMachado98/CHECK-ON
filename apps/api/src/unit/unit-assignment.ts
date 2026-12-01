@@ -36,7 +36,7 @@ export async function resolveUnitAssignment(
   const ids = [...new Set(requested)];
   if (ids.length) {
     const found = await prisma.unit.findMany({ where: { id: { in: ids } }, select: { id: true } });
-    if (found.length !== ids.length) throw new BadRequestException('Contrato não encontrada.');
+    if (found.length !== ids.length) throw new BadRequestException('Contrato não encontrado.');
   }
   if (!scope) return ids;
 

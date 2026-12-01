@@ -99,6 +99,9 @@ export function unitScopeFilter(model: string, scope: UnitScope): Record<string,
     case 'ElectromechanicalRelease':
     case 'RouteLeg':
       return { vehicle: vehicleFilter(unitIds) };
+    case 'WorkFront':
+      // Frente de trabalho: a do contrato (unitId), como a sugestão.
+      return { unitId: inUnits(unitIds) };
     case 'Suggestion':
       // Contrato gravada no envio (a da placa naquele momento).
       return { unitId: inUnits(unitIds) };
@@ -174,7 +177,7 @@ export function sqlUserInScope(userIdColumn: string): Prisma.Sql {
     OR ${Prisma.raw(userIdColumn)} IN (SELECT x."id" FROM "User" x JOIN "EmployeeUnit" eu ON eu."employeeId" = x."employeeId" WHERE eu."unitId" IN (${units})))`;
 }
 
-/** Condição SQL "o contrato está entre as permitidas". `unitIdColumn` é SQL confiável. */
+/** Condição SQL "o contrato está entre os permitidos". `unitIdColumn` é SQL confiável. */
 export function sqlUnitInScope(unitIdColumn: string): Prisma.Sql {
   const unitIds = currentUnitIds();
   if (!unitIds) return Prisma.empty;

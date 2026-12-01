@@ -21,7 +21,7 @@ export class UnitService {
 
   async findOne(id: string) {
     const record = await this.prisma.unit.findUnique({ where: { id }, include: this.counts() });
-    if (!record) throw new NotFoundException('Contrato não encontrada.');
+    if (!record) throw new NotFoundException('Contrato não encontrado.');
     return record;
   }
 

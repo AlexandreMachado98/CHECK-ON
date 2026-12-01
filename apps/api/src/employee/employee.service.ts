@@ -137,7 +137,7 @@ export class EmployeeService {
         unitIds = [];
         for (const n of unitNames) {
           const ids = unitsByName.get(plain(n)) ?? [];
-          if (ids.length === 0) errors.push(`contrato "${n}" não encontrada`);
+          if (ids.length === 0) errors.push(`contrato "${n}" não encontrado`);
           else if (ids.length > 1) errors.push(`há mais de um contrato "${n}" (renomeie um deles)`);
           else if (!unitIds.includes(ids[0])) unitIds.push(ids[0]);
         }

@@ -10,6 +10,15 @@ export interface Unit {
   _count?: { fleets: number; employees: number; users: number };
 }
 
+/** Frente de trabalho: cadastrada pelo gestor dentro de um contrato; o motorista a escolhe ao iniciar a rota. */
+export interface WorkFront {
+  id: string;
+  name: string;
+  isActive: boolean;
+  unitId: string;
+  unit: Pick<Unit, 'id' | 'name' | 'isActive'>;
+}
+
 /** Vínculo com um contrato, como a API devolve em colaboradores, usuários e modelos. */
 export interface UnitLink {
   unit: Pick<Unit, 'id' | 'name'> & { client?: string | null };

@@ -59,7 +59,7 @@ describe('Importação de colaboradores por planilha', () => {
       [2, true, undefined],
       [3, false, 'matrícula repetida na linha 2'],
       [4, false, 'matrícula já pertence a Carlos Dias'],
-      [5, false, 'nome em branco; função "Gerente" não reconhecida (use Motorista, Técnico, Operador ou Supervisor); admissão inválida (use dd/mm/aaaa); contrato "Obra Leste" não encontrada'],
+      [5, false, 'nome em branco; função "Gerente" não reconhecida (use Motorista, Técnico, Operador ou Supervisor); admissão inválida (use dd/mm/aaaa); contrato "Obra Leste" não encontrado'],
       [6, false, 'admissão no futuro'],
       [7, false, 'matrícula em branco; função em branco; admissão em branco'],
     ]);
