@@ -64,6 +64,7 @@ model Tenant {
   suggestions        Suggestion[]
   electromechanical  ElectromechanicalInspection[]
   emReleases         ElectromechanicalRelease[]
+  routeLegs          RouteLeg[]
 }
 
 // ---------------------------------------------------------
@@ -202,6 +203,7 @@ model Employee {
   trainings       EmployeeTraining[]
   units           EmployeeUnit[]
   drivingFeedback DrivingFeedback[]
+  routeLegs       RouteLeg[]
 
   @@index([tenantId, isActive])
   @@index([tenantId, matricula])
@@ -346,6 +348,7 @@ model Vehicle {
   drivingFeedback    DrivingFeedback[]
   suggestions        Suggestion[]
   electromechanical  ElectromechanicalInspection[]
+  routeLegs          RouteLeg[]
   emReleases         ElectromechanicalRelease[]
 
   @@unique([tenantId, plate])
@@ -721,4 +724,37 @@ model ElectromechanicalRelease {
   createdAt DateTime  @default(now())
 
   @@index([tenantId, vehicleId])
+}
+
+/// Trecho de uma rota: o motorista informa o km ao sair e ao chegar. Uma viagem de ida e volta
+/// tem dois trechos (IDA e VOLTA) com o mesmo tripId. O app envia o trecho inteiro, aberto ou
+/// fechado, e o servidor grava pelo clientId (o envio pode se repetir sem duplicar).
+model RouteLeg {
+  id              String    @id @default(uuid())
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vehicleId       String
+  vehicle         Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  driverId        String
+  driver          Employee  @relation(fields: [driverId], references: [id])
+  // UUID gerado no celular (idempotência do sync offline) e o que agrupa a ida com a volta.
+  clientId        String
+  tripId          String
+  kind            String // IDA ou VOLTA
+  // IDA: o destino. VOLTA: o ponto de partida. Texto livre digitado pelo motorista.
+  originName      String?
+  destinationName String?
+  startKm         Int
+  // Vazios enquanto o trecho está em andamento.
+  endKm           Int?
+  startedAt       DateTime
+  endedAt         DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([tenantId, clientId])
+  @@index([tenantId, startedAt])
+  @@index([tenantId, driverId, startedAt])
+  @@index([tenantId, vehicleId, startedAt])
+  @@index([tripId])
 }

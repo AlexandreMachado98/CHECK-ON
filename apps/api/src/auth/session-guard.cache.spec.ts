@@ -43,10 +43,10 @@ describe('senha provisória', () => {
 
 describe('sessão do aplicativo (sem senha)', () => {
   const app = { sub: 'u', tenantId: 't', iat: now, channel: 'app' };
-  it.each(['/api/mobile/bootstrap', '/api/checklists/submit', '/checklists/sync', '/api/checklists/photos', '/api/auth/me'])('libera %s', async (path) => {
+  it.each(['/api/mobile/bootstrap', '/api/checklists/submit', '/checklists/sync', '/api/checklists/photos', '/api/auth/me', '/api/routes/legs', '/api/routes/sync', '/api/routes/open'])('libera %s', async (path) => {
     await expect(guard(active).assertValid(app, path)).resolves.toBeUndefined();
   });
-  it.each(['/api/vehicles', '/api/users', '/api/checklists', '/api/ncs?page=1', '/api/company', '/api/auth/change-password'])('bloqueia %s', async (path) => {
+  it.each(['/api/vehicles', '/api/users', '/api/checklists', '/api/ncs?page=1', '/api/company', '/api/auth/change-password', '/api/routes/report?period=7d'])('bloqueia %s', async (path) => {
     await expect(guard(active).assertValid(app, path)).rejects.toThrow('só para o aplicativo');
   });
   it('senha provisória não trava o app', async () => {

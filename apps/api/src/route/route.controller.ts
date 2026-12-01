@@ -1,0 +1,51 @@
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { OPERATION_ROLES } from '../role/role-definitions';
+import { RouteLegDto, RouteReportQueryDto, SyncRouteLegsDto } from './route.dto';
+import { RouteService, type RouteUser } from './route.service';
+
+/** Perfis que registram rota em campo (app). */
+const DRIVER_ROLES = ['ADMIN_EMPRESA', 'GESTOR', 'SUPERVISOR', 'MOTORISTA'];
+
+const userOf = (req: Request) => req.user as RouteUser;
+
+/** Rota: o motorista registra o km de saída e de chegada de cada trecho; o gestor tira o relatório de km rodados. */
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Controller('routes')
+export class RouteController {
+  constructor(private readonly service: RouteService) {}
+
+  /** Grava um trecho (abre ao sair, fecha ao chegar). 201 ao criar; 200 se já estava gravado. */
+  @Post('legs')
+  @Roles(...DRIVER_ROLES)
+  async save(@Body() dto: RouteLegDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const result = await this.service.save(dto, userOf(req));
+    if (result.status !== 'CREATED') res.status(HttpStatus.OK);
+    return result;
+  }
+
+  /** Lote de trechos feitos sem internet. Cada item volta com o seu próprio resultado. */
+  @Post('sync')
+  @Roles(...DRIVER_ROLES)
+  @HttpCode(HttpStatus.OK)
+  async sync(@Body() dto: SyncRouteLegsDto, @Req() req: Request) {
+    return { results: await this.service.sync(dto.legs, userOf(req)) };
+  }
+
+  /** Trechos ainda em andamento do próprio motorista (o app retoma depois de reinstalar). */
+  @Get('open')
+  @Roles(...DRIVER_ROLES)
+  open(@Req() req: Request) {
+    return this.service.open(userOf(req));
+  }
+
+  /** Relatório de km rodados por rota e por motorista, com os dados do motorista e o checklist do dia. */
+  @Get('report')
+  @Roles(...OPERATION_ROLES)
+  report(@Query() query: RouteReportQueryDto) {
+    return this.service.report(query);
+  }
+}

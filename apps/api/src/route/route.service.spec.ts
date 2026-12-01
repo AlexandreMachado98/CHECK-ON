@@ -1,0 +1,192 @@
+import { describe, expect, it, vi } from 'vitest';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { RouteService, type RouteUser } from './route.service';
+import type { RouteLegDto } from './route.dto';
+
+const user: RouteUser = { id: 'u1', tenantId: 't1', role: 'MOTORISTA' };
+const ids = { client: '11111111-1111-4111-8111-111111111111', trip: '22222222-2222-4222-8222-222222222222', vehicle: '33333333-3333-4333-8333-333333333333' };
+const startedAt = new Date(Date.now() - 2 * 3600_000).toISOString();
+const endedAt = new Date(Date.now() - 3600_000).toISOString();
+
+const idaDto = (over: Partial<RouteLegDto> = {}): RouteLegDto => ({
+  clientId: ids.client, tripId: ids.trip, vehicleId: ids.vehicle, kind: 'IDA', destinationName: '  Pátio   Sul ', startKm: 1000, startedAt, ...over,
+});
+
+function build(opts: { existing?: unknown; account?: unknown; employee?: unknown; vehicle?: unknown; legs?: unknown[]; checklists?: unknown[] } = {}) {
+  const prisma = {
+    user: { findFirst: vi.fn().mockResolvedValue('account' in opts ? opts.account : { employeeId: 'e1' }) },
+    employee: { findFirst: vi.fn().mockResolvedValue('employee' in opts ? opts.employee : { id: 'e1' }) },
+    vehicle: {
+      findFirst: vi.fn().mockResolvedValue('vehicle' in opts ? opts.vehicle : { id: ids.vehicle }),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+    routeLeg: {
+      findFirst: vi.fn().mockResolvedValue(opts.existing ?? null),
+      findMany: vi.fn().mockResolvedValue(opts.legs ?? []),
+      create: vi.fn(({ data }) => Promise.resolve({ id: 'leg1', ...data })),
+      update: vi.fn().mockResolvedValue({}),
+    },
+    checklist: { findMany: vi.fn().mockResolvedValue(opts.checklists ?? []) },
+    $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
+  };
+  const cls = { get: vi.fn().mockReturnValue('t1') };
+  return { service: new RouteService(prisma as never, cls as never), prisma };
+}
+
+describe('Rota — gravar trecho', () => {
+  it('cria o trecho aberto, com o nome limpo, em nome do motorista logado, e sobe o km do veículo', async () => {
+    const { service, prisma } = build();
+    const res = await service.save(idaDto(), user);
+    expect(res).toEqual({ status: 'CREATED', clientId: ids.client, legId: 'leg1', kmDriven: null });
+    expect(prisma.routeLeg.create.mock.calls[0][0].data).toMatchObject({ tenantId: 't1', driverId: 'e1', vehicleId: ids.vehicle, destinationName: 'Pátio Sul', originName: null, startKm: 1000, endKm: null });
+    expect(prisma.vehicle.updateMany).toHaveBeenCalledWith({ where: { id: ids.vehicle, mileage: { lt: 1000 } }, data: { mileage: 1000 } });
+  });
+
+  it('trecho já fechado no primeiro envio (feito sem internet): grava e devolve os km rodados', async () => {
+    const { service, prisma } = build();
+    const res = await service.save(idaDto({ endKm: 1042, endedAt }), user);
+    expect(res).toMatchObject({ status: 'CREATED', kmDriven: 42 });
+    expect(prisma.vehicle.updateMany.mock.calls[0][0].data).toEqual({ mileage: 1042 });
+  });
+
+  it('recusa dado errado antes de tocar no banco', async () => {
+    const { service, prisma } = build();
+    await expect(service.save(idaDto({ destinationName: ' ' }), user)).rejects.toThrow('Informe o nome do destino.');
+    await expect(service.save(idaDto({ endKm: 999, endedAt }), user)).rejects.toThrow('O km de chegada não pode ser menor que o km inicial.');
+    expect(prisma.routeLeg.create).not.toHaveBeenCalled();
+  });
+
+  it('segundo envio do trecho aberto, agora com a chegada, fecha o trecho', async () => {
+    const { service, prisma } = build({ existing: { id: 'leg1', driverId: 'e1', vehicleId: ids.vehicle, startKm: 1000, endKm: null } });
+    const res = await service.save(idaDto({ endKm: 1042, endedAt }), user);
+    expect(res).toEqual({ status: 'UPDATED', clientId: ids.client, legId: 'leg1', kmDriven: 42 });
+    expect(prisma.routeLeg.update).toHaveBeenCalledWith({ where: { id: 'leg1' }, data: { endKm: 1042, endedAt: new Date(endedAt) } });
+    expect(prisma.vehicle.updateMany.mock.calls[0][0].data).toEqual({ mileage: 1042 });
+  });
+
+  it('chegada menor que o km inicial gravado é recusada, mesmo que o reenvio traga outro km inicial', async () => {
+    const { service } = build({ existing: { id: 'leg1', driverId: 'e1', vehicleId: ids.vehicle, startKm: 1000, endKm: null } });
+    await expect(service.save(idaDto({ startKm: 900, endKm: 950, endedAt }), user)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('reenvio de trecho já gravado não muda nada (nem o km do veículo)', async () => {
+    const closed = { id: 'leg1', driverId: 'e1', vehicleId: ids.vehicle, startKm: 1000, endKm: 1042 };
+    const open = { id: 'leg1', driverId: 'e1', vehicleId: ids.vehicle, startKm: 1000, endKm: null };
+    for (const existing of [closed, open]) {
+      const { service, prisma } = build({ existing });
+      const res = await service.save(idaDto(existing.endKm ? { endKm: 1042, endedAt } : {}), user);
+      expect(res.status).toBe('DUPLICATE');
+      expect(prisma.routeLeg.update).not.toHaveBeenCalled();
+      expect(prisma.routeLeg.create).not.toHaveBeenCalled();
+      expect(prisma.vehicle.updateMany).not.toHaveBeenCalled();
+    }
+  });
+
+  it('trecho de outro motorista: 403', async () => {
+    const { service } = build({ existing: { id: 'leg1', driverId: 'outro', vehicleId: ids.vehicle, startKm: 1000, endKm: null } });
+    await expect(service.save(idaDto(), user)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('veículo inexistente ou inativo: 404; usuário sem funcionário: 400; funcionário inativo: 403', async () => {
+    await expect(build({ vehicle: null }).service.save(idaDto(), user)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(build({ account: { employeeId: null } }).service.save(idaDto(), user)).rejects.toThrow('não está vinculado a um funcionário');
+    await expect(build({ employee: null }).service.save(idaDto(), user)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('corrida no índice único (P2002) vira duplicado', async () => {
+    const { service, prisma } = build();
+    prisma.$transaction.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('Unique constraint', { code: 'P2002', clientVersion: 'test' }));
+    prisma.routeLeg.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'leg9', startKm: 1000, endKm: null });
+    const res = await service.save(idaDto(), user);
+    expect(res).toMatchObject({ status: 'DUPLICATE', legId: 'leg9' });
+  });
+
+  it('lote: cada item tem o seu resultado; erro de dado é REJECTED e falha de servidor é RETRY', async () => {
+    const { service, prisma } = build();
+    prisma.$transaction.mockImplementationOnce((fn: (tx: unknown) => unknown) => fn(prisma)).mockRejectedValueOnce(new Error('banco caiu'));
+    const other = '44444444-4444-4444-8444-444444444444';
+    const results = await service.sync([idaDto(), idaDto({ clientId: other }), idaDto({ clientId: '55555555-5555-4555-8555-555555555555', destinationName: '' })], user);
+    expect(results.map((r) => r.status)).toEqual(['CREATED', 'RETRY', 'REJECTED']);
+    expect(results[2]).toMatchObject({ message: 'Informe o nome do destino.' });
+  });
+});
+
+describe('Rota — relatório de km rodados', () => {
+  const d1 = { id: 'e1', name: 'Carlos Souza', matricula: 'M-1', jobTitle: 'Motorista', departmentName: 'Operações', admissionDate: new Date('2025-01-10'), supervisor: { name: 'Ana Lima' } };
+  const d2 = { id: 'e2', name: 'Bruno Lima', matricula: 'M-2', jobTitle: 'Motorista', departmentName: null, admissionDate: null, supervisor: null };
+  const v1 = { id: 'v1', plate: 'ABC1D23', prefix: 'P-1' };
+  const v2 = { id: 'v2', plate: 'EFG4H56', prefix: null };
+  const leg = (over: Record<string, unknown>) => ({ endedAt: null, endKm: null, originName: null, destinationName: null, createdAt: new Date(), ...over });
+  const legs = [
+    leg({ id: 'l1', tripId: 'T1', kind: 'IDA', destinationName: 'Pátio Sul', driverId: 'e1', vehicleId: 'v1', driver: d1, vehicle: v1, startKm: 1000, endKm: 1042, startedAt: new Date('2026-11-26T11:00:00Z'), endedAt: new Date('2026-11-26T12:00:00Z') }),
+    leg({ id: 'l2', tripId: 'T1', kind: 'VOLTA', originName: 'Pátio Sul', driverId: 'e1', vehicleId: 'v1', driver: d1, vehicle: v1, startKm: 1042, endKm: 1090, startedAt: new Date('2026-11-26T20:00:00Z'), endedAt: new Date('2026-11-26T21:00:00Z') }),
+    leg({ id: 'l3', tripId: 'T2', kind: 'IDA', destinationName: 'Porto', driverId: 'e2', vehicleId: 'v2', driver: d2, vehicle: v2, startKm: 500, startedAt: new Date('2026-11-27T13:00:00Z') }),
+  ];
+
+  it('uma linha por trecho com o motorista completo, a rota, os km, o total da viagem e o checklist do dia', async () => {
+    const { service, prisma } = build({ legs, checklists: [{ driverId: 'e1', vehicleId: 'v1', completedAt: new Date('2026-11-26T10:00:00Z') }] });
+    const res = await service.report({ from: '2026-11-01', to: '2026-11-30' });
+    expect(res.rows.map((r) => [r.id, r.routeLabel, r.kmDriven, r.tripKm, r.checklist.done])).toEqual([
+      ['l1', 'Para Pátio Sul', 42, 90, true],
+      ['l2', 'De Pátio Sul', 48, 90, true],
+      ['l3', 'Para Porto', null, null, false],
+    ]);
+    expect(res.rows[0].driver).toEqual({ id: 'e1', name: 'Carlos Souza', matricula: 'M-1', jobTitle: 'Motorista', departmentName: 'Operações', supervisorName: 'Ana Lima', admissionDate: d1.admissionDate });
+    expect(res.rows[0].day).toBe('2026-11-26');
+    expect(res.rows[0].checklist.at).toEqual(new Date('2026-11-26T10:00:00Z'));
+    expect(res.rows[2].status).toBe('OPEN');
+    expect(res.summary).toEqual({ legs: 3, openLegs: 1, kmDriven: 90, trips: 2, drivers: 2, daysWithoutChecklist: 1 });
+    expect(res.byDriver.map((d) => [d.name, d.kmDriven, d.trips, d.daysWithRoute, d.daysWithoutChecklist])).toEqual([['Carlos Souza', 90, 1, 1, 0], ['Bruno Lima', 0, 1, 1, 1]]);
+    expect(res.truncated).toBe(false);
+    // O checklist só vale para o mesmo motorista no mesmo veículo.
+    expect(prisma.checklist.findMany.mock.calls[0][0].where).toMatchObject({ driverId: { in: ['e1', 'e2'] }, vehicleId: { in: ['v1', 'v2'] } });
+  });
+
+  it('checklist de outro dia, de outro motorista ou de outro veículo não conta', async () => {
+    const { service } = build({
+      legs: [legs[0]],
+      checklists: [
+        { driverId: 'e1', vehicleId: 'v1', completedAt: new Date('2026-11-25T10:00:00Z') }, // dia anterior
+        { driverId: 'e2', vehicleId: 'v1', completedAt: new Date('2026-11-26T10:00:00Z') }, // outro motorista
+        { driverId: 'e1', vehicleId: 'v2', completedAt: new Date('2026-11-26T10:00:00Z') }, // outro veículo
+      ],
+    });
+    const res = await service.report({ from: '2026-11-01', to: '2026-11-30' });
+    expect(res.rows[0].checklist).toEqual({ done: false, at: null });
+  });
+
+  it('o dia segue o fuso da empresa: 23h em São Paulo (02h UTC do dia seguinte) é o mesmo dia do checklist da manhã', async () => {
+    const late = leg({ ...legs[0], startedAt: new Date('2026-11-27T02:30:00Z'), endedAt: null, endKm: null });
+    const { service } = build({ legs: [late], checklists: [{ driverId: 'e1', vehicleId: 'v1', completedAt: new Date('2026-11-26T12:00:00Z') }] });
+    const res = await service.report({ from: '2026-11-01', to: '2026-11-30' });
+    expect(res.rows[0].day).toBe('2026-11-26');
+    expect(res.rows[0].checklist.done).toBe(true);
+  });
+
+  it('filtros viram a consulta: motorista, veículo, situação e parte do nome do lugar', async () => {
+    const { service, prisma } = build();
+    await service.report({ from: '2026-11-01', to: '2026-11-30', driverId: 'e1', vehicleId: 'v1', status: 'OPEN', place: '  pátio  sul ' });
+    const where = prisma.routeLeg.findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({ driverId: 'e1', vehicleId: 'v1', endedAt: null });
+    expect(where.OR).toEqual([{ originName: { contains: 'pátio sul', mode: 'insensitive' } }, { destinationName: { contains: 'pátio sul', mode: 'insensitive' } }]);
+    expect(where.startedAt.gte).toBeInstanceOf(Date);
+    expect(where.startedAt.lt).toBeInstanceOf(Date);
+  });
+
+  it('sem trechos no período: resposta vazia, sem consultar checklists', async () => {
+    const { service, prisma } = build();
+    const res = await service.report({ from: '2026-11-01', to: '2026-11-30' });
+    expect(res.rows).toEqual([]);
+    expect(res.summary).toEqual({ legs: 0, openLegs: 0, kmDriven: 0, trips: 0, drivers: 0, daysWithoutChecklist: 0 });
+    expect(prisma.checklist.findMany).not.toHaveBeenCalled();
+  });
+
+  it('corta em 5.000 linhas e avisa', async () => {
+    const many = Array.from({ length: 5001 }, (_, i) => leg({ ...legs[2], id: `x${i}`, tripId: `T${i}` }));
+    const { service } = build({ legs: many });
+    const res = await service.report({ from: '2026-11-01', to: '2026-11-30' });
+    expect(res.truncated).toBe(true);
+    expect(res.rows).toHaveLength(5000);
+  });
+});
