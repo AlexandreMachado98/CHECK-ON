@@ -103,6 +103,9 @@ export class EmployeeService {
       for (const e of found) taken.set(e.matricula.toLowerCase(), e.name);
     }
 
+    // Funções cadastradas pelo gestor também valem na planilha (pelo nome, sem acento nem caixa).
+    const custom = new Map((await this.prisma.jobFunction.findMany({ select: { name: true } })).map((f) => [plain(f.name), f.name]));
+
     const seen = new Map<string, number>();
     const today = new Date();
     const results = dto.rows.map((row, i) => {
@@ -121,8 +124,8 @@ export class EmployeeService {
       let jobTitle: string | null = null;
       if (!row.jobTitle?.trim()) errors.push('função em branco');
       else {
-        jobTitle = JOB_TITLES[plain(row.jobTitle)] ?? (Object.values(JOB_TITLES).includes(row.jobTitle.trim().toUpperCase()) ? row.jobTitle.trim().toUpperCase() : null);
-        if (!jobTitle) errors.push(`função "${row.jobTitle.trim()}" não reconhecida (use Motorista, Técnico, Operador ou Supervisor)`);
+        jobTitle = JOB_TITLES[plain(row.jobTitle)] ?? custom.get(plain(row.jobTitle)) ?? (Object.values(JOB_TITLES).includes(row.jobTitle.trim().toUpperCase()) ? row.jobTitle.trim().toUpperCase() : null);
+        if (!jobTitle) errors.push(`função "${row.jobTitle.trim()}" não reconhecida (use Motorista, Técnico, Operador, Supervisor ou uma função cadastrada)`);
       }
       let admissionDate: Date | null = null;
       if (!row.admissionDate?.trim()) errors.push('admissão em branco');
@@ -295,9 +298,35 @@ export class EmployeeService {
     };
   }
 
+  /**
+   * Exclui o colaborador, o acesso dele ao aplicativo (se tiver) e a foto do crachá. Quem já fez inspeção
+   * ou viagem não pode ser excluído: o histórico precisa do motorista. Nesse caso, inative, ou exclua
+   * antes as inspeções e viagens de teste.
+   */
   async remove(id: string) {
     const employee = await this.findOne(id);
-    const removed = await this.prisma.employee.delete({ where: { id } });
+    const [inspections, trips] = await Promise.all([
+      this.prisma.checklist.count({ where: { driverId: id } }),
+      this.prisma.routeLeg.count({ where: { driverId: id } }),
+    ]);
+    if (inspections > 0 || trips > 0) {
+      const parts = [
+        inspections > 0 ? `${inspections} ${inspections === 1 ? 'inspeção' : 'inspeções'}` : '',
+        trips > 0 ? `${trips} ${trips === 1 ? 'trecho de rota' : 'trechos de rota'}` : '',
+      ].filter(Boolean);
+      throw new ConflictException(
+        `${employee.name} tem ${parts.join(' e ')} no histórico. Inative o colaborador para manter o histórico, ou exclua antes essas inspeções e viagens (se forem de teste).`,
+      );
+    }
+    const removed = await this.prisma.$transaction(async (tx) => {
+      // Só o acesso de operação (motorista) vai embora; um usuário do painel ligado ao cadastro continua, sem o vínculo.
+      const login = await tx.user.findFirst({ where: { employeeId: id }, select: { id: true, role: { select: { name: true } } } });
+      if (login) {
+        if (['SUPER_ADMIN', 'ADMIN_EMPRESA', 'GESTOR'].includes(login.role.name)) await tx.user.update({ where: { id: login.id }, data: { employeeId: null } });
+        else await tx.user.delete({ where: { id: login.id } });
+      }
+      return tx.employee.delete({ where: { id } });
+    });
     // A foto do crachá ia ficar na nuvem sem dono: apaga junto (falha aqui não desfaz a exclusão).
     if (employee.photoUrl) await this.storage.deleteFile(employee.photoUrl).catch(() => undefined);
     return removed;
