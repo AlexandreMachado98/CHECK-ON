@@ -42,6 +42,18 @@ class RouteMessageTest {
         )
     }
 
+    @Test fun `frente de trabalho e destino saem em linhas separadas`() {
+        val v = Vehicle(id = "v1", plate = "SMF8E45", prefix = "SM45")
+        val leg = RouteRules.startIda(
+            v, "fazenda canoas", 164513, Instant.parse("2026-12-01T11:43:00Z"),
+            workFront = WorkFront(id = "f2", name = "Preparo de Solo (Três Lagoas)", unitId = "u1"), origin = "garagem", clientId = "c5", tripId = "t5",
+        )
+        assertEquals(
+            "Bom dia!\n\nInício de turno\nLocal: Garagem\nFrente de trabalho: Preparo de Solo (Três Lagoas)\nDestino: Fazenda Canoas\nHorário de início: 11:43\nKm inicial: 164.513\nPlaca: SMF8E45\nMotorista: Alexandre Machado",
+            RouteMessage.build(leg, RouteMessage.Event.INICIO, "Alexandre Machado", zone = zone),
+        )
+    }
+
     @Test fun `chegada da ida a noite`() {
         val done = RouteRules.finish(ida(), 164513, Instant.parse("2026-12-01T19:05:00Z"))
         val text = RouteMessage.build(done, RouteMessage.Event.FIM, "Ana", zone = zone)
