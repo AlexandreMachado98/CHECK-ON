@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Activity, AlertOctagon, Lock, Search, ShieldCheck, TriangleAlert, Truck, LockOpen, QrCode, Printer, FileUp, Star, Download } from 'lucide-react';
+import { Activity, AlertOctagon, Lock, Search, ShieldCheck, TriangleAlert, Truck, LockOpen, QrCode, Printer, FileUp, Star, Download, Pencil } from 'lucide-react';
 import { VehicleLabelsPrint, VehicleQrDialog, openLabelsWindow } from '@/components/vehicle-qr';
 import { PassengerLabelsPrint, type PassengerLabel } from '@/components/passenger-qr';
 import { formatKm } from '@/lib/utils';
@@ -23,6 +23,7 @@ import { useStoredUser } from '@/lib/use-stored-user';
 import { downloadCsv } from '@/lib/csv';
 import { EM_STATE, emExportRows, emShortText, localIsoToday } from '@/lib/electromechanical';
 import { ElectromechanicalDialog } from '@/components/electromechanical-dialog';
+import { VehicleEditDialog } from '@/components/vehicle-edit';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const TILES: { status: VehicleStatus; icon: React.ElementType; tone: string }[] = [
@@ -59,6 +60,7 @@ function VehiclesContent() {
   const [emChoice, setEmFilter] = useState<EmState | 'ALL' | null>(null);
   const emFilter: EmState | 'ALL' = emChoice ?? (emFromUrl && emFromUrl in EM_STATE ? (emFromUrl as EmState) : 'ALL');
   const [emVehicleId, setEmVehicleId] = useState<string | null>(null);
+  const [editVehicle, setEditVehicle] = useState<Vehicle | null>(null);
   const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
 
@@ -303,6 +305,11 @@ function VehiclesContent() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="inline-flex flex-wrap justify-end gap-2">
+                          {manager && (
+                            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setEditVehicle(v)} aria-label={`Editar ${v.plate}`}>
+                              <Pencil className="h-3.5 w-3.5 mr-1.5" />Editar
+                            </Button>
+                          )}
                           {v.isActive && (
                             <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setQrVehicle(v)} aria-label={`QR Code de ${v.plate}`}>
                               <QrCode className="h-3.5 w-3.5 mr-1.5" />QR Code
@@ -347,6 +354,7 @@ function VehiclesContent() {
       <VehicleImportDialog open={importOpen} onClose={() => setImportOpen(false)} onImported={fetchVehicles} exampleFleet={vehicles.find((v) => v.fleet?.name)?.fleet?.name} />
       {batch && <VehicleLabelsPrint vehicles={batch.vehicles} win={batch.win} onDone={() => setBatch(null)} />}
       {passengerBatch && <PassengerLabelsPrint labels={passengerBatch.labels} company={getStoredUser()?.tenantName || ''} win={passengerBatch.win} onDone={() => setPassengerBatch(null)} />}
+      {editVehicle && <VehicleEditDialog vehicle={editVehicle} onClose={() => setEditVehicle(null)} onSaved={fetchVehicles} />}
       {emVehicleId && <ElectromechanicalDialog vehicleId={emVehicleId} manager={manager} onClose={() => setEmVehicleId(null)} onChanged={fetchVehicles} />}
     </>
   );
