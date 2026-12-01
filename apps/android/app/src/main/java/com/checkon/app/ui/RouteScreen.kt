@@ -116,10 +116,10 @@ fun RouteScreen(vm: AppViewModel) {
     ) {
         saveError?.let { Banner("Não foi possível guardar", it, Tone.Danger) }
         if (last?.error != null) {
-            Banner("O servidor recusou o trecho", last.error, Tone.Danger)
-            SecondaryButton("Descartar este trecho", onClick = { vm.discardLeg(last.clientId) })
+            Banner("O servidor recusou o destino", last.error, Tone.Danger)
+            SecondaryButton("Descartar este destino", onClick = { vm.discardLeg(last.clientId) })
         } else if (last != null && !last.synced) {
-            Banner("Guardado no celular", "Este trecho será enviado quando houver internet.", Tone.Info)
+            Banner("Guardado no celular", "Este destino será enviado quando houver internet.", Tone.Info)
         }
 
         if (last != null && last.error == null) {

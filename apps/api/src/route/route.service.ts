@@ -4,8 +4,9 @@ import { ClsService } from 'nestjs-cls';
 import { resolveReportRange } from '../dashboard/report-period';
 import { dashboardTimeZone, startOfDayInTimeZone } from '../dashboard/time-zone';
 import { PrismaService } from '../prisma/prisma.service';
+import { ReportQueryDto } from '../dashboard/report-period';
 import { RouteLegDto, RouteReportQueryDto } from './route.dto';
-import { cleanPlace, kmDriven, legMaxKm, legProblem, localDay, routeLabel } from './route-rules';
+import { buildKmSummary, cleanPlace, kmDriven, legMaxKm, legProblem, localDay, routeLabel, type KmLeg } from './route-rules';
 
 export interface RouteUser {
   id: string;
@@ -106,7 +107,7 @@ export class RouteService {
     driverId: string,
     endedAt: Date | null,
   ): Promise<SaveLegResult> {
-    if (existing.driverId !== driverId) throw new ForbiddenException('Este trecho pertence a outro motorista.');
+    if (existing.driverId !== driverId) throw new ForbiddenException('Este destino pertence a outro motorista.');
     const duplicate: SaveLegResult = { status: 'DUPLICATE', clientId: dto.clientId, legId: existing.id, kmDriven: kmDriven(existing) };
     if (existing.endKm != null || dto.endKm == null || !endedAt) return duplicate;
     if (dto.endKm < existing.startKm) throw new BadRequestException('O km de chegada não pode ser menor que o km inicial.');
@@ -131,7 +132,7 @@ export class RouteService {
         if (error instanceof HttpException && error.getStatus() < 500) {
           results.push({ status: 'REJECTED', clientId: leg.clientId, message: messageOf(error) });
         } else {
-          this.logger.error(`Falha ao sincronizar o trecho ${leg.clientId}`, error as Error);
+          this.logger.error(`Falha ao sincronizar o destino ${leg.clientId}`, error as Error);
           results.push({ status: 'RETRY', clientId: leg.clientId, message: 'Erro temporário no servidor.' });
         }
       }
@@ -161,6 +162,51 @@ export class RouteService {
     if (!legs.length) throw new NotFoundException('Viagem não encontrada.');
     await this.prisma.routeLeg.deleteMany({ where: { id: { in: legs.map((leg) => leg.id) } } });
     return { ok: true, removed: legs.length };
+  }
+
+  /**
+   * Km rodados no período, já somados (para os gráficos do painel): por dia, por frente de trabalho (com as vans
+   * usadas em cada uma) e por veículo. Leve: não traz os dados do motorista nem o checklist.
+   */
+  async summary(query: ReportQueryDto) {
+    const timeZone = dashboardTimeZone();
+    const now = new Date();
+    const range = resolveReportRange(query, now, timeZone);
+    const found = await this.prisma.routeLeg.findMany({
+      where: {
+        ...(range.from || range.to ? { startedAt: { ...(range.from ? { gte: range.from } : {}), ...(range.to ? { lt: range.to } : {}) } } : {}),
+        ...(query.unitId ? { vehicle: { fleet: { unitId: query.unitId } } } : {}),
+      },
+      orderBy: { startedAt: 'asc' },
+      take: MAX_REPORT_ROWS * 4,
+      select: {
+        tripId: true,
+        startedAt: true,
+        startKm: true,
+        endKm: true,
+        vehicle: { select: { id: true, plate: true, prefix: true, fleet: { select: { unit: { select: { name: true } } } } } },
+        workFront: { select: { id: true, name: true } },
+      },
+    });
+    const legs: KmLeg[] = found.map((leg) => ({
+      day: localDay(leg.startedAt, timeZone),
+      tripId: leg.tripId,
+      km: kmDriven(leg),
+      open: leg.endKm == null,
+      vehicle: { id: leg.vehicle.id, plate: leg.vehicle.plate, prefix: leg.vehicle.prefix },
+      front: leg.workFront,
+      contract: leg.vehicle.fleet?.unit?.name ?? null,
+    }));
+
+    // Todos os dias do período (o gráfico não pode ter buracos); sem limite inicial, começa no primeiro trecho.
+    const first = range.from ?? found[0]?.startedAt ?? now;
+    const last = range.to ? new Date(range.to.getTime() - 1) : now;
+    const days: string[] = [];
+    for (let at = first.getTime() + DAY_MS / 2; at <= last.getTime() + DAY_MS / 2 && days.length < 400; at += DAY_MS) {
+      const day = localDay(new Date(at), timeZone);
+      if (days[days.length - 1] !== day) days.push(day);
+    }
+    return { period: { from: range.from?.toISOString() ?? null, to: range.to?.toISOString() ?? null, timeZone }, ...buildKmSummary(legs, days) };
   }
 
   async report(query: RouteReportQueryDto) {

@@ -312,7 +312,7 @@ export class EmployeeService {
     if (inspections > 0 || trips > 0) {
       const parts = [
         inspections > 0 ? `${inspections} ${inspections === 1 ? 'inspeção' : 'inspeções'}` : '',
-        trips > 0 ? `${trips} ${trips === 1 ? 'trecho de rota' : 'trechos de rota'}` : '',
+        trips > 0 ? `${trips} ${trips === 1 ? 'destino de rota' : 'destinos de rota'}` : '',
       ].filter(Boolean);
       throw new ConflictException(
         `${employee.name} tem ${parts.join(' e ')} no histórico. Inative o colaborador para manter o histórico, ou exclua antes essas inspeções e viagens (se forem de teste).`,

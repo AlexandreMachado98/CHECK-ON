@@ -4,6 +4,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { OPERATION_ROLES, PANEL_ROLES } from '../role/role-definitions';
+import { ReportQueryDto } from '../dashboard/report-period';
 import { RouteLegDto, RouteReportQueryDto, SyncRouteLegsDto } from './route.dto';
 import { RouteService, type RouteUser } from './route.service';
 
@@ -40,6 +41,13 @@ export class RouteController {
   @Roles(...DRIVER_ROLES)
   open(@Req() req: Request) {
     return this.service.open(userOf(req));
+  }
+
+  /** Km rodados somados para os gráficos do painel (por dia, por frente de trabalho e por veículo). */
+  @Get('summary')
+  @Roles(...OPERATION_ROLES)
+  summary(@Query() query: ReportQueryDto) {
+    return this.service.summary(query);
   }
 
   /** Relatório de km rodados por rota e por motorista, com os dados do motorista e o checklist do dia. */

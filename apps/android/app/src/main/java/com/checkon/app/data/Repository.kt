@@ -116,7 +116,7 @@ class Repository(
                 if (e.offline || e.status !in 400..499 || e.status == 408 || e.status == 429) return false
                 // O servidor recusou por dado inválido: guarda o motivo e segue com os outros trechos.
                 try {
-                    _routes.value = store.updateRoutes(id) { RouteRules.reject(it, leg.clientId, e.message ?: "O servidor recusou este trecho.") }
+                    _routes.value = store.updateRoutes(id) { RouteRules.reject(it, leg.clientId, e.message ?: "O servidor recusou este destino.") }
                 } catch (io: java.io.IOException) {
                     return false
                 }

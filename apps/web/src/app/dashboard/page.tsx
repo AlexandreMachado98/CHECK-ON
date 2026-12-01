@@ -11,6 +11,7 @@ import type { DashboardSummary, NC } from '@/lib/types';
 import { VEHICLE_STATUS } from '@/lib/status';
 import { canManage, SUPER_ADMIN } from '@/lib/roles';
 import { FirstSteps } from '@/components/first-steps';
+import { KmDashboard } from '@/components/km-dashboard';
 import { useStoredUser } from '@/lib/use-stored-user';
 
 export default function DashboardPage() {
@@ -220,6 +221,8 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {role !== SUPER_ADMIN && !loadFailed && <KmDashboard />}
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         <Card className="border-slate-200 shadow-sm lg:col-span-2">
