@@ -29,7 +29,8 @@ import {
   Lightbulb,
   Building2,
   KeyRound,
-  Briefcase
+  Briefcase,
+  Route
 } from 'lucide-react';
 import { hardNavigate } from '@/lib/navigation';
 
@@ -49,6 +50,7 @@ const MENU_GROUPS = [
       { name: 'Não Conformidades', path: '/dashboard/ncs', icon: AlertOctagon },
       { name: 'Como estou dirigindo', path: '/dashboard/driving', icon: Star },
       { name: 'Sugestões de melhoria', path: '/dashboard/suggestions', icon: Lightbulb },
+      { name: 'Km por rota', path: '/dashboard/routes', icon: Route },
     ]
   },
   {
