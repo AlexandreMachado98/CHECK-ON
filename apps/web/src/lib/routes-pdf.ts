@@ -175,11 +175,9 @@ export async function downloadFrontPdf(blocks: FrontBlock[], context: FrontPdfCo
           r.endKm == null ? 'em andamento' : String(r.endKm),
           r.kmDriven == null ? '-' : km(r.kmDriven),
         ]),
-        foot: [['', '', '', '', `Total da van nesta frente`, '', '', km(vehicle.km)]],
         theme: 'grid',
         styles: { fontSize: 8, textColor: TEXT, cellPadding: 1.6, lineColor: LINE, lineWidth: 0.1 },
         headStyles: { fillColor: [241, 245, 249], textColor: TEXT, fontStyle: 'bold' },
-        footStyles: { fillColor: BRAND_SOFT, textColor: TEXT, fontStyle: 'bold' },
         columnStyles: { 5: { halign: 'right' }, 6: { halign: 'right' }, 7: { halign: 'right', fontStyle: 'bold' } },
         margin: { left: MARGIN, right: MARGIN, bottom: 14 },
       });
