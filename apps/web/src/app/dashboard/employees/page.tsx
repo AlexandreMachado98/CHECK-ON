@@ -617,6 +617,8 @@ export default function EmployeesPage() {
       if (data.photoFile) await uploadEmployeePhoto(created.id, data.photoFile);
       setCreateOpen(false);
       await fetchEmployees();
+      // O cadastro não cria o login: sem o acesso, o colaborador não entra no aplicativo.
+      notify('Colaborador cadastrado. Para ele entrar no aplicativo, clique em "Criar acesso" na linha dele.', 'success');
     } catch (error) {
       if (created) {
         setCreateOpen(false);
