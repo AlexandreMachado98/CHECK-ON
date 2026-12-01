@@ -93,6 +93,13 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         return parse(PhotoResponse.serializer(), text).photoUrl
     }
 
+    /** Envia trechos da rota. A API grava pelo clientId: reenviar o mesmo trecho não duplica. */
+    suspend fun routeSync(legs: List<RouteLegPayload>): List<RouteSyncResult> {
+        val body = AppJson.encodeToString(RouteSyncRequest.serializer(), RouteSyncRequest(legs))
+        val text = authorized { it.url("$baseUrl/routes/sync").post(body.toRequestBody(json)) }
+        return parse(RouteSyncResponse.serializer(), text).results
+    }
+
     suspend fun sync(payloads: List<SubmitPayload>): List<SyncResult> {
         val body = AppJson.encodeToString(SyncRequest.serializer(), SyncRequest(payloads))
         val text = authorized { it.url("$baseUrl/checklists/sync").post(body.toRequestBody(json)) }

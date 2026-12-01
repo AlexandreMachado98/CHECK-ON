@@ -179,8 +179,10 @@ fun HomeScreen(
     onVehicle: (String) -> Unit,
     onQueue: () -> Unit,
     onResumeDraft: (vehicleId: String, templateId: String) -> Unit,
+    onRoute: () -> Unit,
 ) {
     val session by vm.session.collectAsState()
+    val routeLegs by vm.routes.collectAsState()
     val bootstrap by vm.bootstrap.collectAsState()
     val queue by vm.queue.collectAsState()
     val history by vm.history.collectAsState()
@@ -266,6 +268,8 @@ fun HomeScreen(
                     }
                 }, onError = { qrMessage = QrNotice.scannerError(it) })
             })
+
+            RouteHomeCard(routeLegs, enabled = bootstrap != null, onClick = onRoute)
 
             AppCard(onClick = onQueue) {
                 IconRow(

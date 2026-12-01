@@ -46,6 +46,7 @@ import com.checkon.app.ui.CheckOnTheme
 import com.checkon.app.ui.DoneScreen
 import com.checkon.app.ui.HomeScreen
 import com.checkon.app.ui.InspectionScreen
+import com.checkon.app.ui.RouteScreen
 import com.checkon.app.ui.LoginScreen
 import com.checkon.app.ui.Palette
 import com.checkon.app.ui.QueueScreen
@@ -92,6 +93,7 @@ private val TITLES = mapOf(
     "inspection/{vehicleId}/{templateId}" to "Inspeção",
     "done/{clientId}" to "Inspeção concluída",
     "queue" to "Envios",
+    "route" to "Rota",
 )
 
 @Composable
@@ -130,6 +132,7 @@ private fun AppNavigation(vm: AppViewModel) {
                         onVehicle = { nav.navigate("vehicle/$it") },
                         onQueue = { nav.navigate("queue") },
                         onResumeDraft = { v, t -> nav.navigate("inspection/$v/$t") },
+                        onRoute = { nav.navigate("route") },
                     )
                 }
                 composable("vehicles") { VehiclesScreen(vm, onVehicle = { nav.navigate("vehicle/$it") }) }
@@ -155,6 +158,7 @@ private fun AppNavigation(vm: AppViewModel) {
                         onOpenInspection = { v, t -> nav.goHomeThen("inspection/$v/$t") },
                     )
                 }
+                composable("route") { RouteScreen(vm) }
                 composable("queue") { QueueScreen(vm, onOpenInspection = { v, t -> nav.goHomeThen("inspection/$v/$t") }) }
             }
         }

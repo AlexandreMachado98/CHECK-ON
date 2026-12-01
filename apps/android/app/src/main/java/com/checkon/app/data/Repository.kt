@@ -26,6 +26,10 @@ class Repository(
     private val _lastSync = MutableStateFlow<SyncSummary?>(null)
     val lastSync: StateFlow<SyncSummary?> = _lastSync
     private val syncLock = Mutex()
+    private val _routes = MutableStateFlow<List<RouteLeg>>(emptyList())
+    /** Trechos da rota deste celular, em ordem: o em andamento, os não enviados e os últimos enviados. */
+    val routes: StateFlow<List<RouteLeg>> = _routes
+    private val routeLock = Mutex()
 
     private fun userId(): String? = sessions.current()?.user?.id
 
@@ -41,12 +45,14 @@ class Repository(
         api.logout()
         _queue.value = emptyList()
         _history.value = emptyList()
+        _routes.value = emptyList()
     }
 
     suspend fun reloadQueue() {
         val id = userId() ?: return
         _queue.value = store.readQueue(id)
         _history.value = store.readHistory(id)
+        _routes.value = store.readRoutes(id)
     }
 
     suspend fun cachedBootstrap(): Bootstrap? = userId()?.let { store.readBootstrap(it) }
@@ -75,6 +81,54 @@ class Repository(
         } catch (e: java.io.IOException) {
             false
         }
+    }
+
+    /** Grava um trecho da rota (novo ou o mesmo com a chegada). Devolve false se o celular está sem espaço. */
+    suspend fun saveLeg(leg: RouteLeg): Boolean {
+        val id = userId() ?: return true
+        return try {
+            _routes.value = store.updateRoutes(id) { RouteRules.prune(RouteRules.upsert(it, leg)) }
+            true
+        } catch (e: java.io.IOException) {
+            false
+        }
+    }
+
+    /** Tira do celular um trecho que o servidor recusou (a pessoa leu o motivo). */
+    suspend fun discardLeg(clientId: String) {
+        val id = userId() ?: return
+        _routes.value = store.updateRoutes(id) { legs -> legs.filter { it.clientId != clientId } }
+    }
+
+    /**
+     * Envia os trechos que o servidor ainda não tem, um por vez e na ordem (um trecho com problema não
+     * trava os outros). true = nada pendente; false = falta enviar (sem internet ou erro temporário): tentar depois.
+     */
+    suspend fun syncRoutes(): Boolean = routeLock.withLock {
+        val id = userId() ?: return true
+        for (leg in RouteRules.pending(store.readRoutes(id))) {
+            val payloads = listOf(RouteRules.payload(leg))
+            val results = try {
+                api.routeSync(payloads)
+            } catch (e: SessionEndedException) {
+                throw e
+            } catch (e: ApiException) {
+                if (e.offline || e.status !in 400..499 || e.status == 408 || e.status == 429) return false
+                // O servidor recusou por dado inválido: guarda o motivo e segue com os outros trechos.
+                try {
+                    _routes.value = store.updateRoutes(id) { RouteRules.reject(it, leg.clientId, e.message ?: "O servidor recusou este trecho.") }
+                } catch (io: java.io.IOException) {
+                    return false
+                }
+                continue
+            }
+            try {
+                _routes.value = store.updateRoutes(id) { RouteRules.applyResults(it, payloads, results) }
+            } catch (e: java.io.IOException) {
+                return false // sem espaço para gravar o resultado: reenvia depois (a API não duplica)
+            }
+        }
+        RouteRules.pending(_routes.value).isEmpty()
     }
 
     suspend fun enqueue(item: QueuedInspection) {

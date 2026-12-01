@@ -27,6 +27,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val syncing = repository.syncing
     val syncProgress = repository.syncProgress
     val lastSync = repository.lastSync
+    val routes = repository.routes
 
     private val _bootstrap = MutableStateFlow<Bootstrap?>(null)
     val bootstrap: StateFlow<Bootstrap?> = _bootstrap
@@ -102,6 +103,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val summary = repository.sync()
                 // Inspeção enviada pode ter aberto NC ou mudado o status do veículo.
                 if ((summary?.sent ?: 0) > 0) refreshBootstrap()
+                // Os trechos da rota sobem o km do veículo: com algum enviado, atualiza o km mostrado.
+                val hadRoutes = repository.routes.value.any { !it.synced && it.error == null }
+                if (repository.syncRoutes() && hadRoutes) refreshBootstrap()
             } catch (e: ApiException) {
                 handle(e)
             }
@@ -118,6 +122,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _sessionMessage.value = null
             repository.logout()
         }
+    }
+
+    /** Grava o trecho da rota e tenta enviar. Devolve false se o celular está sem espaço. */
+    suspend fun saveLeg(leg: com.checkon.app.data.RouteLeg): Boolean {
+        val saved = repository.saveLeg(leg)
+        syncNow()
+        return saved
+    }
+
+    fun discardLeg(clientId: String) {
+        viewModelScope.launch { repository.discardLeg(clientId) }
     }
 
     suspend fun enqueue(item: QueuedInspection) {
