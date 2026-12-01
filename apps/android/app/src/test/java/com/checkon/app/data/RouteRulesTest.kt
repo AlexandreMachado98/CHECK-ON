@@ -142,4 +142,34 @@ class RouteRulesTest {
         assertNull(out[0].error)
         assertEquals("Dado inválido", out[1].error)
     }
+
+    private val contratoA = Fleet("f1", "Frota A", unitId = "u1")
+    private val frentes = listOf(WorkFront("w2", "Porto", "u1"), WorkFront("w1", "coleta Norte", "u1"), WorkFront("w3", "Mina", "u2"))
+
+    @Test fun `frentes de trabalho do veiculo sao as do contrato dele, em ordem de nome`() {
+        val v = Vehicle(id = "v1", plate = "ABC1D23", fleet = contratoA)
+        assertEquals(listOf("w1", "w2"), RouteRules.frontsFor(v, frentes).map { it.id })
+        assertTrue(RouteRules.frontsFor(Vehicle(id = "v2", plate = "X"), frentes).isEmpty()) // servidor antigo: sem contrato
+    }
+
+    @Test fun `a frente e obrigatoria so quando o contrato do veiculo tem frentes`() {
+        val v = Vehicle(id = "v1", plate = "ABC1D23", fleet = contratoA)
+        val available = RouteRules.frontsFor(v, frentes)
+        assertEquals("Escolha a frente de trabalho.", RouteRules.frontProblem(available, null))
+        assertNull(RouteRules.frontProblem(available, available.first()))
+        assertNull(RouteRules.frontProblem(emptyList(), null))
+    }
+
+    @Test fun `a ida guarda a frente escolhida e a volta repete a da ida`() {
+        val v = Vehicle(id = "v1", plate = "ABC1D23", fleet = contratoA)
+        val front = frentes[1]
+        val i = RouteRules.finish(RouteRules.startIda(v, "Porto", 1000, now, workFront = front, clientId = "c1", tripId = "t1"), 1042, now)
+        assertEquals("w1", i.workFrontId)
+        assertEquals("coleta Norte", i.workFrontName)
+        val back = RouteRules.startVolta(i, "Porto", 1042, now, clientId = "c2")
+        assertEquals("w1", back.workFrontId)
+        assertEquals("w1", RouteRules.payload(back).workFrontId)
+        // Sem frente (contrato sem frentes): segue como antes.
+        assertNull(RouteRules.startIda(v, "Porto", 1000, now).workFrontId)
+    }
 }

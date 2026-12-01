@@ -18,6 +18,11 @@ export class RouteLegDto {
   @IsUUID('all', { message: 'Veículo inválido.' })
   vehicleId: string;
 
+  /** Frente de trabalho escolhida ao iniciar a rota (do contrato do veículo). Vazia nas rotas antigas e nos contratos sem frentes. */
+  @IsOptional()
+  @IsUUID('all', { message: 'Frente de trabalho inválida.' })
+  workFrontId?: string;
+
   @IsIn(ROUTE_KINDS, { message: 'O trecho precisa ser IDA ou VOLTA.' })
   kind: (typeof ROUTE_KINDS)[number];
 

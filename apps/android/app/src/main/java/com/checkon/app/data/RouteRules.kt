@@ -50,11 +50,21 @@ object RouteRules {
         else -> null
     }
 
-    fun startIda(vehicle: Vehicle, destination: String, startKm: Int, now: Instant, clientId: String = newId(), tripId: String = newId()) = RouteLeg(
+    /** Frentes de trabalho que o motorista pode escolher para este veículo: as do contrato dele, em ordem de nome. */
+    fun frontsFor(vehicle: Vehicle, fronts: List<WorkFront>): List<WorkFront> =
+        fronts.filter { it.unitId == vehicle.fleet?.unitId }.sortedBy { it.name.lowercase() }
+
+    /** Mensagem se a frente é obrigatória (o contrato do veículo tem frentes) e não foi escolhida. */
+    fun frontProblem(available: List<WorkFront>, chosen: WorkFront?): String? =
+        if (available.isNotEmpty() && chosen == null) "Escolha a frente de trabalho." else null
+
+    fun startIda(vehicle: Vehicle, destination: String, startKm: Int, now: Instant, workFront: WorkFront? = null, clientId: String = newId(), tripId: String = newId()) = RouteLeg(
         clientId = clientId,
         tripId = tripId,
         vehicleId = vehicle.id,
         vehicleLabel = vehicle.label,
+        workFrontId = workFront?.id,
+        workFrontName = workFront?.name,
         kind = IDA,
         destinationName = cleanPlace(destination),
         startKm = startKm,
@@ -67,6 +77,8 @@ object RouteRules {
         tripId = ida.tripId,
         vehicleId = ida.vehicleId,
         vehicleLabel = ida.vehicleLabel,
+        workFrontId = ida.workFrontId,
+        workFrontName = ida.workFrontName,
         kind = VOLTA,
         originName = cleanPlace(origin),
         startKm = startKm,
@@ -94,6 +106,7 @@ object RouteRules {
         clientId = leg.clientId,
         tripId = leg.tripId,
         vehicleId = leg.vehicleId,
+        workFrontId = leg.workFrontId,
         kind = leg.kind,
         originName = leg.originName,
         destinationName = leg.destinationName,
