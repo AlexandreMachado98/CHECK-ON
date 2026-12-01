@@ -76,11 +76,17 @@ describe('Rota — gravar trecho', () => {
   });
 
   it('segundo envio do trecho aberto, agora com a chegada, fecha o trecho', async () => {
-    const { service, prisma } = build({ existing: { id: 'leg1', driverId: 'e1', vehicleId: ids.vehicle, startKm: 1000, endKm: null } });
+    const { service, prisma } = build({ existing: { id: 'leg1', driverId: 'e1', vehicleId: ids.vehicle, startKm: 1000, endKm: null, destinationName: 'Pátio Sul' } });
     const res = await service.save(idaDto({ endKm: 1042, endedAt }), user);
     expect(res).toEqual({ status: 'UPDATED', clientId: ids.client, legId: 'leg1', kmDriven: 42 });
     expect(prisma.routeLeg.update).toHaveBeenCalledWith({ where: { id: 'leg1' }, data: { endKm: 1042, endedAt: new Date(endedAt) } });
     expect(prisma.vehicle.updateMany.mock.calls[0][0].data).toEqual({ mileage: 1042 });
+  });
+
+  it('o local de chegada (fim da volta) é gravado junto com a chegada quando o trecho ainda não tinha destino', async () => {
+    const { service, prisma } = build({ existing: { id: 'leg1', driverId: 'e1', vehicleId: ids.vehicle, startKm: 1000, endKm: null, destinationName: null } });
+    await service.save(idaDto({ kind: 'VOLTA', originName: 'Pátio Sul', destinationName: '  Garagem ', endKm: 1042, endedAt }), user);
+    expect(prisma.routeLeg.update).toHaveBeenCalledWith({ where: { id: 'leg1' }, data: { endKm: 1042, endedAt: new Date(endedAt), destinationName: 'Garagem' } });
   });
 
   it('chegada menor que o km inicial gravado é recusada, mesmo que o reenvio traga outro km inicial', async () => {
