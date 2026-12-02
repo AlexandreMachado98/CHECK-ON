@@ -131,8 +131,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return saved
     }
 
-    fun discardLeg(clientId: String) {
-        viewModelScope.launch { repository.discardLeg(clientId) }
+    /** Apaga o destino recusado. Devolve false se o celular está sem espaço (a tela avisa em vez de fechar o app). */
+    suspend fun discardLeg(clientId: String): Boolean = try {
+        repository.discardLeg(clientId)
+        true
+    } catch (e: java.io.IOException) {
+        false
     }
 
     suspend fun enqueue(item: QueuedInspection) {
@@ -143,8 +147,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Refaz uma inspeção recusada aproveitando as respostas. Devolve o rascunho criado. */
     suspend fun redoRejected(clientId: String, template: com.checkon.app.data.Template) = repository.redoRejected(clientId, template)
 
-    fun discard(clientId: String) {
-        viewModelScope.launch { repository.discard(clientId) }
+    /** Apaga a inspeção recusada. Devolve false se o celular está sem espaço (a tela avisa em vez de fechar o app). */
+    suspend fun discard(clientId: String): Boolean = try {
+        repository.discard(clientId)
+        true
+    } catch (e: java.io.IOException) {
+        false
     }
 
     private fun handle(e: ApiException) {
