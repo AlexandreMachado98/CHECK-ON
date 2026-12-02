@@ -4,6 +4,7 @@ import { Controller, Get, Header, Injectable, Logger } from '@nestjs/common';
 export interface GithubRelease {
   tag_name: string;
   draft?: boolean;
+  published_at?: string | null;
   prerelease?: boolean;
   assets?: { name: string; browser_download_url: string; size?: number }[];
 }
@@ -13,6 +14,8 @@ export interface AppVersion {
   versionCode: number;
   url: string;
   size: number;
+  /** Quando a versão foi publicada (ISO): o app instala sozinho 24 h depois. */
+  publishedAt: string | null;
 }
 
 const TAG = /^app-v(\d+(?:\.\d+)*)-(\d+)$/;
@@ -28,7 +31,7 @@ export function latestAppVersion(releases: GithubRelease[]): AppVersion | null {
     if (!apk) continue;
     const versionCode = Number(match[2]);
     if (!best || versionCode > best.versionCode) {
-      best = { versionName: match[1], versionCode, url: apk.browser_download_url, size: apk.size ?? 0 };
+      best = { versionName: match[1], versionCode, url: apk.browser_download_url, size: apk.size ?? 0, publishedAt: release.published_at ?? null };
     }
   }
   return best;

@@ -1,7 +1,10 @@
 package com.checkon.app.data
 
 import android.content.Context
+import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.os.Build
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
@@ -54,7 +57,7 @@ class Updater(private val context: Context) {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return Lookup.Failed
                 val body = AppJson.decodeFromString(ApiAppVersion.serializer(), response.body?.string() ?: return Lookup.Failed)
-                body.latest?.let { Lookup.Found(AppUpdate(it.versionName, it.versionCode, it.url, it.size)) } ?: Lookup.Failed
+                body.latest?.let { Lookup.Found(AppUpdate(it.versionName, it.versionCode, it.url, it.size, it.publishedAt)) } ?: Lookup.Failed
             }
         } catch (e: IOException) {
             Lookup.Failed
@@ -128,7 +131,39 @@ class Updater(private val context: Context) {
     fun permissionIntent(): Intent =
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
 
-    /** Abre o instalador do Android com o APK baixado. */
+    /**
+     * Instala pelo instalador nativo do Android (sessão do PackageInstaller). No Android 12 ou mais novo, quando o
+     * próprio CHECK-ON é quem instalou a versão atual, a atualização entra sem nenhum toque; senão o Android mostra a
+     * tela de confirmação (o [InstallResultReceiver] abre essa tela). Ao terminar, o Android fecha e atualiza o app:
+     * os dados do celular continuam (mesma assinatura). Falha ao preparar: IOException/SecurityException.
+     */
+    fun install(apk: File) {
+        val installer = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(context.packageName)
+            setSize(apk.length())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        }
+        val sessionId = installer.createSession(params)
+        try {
+            installer.openSession(sessionId).use { session ->
+                apk.inputStream().use { input ->
+                    session.openWrite("checkon.apk", 0, apk.length()).use { output ->
+                        input.copyTo(output)
+                        session.fsync(output)
+                    }
+                }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+                val callback = PendingIntent.getBroadcast(context, sessionId, Intent(context, InstallResultReceiver::class.java), flags)
+                session.commit(callback.intentSender)
+            }
+        } catch (e: Exception) {
+            runCatching { installer.abandonSession(sessionId) }
+            throw e
+        }
+    }
+
+    /** Abre o instalador do Android com o APK baixado (plano B, se a sessão do instalador não puder ser criada). */
     fun installIntent(apk: File): Intent {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
         return Intent(Intent.ACTION_VIEW)
@@ -154,5 +189,5 @@ sealed interface UpdateCheck {
 private data class ApiAppVersion(val latest: ApiLatest? = null)
 
 @Serializable
-private data class ApiLatest(val versionName: String, val versionCode: Int, val url: String, val size: Long = 0)
+private data class ApiLatest(val versionName: String, val versionCode: Int, val url: String, val size: Long = 0, val publishedAt: String? = null)
 

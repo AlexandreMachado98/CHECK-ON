@@ -106,10 +106,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 when (val result = updater.check(BuildConfig.VERSION_CODE)) {
                     is UpdateCheck.Available -> {
-                        if (manual) _updateMessage.value = "Versão ${result.update.versionName} encontrada: toque em Atualizar agora, no topo da tela."
+                        if (manual) _updateMessage.value = "Versão ${result.update.versionName} encontrada: o download começou, veja no topo da tela."
                         val current = _update.value
                         if (current is UpdateState.None || current is UpdateState.Failed || (current.update?.versionCode ?: 0) < result.update.versionCode) {
                             _update.value = UpdateState.Available(result.update)
+                            // Já baixa: quando o motorista tocar em Instalar (ou passar o prazo), está pronto.
+                            downloadUpdate()
                         }
                     }
                     UpdateCheck.UpToDate -> if (manual) _updateMessage.value = "Você já está na versão mais recente (${BuildConfig.VERSION_NAME})."
@@ -119,6 +121,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _checkingUpdate.value = false
             }
         }
+    }
+
+    /** A instalação automática (prazo vencido) é tentada uma vez por abertura do app, para não insistir em loop. */
+    var autoInstallTried = false
+
+    /**
+     * Instala a versão baixada pelo instalador nativo do Android. Devolve false se não deu para preparar a
+     * instalação (a tela usa o instalador comum como plano B).
+     */
+    fun installUpdate(file: java.io.File): Boolean = try {
+        com.checkon.app.data.InstallEvents.report(null)
+        updater.install(file)
+        true
+    } catch (e: Exception) {
+        false
     }
 
     /** Baixa a versão nova; ao terminar, a tela oferece "Instalar". */

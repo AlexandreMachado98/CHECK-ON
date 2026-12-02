@@ -162,9 +162,15 @@ A partir da versão 1.4.33, o app avisa sozinho quando sai uma versão nova:
    (`GET /public/app-version`, que consulta o GitHub e guarda a resposta por 5 minutos; sem a API, o app vai direto
    ao GitHub). Se há versão mais nova, a tela inicial mostra **Nova versão disponível → Atualizar agora → Instalar**.
    No rodapé da tela inicial ficam a versão instalada e o botão **Procurar atualização** (procura na hora).
-3. O Android pede, só na primeira vez, para permitir que o CHECK-ON instale atualizações, e depois a confirmação
-   na tela de instalação. Por ser um app fora da Play Store, o Android não deixa instalar sem essa confirmação.
-4. Os dados do celular (inspeções guardadas, rascunho, rotas e login) continuam: o APK tem a mesma assinatura.
+3. Achou versão nova, o app **já baixa** sozinho e mostra **Instalar agora**, com o prazo: **24 horas depois de
+   publicada, o app instala sozinho** (na tela inicial, nunca no meio de uma inspeção). A instalação usa o
+   instalador nativo do Android (sessão do `PackageInstaller`):
+   - **Android 12 ou mais novo:** a partir da 2ª atualização feita pelo próprio app, entra **sem nenhum toque** (o app
+     fecha e volta atualizado). Na 1ª, o Android ainda pede a confirmação, porque a versão atual foi instalada pelo
+     arquivo (outro "instalador").
+   - **Android 11 ou mais antigo:** o Android sempre mostra a tela de confirmação; no prazo, ela abre sozinha.
+   - Na 1ª vez o Android também pede para permitir que o CHECK-ON instale atualizações.
+4. Os dados do celular (inspeções guardadas, rascunho, rotas, histórico e login) continuam: o APK tem a mesma assinatura.
 
 O app de desenvolvimento (rodado pelo Android Studio) não procura atualizações: a assinatura dele é outra.
 Para atualizar sem nenhum toque, o caminho é publicar pela Google Play (teste fechado).

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppVersionService, latestAppVersion, type GithubRelease } from './app-version';
 
 const rel = (tag: string, apk = `checkon-${tag}.apk`, extra: Partial<GithubRelease> = {}): GithubRelease => ({
-  tag_name: tag, assets: [{ name: apk, browser_download_url: `https://x/${apk}`, size: 2_000_000 }], ...extra,
+  tag_name: tag, published_at: '2026-12-02T20:00:00Z', assets: [{ name: apk, browser_download_url: `https://x/${apk}`, size: 2_000_000 }], ...extra,
 });
 
 describe('Versão do aplicativo', () => {
@@ -15,7 +15,7 @@ describe('Versão do aplicativo', () => {
       rel('api-v2-99'),
       rel('app-v1.4.33-46'),
     ]);
-    expect(latest).toEqual({ versionName: '1.4.34', versionCode: 47, url: 'https://x/checkon-app-v1.4.34-47.apk', size: 2_000_000 });
+    expect(latest).toEqual({ versionName: '1.4.34', versionCode: 47, url: 'https://x/checkon-app-v1.4.34-47.apk', size: 2_000_000, publishedAt: '2026-12-02T20:00:00Z' });
     expect(latestAppVersion([])).toBeNull();
   });
 
