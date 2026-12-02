@@ -96,6 +96,58 @@ object RouteRules {
             error = null,
         )
 
+    /**
+     * Troca de veículo no meio do destino: encerra o destino atual no veículo anterior (km de chegada no local da troca)
+     * e abre outro, na mesma viagem, frente e sentido (ida ou volta), no veículo novo. A ida segue para o mesmo destino;
+     * a volta continua no veículo novo.
+     */
+    fun swapVehicle(
+        leg: RouteLeg,
+        endKm: Int,
+        place: String,
+        vehicle: Vehicle,
+        startKm: Int,
+        now: Instant,
+        clientId: String = newId(),
+    ): Pair<RouteLeg, RouteLeg> {
+        val closed = finish(leg, endKm, now, arrival = if (leg.kind == VOLTA) place else "")
+        val opened = RouteLeg(
+            clientId = clientId,
+            tripId = leg.tripId,
+            vehicleId = vehicle.id,
+            vehicleLabel = vehicle.label,
+            workFrontId = leg.workFrontId,
+            workFrontName = leg.workFrontName,
+            kind = leg.kind,
+            originName = cleanPlace(place),
+            destinationName = if (leg.kind == IDA) leg.destinationName else null,
+            startKm = startKm,
+            startedAt = now.toString(),
+        )
+        return closed to opened
+    }
+
+    /** O que impede a troca: veículo não escolhido (ou o mesmo), local em branco, km de chegada menor que o de saída. */
+    fun swapProblem(leg: RouteLeg, vehicle: Vehicle?, place: String, endKm: Int?, startKm: Int?): String? = when {
+        vehicle == null -> "Escolha o veículo novo."
+        vehicle.id == leg.vehicleId -> "Escolha um veículo diferente do atual."
+        cleanPlace(place) == null -> "Informe o local da troca."
+        endKm == null -> "Informe o km de chegada do ${leg.vehicleLabel}."
+        endKmProblem(leg.startKm, endKm) != null -> endKmProblem(leg.startKm, endKm)
+        startKm == null -> "Informe o km inicial do ${vehicle.label}."
+        else -> null
+    }
+
+    /** O destino começou numa troca de veículo? (o anterior da mesma viagem e sentido foi em outro veículo e já terminou) */
+    fun swappedFrom(leg: RouteLeg, legs: List<RouteLeg>): RouteLeg? {
+        val at = { value: String -> runCatching { Instant.parse(value) }.getOrDefault(Instant.EPOCH) }
+        val start = at(leg.startedAt)
+        val previous = legs
+            .filter { it.tripId == leg.tripId && it.clientId != leg.clientId && !at(it.startedAt).isAfter(start) }
+            .maxByOrNull { at(it.startedAt) } ?: return null
+        return previous.takeIf { it.kind == leg.kind && it.vehicleId != leg.vehicleId && it.endKm != null }
+    }
+
     private fun newId() = java.util.UUID.randomUUID().toString()
 
     /** Km rodados no trecho; null enquanto ele está em andamento. */
@@ -175,9 +227,12 @@ object RouteRules {
     /** "Ida 42 km + volta 48 km = 90 km" da última viagem concluída; null se a última não terminou com a volta. */
     fun lastTripSummary(legs: List<RouteLeg>): String? {
         val volta = legs.lastOrNull()?.takeIf { it.kind == VOLTA && it.endKm != null } ?: return null
-        val ida = legs.lastOrNull { it.tripId == volta.tripId && it.kind == IDA && it.endKm != null } ?: return null
-        val idaKm = km(ida) ?: return null
-        val voltaKm = km(volta) ?: return null
+        // Com troca de veículo, a ida (ou a volta) tem mais de um destino: soma todos.
+        val trip = legs.filter { it.tripId == volta.tripId }
+        val idas = trip.filter { it.kind == IDA }
+        if (idas.isEmpty() || idas.any { it.endKm == null }) return null
+        val idaKm = idas.sumOf { km(it) ?: 0 }
+        val voltaKm = trip.filter { it.kind == VOLTA }.sumOf { km(it) ?: 0 }
         return "Ida ${Rules.formatKm(idaKm)} + volta ${Rules.formatKm(voltaKm)} = ${Rules.formatKm(idaKm + voltaKm)}"
     }
 }

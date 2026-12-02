@@ -162,7 +162,13 @@ private fun AppNavigation(vm: AppViewModel) {
                         onOpenInspection = { v, t -> nav.goHomeThen("inspection/$v/$t") },
                     )
                 }
-                composable("route") { RouteScreen(vm) }
+                composable("route") {
+                    RouteScreen(
+                        vm,
+                        onOpenVehicle = { nav.navigate("vehicle/$it") },
+                        onOpenInspection = { v, t -> nav.navigate("inspection/$v/$t") },
+                    )
+                }
                 composable("queue") { QueueScreen(vm, onOpenInspection = { v, t -> nav.goHomeThen("inspection/$v/$t") }) }
             }
         }

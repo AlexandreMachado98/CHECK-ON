@@ -79,7 +79,13 @@ fun RouteHomeCard(legs: List<RouteLeg>, enabled: Boolean, onClick: () -> Unit) {
  * e o km ao concluir. Funciona sem internet: o trecho fica no celular e é enviado quando houver sinal.
  */
 @Composable
-fun RouteScreen(vm: AppViewModel) {
+fun RouteScreen(
+    vm: AppViewModel,
+    /** Abre o veículo (para começar o checklist dele pelo caminho normal). */
+    onOpenVehicle: (vehicleId: String) -> Unit = {},
+    /** Abre a inspeção já preparada (checklist do veículo novo, preenchido com as respostas do anterior). */
+    onOpenInspection: (vehicleId: String, templateId: String) -> Unit = { _, _ -> },
+) {
     val legs by vm.routes.collectAsState()
     val bootstrap by vm.bootstrap.collectAsState()
     val vehicles = bootstrap?.vehicles ?: emptyList()
@@ -95,12 +101,11 @@ fun RouteScreen(vm: AppViewModel) {
     // Texto do WhatsApp do último início ou fim de trecho (aparece sozinho ao salvar; dá para abrir de novo).
     var whatsappText by remember { mutableStateOf<String?>(null) }
 
-    fun messageFor(leg: RouteLeg): String = RouteMessage.build(
-        leg = leg,
-        event = RouteMessage.eventOf(leg),
-        driverName = session?.user?.name ?: "",
-        ida = legs.lastOrNull { it.tripId == leg.tripId && it.kind == RouteRules.IDA && it.clientId != leg.clientId },
-    )
+    // Troca de veículo no meio do destino e, depois, a oferta do checklist do veículo novo.
+    var swapping by rememberSaveable { mutableStateOf(false) }
+    var checklistFor by remember { mutableStateOf<Vehicle?>(null) }
+
+    fun messageFor(leg: RouteLeg): String = RouteMessage.forLeg(leg, legs, session?.user?.name ?: "")
 
     suspend fun save(leg: RouteLeg) {
         saveError = if (vm.saveLeg(leg)) null else NO_SPACE
@@ -179,7 +184,7 @@ fun RouteScreen(vm: AppViewModel) {
                     title = if (isIda) "Rota em andamento (ida)" else "Rota em andamento (volta)",
                     subtitle = "${RouteRules.label(leg)} · ${leg.vehicleLabel}${leg.workFrontName?.let { " · $it" } ?: ""} · saída ${Rules.formatKm(leg.startKm)} em ${formatDateTime(leg.startedAt)}.",
                     placeLabel = if (isIda) null else "Local de chegada (ex.: garagem)",
-                    placeInitial = if (isIda) "" else legs.lastOrNull { it.tripId == leg.tripId && it.kind == RouteRules.IDA }?.originName ?: "Garagem",
+                    placeInitial = if (isIda) "" else legs.firstOrNull { it.tripId == leg.tripId && it.kind == RouteRules.IDA }?.originName ?: "Garagem",
                     placeWhat = "o local de chegada",
                     kmLabel = if (isIda) "Km de chegada" else "Km final da volta",
                     kmInitial = "",
@@ -188,11 +193,59 @@ fun RouteScreen(vm: AppViewModel) {
                     button = if (isIda) "Cheguei ao destino" else "Concluir a rota",
                     onSubmit = { place, km, _ -> save(RouteRules.finish(leg, km, Instant.now(), arrival = place)) },
                 )
+                if (swapping) {
+                    SwapForm(
+                        leg = leg,
+                        vehicles = vehicles.filter { it.id != leg.vehicleId },
+                        onCancel = { swapping = false },
+                        onConfirm = { vehicle, place, endKm, startKm ->
+                            val (closed, opened) = RouteRules.swapVehicle(leg, endKm, place, vehicle, startKm, Instant.now())
+                            // Os dois na ordem: encerra no veículo anterior e abre no novo (o envio segue a mesma ordem).
+                            if (vm.saveLeg(closed) && vm.saveLeg(opened)) {
+                                saveError = null
+                                swapping = false
+                                val ida = legs.firstOrNull { it.tripId == leg.tripId && it.kind == RouteRules.IDA }
+                                whatsappText = RouteMessage.buildSwap(closed, opened, session?.user?.name ?: "", ida)
+                                val zone = java.time.ZoneId.systemDefault()
+                                if (!Rules.inspectedToday(vehicle.lastInspection, Instant.now(), zone)) checklistFor = vehicle
+                            } else {
+                                saveError = NO_SPACE
+                            }
+                        },
+                    )
+                } else {
+                    SecondaryButton("Trocar de veículo", onClick = { swapping = true })
+                }
             }
         }
     }
 
     whatsappText?.let { text -> WhatsappTextDialog(text = text, onDismiss = { whatsappText = null }) }
+
+    // Depois do texto da troca: oferece o checklist do veículo novo (sem bloquear a rota).
+    val target = checklistFor
+    if (whatsappText == null && target != null) {
+        AlertDialog(
+            onDismissRequest = { checklistFor = null },
+            title = { Text("Checklist do ${target.label}") },
+            text = {
+                Text(
+                    "O ${target.label} ainda não tem checklist hoje. Fazer agora? Se você fez o checklist do veículo anterior " +
+                        "neste celular, as respostas já vêm marcadas: confira e tire as fotos, o km e a assinatura do veículo novo.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    checklistFor = null
+                    scope.launch {
+                        val draft = vm.repository.startPrefilled(target, bootstrap?.templates ?: emptyList())
+                        if (draft != null) onOpenInspection(target.id, draft.templateId) else onOpenVehicle(target.id)
+                    }
+                }) { Text("Fazer agora") }
+            },
+            dismissButton = { TextButton(onClick = { checklistFor = null }) { Text("Depois") } },
+        )
+    }
 
     if (picking) {
         VehiclePickerDialog(vehicles, onPick = { pickedId = it.id; picking = false }, onDismiss = { picking = false })
@@ -364,6 +417,95 @@ private fun LegForm(
                 }
             },
         )
+    }
+}
+
+/**
+ * Troca de veículo no meio do destino: o veículo novo, o local da troca, o km de chegada do veículo atual e o
+ * km inicial do novo. O destino atual é encerrado e outro começa no veículo novo, na mesma viagem.
+ */
+@Composable
+private fun SwapForm(
+    leg: RouteLeg,
+    vehicles: List<Vehicle>,
+    onCancel: () -> Unit,
+    onConfirm: suspend (vehicle: Vehicle, place: String, endKm: Int, startKm: Int) -> Unit,
+) {
+    var picking by remember { mutableStateOf(false) }
+    var vehicleId by rememberSaveable(leg.clientId) { mutableStateOf<String?>(null) }
+    var place by rememberSaveable(leg.clientId) { mutableStateOf("") }
+    var endText by rememberSaveable(leg.clientId) { mutableStateOf("") }
+    var startText by rememberSaveable(leg.clientId) { mutableStateOf("") }
+    var tried by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val vehicle = vehicles.firstOrNull { it.id == vehicleId }
+    val endKm = Rules.parseKm(endText)
+    val startKm = Rules.parseKm(startText)
+    val problem = RouteRules.swapProblem(leg, vehicle, place, endKm, startKm)
+    val startWarning = vehicle?.let { Rules.kmWarning(startKm, it.mileage) }
+
+    AppCard(accent = if (tried && problem != null) Palette.Danger else Palette.Primary) {
+        Text("Trocar de veículo", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Text)
+        Muted("O destino atual termina no ${leg.vehicleLabel} e continua no veículo novo, na mesma viagem e frente.")
+        Text("Veículo novo", fontWeight = FontWeight.SemiBold, color = Palette.Text)
+        Muted(vehicle?.let { "${it.label}${if (it.description.isNotBlank()) " · ${it.description}" else ""}" } ?: "Nenhum escolhido.")
+        SecondaryButton(if (vehicle == null) "Escolher veículo" else "Trocar escolha", onClick = { picking = true }, enabled = vehicles.isNotEmpty())
+        OutlinedTextField(
+            value = place,
+            onValueChange = { place = it.take(RouteRules.MAX_PLACE) },
+            label = { Text("Local da troca") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = endText,
+            onValueChange = { typed -> endText = typed.filter { it.isDigit() || it == '.' }.take(9) },
+            label = { Text("Km de chegada do ${leg.vehicleLabel.substringBefore(" · ")}") },
+            suffix = { Text("km") },
+            singleLine = true,
+            supportingText = { Text("Saiu com ${Rules.formatKm(leg.startKm)}.") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = startText,
+            onValueChange = { typed -> startText = typed.filter { it.isDigit() || it == '.' }.take(9) },
+            label = { Text("Km inicial do ${vehicle?.label?.substringBefore(" · ") ?: "veículo novo"}") },
+            suffix = { Text("km") },
+            singleLine = true,
+            supportingText = {
+                when {
+                    startWarning != null -> Text("Atenção: $startWarning", color = Palette.Text)
+                    vehicle != null && vehicle.mileage > 0 -> Text("Último registro do veículo: ${Rules.formatKm(vehicle.mileage)}.")
+                }
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (tried && problem != null) Text(problem, color = Palette.Danger, fontSize = 13.sp)
+        PrimaryButton(
+            "Confirmar troca",
+            loading = busy,
+            enabled = !busy,
+            onClick = {
+                tried = true
+                val chosen = vehicle
+                if (problem != null || chosen == null || endKm == null || startKm == null) return@PrimaryButton
+                busy = true
+                scope.launch {
+                    try {
+                        onConfirm(chosen, place, endKm, startKm)
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+        )
+        SecondaryButton("Cancelar troca", onClick = onCancel, enabled = !busy)
+    }
+    if (picking) {
+        VehiclePickerDialog(vehicles, onPick = { vehicleId = it.id; picking = false }, onDismiss = { picking = false })
     }
 }
 

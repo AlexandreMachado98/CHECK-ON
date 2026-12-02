@@ -159,7 +159,10 @@ export interface RouteTrip {
   /** Destino da viagem (o da ida). */
   title: string;
   driver: RouteRow['driver'];
+  /** Veículo do início da viagem. */
   vehicle: RouteRow['vehicle'];
+  /** Veículos usados, na ordem (mais de um quando houve troca de veículo no caminho). */
+  vehicles: RouteRow['vehicle'][];
   contract: string | null;
   workFront: { id: string; name: string } | null;
   /** Trechos em ordem de saída. */
@@ -196,6 +199,7 @@ export function groupTrips(rows: RouteRow[]): RouteTrip[] {
         title: ida?.destinationName ?? first.destinationName ?? first.originName ?? '—',
         driver: first.driver,
         vehicle: first.vehicle,
+        vehicles: legs.reduce<RouteRow['vehicle'][]>((list, l) => (list.some((v) => v.id === l.vehicle.id) ? list : [...list, l.vehicle]), []),
         contract: first.contract,
         workFront: legs.find((l) => l.workFront)?.workFront ?? null,
         legs,
@@ -222,19 +226,28 @@ export function formatDuration(ms: number): string {
 /** Passo da linha do tempo de uma viagem: parada (ponto), trecho (faixa entre pontos) ou intervalo entre trechos. */
 export type TimelineItem =
   | { type: 'stop'; key: string; title: string; time: string; km: number | null; tone: 'start' | 'arrive' | 'depart' | 'end' | 'open' }
-  | { type: 'leg'; key: string; kind: 'IDA' | 'VOLTA'; km: number | null; duration: string | null; open: boolean }
+  | { type: 'leg'; key: string; kind: 'IDA' | 'VOLTA'; km: number | null; duration: string | null; open: boolean; plate?: string }
   | { type: 'pause'; key: string; text: string };
 
 /** A viagem como linha do tempo: saída, trecho, chegada, parada, saída da volta, trecho e fim. */
 export function buildTimeline(trip: RouteTrip): TimelineItem[] {
   const items: TimelineItem[] = [];
+  const manyVehicles = trip.vehicles.length > 1;
+  // Troca de veículo: o destino seguinte é do mesmo sentido (ida ou volta), em outro veículo.
+  const swapAfter = (i: number) => {
+    const next = trip.legs[i + 1];
+    return !!next && next.kind === trip.legs[i].kind && next.vehicle.id !== trip.legs[i].vehicle.id ? next : null;
+  };
   trip.legs.forEach((leg, i) => {
     const prev = trip.legs[i - 1];
-    if (prev?.endedAt) {
+    const swapped = i > 0 && swapAfter(i - 1) === leg;
+    if (prev?.endedAt && !swapped) {
       const gap = Date.parse(leg.startedAt) - Date.parse(prev.endedAt);
       if (gap >= 60_000) items.push({ type: 'pause', key: `p${i}`, text: `Parada de ${formatDuration(gap)}` });
     }
-    const leaving = leg.originName ? `Saída de ${leg.originName}` : i === 0 ? 'Saída' : 'Saída para a volta';
+    const leaving = swapped
+      ? `Segue no ${leg.vehicle.plate}`
+      : leg.originName ? `Saída de ${leg.originName}` : i === 0 ? 'Saída' : 'Saída para a volta';
     items.push({ type: 'stop', key: `s${i}`, title: leaving, time: time(leg.startedAt), km: leg.startKm, tone: i === 0 ? 'start' : 'depart' });
     items.push({
       type: 'leg',
@@ -243,10 +256,14 @@ export function buildTimeline(trip: RouteTrip): TimelineItem[] {
       km: leg.kmDriven,
       duration: leg.endedAt ? formatDuration(Date.parse(leg.endedAt) - Date.parse(leg.startedAt)) : null,
       open: !leg.endedAt,
+      ...(manyVehicles ? { plate: leg.vehicle.plate } : {}),
     });
     if (leg.endedAt) {
       const lastLeg = i === trip.legs.length - 1;
-      const arriving = leg.kind === 'IDA' ? (leg.destinationName ? `Chegada em ${leg.destinationName}` : 'Chegada') : lastLeg ? 'Fim da rota' : 'Chegada';
+      const next = swapAfter(i);
+      const arriving = next
+        ? `Troca de veículo${next.originName ? ` em ${next.originName}` : ''}: ${leg.vehicle.plate} → ${next.vehicle.plate}`
+        : leg.kind === 'IDA' ? (leg.destinationName ? `Chegada em ${leg.destinationName}` : 'Chegada') : lastLeg ? 'Fim da rota' : 'Chegada';
       items.push({ type: 'stop', key: `e${i}`, title: arriving, time: time(leg.endedAt), km: leg.endKm, tone: leg.kind === 'VOLTA' ? 'end' : 'arrive' });
     } else {
       items.push({ type: 'stop', key: `o${i}`, title: 'Em andamento', time: '', km: null, tone: 'open' });

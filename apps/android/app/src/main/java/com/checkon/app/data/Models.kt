@@ -307,3 +307,16 @@ data class MyDayInspection(
 @Serializable
 data class MyDay(val legs: List<RouteLeg> = emptyList(), val inspections: List<MyDayInspection> = emptyList())
 
+/**
+ * Respostas da última inspeção concluída neste celular (sem fotos). Servem para começar já preenchido o checklist
+ * de outro veículo na troca de veículo da rota.
+ */
+@Serializable
+data class LastAnswers(
+    val templateId: String,
+    val vehicleId: String,
+    val vehicleLabel: String,
+    val completedAt: String,
+    val answers: List<Answer> = emptyList(),
+)
+

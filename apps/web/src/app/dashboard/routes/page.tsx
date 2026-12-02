@@ -428,7 +428,7 @@ function TripItem({ trip, open, onToggle, onDelete }: { trip: RouteTrip; open: b
             <span className="truncate font-semibold text-slate-900">{trip.title}</span>
           </span>
           <span className="mt-0.5 block truncate text-sm text-slate-600">
-            {trip.driver.name} · {trip.vehicle.plate}{trip.vehicle.prefix ? ` (${trip.vehicle.prefix})` : ''}
+            {trip.driver.name} · {trip.vehicles.map((v) => v.plate).join(' → ')}{trip.vehicles.length === 1 && trip.vehicle.prefix ? ` (${trip.vehicle.prefix})` : ''}
           </span>
           <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {trip.workFront && <Chip icon={Layers} cls="border-emerald-200 bg-emerald-50 text-emerald-800">{trip.workFront.name}</Chip>}
@@ -470,7 +470,7 @@ function TripItem({ trip, open, onToggle, onDelete }: { trip: RouteTrip; open: b
                 <Row label="Setor" value={trip.driver.departmentName} />
                 <Row label="Supervisor" value={trip.driver.supervisorName} />
                 <Row label="Admissão" value={trip.driver.admissionDate ? dayBr(trip.driver.admissionDate) : null} />
-                <Row label="Veículo" value={`${trip.vehicle.plate}${trip.vehicle.prefix ? ` · ${trip.vehicle.prefix}` : ''}`} />
+                <Row label={trip.vehicles.length > 1 ? 'Veículos' : 'Veículo'} value={trip.vehicles.map((v) => `${v.plate}${v.prefix ? ` · ${v.prefix}` : ''}`).join(' → ')} />
                 <Row label="Contrato" value={trip.contract} />
                 <Row label="Frente" value={trip.workFront?.name ?? null} />
                 <dt className="text-slate-500">Checklist do dia</dt>
@@ -544,7 +544,7 @@ function Timeline({ items }: { items: TimelineItem[] }) {
         return (
           <li key={item.key} className="py-2.5">
             <span className={`inline-flex items-center gap-2 rounded-full border bg-white px-3 py-1 text-xs font-semibold shadow-sm ${item.kind === 'IDA' ? 'border-emerald-200 text-emerald-800' : 'border-sky-200 text-sky-800'}`}>
-              {item.kind === 'IDA' ? 'Ida' : 'Volta'}
+              {item.kind === 'IDA' ? 'Ida' : 'Volta'}{item.plate ? ` · ${item.plate}` : ''}
               <span className="font-normal text-slate-600">
                 {item.open ? 'em andamento' : `${item.km == null ? '—' : formatKm(item.km)}${item.duration ? ` · ${item.duration}` : ''}`}
               </span>

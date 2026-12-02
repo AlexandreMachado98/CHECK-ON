@@ -198,5 +198,46 @@ class RouteRulesTest {
         val merged = RouteRules.mergeFromServer(listOf(recusado), listOf(ida().copy(synced = true)))
         assertEquals("Veículo inativo", merged.single().error)
     }
+
+    @Test fun `troca de veiculo na ida encerra no anterior e segue no novo, na mesma viagem`() {
+        val novo = Vehicle(id = "v2", plate = "SMF8D61", prefix = "SM61", mileage = 98000)
+        val aberto = ida()
+        val (fechado, seguinte) = RouteRules.swapVehicle(aberto, 1030, " Posto  Shell ", novo, 98100, now, clientId = "c9")
+        assertEquals(1030, fechado.endKm)
+        assertEquals("Pátio Sul", fechado.destinationName)
+        assertEquals(aberto.tripId, seguinte.tripId)
+        assertEquals(RouteRules.IDA, seguinte.kind)
+        assertEquals("v2", seguinte.vehicleId)
+        assertEquals("Posto Shell", seguinte.originName)
+        assertEquals("Pátio Sul", seguinte.destinationName)
+        assertEquals(98100, seguinte.startKm)
+        val legs = listOf(fechado, seguinte)
+        assertEquals(RouteRules.State.InProgress(seguinte), RouteRules.state(legs))
+        assertEquals(fechado.clientId, RouteRules.swappedFrom(seguinte, legs)?.clientId)
+        assertNull(RouteRules.swappedFrom(fechado, legs))
+    }
+
+    @Test fun `troca na volta guarda o local e a volta continua no veiculo novo`() {
+        val i = ida(endKm = 1042)
+        val v = volta(i)
+        val novo = Vehicle(id = "v2", plate = "SMF8D61")
+        val (fechado, seguinte) = RouteRules.swapVehicle(v, 1060, "Posto", novo, 500, now, clientId = "c9")
+        assertEquals("Posto", fechado.destinationName)
+        assertEquals(RouteRules.VOLTA, seguinte.kind)
+        assertNull(seguinte.destinationName)
+        // Concluída a volta no veículo novo, o resumo soma os dois trechos da volta.
+        val legs = listOf(i, fechado, RouteRules.finish(seguinte, 520, now, arrival = "Garagem"))
+        assertEquals("Ida 42 km + volta 38 km = 80 km", RouteRules.lastTripSummary(legs))
+    }
+
+    @Test fun `problemas da troca de veiculo`() {
+        val aberto = ida()
+        val novo = Vehicle(id = "v2", plate = "SMF8D61")
+        assertEquals("Escolha o veículo novo.", RouteRules.swapProblem(aberto, null, "Posto", 1010, 10))
+        assertEquals("Escolha um veículo diferente do atual.", RouteRules.swapProblem(aberto, vehicle, "Posto", 1010, 10))
+        assertEquals("Informe o local da troca.", RouteRules.swapProblem(aberto, novo, "  ", 1010, 10))
+        assertTrue(RouteRules.swapProblem(aberto, novo, "Posto", 900, 10) != null)
+        assertNull(RouteRules.swapProblem(aberto, novo, "Posto", 1010, 10))
+    }
 }
 

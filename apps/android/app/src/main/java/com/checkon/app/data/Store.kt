@@ -84,6 +84,9 @@ class LocalStore(context: Context) {
     suspend fun readDraft(userId: String) = read(file(userId, "draft.json"), Draft.serializer())
     suspend fun saveDraft(userId: String, value: Draft?) = write(file(userId, "draft.json"), Draft.serializer(), value)
 
+    suspend fun readLastAnswers(userId: String) = read(file(userId, "last-answers.json"), LastAnswers.serializer())
+    suspend fun saveLastAnswers(userId: String, value: LastAnswers) = write(file(userId, "last-answers.json"), LastAnswers.serializer(), value)
+
     private val historySerializer = ListSerializer(SentInspection.serializer())
     suspend fun readHistory(userId: String): List<SentInspection> = read(file(userId, "history.json"), historySerializer) ?: emptyList()
 
