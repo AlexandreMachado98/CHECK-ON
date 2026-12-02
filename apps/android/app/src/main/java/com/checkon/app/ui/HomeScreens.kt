@@ -329,6 +329,7 @@ fun HomeScreen(
                 Spacer(Modifier.size(8.dp))
                 Text("Sair", color = Palette.Text, fontWeight = FontWeight.SemiBold)
             }
+            AppVersionFooter(vm)
         }
     }
 

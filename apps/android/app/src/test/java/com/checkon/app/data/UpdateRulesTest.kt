@@ -7,8 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateRulesTest {
-    private fun release(tag: String, vararg assets: String, draft: Boolean = false, prerelease: Boolean = false) =
-        Release(tag, draft, prerelease, assets.map { ReleaseAsset(it, "https://example.com/$it", 2_000_000) })
+    private fun release(tag: String, vararg assets: String, draft: Boolean = false, prerelease: Boolean = false, publishedAt: String? = null) =
+        Release(tag = tag, draft = draft, prerelease = prerelease, publishedAt = publishedAt, assets = assets.map { ReleaseAsset(it, "https://example.com/$it", 2_000_000) })
 
     @Test fun `le a versao e o codigo da tag do app`() {
         assertEquals("1.4.33" to 46, UpdateRules.parseTag("app-v1.4.33-46"))
@@ -61,4 +61,20 @@ class UpdateRulesTest {
         val releases = AppJson.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Release.serializer()), json)
         assertEquals(2123509L, UpdateRules.latest(releases, 45)?.size)
     }
+
+    @Test fun `instala sozinho 24 horas depois de publicada`() {
+        val published = "2026-12-02T20:00:00Z"
+        assertEquals(java.time.Instant.parse("2026-12-03T20:00:00Z"), UpdateRules.autoInstallAt(published))
+        assertFalse(UpdateRules.autoInstallDue(published, java.time.Instant.parse("2026-12-03T19:59:59Z")))
+        assertTrue(UpdateRules.autoInstallDue(published, java.time.Instant.parse("2026-12-03T20:00:00Z")))
+        // Sem data de publicação (ou data inválida): nunca instala sozinha, só pelo toque do motorista.
+        assertNull(UpdateRules.autoInstallAt(null))
+        assertFalse(UpdateRules.autoInstallDue("ontem", java.time.Instant.parse("2030-01-01T00:00:00Z")))
+    }
+
+    @Test fun `a data de publicacao vem junto com a versao nova`() {
+        val update = UpdateRules.latest(listOf(release("app-v1.4.36-49", "checkon-1.4.36.apk", publishedAt = "2026-12-02T20:00:00Z")), 48)
+        assertEquals("2026-12-02T20:00:00Z", update?.publishedAt)
+    }
 }
+

@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.checkon.app.BuildConfig
 import com.checkon.app.CheckOnApp
 import com.checkon.app.data.AppUpdate
+import com.checkon.app.data.UpdateCheck
 import com.checkon.app.data.Updater
 import com.checkon.app.data.ApiException
 import com.checkon.app.data.Bootstrap
@@ -56,6 +57,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _update = MutableStateFlow<UpdateState>(UpdateState.None)
     val update: StateFlow<UpdateState> = _update
     private var lastUpdateCheck = 0L
+    /** Resposta da procura feita pelo botão "Procurar atualização" (some sozinha na próxima procura). */
+    private val _updateMessage = MutableStateFlow<String?>(null)
+    val updateMessage: StateFlow<String?> = _updateMessage
+    private val _checkingUpdate = MutableStateFlow(false)
+    val checkingUpdate: StateFlow<Boolean> = _checkingUpdate
+
 
     init {
         updateOnline()
@@ -81,16 +88,54 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_online.value && !wasOnline) viewModelScope.launch { catchUp() }
     }
 
-    /** Procura versão nova (no máximo a cada 6 horas). Não roda no app de desenvolvimento (Android Studio). */
-    fun checkForUpdate() {
-        if (BuildConfig.DEBUG || !_online.value) return
-        val now = System.currentTimeMillis()
-        if (now - lastUpdateCheck < 6 * 60 * 60 * 1000L) return
-        lastUpdateCheck = now
-        viewModelScope.launch {
-            val found = updater.check(BuildConfig.VERSION_CODE) ?: return@launch
-            if (_update.value is UpdateState.None) _update.value = UpdateState.Available(found)
+    /**
+     * Procura versão nova. Sozinho, a cada abertura do app (no máximo a cada 15 minutos); pelo botão ([manual]),
+     * na hora e com resposta na tela. Não roda no app de desenvolvimento (Android Studio): a assinatura é outra.
+     */
+    fun checkForUpdate(manual: Boolean = false) {
+        if (BuildConfig.DEBUG) {
+            if (manual) _updateMessage.value = "Este é o app de desenvolvimento: as atualizações vêm pelo Android Studio."
+            return
         }
+        if (!manual && (!_online.value || System.currentTimeMillis() - lastUpdateCheck < 15 * 60 * 1000L)) return
+        if (_checkingUpdate.value) return
+        lastUpdateCheck = System.currentTimeMillis()
+        _checkingUpdate.value = true
+        if (manual) _updateMessage.value = null
+        viewModelScope.launch {
+            try {
+                when (val result = updater.check(BuildConfig.VERSION_CODE)) {
+                    is UpdateCheck.Available -> {
+                        if (manual) _updateMessage.value = "Versão ${result.update.versionName} encontrada: o download começou, veja no topo da tela."
+                        val current = _update.value
+                        if (current is UpdateState.None || current is UpdateState.Failed || (current.update?.versionCode ?: 0) < result.update.versionCode) {
+                            _update.value = UpdateState.Available(result.update)
+                            // Já baixa: quando o motorista tocar em Instalar (ou passar o prazo), está pronto.
+                            downloadUpdate()
+                        }
+                    }
+                    UpdateCheck.UpToDate -> if (manual) _updateMessage.value = "Você já está na versão mais recente (${BuildConfig.VERSION_NAME})."
+                    UpdateCheck.Failed -> if (manual) _updateMessage.value = "Não foi possível procurar agora. Confira a internet e tente de novo."
+                }
+            } finally {
+                _checkingUpdate.value = false
+            }
+        }
+    }
+
+    /** A instalação automática (prazo vencido) é tentada uma vez por abertura do app, para não insistir em loop. */
+    var autoInstallTried = false
+
+    /**
+     * Instala a versão baixada pelo instalador nativo do Android. Devolve false se não deu para preparar a
+     * instalação (a tela usa o instalador comum como plano B).
+     */
+    fun installUpdate(file: java.io.File): Boolean = try {
+        com.checkon.app.data.InstallEvents.report(null)
+        updater.install(file)
+        true
+    } catch (e: Exception) {
+        false
     }
 
     /** Baixa a versão nova; ao terminar, a tela oferece "Instalar". */
