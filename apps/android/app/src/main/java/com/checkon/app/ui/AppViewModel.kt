@@ -6,7 +6,10 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.checkon.app.BuildConfig
 import com.checkon.app.CheckOnApp
+import com.checkon.app.data.AppUpdate
+import com.checkon.app.data.Updater
 import com.checkon.app.data.ApiException
 import com.checkon.app.data.Bootstrap
 import com.checkon.app.data.QueuedInspection
@@ -48,6 +51,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = updateOnline()
     }
 
+    /** Atualizador do app: versão nova nas releases, download e instalação (o motorista confirma no Android). */
+    val updater = Updater(application)
+    private val _update = MutableStateFlow<UpdateState>(UpdateState.None)
+    val update: StateFlow<UpdateState> = _update
+    private var lastUpdateCheck = 0L
+
     init {
         updateOnline()
         runCatching { connectivity.registerDefaultNetworkCallback(networkCallback) }
@@ -72,8 +81,36 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_online.value && !wasOnline) viewModelScope.launch { catchUp() }
     }
 
+    /** Procura versão nova (no máximo a cada 6 horas). Não roda no app de desenvolvimento (Android Studio). */
+    fun checkForUpdate() {
+        if (BuildConfig.DEBUG || !_online.value) return
+        val now = System.currentTimeMillis()
+        if (now - lastUpdateCheck < 6 * 60 * 60 * 1000L) return
+        lastUpdateCheck = now
+        viewModelScope.launch {
+            val found = updater.check(BuildConfig.VERSION_CODE) ?: return@launch
+            if (_update.value is UpdateState.None) _update.value = UpdateState.Available(found)
+        }
+    }
+
+    /** Baixa a versão nova; ao terminar, a tela oferece "Instalar". */
+    fun downloadUpdate() {
+        val target = _update.value.update ?: return
+        if (_update.value is UpdateState.Downloading) return
+        viewModelScope.launch {
+            _update.value = UpdateState.Downloading(target, 0f)
+            _update.value = try {
+                val file = updater.download(target) { progress -> _update.value = UpdateState.Downloading(target, progress) }
+                UpdateState.Ready(target, file)
+            } catch (e: java.io.IOException) {
+                UpdateState.Failed(target, "Não foi possível baixar a atualização. Confira a internet (ou o espaço no celular) e tente de novo.")
+            }
+        }
+    }
+
     /** Com internet: atualiza dados com mais de 15 minutos e envia a fila. */
     fun catchUp() {
+        checkForUpdate()
         if (session.value == null || !_online.value) return
         val downloadedAt = _bootstrap.value?.downloadedAt ?: 0
         if (System.currentTimeMillis() - downloadedAt > 15 * 60 * 1000) refreshBootstrap()
@@ -162,4 +199,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
     }
+}
+
+/** Situação da atualização do app na tela inicial. */
+sealed interface UpdateState {
+    val update: AppUpdate? get() = null
+
+    data object None : UpdateState
+    data class Available(override val update: AppUpdate) : UpdateState
+    data class Downloading(override val update: AppUpdate, val progress: Float) : UpdateState
+    data class Ready(override val update: AppUpdate, val file: java.io.File) : UpdateState
+    data class Failed(override val update: AppUpdate, val message: String) : UpdateState
 }
