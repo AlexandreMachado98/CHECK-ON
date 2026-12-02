@@ -158,8 +158,10 @@ A partir da versão 1.4.33, o app avisa sozinho quando sai uma versão nova:
 
 1. Cada PR que muda o app sobe o `versionCode` em `apps/android/app/build.gradle.kts`. Ao entrar na `main`, o CI
    publica a release `app-v<versão>-<código>` com o APK assinado pela chave da empresa.
-2. Ao abrir o app (no máximo a cada 6 horas), ele consulta as releases do GitHub. Se há versão mais nova, a tela
-   inicial mostra **Nova versão disponível → Atualizar agora → Instalar**.
+2. A cada abertura do app (no máximo a cada 15 minutos), ele pergunta a versão mais nova para a API
+   (`GET /public/app-version`, que consulta o GitHub e guarda a resposta por 5 minutos; sem a API, o app vai direto
+   ao GitHub). Se há versão mais nova, a tela inicial mostra **Nova versão disponível → Atualizar agora → Instalar**.
+   No rodapé da tela inicial ficam a versão instalada e o botão **Procurar atualização** (procura na hora).
 3. O Android pede, só na primeira vez, para permitir que o CHECK-ON instale atualizações, e depois a confirmação
    na tela de instalação. Por ser um app fora da Play Store, o Android não deixa instalar sem essa confirmação.
 4. Os dados do celular (inspeções guardadas, rascunho, rotas e login) continuam: o APK tem a mesma assinatura.

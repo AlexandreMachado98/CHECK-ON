@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.checkon.app.BuildConfig
+import kotlinx.serialization.Serializable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -27,24 +29,64 @@ class Updater(private val context: Context) {
         .build()
     private val dir get() = File(context.cacheDir, "updates")
 
-    /** Versão nova disponível, ou null (atualizado, sem internet ou GitHub fora do ar: tenta na próxima). */
-    suspend fun check(currentCode: Int): AppUpdate? = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(RELEASES_URL)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "CHECK-ON-app")
-            .build()
-        try {
+    /**
+     * Procura versão nova. Pergunta primeiro à API do CHECK-ON (que consulta o GitHub e guarda a resposta por alguns
+     * minutos: muitos celulares na mesma rede não esbarram no limite do GitHub); se a API não responder, vai direto
+     * ao GitHub.
+     */
+    suspend fun check(currentCode: Int): UpdateCheck = withContext(Dispatchers.IO) {
+        val fromApi = fromApi()
+        val latest = when (fromApi) {
+            is Lookup.Found -> fromApi.update
+            Lookup.None -> null
+            Lookup.Failed -> when (val direct = fromGithub()) {
+                is Lookup.Found -> direct.update
+                Lookup.None -> null
+                Lookup.Failed -> return@withContext UpdateCheck.Failed
+            }
+        }
+        if (latest != null && latest.versionCode > currentCode) UpdateCheck.Available(latest) else UpdateCheck.UpToDate
+    }
+
+    private fun fromApi(): Lookup {
+        return try {
+            val request = Request.Builder().url("${BuildConfig.API_URL.trimEnd('/')}/public/app-version").header("User-Agent", "CHECK-ON-app").build()
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext null
-                val text = response.body?.string() ?: return@withContext null
-                UpdateRules.latest(AppJson.decodeFromString(ListSerializer(Release.serializer()), text), currentCode)
+                if (!response.isSuccessful) return Lookup.Failed
+                val body = AppJson.decodeFromString(ApiAppVersion.serializer(), response.body?.string() ?: return Lookup.Failed)
+                body.latest?.let { Lookup.Found(AppUpdate(it.versionName, it.versionCode, it.url, it.size)) } ?: Lookup.Failed
             }
         } catch (e: IOException) {
-            null
+            Lookup.Failed
         } catch (e: kotlinx.serialization.SerializationException) {
-            null
+            Lookup.Failed
         }
+    }
+
+    private fun fromGithub(): Lookup {
+        return try {
+            val request = Request.Builder()
+                .url(RELEASES_URL)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "CHECK-ON-app")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return Lookup.Failed
+                val text = response.body?.string() ?: return Lookup.Failed
+                // Pega a mais nova publicada, qualquer que seja (a comparação com a instalada é feita em check()).
+                UpdateRules.latest(AppJson.decodeFromString(ListSerializer(Release.serializer()), text), 0)?.let { Lookup.Found(it) } ?: Lookup.None
+            }
+        } catch (e: IOException) {
+            Lookup.Failed
+        } catch (e: kotlinx.serialization.SerializationException) {
+            Lookup.Failed
+        }
+    }
+
+    private sealed interface Lookup {
+        data class Found(val update: AppUpdate) : Lookup
+        data object None : Lookup
+        data object Failed : Lookup
     }
 
     /** Baixa o APK para a pasta temporária do app. [onProgress] vai de 0 a 1. Falha: IOException. */
@@ -99,3 +141,18 @@ class Updater(private val context: Context) {
         const val RELEASES_URL = "https://api.github.com/repos/AlexandreMachado98/CHECK-ON/releases?per_page=15"
     }
 }
+
+/** Resultado da procura por versão nova. */
+sealed interface UpdateCheck {
+    data class Available(val update: AppUpdate) : UpdateCheck
+    data object UpToDate : UpdateCheck
+    data object Failed : UpdateCheck
+}
+
+/** Resposta de GET /public/app-version. */
+@Serializable
+private data class ApiAppVersion(val latest: ApiLatest? = null)
+
+@Serializable
+private data class ApiLatest(val versionName: String, val versionCode: Int, val url: String, val size: Long = 0)
+
