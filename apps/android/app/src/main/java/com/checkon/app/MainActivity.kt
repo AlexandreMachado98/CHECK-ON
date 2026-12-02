@@ -147,6 +147,10 @@ private fun AppNavigation(vm: AppViewModel) {
                         onDone = { clientId -> nav.goHomeThen("done/$clientId") },
                         onDiscarded = { nav.popBackStack() },
                         onLeave = { nav.popBackStack() },
+                        // Troca de veículo: a mesma inspeção reabre no veículo novo (sem voltar para a anterior).
+                        onVehicleChanged = { v, t ->
+                            nav.navigate("inspection/$v/$t") { popUpTo("inspection/{vehicleId}/{templateId}") { inclusive = true } }
+                        },
                     )
                 }
                 composable("done/{clientId}") { back ->

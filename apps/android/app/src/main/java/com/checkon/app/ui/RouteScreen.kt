@@ -369,7 +369,7 @@ private fun LegForm(
 
 /** Lista de veículos para escolher, com busca por placa, prefixo ou modelo (sem acento). */
 @Composable
-private fun VehiclePickerDialog(vehicles: List<Vehicle>, onPick: (Vehicle) -> Unit, onDismiss: () -> Unit) {
+internal fun VehiclePickerDialog(vehicles: List<Vehicle>, onPick: (Vehicle) -> Unit, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val needle = plain(query)
     val shown = vehicles.filter { needle.isEmpty() || plain("${it.label} ${it.description}").contains(needle) }

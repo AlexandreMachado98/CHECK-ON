@@ -412,6 +412,27 @@ object Rules {
         return templates.filter { it.allUnits || it.units.any { unit -> unit.unitId == unitId } }
     }
 
+    /** Veículos para onde a inspeção em andamento pode ir: outro veículo em que o mesmo checklist vale. */
+    fun vehiclesForDraft(vehicles: List<Vehicle>, templates: List<Template>, draft: Draft): List<Vehicle> =
+        vehicles.filter { vehicle ->
+            vehicle.id != draft.vehicleId && templatesForVehicle(templates, vehicle).any { it.id == draft.templateId }
+        }
+
+    /**
+     * Troca o veículo da inspeção em andamento sem perder o que foi preenchido: ficam as respostas (conforme,
+     * não conforme, N/A, valores) e as observações. Saem as fotos, o km e a assinatura, que eram do veículo anterior.
+     */
+    fun moveDraft(draft: Draft, vehicle: Vehicle): Draft = draft.copy(
+        vehicleId = vehicle.id,
+        vehicleLabel = vehicle.label,
+        answers = draft.answers.mapValues { (_, answer) -> answer.copy(localPhoto = null, photoUrl = null) },
+        signature = emptyList(),
+        odometerKm = null,
+    )
+
+    /** Fotos da inspeção em andamento guardadas no celular. */
+    fun draftPhotos(draft: Draft): List<String> = draft.answers.values.mapNotNull { it.localPhoto }
+
     /** Contratos dos veículos (id → nome), na ordem do nome. Vazio se o servidor não informa. */
     fun vehicleUnits(vehicles: List<Vehicle>): List<Pair<String, String>> =
         vehicles.mapNotNull { vehicle ->

@@ -172,6 +172,42 @@ class RulesTest {
         assertEquals(2, Rules.templatesForVehicle(listOf(all, onlyA), legacy).size)
     }
 
+    @Test fun `trocar o veiculo da inspecao mantem as respostas e tira fotos, km e assinatura`() {
+        val draft = Draft(
+            clientId = "c1", vehicleId = "v1", vehicleLabel = "AAA1A11", templateId = "t1", templateName = "Diário", templateVersion = 3,
+            startedAt = "2026-12-02T08:00:00Z",
+            answers = mapOf(
+                "a" to Answer("a", isCompliant = true, localPhoto = "/fotos/a.jpg"),
+                "b" to Answer("b", isCompliant = false, observations = "pneu careca", localPhoto = "/fotos/b.jpg"),
+                "c" to Answer("c", notApplicable = true, isCompliant = true),
+            ),
+            signature = listOf(listOf(0.1f, 0.2f)),
+            odometerKm = 164500,
+        )
+        val target = Vehicle(id = "v2", plate = "BBB2B22", prefix = "SM61")
+        assertEquals(listOf("/fotos/a.jpg", "/fotos/b.jpg"), Rules.draftPhotos(draft).sorted())
+        val moved = Rules.moveDraft(draft, target)
+        assertEquals("v2", moved.vehicleId)
+        assertEquals("BBB2B22 · SM61", moved.vehicleLabel)
+        assertEquals(draft.clientId, moved.clientId)
+        assertEquals(draft.templateId, moved.templateId)
+        assertEquals(false, moved.answers["b"]?.isCompliant)
+        assertEquals("pneu careca", moved.answers["b"]?.observations)
+        assertEquals(true, moved.answers["c"]?.notApplicable)
+        assertTrue(moved.answers.values.all { it.localPhoto == null && it.photoUrl == null })
+        assertTrue(moved.signature.isEmpty())
+        assertNull(moved.odometerKm)
+    }
+
+    @Test fun `so oferece veiculos onde o mesmo checklist vale`() {
+        val onlyA = Template(id = "t1", name = "Só A", allUnits = false, units = listOf(TemplateUnit("contrato-a")))
+        val current = Vehicle(id = "v1", plate = "AAA1A11", fleet = Fleet("f1", "Frota A", unitId = "contrato-a"))
+        val sameContract = Vehicle(id = "v2", plate = "BBB2B22", fleet = Fleet("f1", "Frota A", unitId = "contrato-a"))
+        val otherContract = Vehicle(id = "v3", plate = "CCC3C33", fleet = Fleet("f2", "Frota B", unitId = "contrato-b"))
+        val draft = Draft(clientId = "c1", vehicleId = "v1", vehicleLabel = "AAA1A11", templateId = "t1", templateName = "Só A", templateVersion = 1, startedAt = "2026-12-02T08:00:00Z")
+        assertEquals(listOf("v2"), Rules.vehiclesForDraft(listOf(current, sameContract, otherContract), listOf(onlyA), draft).map { it.id })
+    }
+
     @Test fun `marcar conformes so preenche os itens sem resposta da secao`() {
         val category = TemplateCategory(
             "c", "Rodagem", 0,
