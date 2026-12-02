@@ -151,3 +151,18 @@ Teste: `GET /api/master/ping` com o cabeçalho `Authorization: Bearer <chave>` d
 **Excluir empresa (pelo DDS Master), em duas fases:**
 1. **Excluir = arquivar:** a empresa some das listas e ninguém entra. As sessões abertas caem na hora e **nada é apagado**. "Restaurar" volta à situação de antes (ativa ou suspensa).
 2. **Excluir definitivamente:** só funciona para empresa arquivada e pede o nome da empresa digitado. Apaga a empresa, os logins, os colaboradores, os veículos, as inspeções, as NCs e a pasta de fotos dela, sem volta. O registro da exclusão continua no histórico do Master.
+
+## Atualização do aplicativo (sem desinstalar)
+
+A partir da versão 1.4.33, o app avisa sozinho quando sai uma versão nova:
+
+1. Cada PR que muda o app sobe o `versionCode` em `apps/android/app/build.gradle.kts`. Ao entrar na `main`, o CI
+   publica a release `app-v<versão>-<código>` com o APK assinado pela chave da empresa.
+2. Ao abrir o app (no máximo a cada 6 horas), ele consulta as releases do GitHub. Se há versão mais nova, a tela
+   inicial mostra **Nova versão disponível → Atualizar agora → Instalar**.
+3. O Android pede, só na primeira vez, para permitir que o CHECK-ON instale atualizações, e depois a confirmação
+   na tela de instalação. Por ser um app fora da Play Store, o Android não deixa instalar sem essa confirmação.
+4. Os dados do celular (inspeções guardadas, rascunho, rotas e login) continuam: o APK tem a mesma assinatura.
+
+O app de desenvolvimento (rodado pelo Android Studio) não procura atualizações: a assinatura dele é outra.
+Para atualizar sem nenhum toque, o caminho é publicar pela Google Play (teste fechado).

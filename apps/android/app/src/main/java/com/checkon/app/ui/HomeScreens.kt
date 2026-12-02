@@ -214,6 +214,7 @@ fun HomeScreen(
             val hour = java.time.LocalTime.now().hour
             Text("${Rules.greeting(hour)}, ${user?.name?.substringBefore(' ') ?: ""}", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Text)
             Muted(listOfNotNull(user?.tenantName, user?.tenantCode).joinToString(" · "))
+            UpdateCard(vm)
 
             bootstrap?.let {
                 if (Rules.isStale(it.downloadedAt, System.currentTimeMillis())) {
