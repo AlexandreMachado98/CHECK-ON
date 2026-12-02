@@ -291,3 +291,19 @@ data class RouteSyncResult(val status: String, val clientId: String, val message
 
 @Serializable
 data class RouteSyncResponse(val results: List<RouteSyncResult> = emptyList())
+
+/** Inspeção concluída hoje pelo motorista, como a API devolve em "meu dia" (de qualquer celular). */
+@Serializable
+data class MyDayInspection(
+    val clientId: String,
+    val vehicleLabel: String,
+    val templateName: String,
+    val completedAt: String,
+    val vehicleStatus: String? = null,
+    val ncsOpened: Int = 0,
+)
+
+/** "Meu dia" (GET /routes/my-day): destinos recentes e inspeções de hoje do motorista, para retomar em outro celular. */
+@Serializable
+data class MyDay(val legs: List<RouteLeg> = emptyList(), val inspections: List<MyDayInspection> = emptyList())
+

@@ -104,6 +104,38 @@ class Repository(
      * Envia os trechos que o servidor ainda não tem, um por vez e na ordem (um trecho com problema não
      * trava os outros). true = nada pendente; false = falta enviar (sem internet ou erro temporário): tentar depois.
      */
+    /**
+     * Traz do servidor os destinos recentes e as inspeções de hoje do motorista e junta com o celular: ao trocar de
+     * aparelho, a rota em andamento (ou esperando a volta) e o histórico do dia aparecem. Falha de rede: ApiException.
+     * Devolve false se o celular está sem espaço para gravar.
+     */
+    suspend fun syncMyDay(): Boolean = routeLock.withLock {
+        val id = userId() ?: return true
+        val day = api.myDay()
+        try {
+            _routes.value = store.updateRoutes(id) { RouteRules.prune(RouteRules.mergeFromServer(it, day.legs)) }
+            if (day.inspections.isNotEmpty()) {
+                _history.value = store.addHistory(
+                    id,
+                    day.inspections.map {
+                        SentInspection(
+                            clientId = it.clientId,
+                            vehicleLabel = it.vehicleLabel,
+                            templateName = it.templateName,
+                            completedAt = it.completedAt,
+                            sentAt = runCatching { java.time.Instant.parse(it.completedAt).toEpochMilli() }.getOrDefault(0L),
+                            vehicleStatus = it.vehicleStatus,
+                            ncsOpened = it.ncsOpened,
+                        )
+                    },
+                )
+            }
+        } catch (e: java.io.IOException) {
+            return false
+        }
+        true
+    }
+
     suspend fun syncRoutes(): Boolean = routeLock.withLock {
         val id = userId() ?: return true
         for (leg in RouteRules.pending(store.readRoutes(id))) {

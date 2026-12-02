@@ -172,4 +172,31 @@ class RouteRulesTest {
         // Sem frente (contrato sem frentes): segue como antes.
         assertNull(RouteRules.startIda(v, "Porto", 1000, now).workFrontId)
     }
+
+    @Test fun `meu dia - a chegada registrada em outro celular vale no celular atual`() {
+        val aberto = ida().copy(synced = true)
+        val fechadoNoOutro = RouteRules.finish(aberto, 1042, now).copy(synced = false)
+        val merged = RouteRules.mergeFromServer(listOf(aberto), listOf(fechadoNoOutro))
+        assertEquals(1, merged.size)
+        assertEquals(1042, merged[0].endKm)
+        assertTrue(merged[0].synced)
+        assertEquals(RouteRules.State.AwaitingReturn::class, RouteRules.state(merged)::class)
+    }
+
+    @Test fun `meu dia - celular novo recebe a viagem e o que este celular nao enviou continua`() {
+        val doServidor = ida(endKm = 1042)
+        val pendente = volta(doServidor, id = "c2").copy(synced = false)
+        val merged = RouteRules.mergeFromServer(listOf(pendente), listOf(doServidor))
+        assertEquals(listOf("c1", "c2"), merged.map { it.clientId })
+        assertFalse(merged[1].synced)
+        // Celular sem nada: recebe a ida encerrada e fica esperando a volta.
+        assertEquals(RouteRules.State.AwaitingReturn::class, RouteRules.state(RouteRules.mergeFromServer(emptyList(), listOf(doServidor)))::class)
+    }
+
+    @Test fun `meu dia - destino recusado no celular nao e sobrescrito`() {
+        val recusado = ida().copy(error = "Veículo inativo")
+        val merged = RouteRules.mergeFromServer(listOf(recusado), listOf(ida().copy(synced = true)))
+        assertEquals("Veículo inativo", merged.single().error)
+    }
 }
+

@@ -217,3 +217,35 @@ describe('Rota — relatório de km rodados', () => {
     expect(res.rows).toHaveLength(5000);
   });
 });
+
+describe('Rota — "meu dia" (outro celular retoma a rota)', () => {
+  const ida = {
+    clientId: 'c-ida', tripId: 't1', vehicleId: 'v1', kind: 'IDA', originName: 'Garagem', destinationName: 'Fazenda Canoas',
+    startKm: 1000, endKm: 1020, startedAt: new Date('2026-12-02T08:00:00Z'), endedAt: new Date('2026-12-02T08:50:00Z'),
+    vehicle: { plate: 'SMF8E45', prefix: 'SM45' }, workFront: { id: 'f1', name: 'Preparo de Solo' },
+  };
+
+  it('devolve a viagem inteira (a ida encerrada esperando a volta) e as inspeções de hoje do motorista', async () => {
+    const { service, prisma } = build({
+      checklists: [{ id: 'k1', clientId: 'ck1', completedAt: new Date('2026-12-02T07:30:00Z'), vehicle: { plate: 'SMF8E45', prefix: null, status: 'LIBERADO' }, template: { name: 'Diário' }, _count: { answers: 2 } }],
+    });
+    prisma.routeLeg.findMany.mockResolvedValueOnce([{ tripId: 't1' }]).mockResolvedValueOnce([ida]);
+    const day = await service.myDay(user, new Date('2026-12-02T12:00:00Z'));
+    expect(day.legs).toEqual([{
+      clientId: 'c-ida', tripId: 't1', vehicleId: 'v1', vehicleLabel: 'SMF8E45 · SM45', workFrontId: 'f1', workFrontName: 'Preparo de Solo',
+      kind: 'IDA', originName: 'Garagem', destinationName: 'Fazenda Canoas', startKm: 1000, startedAt: '2026-12-02T08:00:00.000Z', endKm: 1020, endedAt: '2026-12-02T08:50:00.000Z',
+    }]);
+    expect(day.inspections).toEqual([{ clientId: 'ck1', vehicleLabel: 'SMF8E45', templateName: 'Diário', completedAt: '2026-12-02T07:30:00.000Z', vehicleStatus: 'LIBERADO', ncsOpened: 2 }]);
+    // Só do próprio motorista.
+    expect(prisma.routeLeg.findMany.mock.calls[0][0].where.driverId).toBe('e1');
+    expect(prisma.routeLeg.findMany.mock.calls[1][0].where).toEqual({ driverId: 'e1', tripId: { in: ['t1'] } });
+    expect(prisma.checklist.findMany.mock.calls[0][0].where.driverId).toBe('e1');
+  });
+
+  it('sem rota recente: não busca viagens; usuário sem colaborador vinculado recebe 400', async () => {
+    const { service, prisma } = build();
+    expect((await service.myDay(user)).legs).toEqual([]);
+    expect(prisma.routeLeg.findMany).toHaveBeenCalledTimes(1);
+    await expect(build({ account: { employeeId: null } }).service.myDay(user)).rejects.toBeInstanceOf(BadRequestException);
+  });
+});

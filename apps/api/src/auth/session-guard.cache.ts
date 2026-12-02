@@ -13,7 +13,7 @@ type UserState = { isActive: boolean; mustChangePassword: boolean; passwordChang
  * fechados mesmo para supervisor/gestor que entrou pelo app.
  */
 // O relatório de rota (/routes/report) é do portal: o token do aplicativo não entra.
-const APP_ROUTE_PREFIXES = ['/mobile/', '/checklists/submit', '/checklists/sync', '/checklists/photos', '/routes/legs', '/routes/sync', '/routes/open', '/auth/me', '/auth/logout'];
+const APP_ROUTE_PREFIXES = ['/mobile/', '/checklists/submit', '/checklists/sync', '/checklists/photos', '/routes/legs', '/routes/sync', '/routes/open', '/routes/my-day', '/auth/me', '/auth/logout'];
 
 /** Com senha provisória, o login só serve para trocar a senha (e consultar quem está logado / sair). */
 const ALLOWED_WITH_TEMPORARY_PASSWORD = ['/auth/change-password', '/auth/me', '/auth/logout'];

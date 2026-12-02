@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import com.checkon.app.R
 import com.checkon.app.data.ApiException
 import com.checkon.app.data.Draft
+import com.checkon.app.data.RouteRules
 import com.checkon.app.data.Rules
 import com.checkon.app.data.Vehicle
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -338,11 +339,7 @@ fun HomeScreen(
             text = {
                 Text(
                     "Para entrar de novo, use o código da empresa e a sua matrícula." +
-                        when {
-                            pending == 1 -> "\n\nVocê tem 1 inspeção ainda não enviada. Ela fica guardada neste celular e é enviada quando você entrar de novo."
-                            pending > 1 -> "\n\nVocê tem $pending inspeções ainda não enviadas. Elas ficam guardadas neste celular e são enviadas quando você entrar de novo."
-                            else -> ""
-                        },
+                        Rules.logoutWarning(pending, RouteRules.pending(routeLegs).size),
                 )
             },
             confirmButton = { TextButton(onClick = { confirmLogout = false; vm.logout() }) { Text("Sair", color = Palette.Danger) } },

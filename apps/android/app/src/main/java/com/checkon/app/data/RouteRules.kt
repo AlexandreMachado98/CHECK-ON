@@ -151,6 +151,22 @@ object RouteRules {
         legs.map { if (it.clientId == clientId) it.copy(error = message) else it }
 
     /** Mantém os não enviados, os recusados e só os últimos [KEEP_SYNCED] já enviados. */
+    /**
+     * Junta os destinos do servidor ("meu dia") com os do celular. O servidor vale para o que já foi enviado (ex.: a
+     * chegada registrada em outro celular); o que este celular ainda não enviou (ou o servidor recusou) fica como
+     * está. Mesmo clientId nunca duplica. Fica em ordem de saída.
+     */
+    fun mergeFromServer(local: List<RouteLeg>, server: List<RouteLeg>): List<RouteLeg> {
+        val localById = local.associateBy { it.clientId }
+        val fromServer = server.map { remote ->
+            val mine = localById[remote.clientId]
+            if (mine != null && (!mine.synced || mine.error != null)) mine else remote.copy(synced = true, error = null)
+        }
+        val serverIds = server.map { it.clientId }.toSet()
+        return (fromServer + local.filter { it.clientId !in serverIds })
+            .sortedBy { runCatching { Instant.parse(it.startedAt) }.getOrDefault(Instant.EPOCH) }
+    }
+
     fun prune(legs: List<RouteLeg>): List<RouteLeg> {
         val keep = legs.filter { it.synced && it.error == null }.takeLast(KEEP_SYNCED).map { it.clientId }.toSet()
         return legs.filter { !it.synced || it.error != null || it.clientId in keep }
