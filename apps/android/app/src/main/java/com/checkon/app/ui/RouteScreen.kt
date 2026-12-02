@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import java.text.Normalizer
 import java.time.Instant
 
+private const val NO_SPACE_DISCARD = "O celular está sem espaço para apagar o destino. Libere espaço (fotos e vídeos antigos) e tente de novo."
 private const val NO_SPACE = "O celular está sem espaço para guardar a rota. Libere espaço (fotos e vídeos antigos) e tente de novo."
 
 /** Atalho da tela inicial: iniciar a rota ou voltar para a que está em andamento. */
@@ -117,7 +118,7 @@ fun RouteScreen(vm: AppViewModel) {
         saveError?.let { Banner("Não foi possível guardar", it, Tone.Danger) }
         if (last?.error != null) {
             Banner("O servidor recusou o destino", last.error, Tone.Danger)
-            SecondaryButton("Descartar este destino", onClick = { vm.discardLeg(last.clientId) })
+            SecondaryButton("Descartar este destino", onClick = { scope.launch { saveError = if (vm.discardLeg(last.clientId)) null else NO_SPACE_DISCARD } })
         } else if (last != null && !last.synced) {
             Banner("Guardado no celular", "Este destino será enviado quando houver internet.", Tone.Info)
         }
