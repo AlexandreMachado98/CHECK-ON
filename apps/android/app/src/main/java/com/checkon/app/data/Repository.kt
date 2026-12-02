@@ -176,6 +176,36 @@ class Repository(
     suspend fun enqueue(item: QueuedInspection) {
         val id = userId() ?: return
         _queue.value = store.updateQueue(id) { queue -> queue.filter { it.clientId != item.clientId } + item }
+        // Guarda as respostas (sem fotos) para reaproveitar numa troca de veículo. Sem espaço: só não guarda.
+        try {
+            store.saveLastAnswers(
+                id,
+                LastAnswers(
+                    templateId = item.payload.templateId,
+                    vehicleId = item.payload.vehicleId,
+                    vehicleLabel = item.vehicleLabel,
+                    completedAt = item.payload.completedAt,
+                    answers = item.payload.answers.map { it.copy(localPhoto = null, photoUrl = null) },
+                ),
+            )
+        } catch (e: java.io.IOException) {
+            // segue sem o reaproveitamento
+        }
+    }
+
+    /**
+     * Na troca de veículo da rota: começa a inspeção do [vehicle] já preenchida com as respostas da última inspeção
+     * deste celular (mesmo dia e checklist). Devolve o rascunho criado, ou null (sem respostas para aproveitar, outra
+     * inspeção em andamento ou sem espaço): aí o motorista começa pelo caminho normal.
+     */
+    suspend fun startPrefilled(vehicle: Vehicle, templates: List<Template>): Draft? {
+        val id = userId() ?: return null
+        if (store.readDraft(id) != null) return null
+        val draft = Rules.draftFromLast(
+            store.readLastAnswers(id), vehicle, templates, java.time.Instant.now(), java.time.ZoneId.systemDefault(),
+            java.util.UUID.randomUUID().toString(),
+        ) ?: return null
+        return if (saveDraft(draft)) draft else null
     }
 
     /** Tira da fila uma inspeção recusada pelo servidor (a pessoa leu o motivo e vai refazer). */

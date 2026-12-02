@@ -430,6 +430,31 @@ object Rules {
         odometerKm = null,
     )
 
+    /**
+     * Inspeção nova do [vehicle] já preenchida com as respostas da última inspeção deste celular ([last]): usada na
+     * troca de veículo da rota. Só vale se a última foi hoje, em outro veículo, e o mesmo checklist vale para este.
+     * Sem fotos, km e assinatura (são do veículo anterior). Null: começa vazia, pelo caminho normal.
+     */
+    fun draftFromLast(last: LastAnswers?, vehicle: Vehicle, templates: List<Template>, now: Instant, zone: ZoneId, clientId: String): Draft? {
+        if (last == null || last.vehicleId == vehicle.id || last.answers.isEmpty()) return null
+        val day = runCatching { Instant.parse(last.completedAt) }.getOrNull()?.atZone(zone)?.toLocalDate() ?: return null
+        if (day != now.atZone(zone).toLocalDate()) return null
+        val template = templatesForVehicle(templates, vehicle).firstOrNull { it.id == last.templateId } ?: return null
+        val itemIds = template.categories.flatMap { it.items }.map { it.id }.toSet()
+        return Draft(
+            clientId = clientId,
+            vehicleId = vehicle.id,
+            vehicleLabel = vehicle.label,
+            templateId = template.id,
+            templateName = template.name,
+            templateVersion = template.version,
+            startedAt = now.toString(),
+            answers = last.answers
+                .filter { it.itemId in itemIds }
+                .associate { it.itemId to it.copy(localPhoto = null, photoUrl = null) },
+        )
+    }
+
     /** Fotos da inspeção em andamento guardadas no celular. */
     fun draftPhotos(draft: Draft): List<String> = draft.answers.values.mapNotNull { it.localPhoto }
 

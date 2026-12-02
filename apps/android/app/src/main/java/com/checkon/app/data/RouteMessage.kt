@@ -82,4 +82,39 @@ object RouteMessage {
             if (driver.isNotEmpty()) add("Motorista: $driver")
         }.joinToString("\n")
     }
+
+    /**
+     * Texto da troca de veículo no meio do destino ([closed]: o destino encerrado no veículo anterior; [opened]: o que
+     * seguiu no veículo novo). [ida] é a ida da viagem, para o destino na volta.
+     */
+    fun buildSwap(closed: RouteLeg, opened: RouteLeg, driverName: String, ida: RouteLeg? = null, zone: ZoneId = ZoneId.systemDefault()): String {
+        val moment = Instant.parse(opened.startedAt).atZone(zone)
+        val place = opened.originName?.takeIf { it.isNotBlank() }?.let { properName(it) } ?: "Não informado"
+        val front = opened.workFrontName?.takeIf { it.isNotBlank() }
+        val destination = (if (opened.kind == RouteRules.IDA) opened.destinationName else ida?.destinationName)
+            ?.takeIf { it.isNotBlank() }?.let { properName(it) }
+        val plate = { leg: RouteLeg -> leg.vehicleLabel.substringBefore(" · ").trim().uppercase(ptBr) }
+        val driver = properName(driverName)
+        return buildList {
+            add(greeting(moment.hour))
+            add("")
+            add("Troca de veículo")
+            add("Local: $place")
+            if (front != null) add("Frente de trabalho: $front")
+            if (destination != null) add(if (opened.kind == RouteRules.IDA) "Destino: $destination" else "Retorno de: $destination")
+            add("Horário da troca: ${"%02d:%02d".format(moment.hour, moment.minute)}")
+            add("Veículo anterior: ${plate(closed)} (km final ${kmText(closed.endKm ?: closed.startKm)})")
+            add("Veículo novo: ${plate(opened)} (km inicial ${kmText(opened.startKm)})")
+            if (driver.isNotEmpty()) add("Motorista: $driver")
+        }.joinToString("\n")
+    }
+
+    /** Texto do registro mais recente do [leg]: troca de veículo, início ou fim. [legs] são os destinos do celular. */
+    fun forLeg(leg: RouteLeg, legs: List<RouteLeg>, driverName: String, zone: ZoneId = ZoneId.systemDefault()): String {
+        val ida = legs.lastOrNull { it.tripId == leg.tripId && it.kind == RouteRules.IDA && it.clientId != leg.clientId }
+        val event = eventOf(leg)
+        val swapped = if (event == Event.INICIO) RouteRules.swappedFrom(leg, legs) else null
+        return if (swapped != null) buildSwap(swapped, leg, driverName, ida, zone) else build(leg, event, driverName, ida, zone)
+    }
 }
+
