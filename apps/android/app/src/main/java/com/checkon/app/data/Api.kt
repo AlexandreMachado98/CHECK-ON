@@ -72,6 +72,9 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
     suspend fun bootstrap(): Bootstrap =
         parse(Bootstrap.serializer(), authorized { it.url("$baseUrl/mobile/bootstrap").get() })
 
+    /** Destinos recentes e inspeções de hoje do motorista (para retomar a rota em outro celular). */
+    suspend fun myDay(): MyDay = parse(MyDay.serializer(), authorized { it.url("$baseUrl/routes/my-day").get() })
+
     suspend fun vehicleNcs(vehicleId: String): List<OpenNc> =
         parse(
             kotlinx.serialization.builtins.ListSerializer(OpenNc.serializer()),

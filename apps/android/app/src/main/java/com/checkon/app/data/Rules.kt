@@ -390,6 +390,20 @@ object Rules {
     fun plural(count: Int, singular: String, plural: String): String = "$count ${if (count == 1) singular else plural}"
 
     /**
+     * Aviso extra ao sair do app: o que ainda não foi enviado fica só neste celular. Quem vai usar outro celular
+     * precisa conectar este à internet antes, senão esses registros não aparecem no outro aparelho nem no portal.
+     */
+    fun logoutWarning(inspections: Int, routeLegs: Int): String {
+        if (inspections <= 0 && routeLegs <= 0) return ""
+        val items = listOfNotNull(
+            if (inspections > 0) plural(inspections, "inspeção", "inspeções") else null,
+            if (routeLegs > 0) plural(routeLegs, "destino de rota", "destinos de rota") else null,
+        ).joinToString(" e ")
+        return "\n\nAinda falta enviar: $items. Ficam guardados só neste celular e são enviados quando você entrar de novo nele, com internet." +
+            "\n\nVai usar outro celular? Conecte este à internet e espere o envio antes de sair."
+    }
+
+    /**
      * Checklists que valem para o veículo: os de todos os contratos e os do contrato dele.
      * Sem o contrato do veículo (servidor antigo), mostra todos, como antes.
      */

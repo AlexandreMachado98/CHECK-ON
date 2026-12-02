@@ -180,9 +180,9 @@ fun QueueScreen(vm: AppViewModel, onOpenInspection: (vehicleId: String, template
             }
         }
         if (history.isNotEmpty()) {
-            SectionTitle("Enviadas por este celular")
+            SectionTitle("Suas inspeções enviadas")
             history.forEach { sentItem -> SentInspectionCard(sentItem) }
-            Muted("Mostra as últimas ${history.size} enviadas. O histórico completo fica no portal.", Modifier.fillMaxWidth())
+            Muted("Mostra as últimas ${history.size} enviadas, inclusive as de hoje feitas em outro celular. O histórico completo fica no portal.", Modifier.fillMaxWidth())
         }
     }
 

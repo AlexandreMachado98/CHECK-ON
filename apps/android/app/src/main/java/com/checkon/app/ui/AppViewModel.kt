@@ -124,6 +124,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 _bootstrap.value = repository.downloadBootstrap()
                 _bootstrapError.value = null
+                // Rota e inspeções do dia feitas em outro celular (servidor antigo não tem: segue sem).
+                try {
+                    repository.syncMyDay()
+                } catch (e: ApiException) {
+                    // tenta de novo na próxima atualização
+                }
             } catch (e: ApiException) {
                 handle(e)
                 _bootstrapError.value = e.message

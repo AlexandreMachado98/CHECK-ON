@@ -36,6 +36,13 @@ export class RouteController {
     return { results: await this.service.sync(dto.legs, userOf(req)) };
   }
 
+  /** Destinos recentes e inspeções de hoje do próprio motorista: o app retoma a rota em outro celular. */
+  @Get('my-day')
+  @Roles(...DRIVER_ROLES)
+  myDay(@Req() req: Request) {
+    return this.service.myDay(userOf(req));
+  }
+
   /** Trechos ainda em andamento do próprio motorista (o app retoma depois de reinstalar). */
   @Get('open')
   @Roles(...DRIVER_ROLES)

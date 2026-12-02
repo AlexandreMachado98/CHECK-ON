@@ -24,6 +24,8 @@ export type SyncLegResult =
 export const MAX_REPORT_ROWS = 5000;
 const TRANSACTION = { maxWait: 10_000, timeout: 20_000 } as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Janela do "meu dia": destinos iniciados nas últimas 36 h (turno da noite que vira o dia) e os em andamento. */
+const MY_DAY_HOURS = 36;
 
 @Injectable()
 export class RouteService {
@@ -141,6 +143,70 @@ export class RouteService {
   }
 
   /** Trechos em andamento do próprio motorista, do mais recente ao mais antigo. */
+  /**
+   * "Meu dia" para o app: os destinos recentes do motorista (com as viagens completas, inclusive a ida encerrada
+   * esperando a volta) e as inspeções que ele concluiu hoje. Assim, ao trocar de celular, a rota e o
+   * histórico continuam (o que só existe no celular antigo e não foi enviado não tem como vir).
+   */
+  async myDay(user: RouteUser, now = new Date()) {
+    const driverId = await this.ownDriverId(user);
+    const since = new Date(now.getTime() - MY_DAY_HOURS * 60 * 60 * 1000);
+    const recent = await this.prisma.routeLeg.findMany({
+      where: { driverId, OR: [{ startedAt: { gte: since } }, { endedAt: null }] },
+      select: { tripId: true },
+      orderBy: { startedAt: 'desc' },
+      take: 60,
+    });
+    const tripIds = [...new Set(recent.map((leg) => leg.tripId))];
+    const legs = tripIds.length
+      ? await this.prisma.routeLeg.findMany({
+          where: { driverId, tripId: { in: tripIds } },
+          orderBy: { startedAt: 'asc' },
+          include: { vehicle: { select: { plate: true, prefix: true } }, workFront: { select: { id: true, name: true } } },
+        })
+      : [];
+    const today = startOfDayInTimeZone(now, dashboardTimeZone());
+    const inspections = await this.prisma.checklist.findMany({
+      where: { driverId, completedAt: { gte: today } },
+      orderBy: { completedAt: 'desc' },
+      take: 30,
+      select: {
+        id: true,
+        clientId: true,
+        completedAt: true,
+        vehicle: { select: { plate: true, prefix: true, status: true } },
+        template: { select: { name: true } },
+        _count: { select: { answers: { where: { nonConformity: { isNot: null } } } } },
+      },
+    });
+    const label = (v: { plate: string; prefix: string | null }) => (v.prefix ? `${v.plate} · ${v.prefix}` : v.plate);
+    return {
+      legs: legs.map((leg) => ({
+        clientId: leg.clientId,
+        tripId: leg.tripId,
+        vehicleId: leg.vehicleId,
+        vehicleLabel: label(leg.vehicle),
+        workFrontId: leg.workFront?.id ?? null,
+        workFrontName: leg.workFront?.name ?? null,
+        kind: leg.kind,
+        originName: leg.originName,
+        destinationName: leg.destinationName,
+        startKm: leg.startKm,
+        startedAt: leg.startedAt.toISOString(),
+        endKm: leg.endKm,
+        endedAt: leg.endedAt?.toISOString() ?? null,
+      })),
+      inspections: inspections.map((item) => ({
+        clientId: item.clientId ?? item.id,
+        vehicleLabel: label(item.vehicle),
+        templateName: item.template.name,
+        completedAt: item.completedAt!.toISOString(),
+        vehicleStatus: item.vehicle.status,
+        ncsOpened: item._count.answers,
+      })),
+    };
+  }
+
   async open(user: RouteUser) {
     const driverId = await this.ownDriverId(user);
     const legs = await this.prisma.routeLeg.findMany({

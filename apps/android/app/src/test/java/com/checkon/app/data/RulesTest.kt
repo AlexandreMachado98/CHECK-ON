@@ -120,6 +120,15 @@ class RulesTest {
         assertFalse(AppJson.encodeToString(Answer.serializer(), Answer("a", isCompliant = true)).contains("notApplicable"))
     }
 
+    @Test fun `aviso ao sair lista o que falta enviar`() {
+        assertEquals("", Rules.logoutWarning(0, 0))
+        val one = Rules.logoutWarning(1, 0)
+        assertTrue(one.contains("Ainda falta enviar: 1 inspeção."))
+        assertTrue(one.contains("outro celular"))
+        assertTrue(Rules.logoutWarning(2, 1).contains("2 inspeções e 1 destino de rota"))
+        assertTrue(Rules.logoutWarning(0, 3).contains("3 destinos de rota"))
+    }
+
     @Test fun `plural usa singular so com um`() {
         assertEquals("1 foto", Rules.plural(1, "foto", "fotos"))
         assertEquals("0 fotos", Rules.plural(0, "foto", "fotos"))
