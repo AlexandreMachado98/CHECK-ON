@@ -139,7 +139,18 @@ fun VehicleScreen(vm: AppViewModel, vehicleId: String, onStart: (vehicleId: Stri
         AlertDialog(
             onDismissRequest = { pendingDraft = null },
             title = { Text("Inspeção em andamento") },
-            text = { Text("Você começou uma inspeção do veículo ${draft.vehicleLabel} (${draft.templateName}) e não concluiu. O que deseja fazer?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Você começou uma inspeção do veículo ${draft.vehicleLabel} (${draft.templateName}) e não concluiu. O que deseja fazer?")
+                    // Trocou de veículo no meio do caminho: as respostas vão para este veículo (mesmo checklist).
+                    if (draft.templateId == template.id) {
+                        TextButton(onClick = {
+                            pendingDraft = null
+                            scope.launch { if (vm.repository.moveDraft(draft, vehicle)) onStart(vehicle.id, template.id) }
+                        }) { Text("Usar estas respostas no ${vehicle.label}") }
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     pendingDraft = null

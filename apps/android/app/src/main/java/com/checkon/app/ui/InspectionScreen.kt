@@ -87,6 +87,7 @@ import com.checkon.app.data.Rules
 import com.checkon.app.data.SubmitPayload
 import com.checkon.app.data.TemplateCategory
 import com.checkon.app.data.TemplateItem
+import com.checkon.app.data.Vehicle
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -105,6 +106,8 @@ fun InspectionScreen(
     onDone: (clientId: String) -> Unit,
     onDiscarded: () -> Unit,
     onLeave: () -> Unit,
+    /** A inspeção passou para outro veículo: abre a mesma inspeção no veículo novo. */
+    onVehicleChanged: (vehicleId: String, templateId: String) -> Unit = { _, _ -> },
 ) {
     val bootstrap by vm.bootstrap.collectAsState()
     val vehicle = bootstrap?.vehicles?.firstOrNull { it.id == vehicleId }
@@ -121,6 +124,9 @@ fun InspectionScreen(
     var draftNotSaved by remember { mutableStateOf(false) }
     var photoNotSaved by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
+    // Troca de veículo: escolher o veículo e confirmar (as respostas ficam).
+    var pickingVehicle by remember { mutableStateOf(false) }
+    var moveTo by remember { mutableStateOf<Vehicle?>(null) }
     // Assinatura: quem está logado assina; destaca em vermelho se tentar concluir sem assinar.
     val session by vm.session.collectAsState()
     val signerName = session?.user?.name ?: ""
@@ -317,6 +323,7 @@ fun InspectionScreen(
                     Text(vehicle.label, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = Palette.Text)
                     Text(template.name, fontSize = 13.sp, color = Palette.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
+                TextButton(onClick = { pickingVehicle = true }) { Text("Trocar", color = Palette.Primary) }
                 TextButton(onClick = { confirmDiscard = true }) { Text("Descartar", color = Palette.Danger) }
             }
             LinearProgressIndicator(
@@ -479,6 +486,49 @@ fun InspectionScreen(
             title = { Text("Foto não guardada") },
             text = { Text("Não foi possível guardar a foto. Se o celular estiver sem espaço, apague fotos ou vídeos antigos e tire a foto de novo.") },
             confirmButton = { TextButton(onClick = { photoNotSaved = false }) { Text("Entendi") } },
+        )
+    }
+
+    if (pickingVehicle) {
+        val options = Rules.vehiclesForDraft(bootstrap?.vehicles ?: emptyList(), bootstrap?.templates ?: emptyList(), current)
+        if (options.isEmpty()) {
+            AlertDialog(
+                onDismissRequest = { pickingVehicle = false },
+                title = { Text("Trocar o veículo") },
+                text = { Text("Nenhum outro veículo usa o checklist ${template.name}. Para inspecionar outro veículo, descarte esta inspeção e comece a dele.") },
+                confirmButton = { TextButton(onClick = { pickingVehicle = false }) { Text("Entendi") } },
+            )
+        } else {
+            VehiclePickerDialog(options, onPick = { moveTo = it; pickingVehicle = false }, onDismiss = { pickingVehicle = false })
+        }
+    }
+
+    moveTo?.let { target ->
+        val photoCount = Rules.draftPhotos(current).size
+        AlertDialog(
+            onDismissRequest = { moveTo = null },
+            title = { Text("Trocar para ${target.label}?") },
+            text = {
+                Text(
+                    "As respostas e observações já marcadas ficam. " +
+                        (if (photoCount > 0) "As ${Rules.plural(photoCount, "foto", "fotos")}, o km e a assinatura " else "O km e a assinatura ") +
+                        "são do veículo ${current.vehicleLabel} e saem: faça de novo no ${target.label}.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    moveTo = null
+                    scope.launch {
+                        if (repository.moveDraft(current, target)) {
+                            draft = null
+                            onVehicleChanged(target.id, current.templateId)
+                        } else {
+                            draftNotSaved = true
+                        }
+                    }
+                }) { Text("Trocar") }
+            },
+            dismissButton = { TextButton(onClick = { moveTo = null }) { Text("Cancelar") } },
         )
     }
 

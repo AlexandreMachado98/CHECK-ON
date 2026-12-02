@@ -71,6 +71,16 @@ class Repository(
 
     suspend fun vehicleNcs(vehicleId: String): List<OpenNc> = api.vehicleNcs(vehicleId)
 
+    /**
+     * Passa a inspeção em andamento para outro veículo (respostas e observações ficam; fotos, km e assinatura saem)
+     * e apaga as fotos do veículo anterior. Devolve false se o celular está sem espaço (nada muda).
+     */
+    suspend fun moveDraft(draft: Draft, vehicle: Vehicle): Boolean {
+        if (!saveDraft(Rules.moveDraft(draft, vehicle))) return false
+        Rules.draftPhotos(draft).forEach { photos.delete(it) }
+        return true
+    }
+
     suspend fun readDraft(): Draft? = userId()?.let { store.readDraft(it) }
     /** Guarda o rascunho. Devolve false se não conseguiu (celular sem espaço), para a tela avisar. */
     suspend fun saveDraft(draft: Draft?): Boolean {
