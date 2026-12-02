@@ -304,31 +304,34 @@ function VehiclesContent() {
                           ) : <span className="text-slate-500">0</span>}
                         </TableCell>
                         <TableCell className="text-right">
-                          <div className="inline-flex flex-wrap justify-end gap-2">
+                          {/* No celular só os ícones, lado a lado (a linha não cresce); a partir do tablet, ícone e texto. */}
+                          <div className="inline-flex justify-end gap-1.5 sm:flex-wrap sm:gap-2">
                           {manager && (
-                            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setEditVehicle(v)} aria-label={`Editar ${v.plate}`}>
-                              <Pencil className="h-3.5 w-3.5 mr-1.5" />Editar
+                            <Button size="sm" variant="outline" className="h-9 w-9 p-0 text-xs sm:h-8 sm:w-auto sm:px-3" onClick={() => setEditVehicle(v)} aria-label={`Editar ${v.plate}`} title="Editar">
+                              <Pencil className="h-4 w-4 sm:mr-1.5 sm:h-3.5 sm:w-3.5" /><span className="hidden sm:inline">Editar</span>
                             </Button>
                           )}
                           {v.isActive && (
-                            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setQrVehicle(v)} aria-label={`QR Code de ${v.plate}`}>
-                              <QrCode className="h-3.5 w-3.5 mr-1.5" />QR Code
+                            <Button size="sm" variant="outline" className="h-9 w-9 p-0 text-xs sm:h-8 sm:w-auto sm:px-3" onClick={() => setQrVehicle(v)} aria-label={`QR Code de ${v.plate}`} title="QR Code">
+                              <QrCode className="h-4 w-4 sm:mr-1.5 sm:h-3.5 sm:w-3.5" /><span className="hidden sm:inline">QR Code</span>
                             </Button>
                           )}
                           {status === 'BLOQUEADO' ? (
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-8 text-xs"
+                              className="h-9 w-9 p-0 text-xs sm:h-8 sm:w-auto sm:px-3"
                               disabled={savingId === v.id}
+                              aria-label={`Liberar ${v.plate}`}
+                              title="Liberar"
                               // Bloqueado pela eletromecânica: liberar é a liberação provisória (com justificativa).
                               onClick={() => (v.electromechanical?.state === 'VENCIDA' ? setEmVehicleId(v.id) : changeStatus(v, activeNcs > 0 ? 'ATENCAO' : 'LIBERADO'))}
                             >
-                              <LockOpen className="h-3.5 w-3.5 mr-1.5" />Liberar
+                              <LockOpen className="h-4 w-4 sm:mr-1.5 sm:h-3.5 sm:w-3.5" /><span className="hidden sm:inline">Liberar</span>
                             </Button>
                           ) : (
-                            <Button size="sm" variant="outline" className="h-8 text-xs text-rose-700" disabled={savingId === v.id} onClick={() => changeStatus(v, 'BLOQUEADO')}>
-                              <Lock className="h-3.5 w-3.5 mr-1.5" />Bloquear
+                            <Button size="sm" variant="outline" className="h-9 w-9 p-0 text-xs text-rose-700 sm:h-8 sm:w-auto sm:px-3" disabled={savingId === v.id} onClick={() => changeStatus(v, 'BLOQUEADO')} aria-label={`Bloquear ${v.plate}`} title="Bloquear">
+                              <Lock className="h-4 w-4 sm:mr-1.5 sm:h-3.5 sm:w-3.5" /><span className="hidden sm:inline">Bloquear</span>
                             </Button>
                           )}
                           </div>
