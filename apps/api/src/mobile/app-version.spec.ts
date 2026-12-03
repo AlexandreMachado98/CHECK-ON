@@ -19,15 +19,15 @@ describe('Versão do aplicativo', () => {
     expect(latestAppVersion([])).toBeNull();
   });
 
-  it('guarda a consulta por 5 minutos e, se o GitHub falhar, devolve a última resposta boa', async () => {
+  it('guarda a consulta por 1 minuto e, se o GitHub falhar, devolve a última resposta boa', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => [rel('app-v1.4.34-47')] })
       .mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({}) });
     const service = new AppVersionService(fetcher as never);
     expect((await service.latest(0))?.versionCode).toBe(47);
-    expect((await service.latest(60_000))?.versionCode).toBe(47);
+    expect((await service.latest(30_000))?.versionCode).toBe(47);
     expect(fetcher).toHaveBeenCalledTimes(1);
-    expect((await service.latest(6 * 60_000))?.versionCode).toBe(47);
+    expect((await service.latest(61_000))?.versionCode).toBe(47);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 

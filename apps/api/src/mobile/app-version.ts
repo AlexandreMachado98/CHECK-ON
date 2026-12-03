@@ -38,8 +38,11 @@ export function latestAppVersion(releases: GithubRelease[]): AppVersion | null {
 }
 
 const RELEASES_URL = 'https://api.github.com/repos/AlexandreMachado98/CHECK-ON/releases?per_page=15';
-/** A consulta ao GitHub fica guardada por alguns minutos: o app pode perguntar a cada abertura sem esbarrar no limite. */
-const CACHE_MS = 5 * 60 * 1000;
+/**
+ * A consulta ao GitHub fica guardada por 1 minuto: o app pode perguntar a cada abertura sem esbarrar no limite do
+ * GitHub, e uma versão recém-publicada aparece para os celulares em até ~1 minuto.
+ */
+const CACHE_MS = 60 * 1000;
 
 @Injectable()
 export class AppVersionService {
@@ -74,7 +77,7 @@ export class AppVersionController {
   constructor(private readonly service: AppVersionService) {}
 
   @Get()
-  @Header('Cache-Control', 'public, max-age=60')
+  @Header('Cache-Control', 'public, max-age=30')
   async latest() {
     return { latest: await this.service.latest() };
   }
