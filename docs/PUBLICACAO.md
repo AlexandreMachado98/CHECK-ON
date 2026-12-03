@@ -159,7 +159,7 @@ A partir da versão 1.4.33, o app avisa sozinho quando sai uma versão nova:
 1. Cada PR que muda o app sobe o `versionCode` em `apps/android/app/build.gradle.kts`. Ao entrar na `main`, o CI
    publica a release `app-v<versão>-<código>` com o APK assinado pela chave da empresa.
 2. A cada abertura do app (no máximo a cada 15 minutos), ele pergunta a versão mais nova para a API
-   (`GET /public/app-version`, que consulta o GitHub e guarda a resposta por 5 minutos; sem a API, o app vai direto
+   (`GET /public/app-version`, que consulta o GitHub e guarda a resposta por 1 minuto; sem a API, o app vai direto
    ao GitHub). Se há versão mais nova, a tela inicial mostra **Nova versão disponível → Atualizar agora → Instalar**.
    No rodapé da tela inicial ficam a versão instalada e o botão **Procurar atualização** (procura na hora).
 3. Achou versão nova, o app **já baixa** sozinho e mostra **Instalar agora**, com o prazo: **24 horas depois de
