@@ -44,6 +44,8 @@ import androidx.navigation.compose.rememberNavController
 import com.checkon.app.ui.AppViewModel
 import com.checkon.app.ui.CheckOnTheme
 import com.checkon.app.ui.DoneScreen
+import com.checkon.app.ui.HistoryDetailScreen
+import com.checkon.app.ui.HistoryScreen
 import com.checkon.app.ui.HomeScreen
 import com.checkon.app.ui.InspectionScreen
 import com.checkon.app.ui.RouteScreen
