@@ -72,6 +72,14 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
     suspend fun bootstrap(): Bootstrap =
         parse(Bootstrap.serializer(), authorized { it.url("$baseUrl/mobile/bootstrap").get() })
 
+    /** Histórico de inspeções do motorista (de qualquer celular), 20 por página. */
+    suspend fun myInspections(cursor: String?): MyInspectionPage =
+        parse(MyInspectionPage.serializer(), authorized { it.url("$baseUrl/mobile/my-inspections" + (cursor?.let { c -> "?cursor=$c" } ?: "")).get() })
+
+    /** Uma inspeção do histórico com os itens respondidos. */
+    suspend fun myInspection(id: String): MyInspectionDetail =
+        parse(MyInspectionDetail.serializer(), authorized { it.url("$baseUrl/mobile/my-inspections/$id").get() })
+
     /** Destinos recentes e inspeções de hoje do motorista (para retomar a rota em outro celular). */
     suspend fun myDay(): MyDay = parse(MyDay.serializer(), authorized { it.url("$baseUrl/routes/my-day").get() })
 

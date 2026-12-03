@@ -84,6 +84,10 @@ class LocalStore(context: Context) {
     suspend fun readDraft(userId: String) = read(file(userId, "draft.json"), Draft.serializer())
     suspend fun saveDraft(userId: String, value: Draft?) = write(file(userId, "draft.json"), Draft.serializer(), value)
 
+    /** 1ª página do histórico, para ver sem internet. */
+    suspend fun readMyInspections(userId: String) = read(file(userId, "my-inspections.json"), MyInspectionPage.serializer())
+    suspend fun saveMyInspections(userId: String, value: MyInspectionPage) = write(file(userId, "my-inspections.json"), MyInspectionPage.serializer(), value)
+
     suspend fun readLastAnswers(userId: String) = read(file(userId, "last-answers.json"), LastAnswers.serializer())
     suspend fun saveLastAnswers(userId: String, value: LastAnswers) = write(file(userId, "last-answers.json"), LastAnswers.serializer(), value)
 

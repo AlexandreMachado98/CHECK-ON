@@ -44,6 +44,8 @@ import androidx.navigation.compose.rememberNavController
 import com.checkon.app.ui.AppViewModel
 import com.checkon.app.ui.CheckOnTheme
 import com.checkon.app.ui.DoneScreen
+import com.checkon.app.ui.HistoryDetailScreen
+import com.checkon.app.ui.HistoryScreen
 import com.checkon.app.ui.HomeScreen
 import com.checkon.app.ui.InspectionScreen
 import com.checkon.app.ui.RouteScreen
@@ -94,6 +96,8 @@ private val TITLES = mapOf(
     "done/{clientId}" to "Inspeção concluída",
     "queue" to "Envios",
     "route" to "Rota",
+    "history" to "Meu histórico",
+    "history/{id}" to "Inspeção",
 )
 
 @Composable
@@ -133,8 +137,11 @@ private fun AppNavigation(vm: AppViewModel) {
                         onQueue = { nav.navigate("queue") },
                         onResumeDraft = { v, t -> nav.navigate("inspection/$v/$t") },
                         onRoute = { nav.navigate("route") },
+                        onHistory = { nav.navigate("history") },
                     )
                 }
+                composable("history") { HistoryScreen(vm, onOpen = { nav.navigate("history/$it") }) }
+                composable("history/{id}") { back -> HistoryDetailScreen(vm, back.arguments?.getString("id") ?: "") }
                 composable("vehicles") { VehiclesScreen(vm, onVehicle = { nav.navigate("vehicle/$it") }) }
                 composable("vehicle/{id}") { back ->
                     VehicleScreen(vm, back.arguments?.getString("id") ?: "", onStart = { v, t -> nav.navigate("inspection/$v/$t") })

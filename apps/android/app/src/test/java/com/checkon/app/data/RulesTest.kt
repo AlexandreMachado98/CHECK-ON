@@ -208,6 +208,21 @@ class RulesTest {
         assertEquals(listOf("v2"), Rules.vehiclesForDraft(listOf(current, sameContract, otherContract), listOf(onlyA), draft).map { it.id })
     }
 
+    @Test fun `dia do historico - hoje, ontem e data com dia da semana`() {
+        val zone = java.time.ZoneId.of("America/Sao_Paulo")
+        val now = java.time.Instant.parse("2026-12-03T15:00:00Z")
+        assertEquals("Hoje", Rules.historyDay("2026-12-03T11:00:00Z", now, zone))
+        assertEquals("Ontem", Rules.historyDay("2026-12-02T23:00:00Z", now, zone))
+        assertEquals("segunda-feira, 30/11/2026", Rules.historyDay("2026-11-30T12:00:00Z", now, zone))
+        assertEquals("Sem data", Rules.historyDay("??", now, zone))
+    }
+
+    @Test fun `aparelho da inspecao a partir do texto gravado`() {
+        assertEquals("samsung SM-A256E", Rules.deviceModel("Android 14 - samsung SM-A256E - app 1.4.37"))
+        assertNull(Rules.deviceModel(null))
+        assertNull(Rules.deviceModel("Android 14"))
+    }
+
     @Test fun `marcar conformes so preenche os itens sem resposta da secao`() {
         val category = TemplateCategory(
             "c", "Rodagem", 0,

@@ -455,6 +455,23 @@ object Rules {
         )
     }
 
+    /** Título do dia no histórico: "Hoje", "Ontem" ou "terça, 02/12/2026". */
+    fun historyDay(completedAt: String, now: Instant, zone: ZoneId): String {
+        val day = runCatching { Instant.parse(completedAt) }.getOrNull()?.atZone(zone)?.toLocalDate() ?: return "Sem data"
+        val today = now.atZone(zone).toLocalDate()
+        return when (day) {
+            today -> "Hoje"
+            today.minusDays(1) -> "Ontem"
+            else -> DateTimeFormatter.ofPattern("EEEE, dd/MM/yyyy", java.util.Locale.forLanguageTag("pt-BR")).format(day)
+        }
+    }
+
+    /** Aparelho em que a inspeção foi enviada, a partir do texto gravado ("Android 14 - samsung SM-A256E - app 1.4.37"). */
+    fun deviceModel(deviceInfo: String?): String? {
+        val parts = deviceInfo?.split(" - ")?.map { it.trim() } ?: return null
+        return parts.getOrNull(1)?.takeIf { it.isNotBlank() }
+    }
+
     /** Fotos da inspeção em andamento guardadas no celular. */
     fun draftPhotos(draft: Draft): List<String> = draft.answers.values.mapNotNull { it.localPhoto }
 
