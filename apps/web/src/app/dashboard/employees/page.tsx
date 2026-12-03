@@ -20,12 +20,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { photoAtWidth } from '@/lib/photo-url';
 import { notify, confirmAction } from '@/components/feedback';
 import { JobFunctionsDialog, useJobFunctions } from '@/components/job-functions';
+import { AppDownloadDialog } from '@/components/app-download';
 import { BadgesPrint, openBadgesWindow, type BadgeCard } from '@/components/badge-print';
 import { EmployeeImportDialog } from '@/components/employee-import';
 import {
   Activity, AlertTriangle, BriefcaseBusiness, Building2, CalendarDays, Camera, Check, CheckCircle2,
   Briefcase, Clock3, Copy, Edit2, ExternalLink, GraduationCap, Hash, KeyRound, Plus, QrCode, RotateCcw, Search,
-  ShieldCheck, ShieldOff, Trash2, User, Users,
+  ShieldCheck, ShieldOff, Smartphone, Trash2, User, Users,
   Printer, FileUp,
 } from 'lucide-react';
 import { useAppOrigin, useStoredUser } from '@/lib/use-stored-user';
@@ -609,6 +610,7 @@ export default function EmployeesPage() {
   const manager = canManage(useStoredUser()?.role);
   const { custom: customFunctions, options: functions, reload: reloadFunctions } = useJobFunctions();
   const [functionsOpen, setFunctionsOpen] = useState(false);
+  const [appOpen, setAppOpen] = useState(false);
 
   useEffect(() => {
     void fetchEmployees();
@@ -780,6 +782,9 @@ export default function EmployeesPage() {
             <Printer className="mr-2 h-4 w-4" aria-hidden="true" /> Imprimir crachás ({filteredEmployees.filter((e) => e.isActive).length})
           </Button>
         )}
+        <Button variant="outline" className="w-full shrink-0 sm:w-auto" onClick={() => setAppOpen(true)} title="QR Code para instalar o aplicativo no celular do motorista">
+          <Smartphone className="mr-2 h-4 w-4" aria-hidden="true" /> Instalar o app
+        </Button>
         {manager && (
           <Button variant="outline" className="w-full shrink-0 sm:w-auto" onClick={() => setFunctionsOpen(true)} title="Cadastrar e editar as funções dos colaboradores">
             <Briefcase className="mr-2 h-4 w-4" aria-hidden="true" /> Funções
@@ -1019,6 +1024,7 @@ export default function EmployeesPage() {
       )}
       <CredentialsDialog name={issued?.name ?? ''} credentials={issued?.credentials ?? null} onClose={() => setIssued(null)} />
 
+      {appOpen && <AppDownloadDialog onClose={() => setAppOpen(false)} />}
       {functionsOpen && <JobFunctionsDialog custom={customFunctions} onClose={() => setFunctionsOpen(false)} onChanged={() => { void reloadFunctions(); void fetchEmployees(); }} />}
 
       {editTarget && (
