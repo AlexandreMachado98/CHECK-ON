@@ -71,6 +71,25 @@ class Repository(
 
     suspend fun vehicleNcs(vehicleId: String): List<OpenNc> = api.vehicleNcs(vehicleId)
 
+    /** Histórico de inspeções do motorista (servidor). A 1ª página fica guardada para ver sem internet. Falha: ApiException. */
+    suspend fun myInspections(cursor: String?): MyInspectionPage {
+        val page = api.myInspections(cursor)
+        val id = userId()
+        if (cursor == null && id != null) {
+            try {
+                store.saveMyInspections(id, page)
+            } catch (e: java.io.IOException) {
+                // sem espaço: só não guarda para ver sem internet
+            }
+        }
+        return page
+    }
+
+    /** Histórico guardado no celular (a 1ª página da última consulta com internet). */
+    suspend fun cachedMyInspections(): MyInspectionPage? = userId()?.let { store.readMyInspections(it) }
+
+    suspend fun myInspection(id: String): MyInspectionDetail = api.myInspection(id)
+
     /**
      * Passa a inspeção em andamento para outro veículo (respostas e observações ficam; fotos, km e assinatura saem)
      * e apaga as fotos do veículo anterior. Devolve false se o celular está sem espaço (nada muda).

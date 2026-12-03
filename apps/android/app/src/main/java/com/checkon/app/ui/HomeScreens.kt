@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -181,6 +182,7 @@ fun HomeScreen(
     onQueue: () -> Unit,
     onResumeDraft: (vehicleId: String, templateId: String) -> Unit,
     onRoute: () -> Unit,
+    onHistory: () -> Unit = {},
 ) {
     val session by vm.session.collectAsState()
     val routeLegs by vm.routes.collectAsState()
@@ -273,6 +275,15 @@ fun HomeScreen(
 
             RouteHomeCard(routeLegs, enabled = bootstrap != null, onClick = onRoute)
 
+            AppCard(onClick = onHistory) {
+                IconRow(Icons.Filled.History, Palette.Primary) {
+                    Column {
+                        Text("Meu histórico", fontWeight = FontWeight.Bold, color = Palette.Text)
+                        Muted("Os checklists que você fez, em qualquer celular.")
+                    }
+                }
+            }
+
             AppCard(onClick = onQueue) {
                 IconRow(
                     icon = when {
@@ -312,8 +323,8 @@ fun HomeScreen(
                 SectionTitle("Últimas enviadas")
                 history.take(3).forEach { SentInspectionCard(it) }
                 if (history.size > 3) {
-                    TextButton(onClick = onQueue, modifier = Modifier.fillMaxWidth()) {
-                        Text("Ver todas (${history.size})", color = Palette.Primary, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) {
+                        Text("Ver todo o histórico", color = Palette.Primary, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

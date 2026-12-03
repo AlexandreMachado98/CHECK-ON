@@ -320,3 +320,43 @@ data class LastAnswers(
     val answers: List<Answer> = emptyList(),
 )
 
+/** Inspeção do histórico do motorista (GET /mobile/my-inspections): de qualquer celular em que ele entrou. */
+@Serializable
+data class MyInspectionSummary(
+    val id: String,
+    val completedAt: String,
+    val vehicleLabel: String,
+    val templateName: String,
+    val items: Int = 0,
+    val nonCompliant: Int = 0,
+    val ncsOpened: Int = 0,
+    val odometerKm: Int? = null,
+    val deviceInfo: String? = null,
+)
+
+@Serializable
+data class MyInspectionPage(val items: List<MyInspectionSummary> = emptyList(), val nextCursor: String? = null)
+
+/** Item respondido. [result]: CONFORME, NAO_CONFORME ou NA. [ncStatus]: situação da NC aberta pelo item, se houver. */
+@Serializable
+data class MyInspectionItem(
+    val category: String,
+    val text: String,
+    val result: String,
+    val value: String? = null,
+    val observations: String? = null,
+    val ncStatus: String? = null,
+)
+
+@Serializable
+data class MyInspectionDetail(
+    val id: String,
+    val startedAt: String,
+    val completedAt: String,
+    val vehicleLabel: String,
+    val templateName: String,
+    val odometerKm: Int? = null,
+    val deviceInfo: String? = null,
+    val items: List<MyInspectionItem> = emptyList(),
+)
+
