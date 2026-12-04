@@ -123,6 +123,17 @@ class Repository(
         }
     }
 
+    /** Muda vários destinos de uma vez (correção ou descarte da viagem). Devolve false se o celular está sem espaço. */
+    suspend fun changeRoutes(change: (List<RouteLeg>) -> List<RouteLeg>): Boolean {
+        val id = userId() ?: return true
+        return try {
+            _routes.value = store.updateRoutes(id) { RouteRules.prune(change(it)) }
+            true
+        } catch (e: java.io.IOException) {
+            false
+        }
+    }
+
     /** Tira do celular um trecho que o servidor recusou (a pessoa leu o motivo). */
     suspend fun discardLeg(clientId: String) {
         val id = userId() ?: return

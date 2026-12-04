@@ -17,6 +17,11 @@ import com.checkon.app.data.QueuedInspection
 import com.checkon.app.data.SessionEndedException
 import com.checkon.app.sync.SyncWorker
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import com.checkon.app.data.RouteRules
+import com.checkon.app.data.WorkFront
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
@@ -31,7 +36,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val syncing = repository.syncing
     val syncProgress = repository.syncProgress
     val lastSync = repository.lastSync
-    val routes = repository.routes
+    /** Destinos da rota na tela (sem as viagens descartadas, que só esperam o envio para sumir do servidor). */
+    val routes: StateFlow<List<com.checkon.app.data.RouteLeg>> = repository.routes
+        .map(RouteRules::visible)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, RouteRules.visible(repository.routes.value))
 
     private val _bootstrap = MutableStateFlow<Bootstrap?>(null)
     val bootstrap: StateFlow<Bootstrap?> = _bootstrap
@@ -216,6 +224,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun saveLeg(leg: com.checkon.app.data.RouteLeg): Boolean {
         val saved = repository.saveLeg(leg)
         syncNow()
+        return saved
+    }
+
+    /** Descarta a viagem (ida e volta) e manda apagar no servidor. Devolve false se o celular está sem espaço. */
+    suspend fun discardTrip(tripId: String): Boolean {
+        val saved = repository.changeRoutes { RouteRules.discardTrip(it, tripId) }
+        if (saved) syncNow()
+        return saved
+    }
+
+    /** Corrige o destino (lugar, km e a frente da viagem) e envia. Devolve false se o celular está sem espaço. */
+    suspend fun editLeg(clientId: String, place: String, startKm: Int, endKm: Int?, front: WorkFront?): Boolean {
+        val saved = repository.changeRoutes { RouteRules.applyEdit(it, clientId, place, startKm, endKm, front) }
+        if (saved) syncNow()
         return saved
     }
 

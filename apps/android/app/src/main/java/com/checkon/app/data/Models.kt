@@ -264,6 +264,10 @@ data class RouteLeg(
     val endedAt: String? = null,
     val synced: Boolean = false,
     val error: String? = null,
+    /** O motorista corrigiu o destino (lugar, frente ou km): o envio pede ao servidor para regravar. */
+    val edited: Boolean = false,
+    /** A viagem foi descartada: some da tela e, ao enviar, o servidor apaga o destino. Depois sai do celular. */
+    val discarded: Boolean = false,
 )
 
 /** Trecho como a API recebe em /routes/sync. */
@@ -280,12 +284,15 @@ data class RouteLegPayload(
     val endKm: Int? = null,
     val startedAt: String,
     val endedAt: String? = null,
+    /** Só vão quando verdadeiros (os nulos não são enviados). */
+    val edited: Boolean? = null,
+    val discarded: Boolean? = null,
 )
 
 @Serializable
 data class RouteSyncRequest(val legs: List<RouteLegPayload>)
 
-/** CREATED, UPDATED, DUPLICATE (o servidor já tem), REJECTED (dado inválido) ou RETRY (falha temporária). */
+/** CREATED, UPDATED, DUPLICATE (o servidor já tem), DELETED (descarte feito), REJECTED (dado inválido) ou RETRY (falha temporária). */
 @Serializable
 data class RouteSyncResult(val status: String, val clientId: String, val message: String? = null)
 
