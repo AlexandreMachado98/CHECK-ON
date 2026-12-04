@@ -39,6 +39,10 @@ export function AppDownloadDialog({ onClose }: { onClose: () => void }) {
     return () => { alive = false; };
   }, []);
 
+  // Link fixo do portal (/app): não muda a cada versão, bom para mandar no grupo dos motoristas.
+  // O diálogo só abre por clique (nunca na renderização do servidor), então window existe.
+  const [fixedLink] = useState(() => (typeof window === 'undefined' ? '' : `${window.location.origin}/app`));
+
   async function copyLink(url: string) {
     try {
       await navigator.clipboard.writeText(url);
@@ -68,7 +72,7 @@ export function AppDownloadDialog({ onClose }: { onClose: () => void }) {
           <div className="space-y-4">
             <div className="flex flex-col items-center gap-2">
               <div className="rounded-xl border border-slate-200 bg-white p-3">
-                <QRCodeSVG value={latest.url} size={184} level="M" includeMargin={false} />
+                <QRCodeSVG value={fixedLink || latest.url} size={184} level="M" includeMargin={false} />
               </div>
               <p className="text-sm text-slate-600">
                 Versão <strong className="text-slate-900">{latest.versionName}</strong>
@@ -77,7 +81,7 @@ export function AppDownloadDialog({ onClose }: { onClose: () => void }) {
             </div>
 
             <ol className="list-decimal space-y-1.5 pl-5 text-sm text-slate-700">
-              <li>No celular do motorista, aponte a câmera para o QR Code e abra o link.</li>
+              <li>No celular do motorista, aponte a câmera para o QR Code, abra o link e toque em <strong>Baixar o app</strong>.</li>
               <li>Abra o arquivo baixado. Na primeira vez, o Android pede para permitir instalar apps do navegador.</li>
               <li>
                 Entre com o código da empresa
@@ -88,6 +92,18 @@ export function AppDownloadDialog({ onClose }: { onClose: () => void }) {
             <p className="rounded-lg bg-emerald-50 p-3 text-xs text-emerald-900">
               Depois de instalado, o app procura e baixa as versões novas sozinho: não precisa mandar o arquivo de novo.
             </p>
+
+            {fixedLink && (
+              <div className="rounded-lg border border-slate-200 p-3 text-sm">
+                <p className="text-slate-600">Link fixo para mandar aos motoristas (sempre a versão mais nova):</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <a href={fixedLink} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate font-medium text-emerald-700 underline">{fixedLink}</a>
+                  <Button variant="outline" size="sm" onClick={() => copyLink(fixedLink)} aria-label="Copiar o link fixo">
+                    <Copy className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button variant="outline" className="flex-1" onClick={() => copyLink(latest.url)}>

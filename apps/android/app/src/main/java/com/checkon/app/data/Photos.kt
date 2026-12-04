@@ -47,7 +47,8 @@ class Photos(private val context: Context) {
             BitmapFactory.decodeFile(file.path, bounds)
             var sample = 1
             while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
-            val decoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+            // RGB_565: foto da câmera não tem transparência; usa metade da memória (evita estouro em celular simples).
+            val decoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 })
                 ?: return@runCatching false // foto ilegível (gravada pela metade)
             val scale = MAX_SIDE.toFloat() / max(decoded.width, decoded.height)
             val rotation = when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {

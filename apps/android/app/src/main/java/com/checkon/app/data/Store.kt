@@ -53,7 +53,12 @@ class LocalStore(context: Context) {
         } catch (e: Exception) {
             // Arquivo ilegível: segue como vazio para o app abrir, mas guarda uma cópia antes que a
             // próxima gravação o substitua. Na fila, são inspeções não enviadas: dá para recuperar.
-            if (text.isNotBlank()) runCatching { file.copyTo(File(file.parentFile, "${file.name}.ilegivel-${System.currentTimeMillis()}")) }
+            // No máximo [MAX_BROKEN_COPIES] cópias por arquivo: sem espaço, a gravação seguinte falha e cada leitura
+            // faria outra cópia, enchendo o celular.
+            val copies = file.parentFile?.listFiles { f -> f.name.startsWith("${file.name}.ilegivel-") }?.size ?: 0
+            if (text.isNotBlank() && copies < MAX_BROKEN_COPIES) {
+                runCatching { file.copyTo(File(file.parentFile, "${file.name}.ilegivel-${System.currentTimeMillis()}")) }
+            }
             null
         }
     }
@@ -78,21 +83,21 @@ class LocalStore(context: Context) {
         }
     }
 
-    suspend fun readBootstrap(userId: String) = read(file(userId, "bootstrap.json"), Bootstrap.serializer())
-    suspend fun saveBootstrap(userId: String, value: Bootstrap) = write(file(userId, "bootstrap.json"), Bootstrap.serializer(), value)
+    suspend fun readBootstrap(userId: String) = lock.withLock { read(file(userId, "bootstrap.json"), Bootstrap.serializer()) }
+    suspend fun saveBootstrap(userId: String, value: Bootstrap) = lock.withLock { write(file(userId, "bootstrap.json"), Bootstrap.serializer(), value) }
 
-    suspend fun readDraft(userId: String) = read(file(userId, "draft.json"), Draft.serializer())
-    suspend fun saveDraft(userId: String, value: Draft?) = write(file(userId, "draft.json"), Draft.serializer(), value)
+    suspend fun readDraft(userId: String) = lock.withLock { read(file(userId, "draft.json"), Draft.serializer()) }
+    suspend fun saveDraft(userId: String, value: Draft?) = lock.withLock { write(file(userId, "draft.json"), Draft.serializer(), value) }
 
     /** 1ª página do histórico, para ver sem internet. */
-    suspend fun readMyInspections(userId: String) = read(file(userId, "my-inspections.json"), MyInspectionPage.serializer())
-    suspend fun saveMyInspections(userId: String, value: MyInspectionPage) = write(file(userId, "my-inspections.json"), MyInspectionPage.serializer(), value)
+    suspend fun readMyInspections(userId: String) = lock.withLock { read(file(userId, "my-inspections.json"), MyInspectionPage.serializer()) }
+    suspend fun saveMyInspections(userId: String, value: MyInspectionPage) = lock.withLock { write(file(userId, "my-inspections.json"), MyInspectionPage.serializer(), value) }
 
-    suspend fun readLastAnswers(userId: String) = read(file(userId, "last-answers.json"), LastAnswers.serializer())
-    suspend fun saveLastAnswers(userId: String, value: LastAnswers) = write(file(userId, "last-answers.json"), LastAnswers.serializer(), value)
+    suspend fun readLastAnswers(userId: String) = lock.withLock { read(file(userId, "last-answers.json"), LastAnswers.serializer()) }
+    suspend fun saveLastAnswers(userId: String, value: LastAnswers) = lock.withLock { write(file(userId, "last-answers.json"), LastAnswers.serializer(), value) }
 
     private val historySerializer = ListSerializer(SentInspection.serializer())
-    suspend fun readHistory(userId: String): List<SentInspection> = read(file(userId, "history.json"), historySerializer) ?: emptyList()
+    suspend fun readHistory(userId: String): List<SentInspection> = lock.withLock { read(file(userId, "history.json"), historySerializer) ?: emptyList() }
 
     /** Acrescenta ao histórico de enviadas (mais recentes primeiro, sem repetir, até [limit]). */
     suspend fun addHistory(userId: String, items: List<SentInspection>, limit: Int = 30): List<SentInspection> = lock.withLock {
@@ -102,6 +107,20 @@ class LocalStore(context: Context) {
         val next = (items.sortedByDescending { it.sentAt } + current.filter { it.clientId !in ids }).take(limit)
         write(f, historySerializer, next)
         next
+    }
+
+    /**
+     * Fotos e assinaturas em uso por QUALQUER pessoa deste celular (fila e rascunho). O celular pode ser compartilhado:
+     * a limpeza feita no envio de um motorista não pode apagar a foto da inspeção que outro deixou na fila.
+     */
+    suspend fun photosInUse(): List<String> = lock.withLock {
+        val users = withContext(Dispatchers.IO) { root.listFiles()?.filter { it.isDirectory }?.map { it.name } } ?: emptyList()
+        users.flatMap { user ->
+            val queue = read(file(user, "outbox.json"), queueSerializer) ?: emptyList()
+            val draft = read(file(user, "draft.json"), Draft.serializer())
+            queue.flatMap { item -> item.payload.answers.mapNotNull { it.localPhoto } + listOfNotNull(item.payload.signatureLocal) } +
+                (draft?.answers?.values?.mapNotNull { it.localPhoto } ?: emptyList())
+        }
     }
 
     private val routesSerializer = ListSerializer(RouteLeg.serializer())
@@ -127,4 +146,8 @@ class LocalStore(context: Context) {
             write(f, queueSerializer, next)
             next
         }
+
+    private companion object {
+        const val MAX_BROKEN_COPIES = 3
+    }
 }

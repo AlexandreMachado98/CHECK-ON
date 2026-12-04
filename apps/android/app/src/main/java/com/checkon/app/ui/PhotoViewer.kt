@@ -56,7 +56,7 @@ fun PhotoViewer(path: String, title: String, onClose: () -> Unit) {
     LaunchedEffect(path) {
         bitmap = withContext(Dispatchers.IO) {
             runCatching {
-                BitmapFactory.decodeFile(path)?.asImageBitmap() ?: error("Foto ilegível")
+                BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })?.asImageBitmap() ?: error("Foto ilegível")
             }
         }
     }
