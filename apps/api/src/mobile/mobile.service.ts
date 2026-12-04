@@ -20,6 +20,10 @@ const VEHICLE_SELECT = {
   // Eletromecânica vencida bloqueia o veículo no app (situação efetiva, ver withEffectiveStatus).
   emExpiresAt: true,
   emReleasedUntil: true,
+  // Documentos com validade (o app avisa vencido ou perto de vencer na situação do veículo).
+  crlvExpiresAt: true,
+  insuranceExpiresAt: true,
+  tachographExpiresAt: true,
   // unitId: contrato do veículo (o app filtra os checklists por ele).
   fleet: { select: { id: true, name: true, unitId: true, unit: { select: { name: true } } } },
 } as const;
@@ -79,7 +83,7 @@ export class MobileService {
   ) {}
 
   /** Pacote que o app baixa com internet para conseguir operar offline. */
-  async bootstrap() {
+  async bootstrap(userId?: string) {
     const [templates, vehicles, openNcs, workFronts] = await Promise.all([
       this.prisma.template.findMany({
         where: { isActive: true },
@@ -139,8 +143,11 @@ export class MobileService {
     const maintenance = this.maintenance
       ? await this.maintenance.alertsForVehicles(vehicles.map((v) => ({ id: v.id, mileage: v.mileage, fleetId: v.fleet.id }))).catch(() => new Map())
       : new Map();
+    // CNH de quem está logado (o app avisa vencida ou perto de vencer).
+    const driver = userId ? await this.driverInfo(userId) : null;
     return {
       serverTime: new Date().toISOString(),
+      driver,
       templates,
       vehicles: vehicles.map((vehicle) => ({
         ...withEffectiveStatus(vehicle),
@@ -150,6 +157,13 @@ export class MobileService {
       openNcs: openNcs.map(ncForApp),
       workFronts,
     };
+  }
+
+  private async driverInfo(userId: string) {
+    const account = await this.prisma.user.findFirst({ where: { id: userId }, select: { employee: { select: { cnhCategory: true, cnhExpiresAt: true } } } });
+    const employee = account?.employee;
+    if (!employee) return null;
+    return { cnhCategory: employee.cnhCategory, cnhExpiresAt: employee.cnhExpiresAt?.toISOString().slice(0, 10) ?? null };
   }
 
   /**

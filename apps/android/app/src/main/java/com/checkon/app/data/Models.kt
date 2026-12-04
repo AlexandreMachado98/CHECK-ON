@@ -92,6 +92,10 @@ data class Vehicle(
     val electromechanical: EmStatus? = null,
     /** Manutenção vencida ou próxima (planos do portal). Nulo: sem plano ou API antiga. */
     val maintenance: VehicleMaintenance? = null,
+    /** Validade do CRLV, do seguro e do tacógrafo (ISO; o dia vem nos 10 primeiros caracteres). */
+    val crlvExpiresAt: String? = null,
+    val insuranceExpiresAt: String? = null,
+    val tachographExpiresAt: String? = null,
 ) {
     val label: String get() = if (prefix.isNullOrBlank()) plate else "$plate · $prefix"
     val description: String get() = listOfNotNull(brand, model, year?.toString()).joinToString(" ")
@@ -115,6 +119,8 @@ data class OpenNc(
 
 @Serializable
 data class Bootstrap(
+    /** CNH de quem está logado (aviso de vencimento). Nulo: sem colaborador vinculado ou API antiga. */
+    val driver: DriverInfo? = null,
     val templates: List<Template> = emptyList(),
     val vehicles: List<Vehicle> = emptyList(),
     val openNcs: List<OpenNc> = emptyList(),
@@ -442,3 +448,7 @@ data class MaintenanceItem(val planName: String, val state: String, val remainin
 /** Situação de manutenção do veículo: a pior entre os planos (VENCIDA, PROXIMA, SEM_KM, EM_DIA ou SEM_PLANO). */
 @Serializable
 data class VehicleMaintenance(val state: String = "SEM_PLANO", val items: List<MaintenanceItem> = emptyList())
+
+/** CNH do motorista logado, como vem no pacote do app ("2027-03-10"). */
+@Serializable
+data class DriverInfo(val cnhCategory: String? = null, val cnhExpiresAt: String? = null)

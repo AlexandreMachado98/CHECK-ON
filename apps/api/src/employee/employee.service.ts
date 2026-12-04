@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { cnhNumberValue } from './cnh';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { ClsServiceManager } from 'nestjs-cls';
@@ -68,6 +69,9 @@ export class EmployeeService {
         companyIntegrationExpiresAt: dateValue(employee.companyIntegrationExpiresAt),
         clientIntegrationDate: dateValue(employee.clientIntegrationDate),
         clientIntegrationExpiresAt: dateValue(employee.clientIntegrationExpiresAt),
+        cnhNumber: cnhNumberValue(employee.cnhNumber),
+        cnhCategory: employee.cnhCategory === undefined ? undefined : employee.cnhCategory || null,
+        cnhExpiresAt: dateValue(employee.cnhExpiresAt),
         badgeToken: randomBytes(32).toString('hex'),
         trainings: { create: trainingData(trainings) },
         units: { create: units.map((unitId) => ({ unitId })) },
@@ -221,6 +225,9 @@ export class EmployeeService {
         companyIntegrationExpiresAt: dateValue(employee.companyIntegrationExpiresAt),
         clientIntegrationDate: dateValue(employee.clientIntegrationDate),
         clientIntegrationExpiresAt: dateValue(employee.clientIntegrationExpiresAt),
+        cnhNumber: cnhNumberValue(employee.cnhNumber),
+        cnhCategory: employee.cnhCategory === undefined ? undefined : employee.cnhCategory || null,
+        cnhExpiresAt: dateValue(employee.cnhExpiresAt),
         trainings: trainings === undefined
           ? undefined
           : { deleteMany: {}, create: trainingData(trainings) },

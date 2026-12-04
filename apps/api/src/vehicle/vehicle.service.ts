@@ -8,6 +8,19 @@ import { ImportVehiclesDto } from './dto/import-vehicles.dto';
 import { PLATE_PATTERN, normalizePlate } from './plate';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 
+const DOCUMENT_DATES = ['crlvExpiresAt', 'insuranceExpiresAt', 'tachographExpiresAt'] as const;
+
+/** Validades dos documentos: "2027-03-10" vira data (meio-dia UTC, o dia não muda no fuso); vazio apaga. */
+export function withDocumentDates<T extends Partial<Record<(typeof DOCUMENT_DATES)[number], string | null>>>(dto: T) {
+  const data: Record<string, unknown> = { ...dto };
+  for (const field of DOCUMENT_DATES) {
+    const value = dto[field];
+    if (value === undefined) continue;
+    data[field] = value ? new Date(`${value.slice(0, 10)}T12:00:00Z`) : null;
+  }
+  return data;
+}
+
 @Injectable()
 export class VehicleService {
   constructor(private readonly prisma: PrismaService) {}
@@ -15,7 +28,7 @@ export class VehicleService {
   async create(createDto: CreateVehicleDto) {
     await this.assertFleet(createDto.fleetId);
     await this.assertPlateAvailable(createDto.plate);
-    return this.prisma.vehicle.create({ data: createDto as any });
+    return this.prisma.vehicle.create({ data: withDocumentDates(createDto) as any });
   }
 
   /**
@@ -146,7 +159,7 @@ export class VehicleService {
       }
     }
 
-    return this.prisma.vehicle.update({ where: { id }, data: updateDto as any });
+    return this.prisma.vehicle.update({ where: { id }, data: withDocumentDates(updateDto) as any });
   }
 
   /** Placa é única por empresa. A extensão do Prisma limita a busca à empresa de quem está logado. */

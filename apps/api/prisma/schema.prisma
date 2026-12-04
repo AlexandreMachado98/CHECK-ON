@@ -197,6 +197,10 @@ model Employee {
   companyIntegrationExpiresAt DateTime?
   clientIntegrationDate       DateTime?
   clientIntegrationExpiresAt  DateTime?
+  // CNH do motorista: número, categoria (A, B, AB, C, D, E...) e validade (aviso no app e no painel de vencimentos).
+  cnhNumber                   String?
+  cnhCategory                 String?
+  cnhExpiresAt                DateTime?  @db.Date
   isActive                    Boolean    @default(true)
   createdAt                   DateTime   @default(now())
   updatedAt                   DateTime   @updatedAt
@@ -336,39 +340,43 @@ model Fleet {
 }
 
 model Vehicle {
-  id                 String                        @id @default(uuid())
-  tenantId           String
-  tenant             Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  fleetId            String
-  fleet              Fleet                         @relation(fields: [fleetId], references: [id])
-  plate              String
-  prefix             String?
-  brand              String?
-  model              String?
-  year               Int?
-  status             String                        @default("LIBERADO") // LIBERADO, ATENCAO, BLOQUEADO
+  id                  String                        @id @default(uuid())
+  tenantId            String
+  tenant              Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fleetId             String
+  fleet               Fleet                         @relation(fields: [fleetId], references: [id])
+  plate               String
+  prefix              String?
+  brand               String?
+  model               String?
+  year                Int?
+  status              String                        @default("LIBERADO") // LIBERADO, ATENCAO, BLOQUEADO
   // Maior km informado nas inspeções (hodômetro).
-  mileage            Int                           @default(0)
-  qrCode             String?                       @unique
+  mileage             Int                           @default(0)
+  qrCode              String?                       @unique
   // Código do QR do passageiro (adesivo dentro do veículo, página pública "Como estou dirigindo").
   // Diferente do qrCode da inspeção; pode ser trocado (o adesivo antigo para de valer).
-  passengerToken     String?                       @unique
+  passengerToken      String?                       @unique
   // Inspeção eletromecânica: validade vigente (a maior entre as inspeções registradas). Vencida, o
   // veículo fica bloqueado; o gestor pode liberar provisoriamente até emReleasedUntil.
-  emExpiresAt        DateTime?                     @db.Date
-  emReleasedUntil    DateTime?                     @db.Date
-  isActive           Boolean                       @default(true)
-  createdAt          DateTime                      @default(now())
-  updatedAt          DateTime                      @updatedAt
-  Checklist          Checklist[]
-  ncs                NonConformity[]
-  maintenanceRecords MaintenanceRecord[]
-  drivingFeedback    DrivingFeedback[]
-  suggestions        Suggestion[]
-  electromechanical  ElectromechanicalInspection[]
-  routeLegs          RouteLeg[]
-  fuelRecords        FuelRecord[]
-  emReleases         ElectromechanicalRelease[]
+  emExpiresAt         DateTime?                     @db.Date
+  emReleasedUntil     DateTime?                     @db.Date
+  // Documentos do veículo com validade (painel de vencimentos e aviso no app).
+  crlvExpiresAt       DateTime?                     @db.Date
+  insuranceExpiresAt  DateTime?                     @db.Date
+  tachographExpiresAt DateTime?                     @db.Date
+  isActive            Boolean                       @default(true)
+  createdAt           DateTime                      @default(now())
+  updatedAt           DateTime                      @updatedAt
+  Checklist           Checklist[]
+  ncs                 NonConformity[]
+  maintenanceRecords  MaintenanceRecord[]
+  drivingFeedback     DrivingFeedback[]
+  suggestions         Suggestion[]
+  electromechanical   ElectromechanicalInspection[]
+  routeLegs           RouteLeg[]
+  fuelRecords         FuelRecord[]
+  emReleases          ElectromechanicalRelease[]
 
   @@unique([tenantId, plate])
   @@index([tenantId, isActive, status])

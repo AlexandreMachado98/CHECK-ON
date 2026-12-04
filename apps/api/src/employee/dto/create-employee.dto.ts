@@ -1,5 +1,7 @@
 import {
   ArrayMaxSize,
+  IsIn,
+  MaxLength,
   IsArray,
   IsDateString,
   IsNotEmpty,
@@ -10,6 +12,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { EmployeeTrainingDto } from './employee-training.dto';
+import { CNH_CATEGORIES } from '../cnh';
 
 export class CreateEmployeeDto {
   /** Contratos em que o funcionário trabalha. O motorista do app vê os veículos deles. */
@@ -58,6 +61,20 @@ export class CreateEmployeeDto {
   @IsOptional()
   @IsDateString()
   clientIntegrationExpiresAt?: string | null;
+
+  /** CNH: número (só dígitos), categoria e validade. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20, { message: 'Número da CNH muito longo.' })
+  cnhNumber?: string | null;
+
+  @IsOptional()
+  @IsIn(CNH_CATEGORIES, { message: 'Categoria da CNH inválida.' })
+  cnhCategory?: string | null;
+
+  @IsOptional()
+  @IsDateString({}, { message: 'Validade da CNH inválida.' })
+  cnhExpiresAt?: string | null;
 
   @IsOptional()
   @IsArray()
