@@ -30,6 +30,10 @@ class Repository(
     /** Trechos da rota deste celular, em ordem: o em andamento, os não enviados e os últimos enviados. */
     val routes: StateFlow<List<RouteLeg>> = _routes
     private val routeLock = Mutex()
+    private val _fieldReports = MutableStateFlow<List<FieldReport>>(emptyList())
+    /** Relatos de avaria e abastecimentos ainda no celular (não enviados ou recusados). */
+    val fieldReports: StateFlow<List<FieldReport>> = _fieldReports
+    private val fieldLock = Mutex()
 
     private fun userId(): String? = sessions.current()?.user?.id
 
@@ -54,6 +58,7 @@ class Repository(
         _queue.value = emptyList()
         _history.value = emptyList()
         _routes.value = emptyList()
+        _fieldReports.value = emptyList()
     }
 
     suspend fun reloadQueue() {
@@ -61,6 +66,7 @@ class Repository(
         _queue.setFor(id, store.readQueue(id))
         _history.setFor(id, store.readHistory(id))
         _routes.setFor(id, store.readRoutes(id))
+        _fieldReports.setFor(id, store.readFieldReports(id))
     }
 
     suspend fun cachedBootstrap(): Bootstrap? = userId()?.let { store.readBootstrap(it) }
@@ -141,6 +147,89 @@ class Repository(
             false
         }
     }
+
+    /** Guarda o relato de avaria ou o abastecimento para enviar. Devolve false se o celular está sem espaço. */
+    suspend fun addFieldReport(item: FieldReport): Boolean {
+        val id = userId() ?: return true
+        return try {
+            _fieldReports.setFor(id, store.updateFieldReports(id) { list -> list.filter { it.clientId != item.clientId } + item })
+            true
+        } catch (e: java.io.IOException) {
+            false
+        }
+    }
+
+    /** Tira da fila (recusado pelo servidor ou desistência) e apaga as fotos. */
+    suspend fun discardFieldReport(clientId: String) {
+        val id = userId() ?: return
+        _fieldReports.setFor(id, store.updateFieldReports(id) { list ->
+            list.firstOrNull { it.clientId == clientId }?.localPhotos?.forEach { photos.delete(it) }
+            list.filter { it.clientId != clientId }
+        })
+    }
+
+    /**
+     * Envia os relatos de avaria e os abastecimentos, um por vez: primeiro as fotos (guardando cada endereço, para não
+     * subir de novo), depois o registro. Enviado: sai do celular com as fotos. true = nada pendente.
+     */
+    suspend fun syncFieldReports(): Boolean = fieldLock.withLock {
+        val id = userId() ?: return true
+        for (start in FieldRules.pending(store.readFieldReports(id))) {
+            var item = start
+            try {
+                for (path in FieldRules.photosToUpload(item)) {
+                    val file = File(path)
+                    if (!file.isFile) {
+                        // Foto sumiu do celular (limpeza do sistema): segue sem ela.
+                        item = item.copy(localPhotos = item.localPhotos - path)
+                        continue
+                    }
+                    val url = api.uploadPhoto(file)
+                    item = item.copy(uploaded = item.uploaded + (path to url))
+                    val saved = item
+                    _fieldReports.setFor(id, store.updateFieldReports(id) { list -> list.map { if (it.clientId == saved.clientId) saved else it } })
+                }
+                if (item.kind == FieldRules.AVARIA) api.damageReport(FieldRules.damagePayload(item)) else api.fuelRecord(FieldRules.fuelPayload(item))
+                val done = item
+                _fieldReports.setFor(id, store.updateFieldReports(id) { list -> list.filter { it.clientId != done.clientId } })
+                done.localPhotos.forEach { photos.delete(it) }
+            } catch (e: SessionEndedException) {
+                throw e
+            } catch (e: ApiException) {
+                if (e.offline || e.status !in 400..499 || e.status == 408 || e.status == 429) return false
+                val message = e.message ?: "O servidor recusou este registro."
+                val failed = item
+                try {
+                    _fieldReports.setFor(id, store.updateFieldReports(id) { list -> list.map { if (it.clientId == failed.clientId) failed.copy(error = message) else it } })
+                } catch (io: java.io.IOException) {
+                    return false
+                }
+            } catch (e: java.io.IOException) {
+                return false
+            }
+        }
+        FieldRules.pending(_fieldReports.value).isEmpty()
+    }
+
+    /** Quem está logado (os avisos ficam separados por pessoa). */
+    fun currentUserId(): String? = userId()
+
+    /**
+     * Avisos que o celular descobre sozinho, sem internet: rota esquecida aberta e veículo em uso sem checklist hoje.
+     * Só veículos que o celular conhece (senão não dá para saber se teve checklist).
+     */
+    suspend fun localAlerts(now: java.time.Instant, zone: java.time.ZoneId): List<LocalAlert> {
+        val id = userId() ?: return emptyList()
+        val legs = store.readRoutes(id)
+        val vehicles = store.readBootstrap(id)?.vehicles ?: emptyList()
+        val known = vehicles.map { it.id }.toSet()
+        val inspected = Rules.inspectedTodayIds(vehicles, store.readQueue(id), store.readHistory(id), sessions.current()?.user?.name, now, zone)
+        return listOfNotNull(NotifyRules.forgottenRoute(legs, now)) +
+            NotifyRules.missingChecklists(legs.filter { it.vehicleId in known }, inspected, now, zone)
+    }
+
+    /** Avisos de NC desde [since] e a hora do servidor (para a próxima consulta). Sem internet: ApiException. */
+    suspend fun serverAlerts(since: String?): AlertsResponse = api.alerts(since)
 
     /** Tira do celular um trecho que o servidor recusou (a pessoa leu o motivo). */
     suspend fun discardLeg(clientId: String) {

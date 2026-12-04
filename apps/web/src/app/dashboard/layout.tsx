@@ -32,7 +32,8 @@ import {
   Briefcase,
   Route,
   Layers,
-  Smartphone
+  Smartphone,
+  Fuel
 } from 'lucide-react';
 import { AppDownloadDialog } from '@/components/app-download';
 import { hardNavigate } from '@/lib/navigation';
@@ -54,6 +55,7 @@ const MENU_GROUPS = [
       { name: 'Como estou dirigindo', path: '/dashboard/driving', icon: Star },
       { name: 'Sugestões de melhoria', path: '/dashboard/suggestions', icon: Lightbulb },
       { name: 'Km por rota', path: '/dashboard/routes', icon: Route },
+      { name: 'Abastecimentos', path: '/dashboard/fuel', icon: Fuel },
     ]
   },
   {

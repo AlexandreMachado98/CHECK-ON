@@ -88,7 +88,7 @@ export function NcTreatmentDialog({ nc, onClose, onSaved }: { nc: NC | null; onC
   const hadPhoto = (detail?.actions ?? []).some((a) => a.photoUrls.length > 0);
   const needsPhoto = resolving && critical && !hadPhoto && photos.length === 0;
   const needsText = resolving && !text.trim();
-  const before = [current.answer?.photoUrl, ...(detail?.recurrences ?? []).map((r) => r.photoUrl)].filter((u): u is string => !!u);
+  const before = [current.answer?.photoUrl, ...(current.report?.photos ?? []).map((p) => p.photoUrl), ...(detail?.recurrences ?? []).map((r) => r.photoUrl)].filter((u): u is string => !!u);
 
   async function addPhotos(files: FileList | null) {
     if (!files?.length) return;
@@ -177,12 +177,24 @@ export function NcTreatmentDialog({ nc, onClose, onSaved }: { nc: NC | null; onC
               <dd className="text-slate-800">{current.answer.observations}</dd>
             </>
           )}
+          {current.report && (
+            <>
+              <dt className="text-slate-500">Relatada por</dt>
+              <dd className="text-slate-800">{current.report.driverName ?? 'Motorista'} no aplicativo, em {when(current.createdAt)}</dd>
+              {current.report.text && (
+                <>
+                  <dt className="text-slate-500">Relato</dt>
+                  <dd className="text-slate-800">{current.report.text}</dd>
+                </>
+              )}
+            </>
+          )}
         </dl>
 
         {/* Antes e depois */}
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Antes (inspeção)</p>
+            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{current.report ? 'Antes (relato do motorista)' : 'Antes (inspeção)'}</p>
             {before.length ? (
               <div className="flex flex-wrap gap-2">{before.map((src) => <Thumb key={src} src={src} alt="Foto do problema" />)}</div>
             ) : (

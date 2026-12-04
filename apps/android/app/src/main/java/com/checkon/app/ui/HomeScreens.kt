@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,8 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -183,9 +186,12 @@ fun HomeScreen(
     onResumeDraft: (vehicleId: String, templateId: String) -> Unit,
     onRoute: () -> Unit,
     onHistory: () -> Unit = {},
+    onDamage: () -> Unit = {},
+    onFuel: () -> Unit = {},
 ) {
     val session by vm.session.collectAsState()
     val routeLegs by vm.routes.collectAsState()
+    val fieldReports by vm.fieldReports.collectAsState()
     val bootstrap by vm.bootstrap.collectAsState()
     val queue by vm.queue.collectAsState()
     val history by vm.history.collectAsState()
@@ -274,6 +280,12 @@ fun HomeScreen(
             })
 
             RouteHomeCard(routeLegs, enabled = bootstrap != null, onClick = onRoute)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                SecondaryButton("Relatar avaria", icon = Icons.Filled.ReportProblem, onClick = onDamage, enabled = bootstrap != null, modifier = Modifier.weight(1f))
+                SecondaryButton("Abastecer", icon = Icons.Filled.LocalGasStation, onClick = onFuel, enabled = bootstrap != null, modifier = Modifier.weight(1f))
+            }
+            FieldReportsCard(vm, fieldReports)
 
             AppCard(onClick = onHistory) {
                 IconRow(Icons.Filled.History, Palette.Primary) {
@@ -519,3 +531,24 @@ private fun animatedLogoPainter(): androidx.compose.ui.graphics.painter.Painter 
     return androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter(image, atEnd)
 }
 
+
+/** Relatos de avaria e abastecimentos ainda no celular: aguardando envio ou recusados (com o motivo e o descarte). */
+@Composable
+private fun FieldReportsCard(vm: AppViewModel, items: List<com.checkon.app.data.FieldReport>) {
+    if (items.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    AppCard(accent = if (items.any { it.error != null }) Palette.Danger else Palette.Warning) {
+        Text("Avarias e abastecimentos", fontWeight = FontWeight.Bold, color = Palette.Text)
+        items.forEach { item ->
+            Column {
+                Text("${com.checkon.app.data.FieldRules.title(item)} · ${item.vehicleLabel}", color = Palette.Text)
+                if (item.error != null) {
+                    Text("Recusado: ${item.error}", color = Palette.Danger, fontSize = 13.sp)
+                    TextButton(onClick = { scope.launch { vm.discardFieldReport(item.clientId) } }) { Text("Descartar", color = Palette.Danger) }
+                } else {
+                    Muted("Guardado no celular: vai assim que houver internet.")
+                }
+            }
+        }
+    }
+}

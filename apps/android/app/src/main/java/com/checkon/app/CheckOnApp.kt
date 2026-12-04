@@ -23,5 +23,8 @@ class CheckOnApp : Application() {
         // Ex.: "Android 15 - samsung SM-A256E - app 1.0.0" (aparece no portal em "Enviada do aparelho").
         val device = Rules.asciiOnly("Android ${Build.VERSION.RELEASE} - ${Build.MANUFACTURER} ${Build.MODEL} - app ${BuildConfig.VERSION_NAME}")
         repository = Repository(sessions, Api(sessions, device), LocalStore(this), Photos(this))
+        // Avisos de hora em hora (rota esquecida, checklist pendente, NCs), mesmo com o app fechado.
+        com.checkon.app.sync.AlertsWorker.createChannel(this)
+        com.checkon.app.sync.AlertsWorker.schedule(this)
     }
 }

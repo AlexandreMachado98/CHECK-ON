@@ -118,10 +118,24 @@ class LocalStore(context: Context) {
         users.flatMap { user ->
             val queue = read(file(user, "outbox.json"), queueSerializer) ?: emptyList()
             val draft = read(file(user, "draft.json"), Draft.serializer())
+            val field = read(file(user, "field.json"), fieldSerializer) ?: emptyList()
             queue.flatMap { item -> item.payload.answers.mapNotNull { it.localPhoto } + listOfNotNull(item.payload.signatureLocal) } +
-                (draft?.answers?.values?.mapNotNull { it.localPhoto } ?: emptyList())
+                (draft?.answers?.values?.mapNotNull { it.localPhoto } ?: emptyList()) +
+                field.flatMap { it.localPhotos }
         }
     }
+
+    private val fieldSerializer = ListSerializer(FieldReport.serializer())
+    suspend fun readFieldReports(userId: String): List<FieldReport> = lock.withLock { read(file(userId, "field.json"), fieldSerializer) ?: emptyList() }
+
+    /** Fila de relatos de avaria e abastecimentos, com exclusividade (salvar e enviar não se atropelam). */
+    suspend fun updateFieldReports(userId: String, change: (List<FieldReport>) -> List<FieldReport>): List<FieldReport> =
+        lock.withLock {
+            val f = file(userId, "field.json")
+            val next = change(read(f, fieldSerializer) ?: emptyList())
+            write(f, fieldSerializer, next)
+            next
+        }
 
     private val routesSerializer = ListSerializer(RouteLeg.serializer())
     suspend fun readRoutes(userId: String): List<RouteLeg> = lock.withLock { read(file(userId, "routes.json"), routesSerializer) ?: emptyList() }

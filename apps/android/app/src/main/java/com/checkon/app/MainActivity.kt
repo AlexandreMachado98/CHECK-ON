@@ -43,7 +43,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.checkon.app.ui.AppViewModel
 import com.checkon.app.ui.CheckOnTheme
+import com.checkon.app.ui.DamageScreen
 import com.checkon.app.ui.DoneScreen
+import com.checkon.app.ui.FuelScreen
 import com.checkon.app.ui.HistoryDetailScreen
 import com.checkon.app.ui.HistoryScreen
 import com.checkon.app.ui.HomeScreen
@@ -98,11 +100,22 @@ private val TITLES = mapOf(
     "route" to "Rota",
     "history" to "Meu histórico",
     "history/{id}" to "Inspeção",
+    "damage" to "Relatar avaria",
+    "fuel" to "Abastecimento",
 )
 
 @Composable
 private fun AppNavigation(vm: AppViewModel) {
     val nav = rememberNavController()
+    // Android 13+: pede uma vez a permissão dos avisos (rota esquecida, checklist pendente, NCs). Negar não trava nada.
+    val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
@@ -138,7 +151,23 @@ private fun AppNavigation(vm: AppViewModel) {
                         onResumeDraft = { v, t -> nav.navigate("inspection/$v/$t") },
                         onRoute = { nav.navigate("route") },
                         onHistory = { nav.navigate("history") },
+                        onDamage = { nav.navigate("damage") },
+                        onFuel = { nav.navigate("fuel") },
                     )
+                }
+                composable("damage") {
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    DamageScreen(vm, onDone = {
+                        android.widget.Toast.makeText(context, "Relato guardado. O gestor recebe assim que houver internet.", android.widget.Toast.LENGTH_LONG).show()
+                        nav.popBackStack()
+                    })
+                }
+                composable("fuel") {
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    FuelScreen(vm, onDone = {
+                        android.widget.Toast.makeText(context, "Abastecimento registrado.", android.widget.Toast.LENGTH_LONG).show()
+                        nav.popBackStack()
+                    })
                 }
                 composable("history") { HistoryScreen(vm, onOpen = { nav.navigate("history/$it") }) }
                 composable("history/{id}") { back -> HistoryDetailScreen(vm, back.arguments?.getString("id") ?: "") }

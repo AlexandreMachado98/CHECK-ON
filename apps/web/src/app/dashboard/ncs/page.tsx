@@ -199,7 +199,7 @@ export default function NCsPage() {
                         <TableCell className="max-w-xs">
                           <p className="text-sm font-medium text-slate-800">
                             {item?.text ?? 'Item removido do modelo'}
-                            {nc.answer?.photoUrl && <Camera className="inline h-3.5 w-3.5 ml-1.5 text-sky-600" aria-label="Com foto" />}
+                            {!!(nc.answer?.photoUrl || nc.report?.photos.length) && <Camera className="inline h-3.5 w-3.5 ml-1.5 text-sky-600" aria-label="Com foto" />}
                           </p>
                           {/* Celular: veículo, gravidade e situação embaixo do item (as colunas ficam escondidas). */}
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:hidden">
@@ -212,10 +212,10 @@ export default function NCsPage() {
                             <NcSeverityBadge severity={nc.severity} />
                             <NcStatusBadge status={nc.status} />
                           </div>
-                          {(nc.answer?.observations || nc.notes) && (
+                          {(nc.answer?.observations || nc.report?.text || nc.notes) && (
                             <p className="mt-0.5 flex items-start text-xs text-slate-500">
                               <MessageSquare className="h-3.5 w-3.5 mr-1.5 mt-0.5 shrink-0 text-slate-500" />
-                              <span className="line-clamp-2">{nc.notes || nc.answer?.observations}</span>
+                              <span className="line-clamp-2">{nc.notes || nc.answer?.observations || nc.report?.text}</span>
                             </p>
                           )}
                         </TableCell>

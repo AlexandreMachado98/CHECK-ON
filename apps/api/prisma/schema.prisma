@@ -65,8 +65,9 @@ model Tenant {
   electromechanical  ElectromechanicalInspection[]
   emReleases         ElectromechanicalRelease[]
   routeLegs          RouteLeg[]
+  fuelRecords        FuelRecord[]
   workFronts         WorkFront[]
-  jobFunctions JobFunction[]
+  jobFunctions       JobFunction[]
 }
 
 // ---------------------------------------------------------
@@ -206,6 +207,7 @@ model Employee {
   units           EmployeeUnit[]
   drivingFeedback DrivingFeedback[]
   routeLegs       RouteLeg[]
+  fuelRecords     FuelRecord[]
 
   @@index([tenantId, isActive])
   @@index([tenantId, matricula])
@@ -365,6 +367,7 @@ model Vehicle {
   suggestions        Suggestion[]
   electromechanical  ElectromechanicalInspection[]
   routeLegs          RouteLeg[]
+  fuelRecords        FuelRecord[]
   emReleases         ElectromechanicalRelease[]
 
   @@unique([tenantId, plate])
@@ -524,15 +527,16 @@ model ChecklistAnswer {
 }
 
 model NonConformity {
-  id        String          @id @default(uuid())
+  id        String           @id @default(uuid())
   tenantId  String
-  tenant    Tenant          @relation("TenantToNC", fields: [tenantId], references: [id], onDelete: Cascade)
-  answerId  String          @unique
-  answer    ChecklistAnswer @relation("NcOrigin", fields: [answerId], references: [id], onDelete: Cascade)
+  tenant    Tenant           @relation("TenantToNC", fields: [tenantId], references: [id], onDelete: Cascade)
+  // Vazio na avaria relatada pelo motorista no app (não vem de uma resposta de inspeção).
+  answerId  String?          @unique
+  answer    ChecklistAnswer? @relation("NcOrigin", fields: [answerId], references: [id], onDelete: Cascade)
   vehicleId String?
-  vehicle   Vehicle?        @relation(fields: [vehicleId], references: [id])
+  vehicle   Vehicle?         @relation(fields: [vehicleId], references: [id])
   itemId    String?
-  item      TemplateItem?   @relation(fields: [itemId], references: [id])
+  item      TemplateItem?    @relation(fields: [itemId], references: [id])
 
   status           String    @default("OPEN") // OPEN, IN_PROGRESS, RESOLVED, CLOSED
   severity         String    @default("MEDIUM") // LOW, MEDIUM, HIGH, CRITICAL
@@ -544,9 +548,20 @@ model NonConformity {
   recurrences ChecklistAnswer[] @relation("NcRecurrence")
   actions     NcAction[]
 
+  // CHECKLIST (resposta de inspeção) ou RELATO (avaria relatada pelo motorista no app, a qualquer hora).
+  source          String   @default("CHECKLIST")
+  // Relato: UUID gerado no celular (o envio sem internet pode se repetir sem duplicar).
+  clientId        String?
+  reportCategory  String?
+  reportText      String?
+  reportPhotoUrls String[] @default([])
+  reportedById    String?
+  reportedByName  String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([tenantId, clientId])
   @@index([tenantId, vehicleId, itemId, status])
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
@@ -795,4 +810,33 @@ model WorkFront {
 
   @@unique([unitId, name])
   @@index([tenantId, unitId])
+}
+
+/// Abastecimento registrado pelo motorista no app: litros, valor e km do painel (com a foto do cupom).
+/// O consumo (km/l) sai da diferença de km entre dois abastecimentos do mesmo veículo.
+model FuelRecord {
+  id         String   @id @default(uuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vehicleId  String
+  vehicle    Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  driverId   String
+  driver     Employee @relation(fields: [driverId], references: [id])
+  // UUID gerado no celular (o envio sem internet pode se repetir sem duplicar).
+  clientId   String
+  odometerKm Int
+  liters     Float
+  totalCost  Float?
+  fuelType   String?
+  station    String?
+  // Tanque cheio: só entre dois tanques cheios o consumo é exato.
+  fullTank   Boolean  @default(true)
+  photoUrl   String?
+  filledAt   DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([tenantId, clientId])
+  @@index([tenantId, filledAt])
+  @@index([tenantId, vehicleId, filledAt])
 }

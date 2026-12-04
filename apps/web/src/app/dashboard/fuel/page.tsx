@@ -1,0 +1,209 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { format } from 'date-fns';
+import { Camera, Download, Fuel, Gauge, Receipt, Search } from 'lucide-react';
+import api from '@/lib/api';
+import { downloadCsv } from '@/lib/csv';
+import { localIsoToday } from '@/lib/electromechanical';
+import { matchesSearch } from '@/lib/search';
+import { apiErrorMessage } from '@/lib/types';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+
+const PERIODS = [
+  { key: '7d', label: 'Últimos 7 dias' },
+  { key: '30d', label: 'Últimos 30 dias' },
+  { key: '90d', label: 'Últimos 90 dias' },
+  { key: '12m', label: 'Últimos 12 meses' },
+  { key: 'custom', label: 'Escolher datas' },
+] as const;
+type PeriodKey = (typeof PERIODS)[number]['key'];
+
+const FUEL_LABEL: Record<string, string> = { DIESEL: 'Diesel', DIESEL_S10: 'Diesel S10', GASOLINA: 'Gasolina', ETANOL: 'Etanol', GNV: 'GNV', ARLA: 'Arla 32' };
+
+interface FuelVehicle { id: string; plate: string; prefix: string | null; model: string | null }
+interface FuelRecordRow {
+  id: string;
+  filledAt: string;
+  vehicle: FuelVehicle;
+  driver: { id: string; name: string };
+  odometerKm: number;
+  liters: number;
+  totalCost: number | null;
+  pricePerLiter: number | null;
+  fuelType: string | null;
+  station: string | null;
+  fullTank: boolean;
+  photoUrl: string | null;
+  kmDriven: number | null;
+  kmPerLiter: number | null;
+}
+interface FuelReport {
+  records: FuelRecordRow[];
+  vehicles: { vehicle: FuelVehicle; count: number; liters: number; totalCost: number; kmPerLiter: number | null }[];
+  totals: { count: number; liters: number; totalCost: number };
+}
+
+const num = (n: number, digits = 2) => n.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const money = (n: number | null) => (n == null ? '—' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+const vehicleLabel = (v: FuelVehicle) => (v.prefix ? `${v.plate} · ${v.prefix}` : v.plate);
+
+/** Abastecimentos registrados pelos motoristas no app: litros, valor, km do painel e o consumo (km/l). */
+export default function FuelPage() {
+  const [period, setPeriod] = useState<PeriodKey>('30d');
+  const [from, setFrom] = useState(() => `${localIsoToday().slice(0, 8)}01`);
+  const [to, setTo] = useState(() => localIsoToday());
+  const [report, setReport] = useState<FuelReport | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+
+  const datesOk = period !== 'custom' || (!!from && !!to && from <= to);
+
+  const load = useCallback(() => {
+    if (!datesOk) return Promise.resolve();
+    return api
+      .get<FuelReport>('/fuel-records', { params: period === 'custom' ? { from, to } : { period } })
+      .then((res) => {
+        setReport(res.data);
+        setError('');
+      })
+      .catch((err) => setError(apiErrorMessage(err, 'Não foi possível carregar os abastecimentos.')))
+      .finally(() => setLoading(false));
+  }, [period, from, to, datesOk]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const records = useMemo(
+    () => (report?.records ?? []).filter((r) => matchesSearch(search, r.vehicle.plate, r.vehicle.prefix, r.driver.name, r.station)),
+    [report, search],
+  );
+  const average = useMemo(() => {
+    const measured = (report?.vehicles ?? []).filter((v) => v.kmPerLiter != null);
+    return measured.length ? measured.reduce((sum, v) => sum + (v.kmPerLiter ?? 0), 0) / measured.length : null;
+  }, [report]);
+
+  function exportCsv() {
+    downloadCsv(`abastecimentos-${localIsoToday()}.csv`, [
+      ['Data', 'Veículo', 'Motorista', 'Km do painel', 'Litros', 'Valor (R$)', 'R$/litro', 'Combustível', 'Posto', 'Tanque cheio', 'Km rodados', 'Km/l'],
+      ...records.map((r) => [
+        format(new Date(r.filledAt), 'dd/MM/yyyy HH:mm'),
+        vehicleLabel(r.vehicle),
+        r.driver.name,
+        String(r.odometerKm),
+        num(r.liters),
+        r.totalCost == null ? '' : num(r.totalCost),
+        r.pricePerLiter == null ? '' : num(r.pricePerLiter),
+        r.fuelType ? FUEL_LABEL[r.fuelType] ?? r.fuelType : '',
+        r.station ?? '',
+        r.fullTank ? 'Sim' : 'Não',
+        r.kmDriven == null ? '' : String(r.kmDriven),
+        r.kmPerLiter == null ? '' : num(r.kmPerLiter),
+      ]),
+    ]);
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><Fuel className="h-6 w-6 text-emerald-700" aria-hidden="true" />Abastecimentos</h1>
+          <p className="text-sm text-slate-600">Registrados pelos motoristas no aplicativo, com a foto do cupom. O consumo (km/l) sai entre dois tanques cheios do mesmo veículo.</p>
+        </div>
+        <Button variant="outline" onClick={exportCsv} disabled={!records.length}>
+          <Download className="mr-2 h-4 w-4" aria-hidden="true" />Exportar CSV
+        </Button>
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <Select value={period} onValueChange={(v) => setPeriod(v as PeriodKey)}>
+          <SelectTrigger className="sm:w-52" aria-label="Período"><SelectValue /></SelectTrigger>
+          <SelectContent>{PERIODS.map((p) => <SelectItem key={p.key} value={p.key}>{p.label}</SelectItem>)}</SelectContent>
+        </Select>
+        {period === 'custom' && (
+          <div className="flex gap-2">
+            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="De" />
+            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Até" />
+          </div>
+        )}
+        <div className="relative sm:ml-auto sm:w-72">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+          <Input className="pl-8" placeholder="Placa, motorista ou posto" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+      </div>
+
+      {error && <p className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+      {!datesOk && <p className="text-sm text-amber-800">Escolha a data inicial e a final (a inicial antes da final).</p>}
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Card><CardContent className="flex items-center gap-3 p-4"><Fuel className="h-8 w-8 text-emerald-700" aria-hidden="true" /><div><p className="text-xs text-slate-500">Litros no período</p><p className="text-xl font-bold text-slate-900">{report ? num(report.totals.liters) : '—'}</p><p className="text-xs text-slate-500">{report?.totals.count ?? 0} {report?.totals.count === 1 ? 'abastecimento' : 'abastecimentos'}</p></div></CardContent></Card>
+        <Card><CardContent className="flex items-center gap-3 p-4"><Receipt className="h-8 w-8 text-sky-700" aria-hidden="true" /><div><p className="text-xs text-slate-500">Gasto no período</p><p className="text-xl font-bold text-slate-900">{report ? money(report.totals.totalCost) : '—'}</p><p className="text-xs text-slate-500">{report && report.totals.liters > 0 ? `${money(report.totals.totalCost / report.totals.liters)} por litro em média` : ' '}</p></div></CardContent></Card>
+        <Card><CardContent className="flex items-center gap-3 p-4"><Gauge className="h-8 w-8 text-amber-600" aria-hidden="true" /><div><p className="text-xs text-slate-500">Consumo médio da frota</p><p className="text-xl font-bold text-slate-900">{average != null ? `${num(average)} km/l` : '—'}</p><p className="text-xs text-slate-500">média dos veículos com consumo medido</p></div></CardContent></Card>
+      </div>
+
+      {!!report?.vehicles.length && (
+        <Card>
+          <CardContent className="p-0">
+            <h2 className="border-b px-4 py-3 text-sm font-semibold text-slate-800">Por veículo</h2>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader><TableRow><TableHead>Veículo</TableHead><TableHead className="text-right">Abastecimentos</TableHead><TableHead className="text-right">Litros</TableHead><TableHead className="text-right">Gasto</TableHead><TableHead className="text-right">Consumo</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {report.vehicles.map((v) => (
+                    <TableRow key={v.vehicle.id}>
+                      <TableCell className="font-medium">{vehicleLabel(v.vehicle)}{v.vehicle.model ? <span className="block text-xs text-slate-500">{v.vehicle.model}</span> : null}</TableCell>
+                      <TableCell className="text-right">{v.count}</TableCell>
+                      <TableCell className="text-right">{num(v.liters)}</TableCell>
+                      <TableCell className="text-right">{money(v.totalCost)}</TableCell>
+                      <TableCell className="text-right font-semibold">{v.kmPerLiter != null ? `${num(v.kmPerLiter)} km/l` : <span className="font-normal text-slate-400">precisa de 2 tanques cheios</span>}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardContent className="p-0">
+          <h2 className="border-b px-4 py-3 text-sm font-semibold text-slate-800">Abastecimentos</h2>
+          {loading ? (
+            <p className="p-6 text-sm text-slate-500">Carregando…</p>
+          ) : !records.length ? (
+            <p className="p-6 text-sm text-slate-500">Nenhum abastecimento no período. Os motoristas registram pelo aplicativo, em <strong>Abastecer</strong>.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Data</TableHead><TableHead>Veículo</TableHead><TableHead>Motorista</TableHead><TableHead className="text-right">Km</TableHead>
+                    <TableHead className="text-right">Litros</TableHead><TableHead className="text-right">Valor</TableHead><TableHead className="text-right">Km/l</TableHead><TableHead>Cupom</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {records.map((r) => (
+                    <TableRow key={r.id}>
+                      <TableCell className="whitespace-nowrap">{format(new Date(r.filledAt), 'dd/MM HH:mm')}</TableCell>
+                      <TableCell className="whitespace-nowrap font-medium">{vehicleLabel(r.vehicle)}</TableCell>
+                      <TableCell>{r.driver.name}{r.station ? <span className="block text-xs text-slate-500">{r.station}</span> : null}</TableCell>
+                      <TableCell className="text-right">{r.odometerKm.toLocaleString('pt-BR')}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap">{num(r.liters)}{r.fuelType ? <span className="block text-xs text-slate-500">{FUEL_LABEL[r.fuelType] ?? r.fuelType}{r.fullTank ? '' : ' · parcial'}</span> : !r.fullTank ? <span className="block text-xs text-slate-500">parcial</span> : null}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap">{money(r.totalCost)}{r.pricePerLiter != null ? <span className="block text-xs text-slate-500">{money(r.pricePerLiter)}/l</span> : null}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap">{r.kmPerLiter != null ? <>{num(r.kmPerLiter)}<span className="block text-xs text-slate-500">{r.kmDriven?.toLocaleString('pt-BR')} km</span></> : '—'}</TableCell>
+                      <TableCell>{r.photoUrl ? <a href={r.photoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-emerald-700 underline"><Camera className="h-4 w-4" aria-hidden="true" />Ver</a> : '—'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
