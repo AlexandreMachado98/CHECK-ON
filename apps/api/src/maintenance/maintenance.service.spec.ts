@@ -87,3 +87,26 @@ describe('Manutenção por km', () => {
     await expect(maintenance.createRecord({ vehicleId: 'a', title: 'Freio', performedAt: '2099-01-01', km: 60_000 }, { id: 'u' })).rejects.toThrow('futuro');
   });
 });
+
+describe('Manutenção para o app do motorista', () => {
+  it('cada veículo leva a pior situação e só os planos vencidos ou próximos', async () => {
+    const { maintenance } = service({
+      plans: [oil, tires],
+      last: [{ vehicleId: 'a', planId: 'oleo', km: 40_000, performedAt: new Date('2026-06-01') }],
+    });
+    const result = await maintenance.alertsForVehicles([
+      { id: 'a', mileage: 50_400, fleetId: 'f1' }, // óleo vencido (devia em 50.000)
+      { id: 'b', mileage: 59_300, fleetId: 'f1' }, // óleo próximo (faltam 700 km para 60.000)
+      { id: 'c', mileage: 55_000, fleetId: 'f1' }, // em dia
+    ]);
+    expect(result.get('a')).toEqual({ state: 'VENCIDA', items: [{ planName: 'Troca de óleo', state: 'VENCIDA', remainingKm: -400, dueKm: 50_000, remainingDays: null }] });
+    expect(result.get('b')).toMatchObject({ state: 'PROXIMA', items: [{ remainingKm: 700 }] });
+    expect(result.get('c')).toEqual({ state: 'EM_DIA', items: [] });
+  });
+
+  it('sem planos: nada para o app, sem consultar as manutenções feitas', async () => {
+    const { maintenance, prisma } = service({ plans: [] });
+    expect((await maintenance.alertsForVehicles([{ id: 'a', mileage: 1000, fleetId: 'f1' }])).size).toBe(0);
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+});

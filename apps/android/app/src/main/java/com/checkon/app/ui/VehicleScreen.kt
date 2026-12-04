@@ -105,6 +105,14 @@ fun VehicleScreen(vm: AppViewModel, vehicleId: String, onStart: (vehicleId: Stri
             Banner("Veículo bloqueado", "Este veículo tem problema crítico em aberto e não deve circular até ser liberado pelo gestor.", Tone.Danger)
         }
         emNotice?.let { Banner(it.title, it.text, if (it.level == Rules.EmLevel.Danger) Tone.Danger else Tone.Warning) }
+        // Manutenção vencida ou próxima (planos do portal): o motorista sabe antes de sair.
+        vehicle.maintenance?.items.orEmpty().forEach { item ->
+            Banner(
+                if (item.state == "VENCIDA") "Manutenção vencida" else "Manutenção próxima",
+                com.checkon.app.data.VehicleRules.maintenanceText(item),
+                if (item.state == "VENCIDA") Tone.Danger else Tone.Warning,
+            )
+        }
 
         SectionTitle("Escolha o checklist")
         if (templates.isEmpty()) Muted("Não há checklist ativo para o contrato deste veículo. Fale com o seu gestor.")
