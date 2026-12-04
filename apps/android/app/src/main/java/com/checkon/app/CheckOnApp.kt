@@ -24,7 +24,12 @@ class CheckOnApp : Application() {
         val device = Rules.asciiOnly("Android ${Build.VERSION.RELEASE} - ${Build.MANUFACTURER} ${Build.MODEL} - app ${BuildConfig.VERSION_NAME}")
         repository = Repository(sessions, Api(sessions, device), LocalStore(this), Photos(this))
         // Avisos de hora em hora (rota esquecida, checklist pendente, NCs), mesmo com o app fechado.
+        // Nos testes (Robolectric) o WorkManager não existe e getInstance lança IllegalStateException: o app segue sem avisos.
         com.checkon.app.sync.AlertsWorker.createChannel(this)
-        com.checkon.app.sync.AlertsWorker.schedule(this)
+        try {
+            com.checkon.app.sync.AlertsWorker.schedule(this)
+        } catch (e: IllegalStateException) {
+            android.util.Log.w("CheckOn", "Avisos não agendados: ${e.message}")
+        }
     }
 }
