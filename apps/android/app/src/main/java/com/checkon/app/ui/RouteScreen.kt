@@ -164,6 +164,7 @@ fun RouteScreen(
                     onPick = { picking = true },
                     pickedVehicle = vehicles.firstOrNull { it.id == (pickedId ?: last?.vehicleId) },
                     originInitial = legs.lastOrNull { it.kind == RouteRules.VOLTA }?.destinationName ?: "Garagem",
+                    openNcs = bootstrap?.openNcs ?: emptyList(),
                     onStart = { vehicle, front, origin, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front, origin = origin)) },
                 )
             }
@@ -176,6 +177,7 @@ fun RouteScreen(
                         onPick = { picking = true },
                         pickedVehicle = vehicles.firstOrNull { it.id == (pickedId ?: state.ida.vehicleId) },
                         originInitial = legs.lastOrNull { it.kind == RouteRules.VOLTA }?.destinationName ?: "Garagem",
+                        openNcs = bootstrap?.openNcs ?: emptyList(),
                         onStart = { vehicle, front, origin, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front, origin = origin)) },
                     )
                     SecondaryButton("Voltar para a volta", onClick = { newRoute = false })
@@ -318,9 +320,14 @@ private fun NewIdaForm(
     onPick: () -> Unit,
     /** Local de saída que já vem preenchido: o último local de chegada, ou Garagem. */
     originInitial: String,
+    /** NCs abertas (para a situação do veículo antes de sair). */
+    openNcs: List<com.checkon.app.data.OpenNc> = emptyList(),
     onStart: suspend (Vehicle, WorkFront?, String, String, Int) -> Unit,
 ) {
     var missingVehicle by remember { mutableStateOf(false) }
+    // Veículo bloqueado: o motorista marca que está ciente antes de iniciar (trocar de veículo desmarca).
+    var blockedAck by rememberSaveable(pickedVehicle?.id) { mutableStateOf(false) }
+    var missingAck by remember(pickedVehicle?.id) { mutableStateOf(false) }
     // Frentes de trabalho do contrato do veículo; a escolha vale para o veículo atual (trocar de veículo limpa).
     val available = pickedVehicle?.let { RouteRules.frontsFor(it, fronts) } ?: emptyList()
     var frontId by rememberSaveable(pickedVehicle?.id) { mutableStateOf<String?>(null) }
@@ -331,6 +338,9 @@ private fun NewIdaForm(
         Muted(pickedVehicle?.let { "${it.label}${if (it.description.isNotBlank()) " · ${it.description}" else ""}" } ?: if (vehicles.isEmpty()) "Os veículos ainda não foram baixados. Volte à tela inicial e atualize." else "Escolha o veículo da rota.")
         SecondaryButton(if (pickedVehicle == null) "Escolher veículo" else "Trocar veículo", onClick = onPick, enabled = vehicles.isNotEmpty())
         if (missingVehicle && pickedVehicle == null) Text("Escolha o veículo.", color = Palette.Danger, fontSize = 13.sp)
+    }
+    pickedVehicle?.let { vehicle ->
+        VehicleSituationCard(vehicle, openNcs, acknowledged = blockedAck, highlightAck = missingAck, onAcknowledge = { blockedAck = it; missingAck = false })
     }
     if (available.isNotEmpty()) {
         AppCard(accent = if (missingFront && chosenFront == null) Palette.Danger else if (chosenFront != null) Palette.Primary else null) {
@@ -366,7 +376,8 @@ private fun NewIdaForm(
         beforeSubmit = {
             missingVehicle = pickedVehicle == null
             missingFront = RouteRules.frontProblem(available, chosenFront) != null
-            pickedVehicle != null && !missingFront
+            missingAck = pickedVehicle != null && com.checkon.app.data.VehicleRules.blocked(pickedVehicle) && !blockedAck
+            pickedVehicle != null && !missingFront && !missingAck
         },
         onSubmit = { place, km, extra -> pickedVehicle?.let { onStart(it, chosenFront, extra, place, km) } },
     )

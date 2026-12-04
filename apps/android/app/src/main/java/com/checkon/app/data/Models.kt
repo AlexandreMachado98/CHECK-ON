@@ -90,6 +90,8 @@ data class Vehicle(
     val mileage: Int = 0,
     /** Laudo da inspeção eletromecânica (validade e liberação provisória); null: servidor antigo. */
     val electromechanical: EmStatus? = null,
+    /** Manutenção vencida ou próxima (planos do portal). Nulo: sem plano ou API antiga. */
+    val maintenance: VehicleMaintenance? = null,
 ) {
     val label: String get() = if (prefix.isNullOrBlank()) plate else "$plate · $prefix"
     val description: String get() = listOfNotNull(brand, model, year?.toString()).joinToString(" ")
@@ -432,3 +434,11 @@ data class AlertItem(val id: String, val kind: String, val ncId: String, val veh
 
 @Serializable
 data class AlertsResponse(val serverTime: String, val items: List<AlertItem> = emptyList())
+
+/** Plano de manutenção vencido ou próximo num veículo, como a API manda no pacote do app. */
+@Serializable
+data class MaintenanceItem(val planName: String, val state: String, val remainingKm: Int, val dueKm: Int, val remainingDays: Int? = null)
+
+/** Situação de manutenção do veículo: a pior entre os planos (VENCIDA, PROXIMA, SEM_KM, EM_DIA ou SEM_PLANO). */
+@Serializable
+data class VehicleMaintenance(val state: String = "SEM_PLANO", val items: List<MaintenanceItem> = emptyList())

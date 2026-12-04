@@ -225,7 +225,8 @@ class Repository(
         val known = vehicles.map { it.id }.toSet()
         val inspected = Rules.inspectedTodayIds(vehicles, store.readQueue(id), store.readHistory(id), sessions.current()?.user?.name, now, zone)
         return listOfNotNull(NotifyRules.forgottenRoute(legs, now)) +
-            NotifyRules.missingChecklists(legs.filter { it.vehicleId in known }, inspected, now, zone)
+            NotifyRules.missingChecklists(legs.filter { it.vehicleId in known }, inspected, now, zone) +
+            VehicleRules.maintenanceAlerts(vehicles, legs, now, zone)
     }
 
     /** Avisos de NC desde [since] e a hora do servidor (para a próxima consulta). Sem internet: ApiException. */

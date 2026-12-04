@@ -243,6 +243,7 @@ fun FuelScreen(vm: AppViewModel, onDone: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         message?.let { Banner("Atenção", it, Tone.Danger, onDismiss = { message = null }) }
         VehicleChoice(vehicles, vehicle, tried, onPick = { picking = true })
+        vehicle?.let { VehicleSituationCard(it, bootstrap?.openNcs ?: emptyList()) }
 
         AppCard {
             OutlinedTextField(

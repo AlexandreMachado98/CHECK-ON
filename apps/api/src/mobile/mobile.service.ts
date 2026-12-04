@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { DAMAGE_CATEGORIES, type DamageCategory } from './field-reports';
+import { MaintenanceService } from '../maintenance/maintenance.service';
 import { effectiveVehicleStatus, emStatus } from '../electromechanical/em-rules';
 
 /** NCs que ainda exigem atenção no veículo (as mesmas usadas na regra de reincidência). */
@@ -71,7 +72,11 @@ export function ncForApp<T extends { id: string; itemId: string | null; severity
  */
 @Injectable()
 export class MobileService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Opcional: sem ele (testes), os veículos vão sem a situação de manutenção.
+    @Optional() private readonly maintenance?: MaintenanceService,
+  ) {}
 
   /** Pacote que o app baixa com internet para conseguir operar offline. */
   async bootstrap() {
@@ -130,10 +135,18 @@ export class MobileService {
 
     // Última inspeção de cada veículo: o motorista vê se alguém já inspecionou hoje.
     const last = await this.lastInspections(vehicles.map((vehicle) => vehicle.id));
+    // Manutenção vencida ou próxima de cada veículo (o motorista vê antes de sair). Falha aqui não derruba o pacote.
+    const maintenance = this.maintenance
+      ? await this.maintenance.alertsForVehicles(vehicles.map((v) => ({ id: v.id, mileage: v.mileage, fleetId: v.fleet.id }))).catch(() => new Map())
+      : new Map();
     return {
       serverTime: new Date().toISOString(),
       templates,
-      vehicles: vehicles.map((vehicle) => ({ ...withEffectiveStatus(vehicle), lastInspection: last.get(vehicle.id) ?? null })),
+      vehicles: vehicles.map((vehicle) => ({
+        ...withEffectiveStatus(vehicle),
+        lastInspection: last.get(vehicle.id) ?? null,
+        maintenance: maintenance.get(vehicle.id) ?? null,
+      })),
       openNcs: openNcs.map(ncForApp),
       workFronts,
     };

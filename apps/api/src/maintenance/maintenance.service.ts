@@ -114,6 +114,30 @@ export class MaintenanceService {
     return { plans: plans.length, summary, vehicles: rows };
   }
 
+  /**
+   * Para o app: em cada veículo, a pior situação de manutenção e só os planos vencidos ou próximos (o motorista
+   * não precisa da lista inteira). Duas consultas para todos os veículos de uma vez.
+   */
+  async alertsForVehicles(vehicles: { id: string; mileage: number; fleetId: string }[], now = new Date()) {
+    const result = new Map<string, { state: VehicleMaintenanceState; items: { planName: string; state: string; remainingKm: number; dueKm: number; remainingDays: number | null }[] }>();
+    if (!vehicles.length) return result;
+    const plans = await this.activePlans();
+    if (!plans.length) return result;
+    const last = await this.lastDone(plans.map((p) => p.id));
+    for (const vehicle of vehicles) {
+      const statuses = plans
+        .filter((plan) => appliesTo(plan, vehicle))
+        .map((plan) => planStatus(plan, vehicle.mileage, last.get(key(vehicle.id, plan.id)) ?? null, now))
+        .sort(byUrgency);
+      const urgent = statuses.filter((s) => s.state === 'VENCIDA' || s.state === 'PROXIMA');
+      result.set(vehicle.id, {
+        state: worstState(statuses),
+        items: urgent.map((s) => ({ planName: s.planName, state: s.state, remainingKm: s.remainingKm, dueKm: s.dueKm, remainingDays: s.remainingDays })),
+      });
+    }
+    return result;
+  }
+
   /** Contagem para o painel: veículos com manutenção vencida e próxima. */
   async counts() {
     const { plans, summary } = await this.overview();
