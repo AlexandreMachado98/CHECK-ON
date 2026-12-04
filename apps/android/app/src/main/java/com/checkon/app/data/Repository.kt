@@ -33,6 +33,14 @@ class Repository(
 
     private fun userId(): String? = sessions.current()?.user?.id
 
+    /**
+     * Mostra na tela só se ainda é a mesma pessoa: um envio que termina depois de sair e outra pessoa entrar
+     * (celular compartilhado) grava no arquivo de quem enviou, mas não mistura os dados na tela de quem entrou.
+     */
+    private fun <T> MutableStateFlow<T>.setFor(id: String, value: T) {
+        if (userId() == id) this.value = value
+    }
+
     suspend fun login(companyCode: String, matricula: String): Session {
         val session = api.appLogin(companyCode, matricula)
         sessions.lastCompanyCode = companyCode
@@ -50,9 +58,9 @@ class Repository(
 
     suspend fun reloadQueue() {
         val id = userId() ?: return
-        _queue.value = store.readQueue(id)
-        _history.value = store.readHistory(id)
-        _routes.value = store.readRoutes(id)
+        _queue.setFor(id, store.readQueue(id))
+        _history.setFor(id, store.readHistory(id))
+        _routes.setFor(id, store.readRoutes(id))
     }
 
     suspend fun cachedBootstrap(): Bootstrap? = userId()?.let { store.readBootstrap(it) }
@@ -116,7 +124,7 @@ class Repository(
     suspend fun saveLeg(leg: RouteLeg): Boolean {
         val id = userId() ?: return true
         return try {
-            _routes.value = store.updateRoutes(id) { RouteRules.prune(RouteRules.upsert(it, leg)) }
+            _routes.setFor(id, store.updateRoutes(id) { RouteRules.prune(RouteRules.upsert(it, leg)) })
             true
         } catch (e: java.io.IOException) {
             false
@@ -127,7 +135,7 @@ class Repository(
     suspend fun changeRoutes(change: (List<RouteLeg>) -> List<RouteLeg>): Boolean {
         val id = userId() ?: return true
         return try {
-            _routes.value = store.updateRoutes(id) { RouteRules.prune(change(it)) }
+            _routes.setFor(id, store.updateRoutes(id) { RouteRules.prune(change(it)) })
             true
         } catch (e: java.io.IOException) {
             false
@@ -137,7 +145,7 @@ class Repository(
     /** Tira do celular um trecho que o servidor recusou (a pessoa leu o motivo). */
     suspend fun discardLeg(clientId: String) {
         val id = userId() ?: return
-        _routes.value = store.updateRoutes(id) { legs -> legs.filter { it.clientId != clientId } }
+        _routes.setFor(id, store.updateRoutes(id) { legs -> legs.filter { it.clientId != clientId } })
     }
 
     /**
@@ -153,9 +161,9 @@ class Repository(
         val id = userId() ?: return true
         val day = api.myDay()
         try {
-            _routes.value = store.updateRoutes(id) { RouteRules.prune(RouteRules.mergeFromServer(it, day.legs)) }
+            _routes.setFor(id, store.updateRoutes(id) { RouteRules.prune(RouteRules.mergeFromServer(it, day.legs)) })
             if (day.inspections.isNotEmpty()) {
-                _history.value = store.addHistory(
+                _history.setFor(id, store.addHistory(
                     id,
                     day.inspections.map {
                         SentInspection(
@@ -168,7 +176,7 @@ class Repository(
                             ncsOpened = it.ncsOpened,
                         )
                     },
-                )
+                ))
             }
         } catch (e: java.io.IOException) {
             return false
@@ -188,14 +196,14 @@ class Repository(
                 if (e.offline || e.status !in 400..499 || e.status == 408 || e.status == 429) return false
                 // O servidor recusou por dado inválido: guarda o motivo e segue com os outros trechos.
                 try {
-                    _routes.value = store.updateRoutes(id) { RouteRules.reject(it, leg.clientId, e.message ?: "O servidor recusou este destino.") }
+                    _routes.setFor(id, store.updateRoutes(id) { RouteRules.reject(it, leg.clientId, e.message ?: "O servidor recusou este destino.") })
                 } catch (io: java.io.IOException) {
                     return false
                 }
                 continue
             }
             try {
-                _routes.value = store.updateRoutes(id) { RouteRules.applyResults(it, payloads, results) }
+                _routes.setFor(id, store.updateRoutes(id) { RouteRules.applyResults(it, payloads, results) })
             } catch (e: java.io.IOException) {
                 return false // sem espaço para gravar o resultado: reenvia depois (a API não duplica)
             }
@@ -205,7 +213,7 @@ class Repository(
 
     suspend fun enqueue(item: QueuedInspection) {
         val id = userId() ?: return
-        _queue.value = store.updateQueue(id) { queue -> queue.filter { it.clientId != item.clientId } + item }
+        _queue.setFor(id, store.updateQueue(id) { queue -> queue.filter { it.clientId != item.clientId } + item })
         // Guarda as respostas (sem fotos) para reaproveitar numa troca de veículo. Sem espaço: só não guarda.
         try {
             store.saveLastAnswers(
@@ -241,13 +249,13 @@ class Repository(
     /** Tira da fila uma inspeção recusada pelo servidor (a pessoa leu o motivo e vai refazer). */
     suspend fun discard(clientId: String) {
         val id = userId() ?: return
-        _queue.value = store.updateQueue(id) { queue ->
+        _queue.setFor(id, store.updateQueue(id) { queue ->
             queue.firstOrNull { it.clientId == clientId }?.payload?.let { payload ->
                 payload.answers.forEach { photos.delete(it.localPhoto) }
                 photos.delete(payload.signatureLocal)
             }
             queue.filter { it.clientId != clientId }
-        }
+        })
     }
 
     /**
@@ -260,7 +268,7 @@ class Repository(
         val (draft, dropped) = Rules.draftFromRejected(item, template, java.util.UUID.randomUUID().toString(), java.time.Instant.now(), fileExists = { File(it).isFile })
         // Primeiro grava o rascunho; só depois tira da fila (se o app fechar no meio, nada se perde).
         store.saveDraft(id, draft)
-        _queue.value = store.updateQueue(id) { queue -> queue.filter { it.clientId != clientId } }
+        _queue.setFor(id, store.updateQueue(id) { queue -> queue.filter { it.clientId != clientId } })
         dropped.forEach { photos.delete(it) }
         return draft
     }
@@ -270,7 +278,7 @@ class Repository(
         val id = userId() ?: return null
         val snapshot = store.readQueue(id)
         if (snapshot.none { it.state == "PENDING" }) {
-            _queue.value = snapshot
+            _queue.setFor(id, snapshot)
             return SyncSummary(rejected = snapshot.size)
         }
         val snapshotIds = snapshot.map { it.clientId }.toSet()
@@ -281,10 +289,10 @@ class Repository(
                 postSync = { payloads -> api.sync(payloads) },
                 // Grava o resultado sem apagar o que foi salvo ou descartado durante o envio.
                 persist = { result ->
-                    _queue.value = store.updateQueue(id) { stored ->
+                    _queue.setFor(id, store.updateQueue(id) { stored ->
                         val storedIds = stored.map { it.clientId }.toSet()
                         result.filter { it.clientId in storedIds } + stored.filter { it.clientId !in snapshotIds }
-                    }
+                    })
                 },
                 onProgress = { _syncProgress.value = it },
                 fileExists = { File(it).isFile },
@@ -302,26 +310,25 @@ class Repository(
             if (summary.accepted.isNotEmpty()) {
                 // Histórico é só para consulta no celular: sem espaço, fica sem as últimas, mas o envio valeu.
                 try {
-                    _history.value = store.addHistory(id, summary.accepted)
+                    _history.setFor(id, store.addHistory(id, summary.accepted))
                 } catch (e: java.io.IOException) {
-                    _history.value = (summary.accepted + _history.value).distinctBy { it.clientId }
+                    _history.setFor(id, (summary.accepted + _history.value).distinctBy { it.clientId })
                 }
             }
             summary.photosToDelete.forEach { photos.delete(it) }
-            if (summary.sent > 0) cleanupPhotos(id)
+            if (summary.sent > 0) cleanupPhotos()
             _lastSync.value = summary
             return summary
         } finally {
             _syncing.value = false
             _syncProgress.value = null
-            _queue.value = store.readQueue(id)
+            _queue.setFor(id, store.readQueue(id))
         }
     }
 
-    private suspend fun cleanupPhotos(userId: String) {
-        val inUse = store.readQueue(userId).flatMap { item -> item.payload.answers.mapNotNull { it.localPhoto } + listOfNotNull(item.payload.signatureLocal) } +
-            (store.readDraft(userId)?.answers?.values?.mapNotNull { it.localPhoto } ?: emptyList())
-        photos.cleanOrphans(inUse)
+    /** Apaga as fotos que nenhuma pessoa deste celular usa mais (fila e rascunho de todos, não só de quem enviou). */
+    private suspend fun cleanupPhotos() {
+        photos.cleanOrphans(store.photosInUse())
     }
 }
 

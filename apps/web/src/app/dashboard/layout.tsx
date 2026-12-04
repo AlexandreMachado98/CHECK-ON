@@ -31,8 +31,10 @@ import {
   KeyRound,
   Briefcase,
   Route,
-  Layers
+  Layers,
+  Smartphone
 } from 'lucide-react';
+import { AppDownloadDialog } from '@/components/app-download';
 import { hardNavigate } from '@/lib/navigation';
 
 const MENU_GROUPS = [
@@ -85,6 +87,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const user = useStoredUser();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [appOpen, setAppOpen] = useState(false);
 
   // Sem sessão (ou guardada corrompida): volta ao login. Lê direto do navegador, porque na
   // hidratação o useStoredUser ainda é null.
@@ -249,6 +252,14 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             {user.tenantName && <p className="text-[11px] text-slate-400 truncate">{user.tenantName}</p>}
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => setAppOpen(true)}
+          className="mb-1 flex h-9 w-full items-center rounded-md px-4 text-xs text-slate-400 hover:bg-slate-900 hover:text-white"
+        >
+          <Smartphone className="mr-2 h-4 w-4" />
+          Baixar o app (APK)
+        </button>
         <Link
           href="/dashboard/conta"
           className="mb-1 flex h-9 w-full items-center rounded-md px-4 text-xs text-slate-400 hover:bg-slate-900 hover:text-white"
@@ -353,6 +364,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         </main>
 
       </div>
+      {appOpen && <AppDownloadDialog onClose={() => setAppOpen(false)} />}
     </div>
   );
 }
