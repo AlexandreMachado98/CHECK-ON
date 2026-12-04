@@ -305,14 +305,16 @@ export class EmployeeService {
    */
   async remove(id: string) {
     const employee = await this.findOne(id);
-    const [inspections, trips] = await Promise.all([
+    const [inspections, trips, fuel] = await Promise.all([
       this.prisma.checklist.count({ where: { driverId: id } }),
       this.prisma.routeLeg.count({ where: { driverId: id } }),
+      this.prisma.fuelRecord.count({ where: { driverId: id } }),
     ]);
-    if (inspections > 0 || trips > 0) {
+    if (inspections > 0 || trips > 0 || fuel > 0) {
       const parts = [
         inspections > 0 ? `${inspections} ${inspections === 1 ? 'inspeção' : 'inspeções'}` : '',
         trips > 0 ? `${trips} ${trips === 1 ? 'destino de rota' : 'destinos de rota'}` : '',
+        fuel > 0 ? `${fuel} ${fuel === 1 ? 'abastecimento' : 'abastecimentos'}` : '',
       ].filter(Boolean);
       throw new ConflictException(
         `${employee.name} tem ${parts.join(' e ')} no histórico. Inative o colaborador para manter o histórico, ou exclua antes essas inspeções e viagens (se forem de teste).`,

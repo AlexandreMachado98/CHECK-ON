@@ -310,6 +310,7 @@ export class MasterService {
       await tx.nonConformity.deleteMany({ where: { tenantId: id } });
       await tx.checklistAnswer.deleteMany({ where: { tenantId: id } });
       await tx.checklist.deleteMany({ where: { tenantId: id } });
+      await tx.fuelRecord.deleteMany({ where: { tenantId: id } });
       await tx.tenant.delete({ where: { id } });
     });
     this.sessionCache.invalidateTenant(id);

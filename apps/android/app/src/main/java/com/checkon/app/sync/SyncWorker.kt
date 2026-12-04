@@ -39,7 +39,17 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         } catch (e: Exception) {
             false
         }
-        return if (summary.offline || summary.pending > 0 || !routesDone) Result.retry() else Result.success()
+        // Relatos de avaria e abastecimentos: mesmo caminho.
+        val fieldDone = try {
+            repository.syncFieldReports()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: SessionEndedException) {
+            true
+        } catch (e: Exception) {
+            false
+        }
+        return if (summary.offline || summary.pending > 0 || !routesDone || !fieldDone) Result.retry() else Result.success()
     }
 
     companion object {

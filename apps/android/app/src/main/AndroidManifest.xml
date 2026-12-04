@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Avisos no celular (Android 13+ pede ao motorista). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Atualizador dentro do app: abre o instalador do Android com a versão nova (o motorista confirma). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Android 12+: o app atualiza a si mesmo sem pedir confirmação (quando foi ele quem instalou a versão atual). -->

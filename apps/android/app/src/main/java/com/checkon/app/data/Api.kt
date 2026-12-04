@@ -111,6 +111,22 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         return parse(RouteSyncResponse.serializer(), text).results
     }
 
+    /** Avisos de NC desde [since] (ISO). Sem [since], só a hora do servidor (para começar a contar). */
+    suspend fun alerts(since: String?): AlertsResponse =
+        parse(AlertsResponse.serializer(), authorized { it.url("$baseUrl/mobile/alerts" + (since?.let { s -> "?since=" + java.net.URLEncoder.encode(s, "UTF-8") } ?: "")).get() })
+
+    /** Relato de avaria (abre NC). A API grava pelo clientId: reenviar não duplica. */
+    suspend fun damageReport(payload: DamageReportPayload): FieldReportResult {
+        val body = AppJson.encodeToString(DamageReportPayload.serializer(), payload)
+        return parse(FieldReportResult.serializer(), authorized { it.url("$baseUrl/mobile/damage-reports").post(body.toRequestBody(json)) })
+    }
+
+    /** Abastecimento. A API grava pelo clientId: reenviar não duplica. */
+    suspend fun fuelRecord(payload: FuelRecordPayload): FieldReportResult {
+        val body = AppJson.encodeToString(FuelRecordPayload.serializer(), payload)
+        return parse(FieldReportResult.serializer(), authorized { it.url("$baseUrl/mobile/fuel-records").post(body.toRequestBody(json)) })
+    }
+
     suspend fun sync(payloads: List<SubmitPayload>): List<SyncResult> {
         val body = AppJson.encodeToString(SyncRequest.serializer(), SyncRequest(payloads))
         val text = authorized { it.url("$baseUrl/checklists/sync").post(body.toRequestBody(json)) }

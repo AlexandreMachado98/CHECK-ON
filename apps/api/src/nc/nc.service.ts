@@ -6,6 +6,7 @@ import { resolutionError } from './nc-rules';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateNcDto } from './dto/update-nc.dto';
 import { itemAsAnswered, withAnsweredItem } from '../checklist/answer-snapshot';
+import { DAMAGE_CATEGORIES, type DamageCategory } from '../mobile/field-reports';
 import { ACTIVE_NC_STATUSES, canTransitionNc, vehicleStatusFromActiveNcs } from '../checklist/checklist-rules';
 import { NcPageQueryDto, pageArgs } from '../common/pagination';
 import { autoBlockCriticalNc } from '../company/company-settings';
@@ -45,6 +46,25 @@ const NC_LIST_INCLUDE = {
     },
   },
 } satisfies Prisma.NonConformityInclude;
+
+/**
+ * Avaria relatada pelo motorista no app (sem inspeção): o "item" vira o tipo da avaria e o relato vem junto, com as
+ * fotos no formato { photoUrl } (a API troca pelo endereço que o portal consegue abrir).
+ */
+export function withReport<T extends { source?: string | null; severity: string; reportCategory?: string | null; reportText?: string | null; reportPhotoUrls?: string[] | null; reportedByName?: string | null; item?: unknown }>(nc: T) {
+  if (nc.source !== 'RELATO') return { ...nc, report: null };
+  const category = DAMAGE_CATEGORIES[nc.reportCategory as DamageCategory] ?? 'Avaria';
+  return {
+    ...nc,
+    item: nc.item ?? { id: null, text: `Avaria relatada: ${category}`, type: 'RELATO', isCritical: nc.severity === 'CRITICAL' },
+    report: {
+      category,
+      text: nc.reportText ?? null,
+      driverName: nc.reportedByName ?? null,
+      photos: (nc.reportPhotoUrls ?? []).map((photoUrl) => ({ photoUrl })),
+    },
+  };
+}
 
 /** Da mais grave para a menos grave. */
 const SEVERITY_ORDER = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const;
@@ -93,12 +113,12 @@ export class NcService {
       },
     });
     if (!nc) throw new NotFoundException('NC não encontrada');
-    return {
+    return withReport({
       ...nc,
       _count: { recurrences: nc.recurrences.length },
       item: itemAsAnswered(nc.item, nc.answer),
       answer: nc.answer ? withAnsweredItem(nc.answer) : nc.answer,
-    };
+    });
   }
 
   /** Foto da tratativa: guardada na pasta de fotos da empresa (sai junto se a empresa for excluída). */
@@ -207,11 +227,13 @@ export class NcService {
       this.prisma.nonConformity.count({ where: { ...active, occurrences: { gt: 1 } } }),
     ]);
     return {
-      items: (await this.withRecurrenceCount(ncs)).map((nc) => ({
-        ...nc,
-        item: itemAsAnswered(nc.item, nc.answer),
-        answer: nc.answer ? withAnsweredItem(nc.answer) : nc.answer,
-      })),
+      items: (await this.withRecurrenceCount(ncs)).map((nc) =>
+        withReport({
+          ...nc,
+          item: itemAsAnswered(nc.item, nc.answer),
+          answer: nc.answer ? withAnsweredItem(nc.answer) : nc.answer,
+        }),
+      ),
       total,
       page,
       pageSize,
@@ -268,7 +290,9 @@ export class NcService {
           OR ${plain('i."text"')} LIKE ${pattern}
           OR ${plain('a."itemText"')} LIKE ${pattern}
           OR ${plain('e."name"')} LIKE ${pattern}
-          OR ${plain('n."notes"')} LIKE ${pattern})
+          OR ${plain('n."notes"')} LIKE ${pattern}
+          OR ${plain('n."reportText"')} LIKE ${pattern}
+          OR ${plain('n."reportedByName"')} LIKE ${pattern})
       LIMIT ${SEARCH_LIMIT}`;
     return rows.map((row) => row.id);
   }

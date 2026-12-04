@@ -37,6 +37,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val syncProgress = repository.syncProgress
     val lastSync = repository.lastSync
     /** Destinos da rota na tela (sem as viagens descartadas, que só esperam o envio para sumir do servidor). */
+    val fieldReports = repository.fieldReports
     val routes: StateFlow<List<com.checkon.app.data.RouteLeg>> = repository.routes
         .map(RouteRules::visible)
         .stateIn(viewModelScope, SharingStarted.Eagerly, RouteRules.visible(repository.routes.value))
@@ -202,6 +203,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 // Os trechos da rota sobem o km do veículo: com algum enviado, atualiza o km mostrado.
                 val hadRoutes = repository.routes.value.any { !it.synced && it.error == null }
                 if (repository.syncRoutes() && hadRoutes) refreshBootstrap()
+                // Avaria (pode bloquear o veículo) e abastecimento (sobe o km): com algum enviado, atualiza os dados.
+                val hadField = repository.fieldReports.value.any { it.error == null }
+                if (repository.syncFieldReports() && hadField) refreshBootstrap()
             } catch (e: ApiException) {
                 handle(e)
             }
@@ -239,6 +243,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val saved = repository.changeRoutes { RouteRules.applyEdit(it, clientId, place, startKm, endKm, front) }
         if (saved) syncNow()
         return saved
+    }
+
+    /** Guarda o relato de avaria ou o abastecimento e tenta enviar. Devolve false se o celular está sem espaço. */
+    suspend fun addFieldReport(item: com.checkon.app.data.FieldReport): Boolean {
+        val saved = repository.addFieldReport(item)
+        if (saved) syncNow()
+        return saved
+    }
+
+    suspend fun discardFieldReport(clientId: String): Boolean = try {
+        repository.discardFieldReport(clientId)
+        true
+    } catch (e: java.io.IOException) {
+        false
     }
 
     /** Apaga o destino recusado. Devolve false se o celular está sem espaço (a tela avisa em vez de fechar o app). */

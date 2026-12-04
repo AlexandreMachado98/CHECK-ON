@@ -293,9 +293,14 @@ export interface NC {
   lastOccurrenceAt?: string | null;
   createdAt: string;
   resolvedAt?: string | null;
-  answerId: string;
+  /** Vazio na avaria relatada pelo motorista no app. */
+  answerId?: string | null;
   vehicleId?: string | null;
   itemId?: string | null;
+  /** CHECKLIST (inspeção) ou RELATO (avaria relatada no app). */
+  source?: 'CHECKLIST' | 'RELATO';
+  /** Avaria relatada no app: tipo, descrição, quem relatou e as fotos. */
+  report?: { category: string; text: string | null; driverName: string | null; photos: { photoUrl: string }[] } | null;
   vehicle?: Vehicle | null;
   item?: TemplateItem | null;
   answer?: ChecklistAnswer & {

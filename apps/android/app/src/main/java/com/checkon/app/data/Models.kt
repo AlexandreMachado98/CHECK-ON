@@ -367,3 +367,68 @@ data class MyInspectionDetail(
     val items: List<MyInspectionItem> = emptyList(),
 )
 
+
+/**
+ * Relato de avaria ou abastecimento feito no app, guardado no celular até ser enviado (funciona sem internet).
+ * [kind]: AVARIA ou ABASTECIMENTO. As fotos ficam na área privada do app até subirem ([uploaded]: foto local -> endereço).
+ */
+@Serializable
+data class FieldReport(
+    val clientId: String,
+    val kind: String,
+    val vehicleId: String,
+    val vehicleLabel: String,
+    /** Quando foi feito (ISO, UTC). */
+    val createdAt: String,
+    // Avaria
+    val category: String? = null,
+    val description: String? = null,
+    val canRun: Boolean? = null,
+    // Abastecimento
+    val odometerKm: Int? = null,
+    val liters: Double? = null,
+    val totalCost: Double? = null,
+    val fuelType: String? = null,
+    val station: String? = null,
+    val fullTank: Boolean = true,
+    val localPhotos: List<String> = emptyList(),
+    val uploaded: Map<String, String> = emptyMap(),
+    /** Motivo da recusa do servidor (dado inválido): não reenvia; a pessoa lê e descarta. */
+    val error: String? = null,
+)
+
+@Serializable
+data class DamageReportPayload(
+    val clientId: String,
+    val vehicleId: String,
+    val category: String,
+    val description: String,
+    val canRun: Boolean,
+    val photoUrls: List<String>,
+    val reportedAt: String,
+)
+
+@Serializable
+data class FuelRecordPayload(
+    val clientId: String,
+    val vehicleId: String,
+    val odometerKm: Int,
+    val liters: Double,
+    val totalCost: Double? = null,
+    val fuelType: String? = null,
+    val station: String? = null,
+    val fullTank: Boolean = true,
+    val photoUrl: String? = null,
+    val filledAt: String,
+)
+
+/** CREATED ou DUPLICATE (o servidor já tinha). */
+@Serializable
+data class FieldReportResult(val status: String, val clientId: String)
+
+/** Aviso de NC (aberta ou resolvida) num veículo que o motorista usa, como a API devolve em /mobile/alerts. */
+@Serializable
+data class AlertItem(val id: String, val kind: String, val ncId: String, val vehicleLabel: String, val text: String, val severity: String, val at: String)
+
+@Serializable
+data class AlertsResponse(val serverTime: String, val items: List<AlertItem> = emptyList())

@@ -18,6 +18,7 @@ function service(row: typeof base) {
     checklist: { count: vi.fn().mockResolvedValue(0), deleteMany: vi.fn() },
     nonConformity: { count: vi.fn().mockResolvedValue(0), deleteMany: vi.fn() },
     checklistAnswer: { count: vi.fn().mockResolvedValue(0), findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn() },
+    fuelRecord: { deleteMany: vi.fn() },
     $transaction: vi.fn(async (arg: unknown) => (typeof arg === 'function' ? (arg as (tx: unknown) => unknown)(prisma) : arg)),
   };
   const sessionCache = { invalidateTenant: vi.fn(), invalidateUser: vi.fn() };

@@ -15,6 +15,7 @@ function build({ inspections = 0, trips = 0, role = 'MOTORISTA' as string | null
     employee: { findUnique: vi.fn().mockResolvedValue({ id: 'e1', name: 'Ana', photoUrl: 'foto.jpg' }) },
     checklist: { count: vi.fn().mockResolvedValue(inspections) },
     routeLeg: { count: vi.fn().mockResolvedValue(trips) },
+    fuelRecord: { count: vi.fn().mockResolvedValue(0) },
     $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
   };
   const storage = { deleteFile: vi.fn().mockResolvedValue(undefined) };

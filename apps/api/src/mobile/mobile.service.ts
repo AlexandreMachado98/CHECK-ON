@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { DAMAGE_CATEGORIES, type DamageCategory } from './field-reports';
 import { effectiveVehicleStatus, emStatus } from '../electromechanical/em-rules';
 
 /** NCs que ainda exigem atenção no veículo (as mesmas usadas na regra de reincidência). */
@@ -43,7 +44,26 @@ const NC_SELECT = {
   lastOccurrenceAt: true,
   createdAt: true,
   item: { select: { text: true, isCritical: true } },
+  source: true,
+  reportCategory: true,
+  reportText: true,
 } as const;
+
+/**
+ * NC como o app recebe. A avaria relatada no app não tem item de checklist: o app (inclusive as versões antigas)
+ * espera itemId e item, então vão um id que não casa com nenhum item e o tipo da avaria como texto.
+ */
+export function ncForApp<T extends { id: string; itemId: string | null; severity: string; notes: string | null; item: { text: string; isCritical: boolean } | null; source: string; reportCategory: string | null; reportText: string | null }>(nc: T) {
+  const { source, reportCategory, reportText, ...rest } = nc;
+  if (source !== 'RELATO') return rest;
+  const category = DAMAGE_CATEGORIES[reportCategory as DamageCategory] ?? 'Avaria';
+  return {
+    ...rest,
+    itemId: rest.itemId ?? `relato-${nc.id}`,
+    item: rest.item ?? { text: `Avaria relatada: ${category}`, isCritical: nc.severity === 'CRITICAL' },
+    notes: rest.notes ?? reportText,
+  };
+}
 
 /**
  * Leitura de dados para o app operacional.
@@ -114,7 +134,7 @@ export class MobileService {
       serverTime: new Date().toISOString(),
       templates,
       vehicles: vehicles.map((vehicle) => ({ ...withEffectiveStatus(vehicle), lastInspection: last.get(vehicle.id) ?? null })),
-      openNcs,
+      openNcs: openNcs.map(ncForApp),
       workFronts,
     };
   }
@@ -165,11 +185,12 @@ export class MobileService {
     return this.activeNcs(vehicle.id);
   }
 
-  private activeNcs(vehicleId: string) {
-    return this.prisma.nonConformity.findMany({
+  private async activeNcs(vehicleId: string) {
+    const ncs = await this.prisma.nonConformity.findMany({
       where: { vehicleId, status: { in: ACTIVE_NC_STATUSES } },
       orderBy: { createdAt: 'desc' },
       select: NC_SELECT,
     });
+    return ncs.map(ncForApp);
   }
 }

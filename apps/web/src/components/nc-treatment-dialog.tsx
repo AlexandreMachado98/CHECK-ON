@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
-import { ArrowRight, Camera, ImagePlus, Loader2, X } from 'lucide-react';
+import { ArrowRight, Camera, CircleDot, ImagePlus, Loader2, Repeat, ShieldAlert, Smartphone, Truck, UserRound, X, type LucideIcon } from 'lucide-react';
 import api from '@/lib/api';
 import { shrinkImage } from '@/lib/image';
 import { apiErrorMessage, type NC, type NCStatus } from '@/lib/types';
@@ -32,7 +32,7 @@ function Thumb({ src, alt, onRemove }: { src: string; alt: string; onRemove?: ()
         </div>
       ) : (
         <a href={src} target="_blank" rel="noreferrer" title="Abrir foto em tamanho real">
-          <img src={photoAtWidth(src, 320)} alt={alt} loading="lazy" decoding="async" onError={() => setBroken(true)} className="h-24 w-24 rounded-md border border-slate-200 object-cover" />
+          <img src={photoAtWidth(src, 320)} alt={alt} loading="lazy" decoding="async" onError={() => setBroken(true)} className="h-24 w-24 rounded-lg border border-slate-200 object-cover transition hover:opacity-90 hover:ring-2 hover:ring-emerald-600/40" />
         </a>
       )}
       {onRemove && (
@@ -45,6 +45,39 @@ function Thumb({ src, alt, onRemove }: { src: string; alt: string; onRemove?: ()
           <X className="h-3 w-3" />
         </button>
       )}
+    </div>
+  );
+}
+
+/** Bloco do resumo: rótulo pequeno com ícone e o valor embaixo. */
+function Fact({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+      <p className="mb-1 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-500">
+        <Icon className="h-3.5 w-3.5" aria-hidden="true" />{label}
+      </p>
+      <div className="flex items-center text-sm">{children}</div>
+    </div>
+  );
+}
+
+/** Quadro de fotos (antes ou depois), com a faixa de cor no topo. */
+function PhotoPanel({ title, subtitle, tone, photos, empty, alt }: { title: string; subtitle: string; tone: 'rose' | 'emerald'; photos: string[]; empty: string; alt: string }) {
+  const bar = tone === 'rose' ? 'bg-rose-500' : 'bg-emerald-600';
+  return (
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className={`h-1 ${bar}`} aria-hidden="true" />
+      <div className="p-3">
+        <p className="text-sm font-semibold text-slate-900">{title}</p>
+        <p className="mb-2 text-xs text-slate-500">{subtitle}</p>
+        {photos.length ? (
+          <div className="flex flex-wrap gap-2">{photos.map((src) => <Thumb key={src} src={src} alt={alt} />)}</div>
+        ) : (
+          <div className="flex h-16 items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 bg-slate-50 text-xs text-slate-500">
+            <Camera className="h-4 w-4" aria-hidden="true" />{empty}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -88,7 +121,7 @@ export function NcTreatmentDialog({ nc, onClose, onSaved }: { nc: NC | null; onC
   const hadPhoto = (detail?.actions ?? []).some((a) => a.photoUrls.length > 0);
   const needsPhoto = resolving && critical && !hadPhoto && photos.length === 0;
   const needsText = resolving && !text.trim();
-  const before = [current.answer?.photoUrl, ...(detail?.recurrences ?? []).map((r) => r.photoUrl)].filter((u): u is string => !!u);
+  const before = [current.answer?.photoUrl, ...(current.report?.photos ?? []).map((p) => p.photoUrl), ...(detail?.recurrences ?? []).map((r) => r.photoUrl)].filter((u): u is string => !!u);
 
   async function addPhotos(files: FileList | null) {
     if (!files?.length) return;
@@ -141,12 +174,25 @@ export function NcTreatmentDialog({ nc, onClose, onSaved }: { nc: NC | null; onC
 
   const item = current.item ?? current.answer?.item;
   const vehicle = current.vehicle ?? current.answer?.checklist?.vehicle;
+  const openedBy = current.report?.driverName ?? current.answer?.checklist?.driver?.name ?? null;
+  const story = current.report?.text ?? current.answer?.observations ?? null;
+  const after = (detail?.actions ?? []).flatMap((a) => a.photoUrls);
+  const statusInfo = NC_STATUS[current.status];
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Tratativa da NC #{current.id.substring(0, 6).toUpperCase()}</DialogTitle>
+      <DialogContent className="sm:max-w-3xl">
+        <DialogHeader className="gap-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500">
+            <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] tracking-wide text-slate-600">NC #{current.id.substring(0, 6).toUpperCase()}</span>
+            <span>Aberta em {when(current.createdAt)}</span>
+            {current.report && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-sky-700 ring-1 ring-sky-200">
+                <Smartphone className="h-3 w-3" aria-hidden="true" />Relato do motorista
+              </span>
+            )}
+          </div>
+          <DialogTitle className="text-xl">{item?.text ?? 'Não conformidade'}</DialogTitle>
           <DialogDescription>
             {closed
               ? 'Esta NC foi encerrada e não pode mais ser alterada.'
@@ -154,82 +200,78 @@ export function NcTreatmentDialog({ nc, onClose, onSaved }: { nc: NC | null; onC
           </DialogDescription>
         </DialogHeader>
 
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-md border bg-slate-50 p-3 text-xs">
-          <dt className="text-slate-500">Item</dt>
-          <dd className="font-semibold text-slate-800">{item?.text ?? '—'}</dd>
-          <dt className="text-slate-500">Veículo</dt>
-          <dd className="font-semibold text-slate-800">{vehicle?.plate ?? '—'}</dd>
-          <dt className="text-slate-500">Severidade</dt>
-          <dd><NcSeverityBadge severity={current.severity} /></dd>
-          <dt className="text-slate-500">Situação</dt>
-          <dd className="text-slate-800">{NC_STATUS[current.status]?.label ?? current.status}</dd>
-          <dt className="text-slate-500">Ocorrências</dt>
-          <dd className="text-slate-800">{current.occurrences}{current.occurrences > 1 ? ' (apontada de novo em inspeções seguintes)' : ''}</dd>
-          {current.answer?.checklist?.driver && (
-            <>
-              <dt className="text-slate-500">Aberta por</dt>
-              <dd className="text-slate-800">{current.answer.checklist.driver.name} em {when(current.createdAt)}</dd>
-            </>
-          )}
-          {current.answer?.observations && (
-            <>
-              <dt className="text-slate-500">Relato</dt>
-              <dd className="text-slate-800">{current.answer.observations}</dd>
-            </>
-          )}
-        </dl>
+        {/* Resumo em blocos */}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <Fact icon={Truck} label="Veículo"><span className="font-semibold text-slate-900">{vehicle?.plate ?? '—'}</span></Fact>
+          <Fact icon={ShieldAlert} label="Severidade"><NcSeverityBadge severity={current.severity} /></Fact>
+          <Fact icon={CircleDot} label="Situação">
+            <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${statusInfo?.className ?? ''}`}>{statusInfo?.label ?? current.status}</span>
+          </Fact>
+          <Fact icon={Repeat} label="Ocorrências">
+            <span className="font-semibold text-slate-900">{current.occurrences}</span>
+            {current.occurrences > 1 && <span className="ml-1 text-xs text-slate-500">reincidente</span>}
+          </Fact>
+        </div>
+
+        {(story || openedBy) && (
+          <figure className="relative rounded-xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white p-4 pl-5">
+            <span className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-emerald-600/70" aria-hidden="true" />
+            {story ? (
+              <blockquote className="text-[15px] leading-relaxed text-slate-800">{story}</blockquote>
+            ) : (
+              <p className="text-sm text-slate-500">Sem descrição do problema.</p>
+            )}
+            {openedBy && (
+              <figcaption className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
+                <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
+                {openedBy} · {current.report ? 'pelo aplicativo' : 'na inspeção'} · {when(current.createdAt)}
+              </figcaption>
+            )}
+          </figure>
+        )}
 
         {/* Antes e depois */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Antes (inspeção)</p>
-            {before.length ? (
-              <div className="flex flex-wrap gap-2">{before.map((src) => <Thumb key={src} src={src} alt="Foto do problema" />)}</div>
-            ) : (
-              <p className="text-xs text-slate-500">Sem foto do problema.</p>
-            )}
-          </div>
-          <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Depois (tratativa)</p>
-            {(detail?.actions ?? []).some((a) => a.photoUrls.length) ? (
-              <div className="flex flex-wrap gap-2">
-                {(detail?.actions ?? []).flatMap((a) => a.photoUrls).map((src) => <Thumb key={src} src={src} alt="Foto da correção" />)}
-              </div>
-            ) : (
-              <p className="text-xs text-slate-500">Nenhuma foto da correção ainda.</p>
-            )}
-          </div>
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <PhotoPanel title="Antes" subtitle={current.report ? 'Fotos do relato' : 'Foto da inspeção'} tone="rose" photos={before} empty="Sem foto do problema." alt="Foto do problema" />
+          <PhotoPanel title="Depois" subtitle="Fotos da correção" tone="emerald" photos={after} empty="Nenhuma foto da correção ainda." alt="Foto da correção" />
         </div>
 
         {/* Histórico */}
-        <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Histórico da tratativa</p>
+        <section>
+          <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Histórico da tratativa</h3>
           {!detail ? (
             <p className="flex items-center gap-2 text-xs text-slate-500"><Loader2 className="h-3 w-3 animate-spin" /> Carregando...</p>
           ) : detail.actions?.length ? (
-            <ol data-testid="nc-history" className="space-y-3 border-l-2 border-slate-200 pl-4">
-              {detail.actions.map((a) => (
-                <li key={a.id} className="text-sm">
-                  <p className="text-xs text-slate-500">{when(a.createdAt)} · <span className="font-semibold text-slate-700">{a.userName}</span></p>
-                  {a.toStatus && (
-                    <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                      {a.fromStatus ? NC_STATUS[a.fromStatus]?.label : ''} <ArrowRight className="h-3 w-3" /> {NC_STATUS[a.toStatus]?.label ?? a.toStatus}
-                    </p>
-                  )}
-                  {a.text && <p className="whitespace-pre-wrap text-slate-800">{a.text}</p>}
-                  {a.photoUrls.length > 0 && (
-                    <div className="mt-1.5 flex flex-wrap gap-2">{a.photoUrls.map((src) => <Thumb key={src} src={src} alt="Foto da tratativa" />)}</div>
-                  )}
+            <ol data-testid="nc-history" className="space-y-4">
+              {detail.actions.map((a, index) => (
+                <li key={a.id} className="relative flex gap-3 text-sm">
+                  <div className="flex flex-col items-center">
+                    <span className="mt-1 h-2.5 w-2.5 rounded-full bg-emerald-600 ring-4 ring-emerald-50" />
+                    {index < detail.actions!.length - 1 && <span className="mt-1 w-px flex-1 bg-slate-200" />}
+                  </div>
+                  <div className="min-w-0 flex-1 pb-1">
+                    <p className="text-xs text-slate-500"><span className="font-semibold text-slate-700">{a.userName}</span> · {when(a.createdAt)}</p>
+                    {a.toStatus && (
+                      <p className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                        {a.fromStatus ? NC_STATUS[a.fromStatus]?.label : ''} <ArrowRight className="h-3 w-3" /> {NC_STATUS[a.toStatus]?.label ?? a.toStatus}
+                      </p>
+                    )}
+                    {a.text && <p className="mt-1 whitespace-pre-wrap text-slate-800">{a.text}</p>}
+                    {a.photoUrls.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-2">{a.photoUrls.map((src) => <Thumb key={src} src={src} alt="Foto da tratativa" />)}</div>
+                    )}
+                  </div>
                 </li>
               ))}
             </ol>
           ) : (
-            <p className="text-xs text-slate-500">{current.notes ? `Parecer anterior: ${current.notes}` : 'Nenhum registro ainda.'}</p>
+            <p className="rounded-lg border border-dashed border-slate-200 px-3 py-2.5 text-xs text-slate-500">{current.notes ? `Parecer anterior: ${current.notes}` : 'Nenhum registro ainda. A primeira ação aparece aqui.'}</p>
           )}
-        </div>
+        </section>
 
         {!closed && (
-          <form onSubmit={save} className="space-y-4 border-t pt-4">
+          <form id="nc-treatment-form" onSubmit={save} className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h3 className="text-sm font-semibold text-slate-900">Registrar tratativa</h3>
             <div className="space-y-2">
               <Label htmlFor="nc-status">Situação</Label>
               <Select value={status} onValueChange={(v) => setStatus((v || 'IN_PROGRESS') as NCStatus)}>
@@ -285,13 +327,15 @@ export function NcTreatmentDialog({ nc, onClose, onSaved }: { nc: NC | null; onC
               </p>
             )}
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-              <Button type="submit" disabled={saving || uploading || needsText || needsPhoto} data-testid="save-treatment">
-                {saving ? 'Salvando...' : resolving ? 'Resolver NC' : 'Registrar'}
-              </Button>
-            </DialogFooter>
           </form>
+        )}
+        {!closed && (
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
+            <Button type="submit" form="nc-treatment-form" disabled={saving || uploading || needsText || needsPhoto} data-testid="save-treatment">
+              {saving ? 'Salvando...' : resolving ? 'Resolver NC' : 'Registrar'}
+            </Button>
+          </DialogFooter>
         )}
         {closed && (
           <DialogFooter>
