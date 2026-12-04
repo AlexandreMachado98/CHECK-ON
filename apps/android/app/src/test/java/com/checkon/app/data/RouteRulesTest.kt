@@ -239,5 +239,54 @@ class RouteRulesTest {
         assertTrue(RouteRules.swapProblem(aberto, novo, "Posto", 900, 10) != null)
         assertNull(RouteRules.swapProblem(aberto, novo, "Posto", 1010, 10))
     }
-}
 
+    @Test fun `descartar a viagem esconde ida e volta, manda apagar no servidor e depois tira do celular`() {
+        val i = ida("a", endKm = 1042).copy(synced = true)
+        val v = volta(i, "b").copy(error = "recusado")
+        val other = ida("x", trip = "t2").copy(synced = true)
+        val out = RouteRules.discardTrip(listOf(other, i, v), "t1")
+        assertEquals(listOf("x"), RouteRules.visible(out).map { it.clientId })
+        assertEquals(listOf("a", "b"), RouteRules.pending(out).map { it.clientId })
+        assertEquals(true, RouteRules.payload(out[1]).discarded)
+        assertNull(RouteRules.payload(other).discarded) // não vai no envio normal
+        val sent = RouteRules.pending(out).map(RouteRules::payload)
+        val after = RouteRules.applyResults(out, sent, listOf(RouteSyncResult("DELETED", "a"), RouteSyncResult("DELETED", "b")))
+        assertEquals(listOf("x"), after.map { it.clientId })
+    }
+
+    @Test fun `descarte recusado pelo servidor volta para a tela com o motivo`() {
+        val out = RouteRules.discardTrip(listOf(ida("a")), "t1")
+        val after = RouteRules.applyResults(out, out.map(RouteRules::payload), listOf(RouteSyncResult("REJECTED", "a", "Prazo")))
+        assertEquals("Prazo", RouteRules.visible(after).single().error)
+    }
+
+    @Test fun `corrigir muda o lugar e os km do destino e a frente da viagem inteira`() {
+        val i = ida("a", endKm = 1042).copy(synced = true)
+        val v = volta(i, "b").copy(synced = true)
+        val front = WorkFront(id = "f2", name = "Frente Norte", unitId = "u1")
+        val out = RouteRules.applyEdit(listOf(i, v), "a", " Pátio  Norte ", 1005, 1050, front)
+        assertEquals("Pátio Norte", out[0].destinationName)
+        assertEquals(1005, out[0].startKm)
+        assertEquals(1050, out[0].endKm)
+        assertEquals(listOf("f2", "f2"), out.map { it.workFrontId })
+        assertTrue(out.all { it.edited && !it.synced })
+        assertEquals(true, RouteRules.payload(out[1]).edited)
+        // Volta em andamento: o lugar corrigido é o ponto de partida e o km de chegada continua vazio.
+        val v2 = RouteRules.applyEdit(listOf(i, v), "b", "Obra", 1042, 2000, null)[1]
+        assertEquals("Obra", v2.originName)
+        assertNull(v2.endKm)
+        assertEquals(i.workFrontId, v2.workFrontId)
+    }
+
+    @Test fun `problemas da correcao e prazo para o motorista mudar`() {
+        val open = ida("a")
+        val closed = ida("b", endKm = 1042)
+        assertEquals("Informe o nome do destino.", RouteRules.editProblem(open, " ", 1000, null))
+        assertEquals("Informe o km de saída.", RouteRules.editProblem(open, "Pátio", null, null))
+        assertEquals("Informe o km de chegada.", RouteRules.editProblem(closed, "Pátio", 1000, null))
+        assertTrue(RouteRules.editProblem(closed, "Pátio", 1000, 900) != null)
+        assertNull(RouteRules.editProblem(closed, "Pátio", 1000, 1042))
+        assertTrue(RouteRules.canChange(open, now.plusSeconds(47 * 3600)))
+        assertFalse(RouteRules.canChange(open, now.plusSeconds(49 * 3600)))
+    }
+}

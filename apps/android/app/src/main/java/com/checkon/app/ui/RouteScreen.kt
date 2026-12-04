@@ -103,6 +103,14 @@ fun RouteScreen(
 
     // Troca de veículo no meio do destino e, depois, a oferta do checklist do veículo novo.
     var swapping by rememberSaveable { mutableStateOf(false) }
+    // Correção e descarte da viagem atual (em andamento ou esperando a volta), pelo próprio motorista.
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val current: RouteLeg? = when (state) {
+        is RouteRules.State.InProgress -> state.leg
+        is RouteRules.State.AwaitingReturn -> state.ida
+        is RouteRules.State.Idle -> null
+    }
     var checklistFor by remember { mutableStateOf<Vehicle?>(null) }
 
     fun messageFor(leg: RouteLeg): String = RouteMessage.forLeg(leg, legs, session?.user?.name ?: "")
@@ -132,7 +140,21 @@ fun RouteScreen(
             SecondaryButton("Texto para o WhatsApp", onClick = { whatsappText = messageFor(last) })
         }
 
-        when (state) {
+        if (editing && current != null) {
+            EditLegForm(
+                leg = current,
+                fronts = vehicles.firstOrNull { it.id == current.vehicleId }?.let { RouteRules.frontsFor(it, fronts) } ?: emptyList(),
+                onCancel = { editing = false },
+                onSave = { place, startKm, endKm, front ->
+                    if (vm.editLeg(current.clientId, place, startKm, endKm, front)) {
+                        saveError = null
+                        editing = false
+                    } else {
+                        saveError = NO_SPACE
+                    }
+                },
+            )
+        } else when (state) {
             is RouteRules.State.Idle -> {
                 RouteRules.lastTripSummary(legs)?.let { Banner("Rota concluída", it, Tone.Success) }
                 NewIdaForm(
@@ -218,6 +240,40 @@ fun RouteScreen(
                 }
             }
         }
+
+        if (current != null && !editing && !swapping && !newRoute) {
+            if (RouteRules.canChange(current, Instant.now())) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    SecondaryButton("Corrigir rota", onClick = { editing = true }, modifier = Modifier.weight(1f))
+                    SecondaryButton("Descartar rota", onClick = { confirmDiscard = true }, modifier = Modifier.weight(1f))
+                }
+            } else {
+                Muted("Esta rota começou há mais de ${RouteRules.EDIT_HOURS} horas: correção ou exclusão só pelo gestor, no portal.")
+            }
+        }
+    }
+
+    if (confirmDiscard && current != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Descartar esta rota?") },
+            text = {
+                Text(
+                    "A ida e a volta desta viagem (${current.vehicleLabel}, ${RouteRules.label(current)}) serão apagadas do celular e do portal. " +
+                        "Use quando a rota foi iniciada por engano. Não tem como desfazer.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    scope.launch {
+                        saveError = if (vm.discardTrip(current.tripId)) null else NO_SPACE_DISCARD
+                        if (saveError == null) whatsappText = null
+                    }
+                }) { Text("Descartar", color = Palette.Danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Cancelar") } },
+        )
     }
 
     whatsappText?.let { text -> WhatsappTextDialog(text = text, onDismiss = { whatsappText = null }) }
@@ -417,6 +473,90 @@ private fun LegForm(
                 }
             },
         )
+    }
+}
+
+/**
+ * Correção da rota pelo motorista: o lugar (destino na ida, ponto de partida na volta), a frente de trabalho e os km
+ * de saída e de chegada. O veículo e os horários não mudam (troca de veículo tem botão próprio).
+ */
+@Composable
+private fun EditLegForm(
+    leg: RouteLeg,
+    fronts: List<WorkFront>,
+    onCancel: () -> Unit,
+    onSave: suspend (place: String, startKm: Int, endKm: Int?, front: WorkFront?) -> Unit,
+) {
+    val isIda = leg.kind == RouteRules.IDA
+    var place by rememberSaveable(leg.clientId) { mutableStateOf((if (isIda) leg.destinationName else leg.originName) ?: "") }
+    var frontId by rememberSaveable(leg.clientId) { mutableStateOf(leg.workFrontId) }
+    var startText by rememberSaveable(leg.clientId) { mutableStateOf(leg.startKm.toString()) }
+    var endText by rememberSaveable(leg.clientId) { mutableStateOf(leg.endKm?.toString() ?: "") }
+    var tried by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val startKm = Rules.parseKm(startText)
+    val endKm = if (leg.endKm != null) Rules.parseKm(endText) else null
+    val problem = RouteRules.editProblem(leg, place, startKm, endKm)
+
+    AppCard(accent = if (tried && problem != null) Palette.Danger else Palette.Primary) {
+        Text("Corrigir rota", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Text)
+        Muted("${leg.vehicleLabel} · ${if (isIda) "ida" else "volta"} · saída em ${formatDateTime(leg.startedAt)}. O portal recebe a correção.")
+        OutlinedTextField(
+            value = place,
+            onValueChange = { place = it.take(RouteRules.MAX_PLACE) },
+            label = { Text(if (isIda) "Destino" else "Ponto de partida") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (fronts.isNotEmpty()) {
+            Text("Frente de trabalho", fontWeight = FontWeight.SemiBold, color = Palette.Text)
+            fronts.forEach { front ->
+                Row(Modifier.fillMaxWidth().clickable { frontId = front.id }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = front.id == frontId, onClick = { frontId = front.id })
+                    Text(front.name, color = Palette.Text)
+                }
+            }
+        }
+        OutlinedTextField(
+            value = startText,
+            onValueChange = { typed -> startText = typed.filter { it.isDigit() || it == '.' }.take(9) },
+            label = { Text("Km de saída") },
+            suffix = { Text("km") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (leg.endKm != null) {
+            OutlinedTextField(
+                value = endText,
+                onValueChange = { typed -> endText = typed.filter { it.isDigit() || it == '.' }.take(9) },
+                label = { Text("Km de chegada") },
+                suffix = { Text("km") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (tried && problem != null) Text(problem, color = Palette.Danger, fontSize = 13.sp)
+        PrimaryButton(
+            "Salvar correção",
+            loading = busy,
+            enabled = !busy,
+            onClick = {
+                tried = true
+                if (problem != null || startKm == null) return@PrimaryButton
+                busy = true
+                scope.launch {
+                    try {
+                        onSave(RouteRules.cleanPlace(place) ?: "", startKm, endKm, fronts.firstOrNull { it.id == frontId })
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+        )
+        SecondaryButton("Cancelar", onClick = onCancel, enabled = !busy)
     }
 }
 

@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { ReportQueryDto } from '../dashboard/report-period';
 import { MAX_PLACE_LENGTH, ROUTE_KINDS } from './route-rules';
 
@@ -55,6 +55,16 @@ export class RouteLegDto {
   @IsOptional()
   @IsDateString({}, { message: 'Data e hora de chegada inválidas.' })
   endedAt?: string;
+
+  /** O motorista corrigiu o destino no app (lugar, frente ou km): o servidor regrava o que já tinha. */
+  @IsOptional()
+  @IsBoolean()
+  edited?: boolean;
+
+  /** O motorista descartou a viagem no app: o servidor apaga o destino (se já tinha). */
+  @IsOptional()
+  @IsBoolean()
+  discarded?: boolean;
 }
 
 export class SyncRouteLegsDto {

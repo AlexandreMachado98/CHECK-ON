@@ -14,7 +14,7 @@ export interface RouteUser {
   role: string;
 }
 
-export type SaveLegResult = { status: 'CREATED' | 'UPDATED' | 'DUPLICATE'; clientId: string; legId: string; kmDriven: number | null };
+export type SaveLegResult = { status: 'CREATED' | 'UPDATED' | 'DUPLICATE' | 'DELETED'; clientId: string; legId: string; kmDriven: number | null };
 export type SyncLegResult =
   | SaveLegResult
   | { status: 'REJECTED'; clientId: string; message: string } // erro de dados: não adianta reenviar
@@ -26,6 +26,8 @@ const TRANSACTION = { maxWait: 10_000, timeout: 20_000 } as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Janela do "meu dia": destinos iniciados nas últimas 36 h (turno da noite que vira o dia) e os em andamento. */
 const MY_DAY_HOURS = 36;
+/** Até quantas horas depois da saída o motorista ainda pode corrigir ou descartar o destino pelo app. Depois, só o gestor. */
+export const DRIVER_EDIT_HOURS = 48;
 
 @Injectable()
 export class RouteService {
@@ -42,6 +44,7 @@ export class RouteService {
    * O km do veículo sobe para o maior km informado, como na inspeção.
    */
   async save(dto: RouteLegDto, user: RouteUser): Promise<SaveLegResult> {
+    if (dto.discarded) return this.discard(dto, user);
     const startedAt = new Date(dto.startedAt);
     const endedAt = dto.endedAt ? new Date(dto.endedAt) : null;
     const input = { kind: dto.kind, originName: dto.originName, destinationName: dto.destinationName, startKm: dto.startKm, endKm: dto.endKm ?? null, startedAt, endedAt };
@@ -52,6 +55,7 @@ export class RouteService {
     const driverId = await this.ownDriverId(user);
 
     const existing = await this.prisma.routeLeg.findFirst({ where: { tenantId, clientId: dto.clientId } });
+    if (existing && dto.edited) return this.editExisting(existing, dto, driverId, endedAt);
     if (existing) return this.closeExisting(existing, dto, driverId, endedAt);
 
     const vehicle = await this.prisma.vehicle.findFirst({ where: { id: dto.vehicleId, isActive: true }, select: { id: true, fleet: { select: { unitId: true } } } });
@@ -122,6 +126,61 @@ export class RouteService {
       await this.raiseMileage(tx, existing.vehicleId, endKm);
     }, TRANSACTION);
     return { status: 'UPDATED', clientId: dto.clientId, legId: existing.id, kmDriven: endKm - existing.startKm };
+  }
+
+  /** O destino é do motorista e ainda está no prazo para ele mesmo corrigir ou descartar. */
+  private checkDriverCanChange(existing: { driverId: string; startedAt: Date }, driverId: string, now = new Date()) {
+    if (existing.driverId !== driverId) throw new ForbiddenException('Este destino pertence a outro motorista.');
+    if (now.getTime() - existing.startedAt.getTime() > DRIVER_EDIT_HOURS * 60 * 60 * 1000) {
+      throw new BadRequestException(`Destinos com mais de ${DRIVER_EDIT_HOURS} horas só podem ser alterados pelo gestor, no portal.`);
+    }
+  }
+
+  /**
+   * Correção feita pelo motorista no app: regrava o lugar, a frente e os km do destino (o veículo, o sentido e a
+   * saída não mudam). Fecha o destino se a chegada veio junto. O km do veículo só sobe, como nos outros registros.
+   */
+  private async editExisting(
+    existing: { id: string; driverId: string; vehicleId: string; startedAt: Date; endKm: number | null; endedAt: Date | null },
+    dto: RouteLegDto,
+    driverId: string,
+    endedAt: Date | null,
+  ): Promise<SaveLegResult> {
+    this.checkDriverCanChange(existing, driverId);
+    const vehicle = await this.prisma.vehicle.findFirst({ where: { id: existing.vehicleId }, select: { fleet: { select: { unitId: true } } } });
+    if (!vehicle) throw new NotFoundException('Veículo não encontrado.');
+    const workFrontId = await this.checkWorkFront(dto.workFrontId, vehicle.fleet.unitId);
+    const endKm = dto.endKm ?? existing.endKm;
+    if (endKm != null && endKm < dto.startKm) throw new BadRequestException('O km de chegada não pode ser menor que o km inicial.');
+    const finishedAt = endKm == null ? null : (existing.endedAt ?? endedAt ?? new Date());
+
+    const leg = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.routeLeg.update({
+        where: { id: existing.id },
+        data: {
+          workFrontId,
+          originName: cleanPlace(dto.originName),
+          destinationName: cleanPlace(dto.destinationName),
+          startKm: dto.startKm,
+          endKm,
+          endedAt: finishedAt,
+        },
+      });
+      await this.raiseMileage(tx, existing.vehicleId, Math.max(dto.startKm, endKm ?? 0));
+      return updated;
+    }, TRANSACTION);
+    return { status: 'UPDATED', clientId: dto.clientId, legId: leg.id, kmDriven: kmDriven(leg) };
+  }
+
+  /** Viagem descartada pelo motorista no app: apaga este destino. Reenvio (ou destino que nunca chegou) não dá erro. */
+  private async discard(dto: RouteLegDto, user: RouteUser): Promise<SaveLegResult> {
+    const tenantId = this.requireTenant();
+    const driverId = await this.ownDriverId(user);
+    const existing = await this.prisma.routeLeg.findFirst({ where: { tenantId, clientId: dto.clientId } });
+    if (!existing) return { status: 'DELETED', clientId: dto.clientId, legId: '', kmDriven: null };
+    this.checkDriverCanChange(existing, driverId);
+    await this.prisma.routeLeg.delete({ where: { id: existing.id } });
+    return { status: 'DELETED', clientId: dto.clientId, legId: existing.id, kmDriven: null };
   }
 
   /** Processa um lote vindo do app, na ordem. Cada item é independente: um erro não derruba os demais. */

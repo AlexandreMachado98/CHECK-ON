@@ -175,7 +175,61 @@ object RouteRules {
         endKm = leg.endKm,
         startedAt = leg.startedAt,
         endedAt = leg.endedAt,
+        edited = leg.edited.takeIf { it },
+        discarded = leg.discarded.takeIf { it },
     )
+
+    /** Até quantas horas depois da saída o motorista ainda pode corrigir ou descartar (igual à API; depois, só o gestor). */
+    const val EDIT_HOURS = 48L
+
+    /** O que aparece na tela: tudo menos as viagens descartadas (que só esperam o envio para sumir do servidor). */
+    fun visible(legs: List<RouteLeg>): List<RouteLeg> = legs.filter { !it.discarded }
+
+    /** A viagem atual (em andamento ou esperando a volta) ainda pode ser corrigida ou descartada pelo motorista? */
+    fun canChange(leg: RouteLeg, now: Instant): Boolean {
+        val started = runCatching { Instant.parse(leg.startedAt) }.getOrNull() ?: return false
+        return !started.plusSeconds(EDIT_HOURS * 3600).isBefore(now)
+    }
+
+    /**
+     * Descarta a viagem inteira (ida, volta e as trocas de veículo): os destinos somem da tela e ficam esperando o envio,
+     * que apaga no servidor. Erro de envio anterior é limpo para o descarte poder subir.
+     */
+    fun discardTrip(legs: List<RouteLeg>, tripId: String): List<RouteLeg> =
+        legs.map { if (it.tripId == tripId) it.copy(discarded = true, synced = false, error = null) else it }
+
+    /** O que impede a correção: lugar em branco, km faltando ou km de chegada menor que o de saída. */
+    fun editProblem(leg: RouteLeg, place: String, startKm: Int?, endKm: Int?): String? = when {
+        cleanPlace(place) == null -> if (leg.kind == IDA) "Informe o nome do destino." else "Informe o ponto de partida."
+        startKm == null -> "Informe o km de saída."
+        leg.endKm != null && endKm == null -> "Informe o km de chegada."
+        endKm != null && endKm < startKm -> "O km de chegada não pode ser menor que o km de saída (${Rules.formatKm(startKm)})."
+        else -> null
+    }
+
+    /**
+     * Corrige o destino [clientId]: o lugar (destino na ida, ponto de partida na volta) e os km. A frente vale para a viagem
+     * inteira. O veículo, o sentido e os horários não mudam (troca de veículo tem botão próprio).
+     */
+    fun applyEdit(legs: List<RouteLeg>, clientId: String, place: String, startKm: Int, endKm: Int?, front: WorkFront?): List<RouteLeg> {
+        val target = legs.firstOrNull { it.clientId == clientId } ?: return legs
+        return legs.map { leg ->
+            when {
+                leg.clientId == clientId -> leg.copy(
+                    originName = if (leg.kind == VOLTA) cleanPlace(place) else leg.originName,
+                    destinationName = if (leg.kind == IDA) cleanPlace(place) else leg.destinationName,
+                    startKm = startKm,
+                    endKm = if (leg.endKm != null) endKm else null,
+                    workFrontId = front?.id ?: leg.workFrontId,
+                    workFrontName = front?.name ?: leg.workFrontName,
+                    edited = true, synced = false, error = null,
+                )
+                front != null && leg.tripId == target.tripId && leg.workFrontId != front.id ->
+                    leg.copy(workFrontId = front.id, workFrontName = front.name, edited = true, synced = false, error = null)
+                else -> leg
+            }
+        }
+    }
 
     /**
      * Grava no celular o resultado do envio. [sent] é o que foi enviado: um trecho que mudou enquanto
@@ -184,15 +238,15 @@ object RouteRules {
     fun applyResults(legs: List<RouteLeg>, sent: List<RouteLegPayload>, results: List<RouteSyncResult>): List<RouteLeg> {
         val byId = results.associateBy { it.clientId }
         val sentById = sent.associateBy { it.clientId }
-        return legs.map { leg ->
-            val result = byId[leg.clientId] ?: return@map leg
+        return legs.mapNotNull { leg ->
+            val result = byId[leg.clientId] ?: return@mapNotNull leg
+            // Mudou enquanto o envio rodava (chegada, correção ou descarte): continua pendente e vai de novo.
+            val unchanged = sentById[leg.clientId] == payload(leg)
             when (result.status) {
-                "CREATED", "UPDATED", "DUPLICATE" -> {
-                    val snapshot = sentById[leg.clientId]
-                    if (snapshot != null && snapshot.endKm == leg.endKm && snapshot.endedAt == leg.endedAt) leg.copy(synced = true, error = null) else leg
-                }
+                "DELETED" -> if (leg.discarded) null else leg // apagado no servidor: sai do celular
+                "CREATED", "UPDATED", "DUPLICATE" -> if (unchanged) leg.copy(synced = true, error = null) else leg
                 // Erro de dado: reenviar não adianta. A pessoa lê o motivo e descarta o trecho.
-                "REJECTED" -> leg.copy(error = result.message ?: "O servidor recusou este destino.")
+                "REJECTED" -> rejected(leg, result.message ?: "O servidor recusou este destino.")
                 else -> leg // RETRY ou desconhecido: tenta de novo mais tarde
             }
         }
@@ -200,7 +254,10 @@ object RouteRules {
 
     /** Marca como recusado um trecho (a API recusou a requisição por dado inválido). */
     fun reject(legs: List<RouteLeg>, clientId: String, message: String): List<RouteLeg> =
-        legs.map { if (it.clientId == clientId) it.copy(error = message) else it }
+        legs.map { if (it.clientId == clientId) rejected(it, message) else it }
+
+    /** Descarte recusado (ex.: passou do prazo): o destino volta para a tela com o motivo. */
+    private fun rejected(leg: RouteLeg, message: String) = leg.copy(error = message, discarded = false)
 
     /** Mantém os não enviados, os recusados e só os últimos [KEEP_SYNCED] já enviados. */
     /**

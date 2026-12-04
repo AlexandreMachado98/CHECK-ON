@@ -26,6 +26,7 @@ function build(opts: { existing?: unknown; account?: unknown; employee?: unknown
       findMany: vi.fn().mockResolvedValue(opts.legs ?? []),
       create: vi.fn(({ data }) => Promise.resolve({ id: 'leg1', ...data })),
       update: vi.fn().mockResolvedValue({}),
+      delete: vi.fn().mockResolvedValue({}),
     },
     checklist: { findMany: vi.fn().mockResolvedValue(opts.checklists ?? []) },
     workFront: { findFirst: vi.fn().mockResolvedValue('front' in opts ? opts.front : { id: ids.front }) },
@@ -133,6 +134,61 @@ describe('Rota — gravar trecho', () => {
     const results = await service.sync([idaDto(), idaDto({ clientId: other }), idaDto({ clientId: '55555555-5555-4555-8555-555555555555', destinationName: '' })], user);
     expect(results.map((r) => r.status)).toEqual(['CREATED', 'RETRY', 'REJECTED']);
     expect(results[2]).toMatchObject({ message: 'Informe o nome do destino.' });
+  });
+});
+
+describe('Rota — o motorista corrige ou descarta o destino no app', () => {
+  const mine = (over: Record<string, unknown> = {}) => ({ id: 'leg1', driverId: 'e1', vehicleId: ids.vehicle, startKm: 1000, endKm: null, endedAt: null, destinationName: 'Patio Sul', startedAt: new Date(startedAt), ...over });
+
+  it('edição regrava o lugar, a frente e os km (o veículo e a saída não mudam) e sobe o km do veículo', async () => {
+    const { service, prisma } = build({ existing: mine() });
+    prisma.routeLeg.update.mockImplementationOnce(({ data }) => Promise.resolve({ id: 'leg1', ...data }));
+    const res = await service.save(idaDto({ edited: true, destinationName: ' Pátio  Norte ', workFrontId: ids.front, startKm: 1010 }), user);
+    expect(res).toEqual({ status: 'UPDATED', clientId: ids.client, legId: 'leg1', kmDriven: null });
+    expect(prisma.routeLeg.update).toHaveBeenCalledWith({
+      where: { id: 'leg1' },
+      data: { workFrontId: ids.front, originName: null, destinationName: 'Pátio Norte', startKm: 1010, endKm: null, endedAt: null },
+    });
+    expect(prisma.vehicle.updateMany.mock.calls[0][0].data).toEqual({ mileage: 1010 });
+  });
+
+  it('edição de destino já encerrado mantém a hora de chegada e confere o km de chegada', async () => {
+    const arrived = new Date(endedAt);
+    const { service, prisma } = build({ existing: mine({ endKm: 1042, endedAt: arrived }) });
+    prisma.routeLeg.update.mockImplementationOnce(({ data }) => Promise.resolve({ id: 'leg1', ...data }));
+    const res = await service.save(idaDto({ edited: true, endKm: 1050, endedAt: new Date().toISOString() }), user);
+    expect(res).toMatchObject({ status: 'UPDATED', kmDriven: 50 });
+    expect(prisma.routeLeg.update.mock.calls[0][0].data).toMatchObject({ endKm: 1050, endedAt: arrived });
+    await expect(build({ existing: mine({ endKm: 1042, endedAt: arrived }) }).service.save(idaDto({ edited: true, startKm: 1100 }), user)).rejects.toThrow('km de chegada');
+  });
+
+  it('edição: destino de outro motorista é 403 e destino com mais de 48 h fica só com o gestor', async () => {
+    await expect(build({ existing: mine({ driverId: 'outro' }) }).service.save(idaDto({ edited: true }), user)).rejects.toBeInstanceOf(ForbiddenException);
+    const old = mine({ startedAt: new Date(Date.now() - 49 * 3600_000) });
+    await expect(build({ existing: old }).service.save(idaDto({ edited: true }), user)).rejects.toThrow('só podem ser alterados pelo gestor');
+  });
+
+  it('edição de destino que o servidor ainda não tinha: grava normalmente', async () => {
+    const { service, prisma } = build();
+    const res = await service.save(idaDto({ edited: true }), user);
+    expect(res.status).toBe('CREATED');
+    expect(prisma.routeLeg.create).toHaveBeenCalled();
+  });
+
+  it('descarte apaga o destino do motorista; reenvio ou destino que nunca chegou não dá erro', async () => {
+    const { service, prisma } = build({ existing: mine() });
+    expect(await service.save(idaDto({ discarded: true, destinationName: '' }), user)).toMatchObject({ status: 'DELETED', legId: 'leg1' });
+    expect(prisma.routeLeg.delete).toHaveBeenCalledWith({ where: { id: 'leg1' } });
+    const none = build();
+    expect(await none.service.save(idaDto({ discarded: true }), user)).toMatchObject({ status: 'DELETED' });
+    expect(none.prisma.routeLeg.delete).not.toHaveBeenCalled();
+  });
+
+  it('descarte: destino de outro motorista é 403 e com mais de 48 h fica só com o gestor', async () => {
+    await expect(build({ existing: mine({ driverId: 'outro' }) }).service.save(idaDto({ discarded: true }), user)).rejects.toBeInstanceOf(ForbiddenException);
+    const old = build({ existing: mine({ startedAt: new Date(Date.now() - 49 * 3600_000) }) });
+    await expect(old.service.save(idaDto({ discarded: true }), user)).rejects.toBeInstanceOf(BadRequestException);
+    expect(old.prisma.routeLeg.delete).not.toHaveBeenCalled();
   });
 });
 

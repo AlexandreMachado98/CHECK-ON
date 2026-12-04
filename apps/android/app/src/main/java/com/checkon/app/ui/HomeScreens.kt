@@ -351,7 +351,7 @@ fun HomeScreen(
             text = {
                 Text(
                     "Para entrar de novo, use o código da empresa e a sua matrícula." +
-                        Rules.logoutWarning(pending, RouteRules.pending(routeLegs).size),
+                        Rules.logoutWarning(pending, RouteRules.pending(vm.repository.routes.value).size),
                 )
             },
             confirmButton = { TextButton(onClick = { confirmLogout = false; vm.logout() }) { Text("Sair", color = Palette.Danger) } },
