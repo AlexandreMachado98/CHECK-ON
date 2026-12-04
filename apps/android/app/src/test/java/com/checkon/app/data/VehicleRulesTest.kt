@@ -23,7 +23,7 @@ class VehicleRulesTest {
         assertEquals("Troca de óleo vencida pelo prazo há 3 dias.", VehicleRules.maintenanceText(oilDue.copy(remainingKm = 200, remainingDays = -3)))
     }
 
-    @Test fun `situacao junta bloqueio, NCs e manutencao; liberado sem pendencia fica vazio`() {
+    @Test fun `situacao junta bloqueio, NCs e manutencao e liberado sem pendencia fica vazio`() {
         assertTrue(VehicleRules.situation(vehicle(), emptyList()).isEmpty())
         val nc = OpenNc(id = "n1", vehicleId = "v1", itemId = "i1", status = "OPEN", severity = "CRITICAL", item = NcItem("Freio"))
         val lines = VehicleRules.situation(vehicle("BLOQUEADO", VehicleMaintenance("VENCIDA", listOf(oilDue))), listOf(nc, nc.copy(id = "n2", vehicleId = "outro")))
