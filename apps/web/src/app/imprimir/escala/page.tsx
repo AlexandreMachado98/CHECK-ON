@@ -6,28 +6,12 @@ import { Printer } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { useStoredUser } from '@/lib/use-stored-user';
+import { ScheduleSheet, type SheetData, type SheetRow } from '@/app/dashboard/escala/sheet';
 
-interface Cell { vehicle: string | null; front: string | null; destination: string | null; start: string | null; end: string | null; risk: string | null }
 interface Issue { code: string; severity: 'ERRO' | 'ALERTA'; day: string | null; message: string }
 interface Rule { code: string; title: string; law: string; rule: string; penalty: string }
-interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null }; days: Record<string, Cell>; issues: Issue[] }[]; rules: Rule[] }
+type MonthData = Omit<SheetData, 'rows'> & { rows: (Omit<SheetRow, 'issues'> & { issues: Issue[] })[]; rules: Rule[] };
 interface Laws { rules: Rule[]; notes: { title: string; text: string }[] }
-
-const WEEKDAYS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
-const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
-const monthTitle = (month: string) => {
-  const text = new Date(`${month}-15T12:00:00Z`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-  return text.charAt(0).toUpperCase() + text.slice(1);
-};
-/** Horas do turno sem o intervalo (1 h acima de 6 h; 15 min entre 4 e 6 h), como na conferência da API. */
-function hoursOf(cell: Cell): number {
-  if (!cell.start || !cell.end) return 0;
-  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-  let total = (toMin(cell.end) - toMin(cell.start)) / 60;
-  if (total <= 0) total += 24;
-  return total - (total > 6 ? 1 : total > 4 ? 0.25 : 0);
-}
-const fmtHours = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1).replace('.', ',')} h`;
 
 function PrintSchedule() {
   const params = useSearchParams();
@@ -61,8 +45,6 @@ function PrintSchedule() {
       <style>{`
         @page { size: A4 landscape; margin: 9mm; }
         @media print { .no-print { display: none !important; } body { background: white !important; } .print-sheet { padding: 0 !important; max-width: none !important; } }
-        .print-sheet table { border-collapse: collapse; width: 100%; }
-        .print-sheet th, .print-sheet td { border: 1px solid #cbd5e1; }
         .avoid-break { break-inside: avoid; }
       `}</style>
 
@@ -73,68 +55,12 @@ function PrintSchedule() {
         </button>
       </div>
 
-      <header className="mb-3 flex items-end justify-between border-b-2 border-emerald-700 pb-2">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-700">CHECK-ON · Escala de trabalho</p>
-          <h1 className="text-xl font-bold">{monthTitle(data.month)}</h1>
-          {company && <p className="text-xs text-slate-600">{company}</p>}
-        </div>
-        <div className="text-right text-[10px] text-slate-600">
-          <p>Emitida em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>
-          <p>Legenda: horário do turno e veículo · F = folga · em vermelho = gravado fora da lei com risco assumido</p>
-        </div>
-      </header>
-
       {!rows.length ? (
         <p className="py-8 text-center text-sm text-slate-500">Nenhuma escala neste mês.</p>
       ) : (
-        <table>
-          <thead>
-            <tr className="bg-slate-100">
-              <th className="px-1.5 py-1 text-left">Motorista</th>
-              {data.days.map((day) => (
-                <th key={day} className={`px-0.5 py-1 text-center font-semibold ${weekday(day) === 0 ? 'bg-rose-50 text-rose-700' : ''}`}>
-                  <span className="block text-[8px] font-normal">{WEEKDAYS[weekday(day)]}</span>{day.slice(8)}
-                </th>
-              ))}
-              <th className="px-1 py-1 text-center">Dias</th>
-              <th className="px-1 py-1 text-center">Folgas</th>
-              <th className="px-1 py-1 text-center">Horas</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const worked = data.days.filter((d) => row.days[d]);
-              const total = worked.reduce((s, d) => s + hoursOf(row.days[d]), 0);
-              return (
-                <tr key={row.driver.id} className="avoid-break">
-                  <td className="whitespace-nowrap px-1.5 py-1 font-semibold">
-                    {row.driver.name}
-                    {row.driver.matricula && <span className="block text-[8px] font-normal text-slate-500">{row.driver.matricula}</span>}
-                  </td>
-                  {data.days.map((day) => {
-                    const cell = row.days[day];
-                    return (
-                      <td key={day} className={`px-0.5 py-0.5 text-center align-middle text-[8px] leading-tight ${!cell ? 'bg-slate-50 font-semibold text-slate-400' : cell.risk ? 'bg-rose-50 text-rose-800' : ''}`}>
-                        {cell ? (
-                          <>
-                            {cell.start && cell.end && <span className="block tabular-nums">{cell.start}</span>}
-                            {cell.start && cell.end && <span className="block tabular-nums">{cell.end}</span>}
-                            {cell.vehicle && <span className="block font-semibold">{cell.vehicle}</span>}
-                          </>
-                        ) : 'F'}
-                      </td>
-                    );
-                  })}
-                  <td className="text-center">{worked.length}</td>
-                  <td className="text-center">{data.days.length - worked.length}</td>
-                  <td className="whitespace-nowrap text-center">{total ? fmtHours(total) : '—'}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <ScheduleSheet data={data} company={company} compact />
       )}
+      <p className="mt-1 text-right text-[8px] text-slate-500">Emitida em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>
 
       {rows.some((r) => r.issues.length) && (
         <section className="avoid-break mt-4">

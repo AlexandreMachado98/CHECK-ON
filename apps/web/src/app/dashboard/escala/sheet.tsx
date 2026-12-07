@@ -1,0 +1,348 @@
+'use client';
+
+import type { ReactNode } from 'react';
+
+/**
+ * Escala do mês no formato da planilha da empresa: blocos por contrato e escala, com rota, frota/placa, escala,
+ * turno e nome; um quadro por dia (sábado e domingo em vermelho); dias trabalhados e homem-hora (HHT) por pessoa e por
+ * bloco; observações, legendas e totais no fim. Só apresenta os dados: a conferência legal continua na API.
+ */
+
+export interface SheetCell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
+export interface SheetDriver { id: string; name: string; matricula: string | null }
+export interface SheetRow { driver: SheetDriver; days: Record<string, SheetCell>; issues: { severity: 'ERRO' | 'ALERTA' }[] }
+export interface SheetData {
+  month: string;
+  days: string[];
+  rows: SheetRow[];
+  vehicles: { id: string; label: string; unitId: string }[];
+  fronts: { id: string; name: string; unitId: string }[];
+  units?: { id: string; name: string }[];
+}
+
+const WEEKDAYS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
+const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const NO_UNIT = 'Sem contrato';
+
+/** Horas do turno sem o intervalo (1 h acima de 6 h; 15 min entre 4 e 6 h), como na conferência da API. */
+export function hoursOf(cell: Pick<SheetCell, 'start' | 'end'>): number {
+  if (!cell.start || !cell.end) return 0;
+  let total = (toMin(cell.end) - toMin(cell.start)) / 60;
+  if (total <= 0) total += 24;
+  return total - (total > 6 ? 1 : total > 4 ? 0.25 : 0);
+}
+const fmtNumber = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ','));
+const fmtDuration = (n: number) => {
+  const h = Math.floor(n);
+  const m = Math.round((n - h) * 60);
+  return m ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`;
+};
+
+/**
+ * Diurno ou noturno pelo que predomina no turno (noturno = entre 22 h e 5 h); diurno/noturno quando o turno vira a
+ * meia-noite com pelo menos 2 h de cada lado (ex.: 12:50 às 00:50).
+ */
+function periodOf(start: string, end: string): 'D' | 'N' | 'DN' {
+  const s = toMin(start);
+  let e = toMin(end);
+  const crosses = e <= s;
+  if (crosses) e += 24 * 60;
+  let day = 0;
+  let night = 0;
+  for (let m = s; m < e; m += 10) {
+    const t = m % (24 * 60);
+    if (t >= 5 * 60 && t < 22 * 60) day += 10;
+    else night += 10;
+  }
+  if (crosses && day >= 120 && night >= 120) return 'DN';
+  return night > day ? 'N' : 'D';
+}
+const PERIOD_LABEL = { D: 'Diurno', N: 'Noturno', DN: 'Diurno/Noturno' } as const;
+
+function mostFrequent(values: (string | null | undefined)[]): string | null {
+  const count = new Map<string, number>();
+  for (const v of values) if (v) count.set(v, (count.get(v) ?? 0) + 1);
+  let best: string | null = null;
+  for (const [v, n] of count) if (best == null || n > count.get(best)!) best = v;
+  return best;
+}
+
+/** Escala pelo jeito que os dias caem no mês: 5X2 (segunda a sexta) ou trabalho x folga mais comum (5X1, 1X1...). */
+function scaleOf(days: string[], worked: Set<string>): string {
+  if (!worked.size) return '—';
+  const onlyWeekdays = [...worked].every((d) => weekday(d) >= 1 && weekday(d) <= 5);
+  if (onlyWeekdays && worked.size >= 15) return '5X2';
+  const runs: { on: boolean; size: number }[] = [];
+  for (const d of days) {
+    const on = worked.has(d);
+    const last = runs[runs.length - 1];
+    if (last && last.on === on) last.size++;
+    else runs.push({ on, size: 1 });
+  }
+  // As pontas do mês ficam de fora: começam ou terminam no meio do ciclo.
+  const inner = runs.slice(1, -1);
+  const on = mostFrequent(inner.filter((r) => r.on).map((r) => String(r.size)));
+  const off = mostFrequent(inner.filter((r) => !r.on).map((r) => String(r.size)));
+  return on && off ? `${on}X${off}` : '—';
+}
+
+/** Sigla de cada horário de turno: D (diurno), N (noturno), DN (misto); numerada quando há mais de um do mesmo tipo. */
+function shiftCodes(rows: SheetRow[], days: string[]) {
+  const times = new Map<string, 'D' | 'N' | 'DN'>();
+  for (const r of rows) for (const d of days) {
+    const c = r.days[d];
+    if (c?.start && c.end) times.set(`${c.start}-${c.end}`, periodOf(c.start, c.end));
+  }
+  const sorted = [...times].sort((a, b) => a[0].localeCompare(b[0]));
+  const codes = new Map<string, string>();
+  for (const period of ['D', 'N', 'DN'] as const) {
+    const same = sorted.filter(([, p]) => p === period);
+    same.forEach(([key], i) => codes.set(key, same.length > 1 ? `${period}${i + 1}` : period));
+  }
+  return codes;
+}
+
+const COLORS: Record<string, { bg: string; fg: string }> = {
+  D: { bg: '#a5d15a', fg: '#1f2a10' },
+  T: { bg: '#a5d15a', fg: '#1f2a10' },
+  N: { bg: '#1d5fa8', fg: '#ffffff' },
+  DN: { bg: '#e8873a', fg: '#1f1208' },
+  F: { bg: '#c7ccd3', fg: '#1e293b' },
+};
+const colorOf = (code: string) => COLORS[code.replace(/\d+$/, '')] ?? COLORS.T;
+
+interface Line {
+  row: SheetRow;
+  unit: string;
+  route: string;
+  plate: string;
+  scale: string;
+  period: string;
+  worked: number;
+  hours: number;
+}
+
+/** Em colunas como rota e placa, linhas seguidas iguais viram uma célula só (como as duplas da escala 1x1). */
+function spans(lines: Line[], key: (l: Line) => string) {
+  const out = lines.map(() => 1);
+  for (let i = lines.length - 1; i > 0; i--) {
+    if (key(lines[i]) === key(lines[i - 1]) && key(lines[i]) !== '—') {
+      out[i - 1] += out[i];
+      out[i] = 0;
+    }
+  }
+  return out;
+}
+
+export function ScheduleSheet({
+  data,
+  company,
+  compact = false,
+  showEmpty = false,
+  onCell,
+  onDriver,
+  driverExtra,
+}: {
+  data: SheetData;
+  company?: string | null;
+  /** Impressão: tudo menor para caber no A4 deitado. */
+  compact?: boolean;
+  /** Mostra também quem não tem escala no mês (para o gestor montar). */
+  showEmpty?: boolean;
+  onCell?: (row: SheetRow, day: string, cell: SheetCell | null) => void;
+  onDriver?: (row: SheetRow) => void;
+  driverExtra?: (row: SheetRow) => ReactNode;
+}) {
+  const { days } = data;
+  const unitName = new Map((data.units ?? []).map((u) => [u.id, u.name]));
+  const vehicleUnit = new Map(data.vehicles.map((v) => [v.id, v.unitId]));
+  const frontUnit = new Map(data.fronts.map((f) => [f.id, f.unitId]));
+  const codes = shiftCodes(data.rows, days);
+
+  const lines: Line[] = data.rows
+    .map((row) => {
+      const cells = days.map((d) => row.days[d]).filter((c): c is SheetCell => !!c);
+      const unitId = mostFrequent(cells.map((c) => (c.vehicleId ? vehicleUnit.get(c.vehicleId) : c.workFrontId ? frontUnit.get(c.workFrontId) : null)));
+      const periods = new Set(cells.filter((c) => c.start && c.end).map((c) => periodOf(c.start!, c.end!)));
+      const period = periods.size === 1 ? PERIOD_LABEL[[...periods][0]] : periods.size ? PERIOD_LABEL.DN : '—';
+      return {
+        row,
+        unit: (unitId && unitName.get(unitId)) || NO_UNIT,
+        route: mostFrequent(cells.map((c) => c.front ?? c.destination)) ?? '—',
+        plate: mostFrequent(cells.map((c) => c.vehicle)) ?? '—',
+        scale: scaleOf(days, new Set(days.filter((d) => row.days[d]))),
+        period,
+        worked: cells.length,
+        hours: cells.reduce((s, c) => s + hoursOf(c), 0),
+      };
+    })
+    .filter((l) => showEmpty || l.worked > 0);
+
+  const groups = new Map<string, Line[]>();
+  for (const l of lines) {
+    const key = l.worked ? `${l.unit}|${l.scale}` : '|';
+    groups.set(key, [...(groups.get(key) ?? []), l]);
+  }
+  const sections = [...groups]
+    .sort(([a], [b]) => (a === '|' ? 1 : b === '|' ? -1 : a.localeCompare(b, 'pt-BR')))
+    .map(([key, items]) => ({
+      key,
+      title: key === '|' ? 'SEM ESCALA NO MÊS' : `${key.split('|')[0].toUpperCase()} — ESCALA ${key.split('|')[1]}`,
+      items: items.sort((a, b) => a.route.localeCompare(b.route, 'pt-BR') || a.row.driver.name.localeCompare(b.row.driver.name, 'pt-BR')),
+    }));
+
+  const totalHours = lines.reduce((s, l) => s + l.hours, 0);
+  const byUnit = new Map<string, number>();
+  for (const l of lines) if (l.worked) byUnit.set(l.unit, (byUnit.get(l.unit) ?? 0) + 1);
+  const people = [...byUnit.values()].reduce((s, n) => s + n, 0);
+  const notes = lines.flatMap((l) => {
+    const out = new Map<string, string[]>();
+    for (const d of days) {
+      const c = l.row.days[d];
+      for (const text of [c?.notes, c?.risk ? `Fora da lei com risco assumido — ${c.risk}` : null]) if (text) out.set(text, [...(out.get(text) ?? []), d.slice(8)]);
+    }
+    return [...out].map(([text, ds]) => `${l.row.driver.name} (${ds.length > 3 ? `${ds.length} dias` : `dia ${ds.join(', ')}`}): ${text}`);
+  });
+  const monthName = new Date(`${data.month}-15T12:00:00Z`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(' de ', ' ').toUpperCase();
+
+  const s = compact
+    ? { text: 'text-[7.5px]', day: 'w-[21px] min-w-[21px] h-[15px]', info: 'px-0.5', name: 'min-w-[80px]', title: 'text-[13px] py-1', section: 'text-[8px] pt-1.5' }
+    : { text: 'text-[11px]', day: 'w-[34px] min-w-[34px] h-8', info: 'px-1.5', name: 'min-w-[150px]', title: 'text-lg py-2', section: 'text-xs pt-4' };
+  const dark = 'bg-[#3a3d42] text-white';
+  const cols = 5 + days.length + 2;
+
+  return (
+    <div className={`schedule-sheet ${s.text} text-slate-900`} style={{ printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
+      <table className="w-full border-separate" style={{ borderSpacing: compact ? 1 : 2 }}>
+        <thead>
+          <tr>
+            <th colSpan={5 + days.length} className={`${dark} ${s.title} rounded-sm text-center font-extrabold tracking-wide`}>
+              ESCALAS DE TRABALHO — {monthName}{company ? ` — ${company.toUpperCase()}` : ''}
+            </th>
+            <th colSpan={2} className={`${dark} rounded-sm text-center text-[0.85em] font-bold italic leading-tight`}>HOMEM HORA<br />TRABALHADA</th>
+          </tr>
+          <tr>
+            {['ROTA', 'FROTA PLACA', 'ESCALA', 'TURNO', 'NOME'].map((h, i) => (
+              <th key={h} rowSpan={2} className={`${i === 0 ? 'bg-[#b91c1c] text-white' : dark} ${s.info} rounded-sm text-center font-bold`}>{h}</th>
+            ))}
+            {days.map((d) => {
+              const weekend = weekday(d) === 0 || weekday(d) === 6;
+              return <th key={d} className={`${s.day} rounded-sm text-center text-[0.8em] font-semibold text-white ${weekend ? 'bg-[#c0262d]' : 'bg-[#16346b]'}`}>{WEEKDAYS[weekday(d)]}</th>;
+            })}
+            <th className={`${dark} rounded-sm px-1 text-center text-[0.8em] font-bold`}>DIAS</th>
+            <th rowSpan={2} className={`${dark} rounded-sm px-1 text-center font-bold`}>HHT</th>
+          </tr>
+          <tr>
+            {days.map((d) => <th key={d} className={`${s.day} rounded-sm bg-[#3a3d42] text-center font-semibold text-white`}>{Number(d.slice(8))}</th>)}
+            <th className={`${dark} rounded-sm px-1 text-center text-[0.8em] font-bold`}>TRAB.</th>
+          </tr>
+        </thead>
+        {sections.map((section) => {
+          const routeSpan = spans(section.items, (l) => `${l.route}|${l.plate}`);
+          const periodSpan = spans(section.items, (l) => `${l.route}|${l.plate}|${l.period}`);
+          return (
+            <tbody key={section.key}>
+              <tr>
+                <td colSpan={cols} className={`${s.section} text-center font-bold`}>{section.title}</td>
+              </tr>
+              {section.items.map((l, i) => (
+                <tr key={l.row.driver.id} className="break-inside-avoid">
+                  {routeSpan[i] > 0 && (
+                    <>
+                      <td rowSpan={routeSpan[i]} className={`${s.info} rounded-sm bg-[#b91c1c] text-center font-bold text-white`}>{l.route}</td>
+                      <td rowSpan={routeSpan[i]} className={`${s.info} ${dark} rounded-sm text-center font-semibold`}>{l.plate}</td>
+                    </>
+                  )}
+                  {i === 0 && <td rowSpan={section.items.length} className={`${s.info} ${dark} rounded-sm text-center text-[1.25em] font-bold`}>{l.scale}</td>}
+                  {periodSpan[i] > 0 && <td rowSpan={periodSpan[i]} className={`${s.info} ${dark} rounded-sm text-center`}>{l.period}</td>}
+                  <td className={`${s.info} ${s.name} rounded-sm bg-gradient-to-r from-[#16346b] via-[#2563a8] to-[#16346b] text-center font-bold uppercase text-white`}>
+                    {onDriver ? (
+                      <button type="button" title="Definir a escala no mês" onClick={() => onDriver(l.row)} className="w-full py-1 font-bold uppercase hover:underline">{l.row.driver.name}</button>
+                    ) : l.row.driver.name}
+                    {driverExtra?.(l.row)}
+                  </td>
+                  {days.map((d) => {
+                    const c = l.row.days[d];
+                    const code = c ? (c.start && c.end ? codes.get(`${c.start}-${c.end}`) ?? 'T' : 'T') : 'F';
+                    const color = colorOf(code);
+                    const title = c ? [c.start && c.end ? `${c.start}–${c.end}` : 'Sem horário', c.vehicle, c.front, c.destination, c.notes, c.risk ? `Fora da lei (${c.risk})` : null].filter(Boolean).join(' · ') : 'Folga';
+                    const style = { backgroundColor: color.bg, color: color.fg, boxShadow: c?.risk ? 'inset 0 0 0 2px #dc2626' : undefined };
+                    return (
+                      <td key={d} className={`${s.day} rounded-sm p-0 text-center font-semibold`} style={style}>
+                        {onCell ? (
+                          <button type="button" title={`${l.row.driver.name}, dia ${Number(d.slice(8))}: ${title}`} onClick={() => onCell(l.row, d, c ?? null)} className="h-full w-full font-semibold hover:brightness-110 hover:ring-2 hover:ring-slate-900/40">{code}</button>
+                        ) : code}
+                      </td>
+                    );
+                  })}
+                  <td className="rounded-sm border border-slate-300 bg-white px-1 text-center">{l.worked}</td>
+                  <td className="rounded-sm border border-slate-300 bg-white px-1 text-center">{fmtNumber(l.hours)}</td>
+                </tr>
+              ))}
+              {section.key !== '|' && (
+                <tr>
+                  <td colSpan={5 + days.length} />
+                  <td className="rounded-sm bg-[#9cc3ea] px-1 text-center font-bold">TOTAL =</td>
+                  <td className="rounded-sm border border-slate-300 bg-white px-1 text-center font-bold text-[#c0262d]">{fmtNumber(section.items.reduce((t, x) => t + x.hours, 0))}</td>
+                </tr>
+              )}
+            </tbody>
+          );
+        })}
+      </table>
+
+      <div className={`mt-3 grid gap-2 break-inside-avoid ${compact ? 'grid-cols-[1fr_1fr_170px]' : 'grid-cols-1 md:grid-cols-[1fr_1fr_220px]'}`}>
+        <div className={`overflow-hidden rounded-sm border border-slate-300 ${compact ? 'col-span-2' : 'md:col-span-2'}`}>
+          <p className="bg-[#c7ccd3] px-2 py-0.5 font-bold">OBS:</p>
+          <div className="min-h-[2.5em] bg-[#fbbf24] px-2 py-1 font-semibold italic">
+            {notes.length ? notes.map((n) => <p key={n}>{n}</p>) : <p className="text-amber-900/60">Sem observações no mês.</p>}
+          </div>
+        </div>
+        <div className={`flex flex-col gap-2 ${compact ? 'col-start-3 row-span-2 row-start-1' : 'md:col-start-3 md:row-span-2 md:row-start-1'}`}>
+          <div className="overflow-hidden rounded-sm border border-slate-300 text-center">
+            <p className="px-3 py-1 font-bold">TOTAL GERAL HORAS =</p>
+            <p className="bg-[#ef4444] py-1 text-[1.2em] font-bold text-white">{fmtNumber(totalHours)}</p>
+          </div>
+          <div className="overflow-hidden rounded-sm border border-slate-300 text-center">
+            <p className="px-3 py-1 font-bold">TOTAL DE COLABORADORES:</p>
+            {[...byUnit].map(([u, n]) => <p key={u} className="border-t border-white bg-[#ef4444] px-2 font-bold text-white">{u.toUpperCase()}: {n}</p>)}
+            <p className="border-t border-white bg-[#ef4444] px-2 font-bold text-white">TOTAL: {people}</p>
+          </div>
+        </div>
+        <div className="overflow-hidden rounded-sm border border-slate-300">
+          <p className="bg-[#1d6fc0] px-2 py-0.5 text-center font-bold text-white">LEGENDA — TURNOS</p>
+          {codes.size ? [...codes].map(([key, code]) => {
+            const [start, end] = key.split('-');
+            const color = colorOf(code);
+            const total = (toMin(end) - toMin(start) + (toMin(end) <= toMin(start) ? 1440 : 0)) / 60;
+            const pause = total - hoursOf({ start, end });
+            return (
+              <p key={key} className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">
+                <span className="inline-block min-w-[2.6em] rounded-sm px-1 text-center font-bold" style={{ backgroundColor: color.bg, color: color.fg }}>{code}</span>
+                {start} às {end}{pause ? ` com ${fmtDuration(pause)} de refeição` : ''} · {fmtDuration(hoursOf({ start, end }))} trabalhadas
+              </p>
+            );
+          }) : <p className="px-2 py-1 text-slate-500">Nenhum turno com horário no mês.</p>}
+        </div>
+        <div className="overflow-hidden rounded-sm border border-slate-300">
+          <p className="bg-[#15803d] px-2 py-0.5 text-center font-bold text-white">LEGENDA — SIGLAS</p>
+          {[
+            ['F', 'Folga'],
+            ['T', 'Trabalho (sem horário informado)'],
+            ['D', 'Turno diurno'],
+            ['N', 'Turno noturno (maior parte entre 22 h e 5 h)'],
+            ['DN', 'Turno diurno/noturno (vira a meia-noite)'],
+          ].map(([code, label]) => (
+            <p key={code} className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">
+              <span className="inline-block min-w-[2.6em] rounded-sm px-1 text-center font-bold" style={{ backgroundColor: colorOf(code).bg, color: colorOf(code).fg }}>{code}</span>{label}
+            </p>
+          ))}
+          <p className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">
+            <span className="inline-block min-w-[2.6em] rounded-sm bg-white px-1 text-center font-bold" style={{ boxShadow: 'inset 0 0 0 2px #dc2626' }}>!</span>Gravado fora da lei, com risco assumido
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

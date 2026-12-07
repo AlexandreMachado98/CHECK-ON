@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarRange, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
 import api from '@/lib/api';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage } from '@/lib/types';
@@ -11,15 +11,16 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ScheduleSheet } from './sheet';
+import { useStoredUser } from '@/lib/use-stored-user';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
 
 interface Cell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
-interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts'] }
+interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[] }
 interface Options { vehicles: { id: string; label: string; unitId: string }[]; fronts: { id: string; name: string; unitId: string }[] }
 
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const selectClass = 'h-9 w-full rounded-md border border-input bg-white px-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
-const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 const shiftMonth = (month: string, delta: number) => {
   const [y, m] = month.split('-').map(Number);
   const d = new Date(Date.UTC(y, m - 1 + delta, 1));
@@ -34,8 +35,9 @@ const monthTitle = (month: string) => {
  * Escala do mês: grade de motoristas por dia (o veículo de cada dia) e, por motorista, "Definir no mês" para aplicar
  * veículo, frente e destino aos dias da semana escolhidos. Clicar num dia abre a escala daquele dia.
  */
-export function MonthView({ initialMonth, today }: { initialMonth: string; today: string }) {
+export function MonthView({ initialMonth }: { initialMonth: string }) {
   const [month, setMonth] = useState(initialMonth);
+  const company = useStoredUser()?.tenantName;
   const [data, setData] = useState<MonthData | null>(null);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -72,7 +74,7 @@ export function MonthView({ initialMonth, today }: { initialMonth: string; today
           <p className="w-44 text-center text-sm font-semibold text-slate-800">{monthTitle(month)}</p>
           <Button variant="outline" size="icon" aria-label="Próximo mês" onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight className="h-4 w-4" /></Button>
         </div>
-        <p className="text-xs text-slate-500">Clique em qualquer dia para definir o turno, o veículo e o destino, ou deixar de folga.</p>
+        <p className="text-xs text-slate-500">Clique num dia para definir o turno, o veículo e o destino (ou folga). Clique no nome para definir o mês inteiro.</p>
         <Button variant="outline" size="sm" onClick={() => window.open(`/imprimir/escala?month=${month}`, '_blank')}>
           <Printer className="mr-2 h-4 w-4" aria-hidden="true" />Imprimir
         </Button>
@@ -85,71 +87,30 @@ export function MonthView({ initialMonth, today }: { initialMonth: string; today
       {error && <p className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
 
       <Card>
-        <CardContent className="p-0">
+        <CardContent className="p-2 sm:p-3">
           {!data ? (
-            <p className="p-6 text-sm text-slate-500">Carregando…</p>
+            <p className="p-4 text-sm text-slate-500">Carregando…</p>
           ) : !rows.length ? (
-            <p className="p-6 text-sm text-slate-500">Nenhum motorista encontrado.</p>
+            <p className="p-4 text-sm text-slate-500">Nenhum motorista encontrado.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50">
-                    <th className="sticky left-0 z-10 min-w-[190px] bg-slate-50 px-3 py-2 text-left text-xs font-semibold text-slate-600">Motorista</th>
-                    {data.days.map((day) => {
-                      const wd = weekday(day);
-                      return (
-                        <th key={day} className={`min-w-[44px] px-1 py-2 text-center font-medium ${day === today ? 'text-emerald-700' : wd === 0 ? 'text-rose-500' : 'text-slate-500'}`}>
-                          <span className="block text-[10px] uppercase">{WEEKDAYS[wd]}</span>
-                          <span className="block text-sm">{day.slice(8)}</span>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.driver.id} className="border-t">
-                      <td className="sticky left-0 z-10 bg-white px-3 py-2">
-                        <p className="truncate font-medium text-slate-900">{row.driver.name}</p>
-                        <button type="button" className="mt-0.5 inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline" onClick={() => setEditing(row.driver)}>
-                          <CalendarRange className="h-3 w-3" aria-hidden="true" />Definir no mês
-                        </button>
-                        {row.issues.length > 0 && (() => {
-                          const errors = row.issues.filter((i) => i.severity === 'ERRO').length;
-                          const alerts = row.issues.length - errors;
-                          return (
-                            <button type="button" onClick={() => setOpenIssues(openIssues === row.driver.id ? null : row.driver.id)} className={`mt-1 block rounded-full px-2 py-0.5 text-[10px] font-semibold ${errors ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900'}`}>
-                              {errors ? `${errors} fora da lei` : ''}{errors && alerts ? ' · ' : ''}{alerts ? `${alerts} atenção` : ''}
-                            </button>
-                          );
-                        })()}
-                      </td>
-                      {data.days.map((day) => {
-                        const cell = row.days[day];
-                        const title = cell ? [cell.start && cell.end ? `${cell.start}–${cell.end}` : null, cell.vehicle, cell.front, cell.destination, cell.risk ? `Fora da lei (${cell.risk})` : null].filter(Boolean).join(' · ') : 'Folga';
-                        return (
-                          <td key={day} className="px-0.5 py-1 text-center">
-                            <button
-                              type="button"
-                              title={`${day.slice(8)}/${day.slice(5, 7)}: ${title}`}
-                              onClick={() => setCellEdit({ driver: row.driver, day, cell: cell ?? null })}
-                              className={`h-10 w-full rounded-md px-0.5 text-[10px] font-semibold leading-tight ${cell ? (cell.risk ? 'bg-rose-50 text-rose-800 ring-1 ring-rose-300 hover:bg-rose-100' : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100') : 'text-slate-300 hover:bg-slate-100'}`}
-                            >
-                              {cell ? (
-                                <>
-                                  {cell.start && cell.end && <span className="block font-normal tabular-nums">{cell.start.slice(0, 2)}–{cell.end.slice(0, 2)}</span>}
-                                  <span className="block truncate">{cell.vehicle ?? (cell.destination ? '✓' : '•')}</span>
-                                </>
-                              ) : 'F'}
-                            </button>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <ScheduleSheet
+                data={{ ...data, rows }}
+                company={company}
+                showEmpty
+                onDriver={(row) => setEditing(row.driver)}
+                onCell={(row, day, cell) => setCellEdit({ driver: row.driver, day, cell })}
+                driverExtra={(row) => {
+                  if (!row.issues.length) return null;
+                  const errors = row.issues.filter((i) => i.severity === 'ERRO').length;
+                  const alerts = row.issues.length - errors;
+                  return (
+                    <button type="button" onClick={() => setOpenIssues(openIssues === row.driver.id ? null : row.driver.id)} className={`mb-1 rounded-full px-2 py-0.5 text-[10px] font-semibold normal-case ${errors ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900'}`}>
+                      {errors ? `${errors} fora da lei` : ''}{errors && alerts ? ' · ' : ''}{alerts ? `${alerts} atenção` : ''}
+                    </button>
+                  );
+                }}
+              />
             </div>
           )}
         </CardContent>

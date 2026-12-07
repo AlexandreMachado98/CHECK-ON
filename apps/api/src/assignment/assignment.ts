@@ -502,7 +502,7 @@ export class AssignmentService {
     const days = monthDays(month);
     const first = days[0];
     const last = days[days.length - 1];
-    const [drivers, rows, vehicles, fronts] = await Promise.all([
+    const [drivers, rows, vehicles, fronts, units] = await Promise.all([
       this.drivers(),
       this.prisma.assignment.findMany({
         where: { day: { gte: dayDate(shiftDay(first, -7)), lte: dayDate(last) } },
@@ -527,6 +527,7 @@ export class AssignmentService {
         select: { id: true, plate: true, prefix: true, fleet: { select: { unitId: true } } },
       }),
       this.prisma.workFront.findMany({ where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, unitId: true } }),
+      this.prisma.unit.findMany({ select: { id: true, name: true } }),
     ]);
     type Cell = { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null };
     const cells = new Map<string, Record<string, Cell>>();
@@ -563,6 +564,8 @@ export class AssignmentService {
       // Para editar a grade direto: veículos e frentes que o gestor pode escolher.
       vehicles: vehicles.map((v) => ({ id: v.id, label: vehicleLabel(v), unitId: v.fleet.unitId })),
       fronts,
+      // Nome de cada contrato, para agrupar a grade como na planilha (contrato e escala).
+      units,
     };
   }
 
