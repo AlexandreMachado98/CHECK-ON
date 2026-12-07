@@ -207,14 +207,23 @@ export function ScheduleSheet({
   const monthName = new Date(`${data.month}-15T12:00:00Z`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(' de ', ' ').toUpperCase();
 
   const s = compact
-    ? { text: 'text-[7.5px]', day: 'w-[21px] min-w-[21px] h-[15px]', info: 'px-0.5', name: 'min-w-[80px]', title: 'text-[13px] py-1', section: 'text-[8px] pt-1.5' }
+    ? { text: 'text-[8px] leading-tight', day: 'h-[17px] overflow-hidden', info: 'px-0.5 break-words', name: '', title: 'text-[14px] py-1', section: 'text-[9px] pt-1.5' }
     : { text: 'text-[11px]', day: 'w-[34px] min-w-[34px] h-8', info: 'px-1.5', name: 'min-w-[150px]', title: 'text-lg py-2', section: 'text-xs pt-4' };
   const dark = 'bg-[#3a3d42] text-white';
   const cols = 5 + days.length + 2;
 
   return (
     <div className={`schedule-sheet ${s.text} text-slate-900`} style={{ printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
-      <table className="w-full border-separate" style={{ borderSpacing: compact ? 1 : 2 }}>
+      <table className="w-full border-separate" style={{ borderSpacing: compact ? 1 : 2, tableLayout: compact ? 'fixed' : undefined }}>
+        {compact && (
+          // Impressão: a grade sempre ocupa a largura da folha; os dias dividem o espaço que sobra.
+          <colgroup>
+            {[7.5, 6, 4, 7, 10].map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}
+            {days.map((d) => <col key={d} style={{ width: `${57.5 / days.length}%` }} />)}
+            <col style={{ width: '3.5%' }} />
+            <col style={{ width: '4.5%' }} />
+          </colgroup>
+        )}
         <thead>
           <tr>
             <th colSpan={5 + days.length} className={`${dark} ${s.title} rounded-sm text-center font-extrabold tracking-wide`}>
@@ -283,7 +292,7 @@ export function ScheduleSheet({
               {section.key !== '|' && (
                 <tr>
                   <td colSpan={5 + days.length} />
-                  <td className="rounded-sm bg-[#9cc3ea] px-1 text-center font-bold">TOTAL =</td>
+                  <td className="whitespace-nowrap rounded-sm bg-[#9cc3ea] px-0.5 text-center text-[0.85em] font-bold">TOTAL =</td>
                   <td className="rounded-sm border border-slate-300 bg-white px-1 text-center font-bold text-[#c0262d]">{fmtNumber(section.items.reduce((t, x) => t + x.hours, 0))}</td>
                 </tr>
               )}

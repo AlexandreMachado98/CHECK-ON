@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Printer } from 'lucide-react';
 import api from '@/lib/api';
@@ -20,6 +20,32 @@ function PrintSchedule() {
   const [data, setData] = useState<MonthData | null>(null);
   const [laws, setLaws] = useState<Laws | null>(null);
   const [error, setError] = useState('');
+  // Leis e conferência legal na impressão: opcional (a escala sozinha fica mais limpa para o mural).
+  const [withLaws, setWithLaws] = useState(false);
+  const [fitPage, setFitPage] = useState(true);
+  const sheetRef = useRef<HTMLDivElement>(null);
+
+  // Caber numa folha: na hora de imprimir, reduz a escala se ela for mais alta que a folha A4 deitada.
+  useEffect(() => {
+    const before = () => {
+      const el = sheetRef.current;
+      if (!el) return;
+      el.style.zoom = '';
+      if (!fitPage) return;
+      const pageHeight = (192 * 96) / 25.4; // 210 mm menos as margens, em px
+      const height = el.getBoundingClientRect().height;
+      if (height > pageHeight) el.style.zoom = String(Math.max(0.4, pageHeight / height));
+    };
+    const after = () => {
+      if (sheetRef.current) sheetRef.current.style.zoom = '';
+    };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  }, [fitPage]);
 
   useEffect(() => {
     Promise.all([api.get<MonthData>('/assignments/month', { params: { month } }), api.get<Laws>('/assignments/rules')])
@@ -41,15 +67,22 @@ function PrintSchedule() {
   if (!data || !laws) return <p className="p-8 text-sm text-slate-500">Preparando a impressão…</p>;
 
   return (
-    <main className="print-sheet mx-auto max-w-[1400px] bg-white p-6 text-[11px] text-slate-900">
+    <main className="print-sheet mx-auto bg-white p-6 text-[11px] text-slate-900">
       <style>{`
         @page { size: A4 landscape; margin: 9mm; }
-        @media print { .no-print { display: none !important; } body { background: white !important; } .print-sheet { padding: 0 !important; max-width: none !important; } }
+        @media print { .no-print { display: none !important; } body { background: white !important; } .print-sheet { padding: 0 !important; } }
+        .print-sheet .sheet-page { width: 279mm; margin: 0 auto; }
         .avoid-break { break-inside: avoid; }
       `}</style>
 
-      <div className="no-print mb-4 flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm">
-        <span>Modelo de impressão da escala. Use &ldquo;Salvar como PDF&rdquo; na janela de impressão para enviar por e-mail ou WhatsApp.</span>
+      <div className="no-print sheet-page mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm">
+        <span className="mr-4">Modelo de impressão da escala (A4 deitado). Use &ldquo;Salvar como PDF&rdquo; na janela de impressão para enviar por e-mail ou WhatsApp.</span>
+        <label className="mr-4 flex shrink-0 items-center gap-2 font-medium">
+          <input type="checkbox" checked={withLaws} onChange={(e) => setWithLaws(e.target.checked)} />Imprimir as leis e a conferência legal
+        </label>
+        <label className="mr-4 flex shrink-0 items-center gap-2 font-medium">
+          <input type="checkbox" checked={fitPage} onChange={(e) => setFitPage(e.target.checked)} />Caber em uma folha
+        </label>
         <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-md bg-emerald-700 px-4 py-2 font-semibold text-white hover:bg-emerald-800">
           <Printer className="h-4 w-4" aria-hidden="true" />Imprimir
         </button>
@@ -58,10 +91,14 @@ function PrintSchedule() {
       {!rows.length ? (
         <p className="py-8 text-center text-sm text-slate-500">Nenhuma escala neste mês.</p>
       ) : (
-        <ScheduleSheet data={data} company={company} compact />
+        <div ref={sheetRef} className="sheet-page">
+          <ScheduleSheet data={data} company={company} compact />
+          <p className="mt-1 text-right text-[8px] text-slate-500">Emitida em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>
+        </div>
       )}
-      <p className="mt-1 text-right text-[8px] text-slate-500">Emitida em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>
 
+      {withLaws && (
+        <div className="sheet-page">
       {rows.some((r) => r.issues.length) && (
         <section className="avoid-break mt-4">
           <h2 className="mb-1 text-sm font-bold">Conferência legal</h2>
@@ -106,7 +143,10 @@ function PrintSchedule() {
         <p className="col-span-2 text-[9px] text-slate-500">Resumo informativo da legislação vigente (Constituição com a EC 141/2026; CLT com a Lei 13.103/2015 e a decisão do STF na ADI 5322; Lei 605/1949; Código de Trânsito). Prevalecem o texto oficial e o acordo ou convenção coletiva da categoria.</p>
       </section>
 
-      <footer className="avoid-break mt-10 grid grid-cols-2 gap-16 text-center text-[10px]">
+        </div>
+      )}
+
+      <footer className="sheet-page avoid-break mt-10 grid grid-cols-2 gap-16 text-center text-[10px]">
         <div><div className="border-t border-slate-500 pt-1">Responsável pela escala</div></div>
         <div><div className="border-t border-slate-500 pt-1">Ciente dos motoristas</div></div>
       </footer>
