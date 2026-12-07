@@ -270,11 +270,6 @@ data class RouteLeg(
     /** Vazios enquanto o trecho está em andamento. */
     val endKm: Int? = null,
     val endedAt: String? = null,
-    /** Onde o celular estava ao sair e ao chegar (vazio sem permissão ou sem sinal). */
-    val startLat: Double? = null,
-    val startLng: Double? = null,
-    val endLat: Double? = null,
-    val endLng: Double? = null,
     val synced: Boolean = false,
     val error: String? = null,
     /** O motorista corrigiu o destino (lugar, frente ou km): o envio pede ao servidor para regravar. */
@@ -297,10 +292,6 @@ data class RouteLegPayload(
     val endKm: Int? = null,
     val startedAt: String,
     val endedAt: String? = null,
-    val startLat: Double? = null,
-    val startLng: Double? = null,
-    val endLat: Double? = null,
-    val endLng: Double? = null,
     /** Só vão quando verdadeiros (os nulos não são enviados). */
     val edited: Boolean? = null,
     val discarded: Boolean? = null,

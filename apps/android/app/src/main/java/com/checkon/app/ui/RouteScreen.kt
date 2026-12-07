@@ -115,19 +115,6 @@ fun RouteScreen(
 
     fun messageFor(leg: RouteLeg): String = RouteMessage.forLeg(leg, legs, session?.user?.name ?: "")
 
-    // Onde o celular está ao sair, chegar ou trocar de veículo (melhor esforço: até 4 s; sem permissão ou sinal, segue sem).
-    val context = androidx.compose.ui.platform.LocalContext.current
-    suspend fun here(): com.checkon.app.data.GeoPoint? =
-        com.checkon.app.data.DeviceLocation.current(context)?.let { com.checkon.app.data.GeoPoint(it.latitude, it.longitude) }
-    val locationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
-    ) { }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        if (!com.checkon.app.data.DeviceLocation.hasPermission(context)) {
-            locationPermission.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
-        }
-    }
-
     suspend fun save(leg: RouteLeg) {
         saveError = if (vm.saveLeg(leg)) null else NO_SPACE
         if (saveError == null) {
@@ -178,7 +165,7 @@ fun RouteScreen(
                     pickedVehicle = vehicles.firstOrNull { it.id == (pickedId ?: last?.vehicleId) },
                     originInitial = legs.lastOrNull { it.kind == RouteRules.VOLTA }?.destinationName ?: "Garagem",
                     openNcs = bootstrap?.openNcs ?: emptyList(),
-                    onStart = { vehicle, front, origin, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front, origin = origin, point = here())) },
+                    onStart = { vehicle, front, origin, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front, origin = origin)) },
                 )
             }
             is RouteRules.State.AwaitingReturn -> {
@@ -191,7 +178,7 @@ fun RouteScreen(
                         pickedVehicle = vehicles.firstOrNull { it.id == (pickedId ?: state.ida.vehicleId) },
                         originInitial = legs.lastOrNull { it.kind == RouteRules.VOLTA }?.destinationName ?: "Garagem",
                         openNcs = bootstrap?.openNcs ?: emptyList(),
-                        onStart = { vehicle, front, origin, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front, origin = origin, point = here())) },
+                        onStart = { vehicle, front, origin, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front, origin = origin)) },
                     )
                     SecondaryButton("Voltar para a volta", onClick = { newRoute = false })
                 } else {
@@ -208,7 +195,7 @@ fun RouteScreen(
                         lastKm = arrival,
                         minKm = null,
                         button = "Iniciar volta",
-                        onSubmit = { place, km, _ -> save(RouteRules.startVolta(state.ida, place, km, Instant.now(), point = here())) },
+                        onSubmit = { place, km, _ -> save(RouteRules.startVolta(state.ida, place, km, Instant.now())) },
                     )
                     SecondaryButton("Fazer uma nova rota", onClick = { newRoute = true })
                 }
@@ -228,7 +215,7 @@ fun RouteScreen(
                     lastKm = 0,
                     minKm = leg.startKm,
                     button = if (isIda) "Cheguei ao destino" else "Concluir a rota",
-                    onSubmit = { place, km, _ -> save(RouteRules.finish(leg, km, Instant.now(), arrival = place, point = here())) },
+                    onSubmit = { place, km, _ -> save(RouteRules.finish(leg, km, Instant.now(), arrival = place)) },
                 )
                 if (swapping) {
                     SwapForm(
@@ -236,7 +223,7 @@ fun RouteScreen(
                         vehicles = vehicles.filter { it.id != leg.vehicleId },
                         onCancel = { swapping = false },
                         onConfirm = { vehicle, place, endKm, startKm ->
-                            val (closed, opened) = RouteRules.swapVehicle(leg, endKm, place, vehicle, startKm, Instant.now(), point = here())
+                            val (closed, opened) = RouteRules.swapVehicle(leg, endKm, place, vehicle, startKm, Instant.now())
                             // Os dois na ordem: encerra no veículo anterior e abre no novo (o envio segue a mesma ordem).
                             if (vm.saveLeg(closed) && vm.saveLeg(opened)) {
                                 saveError = null
