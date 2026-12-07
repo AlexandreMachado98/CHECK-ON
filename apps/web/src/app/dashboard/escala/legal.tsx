@@ -88,7 +88,6 @@ export function useLegalRisk() {
             maxLength={500}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Ex.: cobertura de férias; folga compensatória no dia 09; acordo coletivo nº ..."
             className="w-full rounded-md border border-input bg-white px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>

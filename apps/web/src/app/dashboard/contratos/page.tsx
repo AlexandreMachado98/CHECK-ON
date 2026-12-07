@@ -193,7 +193,6 @@ export default function FrentesPage() {
               <Label htmlFor="unit-name">Nome do contrato *</Label>
               <Input
                 id="unit-name"
-                placeholder="Ex.: Contrato Mina Norte"
                 value={form.name}
                 maxLength={120}
                 onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
@@ -204,7 +203,6 @@ export default function FrentesPage() {
               <Label htmlFor="unit-client">Cliente</Label>
               <Input
                 id="unit-client"
-                placeholder="Ex.: Mineradora Exemplo S.A."
                 value={form.client}
                 maxLength={120}
                 onChange={(event) => setForm((current) => ({ ...current, client: event.target.value }))}

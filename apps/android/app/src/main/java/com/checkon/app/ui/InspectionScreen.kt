@@ -599,7 +599,6 @@ private fun ItemCard(
             "TEXT" -> OutlinedTextField(
                 value = answer?.textValue ?: "",
                 onValueChange = { text -> onChange { it.copy(textValue = text.take(2000)) } },
-                placeholder = { Text("Escreva aqui") },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
@@ -612,7 +611,6 @@ private fun ItemCard(
                         numberText = text
                         onChange { it.copy(numberValue = Rules.parseNumber(text)) }
                     },
-                    placeholder = { Text("0") },
                     singleLine = true,
                     isError = invalid,
                     supportingText = { if (invalid) Text("Digite só números (ex.: 12,5).") },
@@ -670,7 +668,7 @@ private fun ItemCard(
                 value = answer?.observations ?: "",
                 onValueChange = { text -> onChange { it.copy(observations = text.take(2000)) } },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                placeholder = {
+                label = {
                     Text(
                         when {
                             needsReason -> "Motivo do N/A (obrigatório em item crítico)"

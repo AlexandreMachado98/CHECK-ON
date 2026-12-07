@@ -88,7 +88,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         </Button>
         <div className="relative sm:ml-auto sm:w-64">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
-          <Input className="pl-8" placeholder="Motorista ou matrícula" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input className="pl-8" aria-label="Motorista ou matrícula" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>
 
@@ -276,11 +276,11 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="day-destination" className="text-xs">Destino</Label>
-            <Input id="day-destination" maxLength={120} value={destinationName} onChange={(e) => setDestinationName(e.target.value)} placeholder="Ex.: Obra Norte" />
+            <Input id="day-destination" maxLength={120} value={destinationName} onChange={(e) => setDestinationName(e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="day-notes" className="text-xs">Observação</Label>
-            <Input id="day-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Aparece no app" />
+            <Input id="day-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </div>
         {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
@@ -416,11 +416,11 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="bulk-destination" className="text-xs">Destino</Label>
-            <Input id="bulk-destination" maxLength={120} value={destinationName} onChange={(e) => setDestinationName(e.target.value)} placeholder="Ex.: Obra Norte" />
+            <Input id="bulk-destination" maxLength={120} value={destinationName} onChange={(e) => setDestinationName(e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="bulk-notes" className="text-xs">Observação</Label>
-            <Input id="bulk-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Aparece no app" />
+            <Input id="bulk-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </div>
         <label className="flex items-start gap-2 text-sm text-slate-700">

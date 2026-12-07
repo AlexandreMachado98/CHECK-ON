@@ -62,7 +62,7 @@ export function VehicleEditDialog({ vehicle, onClose, onSaved }: { vehicle: Vehi
         <form onSubmit={save} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="vehicle-prefix">Prefixo</Label>
-            <Input id="vehicle-prefix" autoFocus value={prefix} maxLength={20} onChange={(e) => setPrefix(e.target.value)} placeholder="Ex.: SM45" />
+            <Input id="vehicle-prefix" autoFocus value={prefix} maxLength={20} onChange={(e) => setPrefix(e.target.value)} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">

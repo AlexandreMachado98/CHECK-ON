@@ -116,7 +116,7 @@ export default function NCsPage() {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
               <Input
                 type="text"
-                placeholder="Buscar placa, item, motorista..."
+                aria-label="Buscar placa, item, motorista"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 h-9 text-sm bg-slate-50"

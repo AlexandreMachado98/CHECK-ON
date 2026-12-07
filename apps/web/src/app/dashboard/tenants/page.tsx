@@ -225,7 +225,7 @@ export default function TenantsPage() {
             <div className="relative w-full sm:w-72">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
               <Input
-                placeholder="Buscar por nome ou CNPJ"
+                aria-label="Buscar por nome ou CNPJ"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 bg-white"
@@ -374,7 +374,7 @@ export default function TenantsPage() {
           <form onSubmit={handleCreate} className="space-y-4 pt-2">
             <div className="space-y-2">
               <Label htmlFor="t-name">Nome da empresa *</Label>
-              <Input id="t-name" value={form.name} onChange={field('name')} required placeholder="Ex: Transportes Silva" />
+              <Input id="t-name" value={form.name} onChange={field('name')} required />
             </div>
             <div className="space-y-2">
               <Label htmlFor="t-code">Código da empresa (login por matrícula)</Label>
@@ -383,14 +383,13 @@ export default function TenantsPage() {
                 value={form.code}
                 onChange={(e) => setForm((prev) => ({ ...prev, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') }))}
                 maxLength={12}
-                placeholder="Em branco: gerado a partir do nome"
                 className="font-mono uppercase"
               />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="t-cnpj">CNPJ</Label>
-                <Input id="t-cnpj" value={form.cnpj} onChange={field('cnpj')} inputMode="numeric" placeholder="00.000.000/0000-00" />
+                <Input id="t-cnpj" value={form.cnpj} onChange={field('cnpj')} inputMode="numeric" />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="t-plan">Plano</Label>
@@ -410,11 +409,11 @@ export default function TenantsPage() {
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="t-admin-name">Nome *</Label>
-                  <Input id="t-admin-name" value={form.adminName} onChange={field('adminName')} required placeholder="Ex: Maria Santos" />
+                  <Input id="t-admin-name" value={form.adminName} onChange={field('adminName')} required />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="t-admin-email">E-mail de acesso *</Label>
-                  <Input id="t-admin-email" type="email" value={form.adminEmail} onChange={field('adminEmail')} required placeholder="maria@empresa.com.br" />
+                  <Input id="t-admin-email" type="email" value={form.adminEmail} onChange={field('adminEmail')} required />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="t-admin-password">Senha inicial * (mín. 8 caracteres)</Label>

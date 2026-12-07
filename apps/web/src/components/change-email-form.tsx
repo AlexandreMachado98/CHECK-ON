@@ -81,7 +81,7 @@ export function ChangeEmailForm({ currentEmail, onChanged }: Props) {
       </p>
       <div className="space-y-2">
         <Label htmlFor="new-email">Novo e-mail</Label>
-        <Input id="new-email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required autoCapitalize="none" placeholder="um e-mail que você abre" />
+        <Input id="new-email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required autoCapitalize="none" />
       </div>
       <div className="space-y-2">
         <Label htmlFor="email-password">Sua senha atual</Label>

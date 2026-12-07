@@ -206,7 +206,7 @@ function RejectDialog({ item, onClose, onDone }: { item: ExtraShift; onClose: ()
         </DialogHeader>
         <div className="space-y-1.5">
           <Label htmlFor="extra-reject" className="text-xs">Motivo (aparece no app)</Label>
-          <Input id="extra-reject" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex.: não houve falta, fique de folga" />
+          <Input id="extra-reject" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
         {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
         <DialogFooter>
@@ -283,7 +283,7 @@ export function CoverDialog({ options, initialDay, onClose, onPick }: {
         <div className="grid gap-3 sm:grid-cols-2">
           <VehicleFront options={options} vehicleId={vehicleId} setVehicleId={setVehicleId} workFrontId={workFrontId} setWorkFrontId={setWorkFrontId} idPrefix="cover" />
         </div>
-        <Input placeholder="Buscar colaborador ou matrícula" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Input aria-label="Buscar colaborador ou matrícula" value={search} onChange={(e) => setSearch(e.target.value)} />
         {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
         <ul className="max-h-[320px] divide-y overflow-y-auto rounded-lg border">
           {!list ? (

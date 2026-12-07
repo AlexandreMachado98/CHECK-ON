@@ -68,7 +68,7 @@ export default function ForgotPasswordPage() {
             <form onSubmit={requestCode} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="recovery-email">E-mail</Label>
-                <Input id="recovery-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus autoCapitalize="none" autoComplete="username" placeholder="nome@empresa.com.br" className="h-11" />
+                <Input id="recovery-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus autoCapitalize="none" autoComplete="username" className="h-11" />
               </div>
               {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
               <Button type="submit" className="h-11 w-full bg-emerald-700 font-semibold text-white hover:bg-emerald-800" disabled={sending} aria-busy={sending}>

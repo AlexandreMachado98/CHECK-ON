@@ -128,7 +128,6 @@ export default function TemplatesPage() {
                   value={name}
                   onChange={e => setName(e.target.value)}
                   required
-                  placeholder="Ex: Inspeção Diária de Frota (Check-list)"
                 />
               </div>
               <div className="space-y-2">
@@ -137,7 +136,6 @@ export default function TemplatesPage() {
                   id="tpl-desc"
                   value={description}
                   onChange={e => setDescription(e.target.value)}
-                  placeholder="Ex: Obrigatório antes de iniciar a rota..."
                 />
               </div>
               {chooseUnit && (
@@ -172,7 +170,7 @@ export default function TemplatesPage() {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
               <Input 
                 type="text" 
-                placeholder="Buscar modelo..." 
+                aria-label="Buscar modelo" 
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 h-9 text-sm bg-slate-50" 

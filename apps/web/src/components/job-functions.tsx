@@ -102,7 +102,7 @@ export function JobFunctionsDialog({ custom, onClose, onChanged }: { custom: Cus
         </DialogHeader>
 
         <form onSubmit={add} className="flex gap-2">
-          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Nova função (ex.: Auxiliar de pátio)" aria-label="Nome da nova função" />
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} aria-label="Nome da nova função" />
           <Button type="submit" disabled={adding || !name.trim()} className="shrink-0">
             <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />{adding ? 'Salvando...' : 'Adicionar'}
           </Button>

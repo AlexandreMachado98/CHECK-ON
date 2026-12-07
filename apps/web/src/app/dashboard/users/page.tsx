@@ -66,12 +66,12 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
     <form onSubmit={async (e) => { e.preventDefault(); await onSubmit(form); }} className="space-y-4 pt-2">
       <div className="space-y-2">
         <Label htmlFor="u-name">Nome Completo *</Label>
-        <Input id="u-name" value={form.name} onChange={set('name')} required placeholder="Ex: Maria Santos" />
+        <Input id="u-name" value={form.name} onChange={set('name')} required />
       </div>
 
       <div className="space-y-2">
         <Label htmlFor="u-email">E-mail de Acesso *</Label>
-        <Input id="u-email" type="email" value={form.email} onChange={set('email')} required disabled={mode === 'edit'} placeholder="usuario@empresa.com.br" />
+        <Input id="u-email" type="email" value={form.email} onChange={set('email')} required disabled={mode === 'edit'} />
       </div>
 
       <div className="space-y-2">
@@ -84,7 +84,6 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
           value={form.password}
           onChange={set('password')}
           required={mode === 'create'}
-          placeholder={mode === 'edit' ? 'Não alterar senha' : '••••••••'}
         />
       </div>
 
@@ -316,7 +315,7 @@ export default function UsersPage() {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
               <Input 
                 type="text" 
-                placeholder="Pesquisar por nome ou e-mail..." 
+                aria-label="Pesquisar por nome ou e-mail" 
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 h-9 text-sm bg-slate-50" 

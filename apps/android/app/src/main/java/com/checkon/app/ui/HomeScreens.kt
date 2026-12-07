@@ -149,7 +149,6 @@ fun LoginScreen(vm: AppViewModel) {
             value = companyCode,
             onValueChange = { companyCode = it.uppercase().take(20) },
             label = { Text("Código da empresa") },
-            placeholder = { Text("Ex.: VISTECSSQV") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { matriculaFocus.requestFocus() }),

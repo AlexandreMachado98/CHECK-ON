@@ -83,7 +83,7 @@ function ItemDialog({ open, onClose, onSave, initial, title }: ItemDialogProps) 
         <form onSubmit={handleSubmit} className="space-y-4 pt-4">
           <div className="space-y-2">
             <Label>Descrição da Inspeção *</Label>
-            <Input value={text} onChange={e => setText(e.target.value)} required placeholder="Ex: Verificar calibragem do pneu dianteiro direito" />
+            <Input value={text} onChange={e => setText(e.target.value)} required aria-label="Ex: Verificar calibragem do pneu dianteiro direito" />
           </div>
           <div className="space-y-2">
             <Label>Tipo de Resposta Esperada *</Label>
@@ -531,7 +531,7 @@ export default function TemplateBuilderPage() {
           </div>
           <fieldset disabled={readOnly} className="p-3 lg:p-4 lg:border-t bg-slate-50">
             <form onSubmit={handleAddCategory} className="flex gap-2">
-              <Input value={newCatName} onChange={e => setNewCatName(e.target.value)} placeholder="Nova seção..." className="h-8 text-xs" />
+              <Input value={newCatName} onChange={e => setNewCatName(e.target.value)} aria-label="Nova seção" className="h-8 text-xs" />
               <Button type="submit" size="sm" className="h-8 px-2 shrink-0" disabled={addingCat || !newCatName.trim()}>
                 <Plus className="h-4 w-4" />
               </Button>

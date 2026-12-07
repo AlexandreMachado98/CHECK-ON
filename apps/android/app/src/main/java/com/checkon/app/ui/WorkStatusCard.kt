@@ -97,7 +97,6 @@ private fun ExtraShiftDialog(vm: AppViewModel, bootstrap: Bootstrap, onDone: () 
                     value = note,
                     onValueChange = { if (it.length <= 300) note = it },
                     label = { Text("Observação (opcional)") },
-                    placeholder = { Text("Ex.: cobrir a falta do João") },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 )
                 error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
