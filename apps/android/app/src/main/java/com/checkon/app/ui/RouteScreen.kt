@@ -90,6 +90,8 @@ fun RouteScreen(
     val bootstrap by vm.bootstrap.collectAsState()
     val vehicles = bootstrap?.vehicles ?: emptyList()
     val fronts = bootstrap?.workFronts ?: emptyList()
+    // Escala de hoje (portal): veículo, frente e destino da nova rota já vêm dela; o motorista pode mudar.
+    val assignment = RouteRules.assignmentFor(bootstrap?.assignment, java.time.LocalDate.now())
     val state = RouteRules.state(legs)
     var newRoute by rememberSaveable { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
@@ -160,9 +162,10 @@ fun RouteScreen(
                 NewIdaForm(
                     vehicles = vehicles,
                     fronts = fronts,
-                    initialVehicleId = pickedId ?: last?.vehicleId,
+                    initialVehicleId = pickedId ?: assignment?.vehicleId ?: last?.vehicleId,
                     onPick = { picking = true },
-                    pickedVehicle = vehicles.firstOrNull { it.id == (pickedId ?: last?.vehicleId) },
+                    pickedVehicle = vehicles.firstOrNull { it.id == (pickedId ?: assignment?.vehicleId ?: last?.vehicleId) },
+                    assignment = assignment,
                     originInitial = legs.lastOrNull { it.kind == RouteRules.VOLTA }?.destinationName ?: "Garagem",
                     openNcs = bootstrap?.openNcs ?: emptyList(),
                     onStart = { vehicle, front, origin, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front, origin = origin)) },
@@ -176,6 +179,7 @@ fun RouteScreen(
                         initialVehicleId = pickedId ?: state.ida.vehicleId,
                         onPick = { picking = true },
                         pickedVehicle = vehicles.firstOrNull { it.id == (pickedId ?: state.ida.vehicleId) },
+                        assignment = assignment,
                         originInitial = legs.lastOrNull { it.kind == RouteRules.VOLTA }?.destinationName ?: "Garagem",
                         openNcs = bootstrap?.openNcs ?: emptyList(),
                         onStart = { vehicle, front, origin, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front, origin = origin)) },
@@ -322,6 +326,8 @@ private fun NewIdaForm(
     originInitial: String,
     /** NCs abertas (para a situação do veículo antes de sair). */
     openNcs: List<com.checkon.app.data.OpenNc> = emptyList(),
+    /** Escala de hoje: frente e destino já vêm preenchidos (o veículo vem por [initialVehicleId]). */
+    assignment: com.checkon.app.data.TodayAssignment? = null,
     onStart: suspend (Vehicle, WorkFront?, String, String, Int) -> Unit,
 ) {
     var missingVehicle by remember { mutableStateOf(false) }
@@ -330,7 +336,9 @@ private fun NewIdaForm(
     var missingAck by remember(pickedVehicle?.id) { mutableStateOf(false) }
     // Frentes de trabalho do contrato do veículo; a escolha vale para o veículo atual (trocar de veículo limpa).
     val available = pickedVehicle?.let { RouteRules.frontsFor(it, fronts) } ?: emptyList()
-    var frontId by rememberSaveable(pickedVehicle?.id) { mutableStateOf<String?>(null) }
+    var frontId by rememberSaveable(pickedVehicle?.id) {
+        mutableStateOf(assignment?.workFrontId?.takeIf { id -> available.any { it.id == id } })
+    }
     val chosenFront = available.firstOrNull { it.id == frontId }
     var missingFront by remember { mutableStateOf(false) }
     AppCard(accent = if (missingVehicle && pickedVehicle == null) Palette.Danger else null) {
@@ -363,7 +371,7 @@ private fun NewIdaForm(
         title = "Nova rota",
         subtitle = "Informe o destino e o km do painel ao sair.",
         placeLabel = "Destino",
-        placeInitial = "",
+        placeInitial = assignment?.destinationName ?: "",
         placeWhat = "o nome do destino",
         kmLabel = "Km inicial",
         kmInitial = "",

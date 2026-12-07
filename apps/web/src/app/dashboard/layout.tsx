@@ -34,7 +34,8 @@ import {
   Layers,
   Smartphone,
   Fuel,
-  CalendarClock
+  CalendarClock,
+  CalendarDays
 } from 'lucide-react';
 import { AppDownloadDialog } from '@/components/app-download';
 import { hardNavigate } from '@/lib/navigation';
@@ -55,6 +56,7 @@ const MENU_GROUPS = [
       { name: 'Não Conformidades', path: '/dashboard/ncs', icon: AlertOctagon },
       { name: 'Como estou dirigindo', path: '/dashboard/driving', icon: Star },
       { name: 'Sugestões de melhoria', path: '/dashboard/suggestions', icon: Lightbulb },
+      { name: 'Escala', path: '/dashboard/escala', icon: CalendarDays },
       { name: 'Km por rota', path: '/dashboard/routes', icon: Route },
       { name: 'Abastecimentos', path: '/dashboard/fuel', icon: Fuel },
       { name: 'Vencimentos', path: '/dashboard/vencimentos', icon: CalendarClock },

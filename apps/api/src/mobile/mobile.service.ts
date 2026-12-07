@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { DAMAGE_CATEGORIES, type DamageCategory } from './field-reports';
 import { MaintenanceService } from '../maintenance/maintenance.service';
+import { AssignmentService } from '../assignment/assignment';
 import { effectiveVehicleStatus, emStatus } from '../electromechanical/em-rules';
 
 /** NCs que ainda exigem atenção no veículo (as mesmas usadas na regra de reincidência). */
@@ -80,6 +81,7 @@ export class MobileService {
     private readonly prisma: PrismaService,
     // Opcional: sem ele (testes), os veículos vão sem a situação de manutenção.
     @Optional() private readonly maintenance?: MaintenanceService,
+    @Optional() private readonly assignments?: AssignmentService,
   ) {}
 
   /** Pacote que o app baixa com internet para conseguir operar offline. */
@@ -145,9 +147,12 @@ export class MobileService {
       : new Map();
     // CNH de quem está logado (o app avisa vencida ou perto de vencer).
     const driver = userId ? await this.driverInfo(userId) : null;
+    // Escala de hoje do motorista (o app mostra e já preenche a rota). Falha aqui não derruba o pacote.
+    const assignment = userId && this.assignments ? await this.assignments.todayFor(userId).catch(() => null) : null;
     return {
       serverTime: new Date().toISOString(),
       driver,
+      assignment,
       templates,
       vehicles: vehicles.map((vehicle) => ({
         ...withEffectiveStatus(vehicle),

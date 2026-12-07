@@ -119,6 +119,8 @@ data class OpenNc(
 
 @Serializable
 data class Bootstrap(
+    /** Escala de hoje de quem está logado (veículo, frente e destino previstos). Nula: sem escala ou API antiga. */
+    val assignment: TodayAssignment? = null,
     /** CNH de quem está logado (aviso de vencimento). Nulo: sem colaborador vinculado ou API antiga. */
     val driver: DriverInfo? = null,
     val templates: List<Template> = emptyList(),
@@ -452,3 +454,18 @@ data class VehicleMaintenance(val state: String = "SEM_PLANO", val items: List<M
 /** CNH do motorista logado, como vem no pacote do app ("2027-03-10"). */
 @Serializable
 data class DriverInfo(val cnhCategory: String? = null, val cnhExpiresAt: String? = null)
+
+/** Escala do dia do motorista, como a API manda no pacote do app. [day]: "2026-12-07" (fuso da empresa). */
+@Serializable
+data class TodayAssignment(
+    val day: String,
+    val vehicleId: String? = null,
+    val vehicleLabel: String? = null,
+    val workFrontId: String? = null,
+    val workFrontName: String? = null,
+    val destinationName: String? = null,
+    val notes: String? = null,
+    /** Turno previsto ("07:00" e "16:00"). */
+    val shiftStart: String? = null,
+    val shiftEnd: String? = null,
+)
