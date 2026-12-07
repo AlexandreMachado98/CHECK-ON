@@ -502,7 +502,7 @@ export class AssignmentService {
     const days = monthDays(month);
     const first = days[0];
     const last = days[days.length - 1];
-    const [drivers, rows] = await Promise.all([
+    const [drivers, rows, vehicles, fronts] = await Promise.all([
       this.drivers(),
       this.prisma.assignment.findMany({
         where: { day: { gte: dayDate(shiftDay(first, -7)), lte: dayDate(last) } },
@@ -510,6 +510,9 @@ export class AssignmentService {
           driverId: true,
           day: true,
           shiftStart: true,
+          vehicleId: true,
+          workFrontId: true,
+          notes: true,
           shiftEnd: true,
           riskNote: true,
           riskAcceptedBy: true,
@@ -518,8 +521,14 @@ export class AssignmentService {
           vehicle: { select: { plate: true, prefix: true } },
         },
       }),
+      this.prisma.vehicle.findMany({
+        where: { isActive: true, fleet: { isActive: true } },
+        orderBy: { plate: 'asc' },
+        select: { id: true, plate: true, prefix: true, fleet: { select: { unitId: true } } },
+      }),
+      this.prisma.workFront.findMany({ where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, unitId: true } }),
     ]);
-    type Cell = { vehicle: string | null; front: string | null; destination: string | null; start: string | null; end: string | null; risk: string | null };
+    type Cell = { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null };
     const cells = new Map<string, Record<string, Cell>>();
     const schedule = new Map<string, ScheduleDay[]>();
     for (const row of rows) {
@@ -529,6 +538,9 @@ export class AssignmentService {
       const byDay = cells.get(row.driverId) ?? {};
       byDay[day] = {
         vehicle: row.vehicle ? row.vehicle.prefix || row.vehicle.plate : null,
+        vehicleId: row.vehicleId,
+        workFrontId: row.workFrontId,
+        notes: row.notes,
         front: row.workFront?.name ?? null,
         destination: row.destinationName,
         start: row.shiftStart,
@@ -543,7 +555,15 @@ export class AssignmentService {
       return { driver, days: cells.get(driver.id) ?? {}, issues };
     });
     const used = result.flatMap((r) => r.issues);
-    return { month, days, rows: result, rules: rulesFor(used) };
+    return {
+      month,
+      days,
+      rows: result,
+      rules: rulesFor(used),
+      // Para editar a grade direto: veículos e frentes que o gestor pode escolher.
+      vehicles: vehicles.map((v) => ({ id: v.id, label: vehicleLabel(v), unitId: v.fleet.unitId })),
+      fronts,
+    };
   }
 
   /** Leis e observações da escala (tela e impressão). */
