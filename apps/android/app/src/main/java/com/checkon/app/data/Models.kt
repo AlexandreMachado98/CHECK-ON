@@ -469,3 +469,53 @@ data class TodayAssignment(
     val shiftStart: String? = null,
     val shiftEnd: String? = null,
 )
+
+/** Equipe do dia para o supervisor no app, como a API manda em /mobile/team. */
+@Serializable
+data class TeamDay(
+    val day: String,
+    /** MINHA_EQUIPE (motoristas com ele de supervisor) ou CONTRATOS (todos os motoristas dos contratos dele). */
+    val scope: String = "CONTRATOS",
+    val summary: TeamSummary = TeamSummary(),
+    val drivers: List<TeamDriver> = emptyList(),
+    val ncs: List<TeamNc> = emptyList(),
+    /** Quando o celular baixou (milissegundos), para mostrar "atualizado às". */
+    val downloadedAt: Long = 0,
+)
+
+@Serializable
+data class TeamSummary(
+    val drivers: Int = 0,
+    val inRoute: Int = 0,
+    val done: Int = 0,
+    val checklistOnly: Int = 0,
+    val notStarted: Int = 0,
+    val off: Int = 0,
+    val openNcs: Int = 0,
+    val damageToday: Int = 0,
+)
+
+@Serializable
+data class TeamPerson(val id: String, val name: String, val matricula: String? = null)
+
+@Serializable
+data class TeamAssignment(val vehicle: String? = null, val shift: String? = null, val destination: String? = null)
+
+@Serializable
+data class TeamChecklist(val at: String, val vehicle: String)
+
+@Serializable
+data class TeamRoute(val open: Boolean, val text: String, val vehicle: String, val startedAt: String, val endedAt: String? = null)
+
+/** state: EM_ROTA, ROTA_CONCLUIDA, CHECKLIST_FEITO, NAO_INICIOU ou FOLGA. */
+@Serializable
+data class TeamDriver(
+    val driver: TeamPerson,
+    val state: String,
+    val assignment: TeamAssignment? = null,
+    val checklist: TeamChecklist? = null,
+    val route: TeamRoute? = null,
+)
+
+@Serializable
+data class TeamNc(val id: String, val severity: String, val status: String, val vehicle: String, val text: String, val since: String)
