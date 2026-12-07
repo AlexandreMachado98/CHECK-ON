@@ -73,7 +73,7 @@ export function LoginIntro() {
   const steps = [
     {
       title: 'No pátio',
-      text: 'O motorista escaneia o QR Code do veículo e faz a inspeção pelo celular, com registro de fotos. Mesmo sem internet, o trabalho continua: os dados ficam salvos no aparelho e são enviados automaticamente quando a conexão volta.',
+      text: 'O motorista escolhe o veículo no app e faz a inspeção pelo celular, com registro de fotos. Mesmo sem internet, o trabalho continua: os dados ficam salvos no aparelho e são enviados automaticamente quando a conexão volta.',
     },
     {
       title: 'Na oficina',

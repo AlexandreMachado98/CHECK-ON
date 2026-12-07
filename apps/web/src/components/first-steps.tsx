@@ -15,13 +15,13 @@ export function firstSteps(summary: DashboardSummary): Step[] {
     { done: summary.activeVehicles > 0, title: 'Cadastrar os veículos', hint: 'Placa e prefixo, um a um ou por planilha; cada veículo ganha um QR Code para a inspeção.', href: '/dashboard/vehicles', action: 'Cadastrar veículos' },
     { done: !!setup?.hasTemplate, title: 'Montar o checklist', hint: 'Os itens que o motorista vai conferir, com os críticos que bloqueiam o veículo.', href: '/dashboard/templates', action: 'Criar modelo' },
     { done: !!setup?.hasAppAccess, title: 'Cadastrar os motoristas e liberar o aplicativo', hint: 'Cada um entra no app com o código da empresa e a matrícula.', href: '/dashboard/employees', action: 'Cadastrar colaborador' },
-    { done: !!setup?.hasInspection, title: 'Fazer a primeira inspeção', hint: 'No celular do motorista: instalar o app, entrar e ler o QR Code do veículo.' },
+    { done: !!setup?.hasInspection, title: 'Fazer a primeira inspeção', hint: 'No celular do motorista: instalar o app, entrar, escolher o veículo na lista e fazer o checklist.' },
     // Módulos para ativar depois da implantação (servidor antigo não informa: não aparecem).
     ...(setup && 'hasMaintenancePlan' in setup
       ? [{ done: !!setup.hasMaintenancePlan, title: 'Cadastrar os planos de manutenção', hint: 'Revisões a cada tantos km (ou dias): o portal avisa os veículos perto de vencer, com o km das inspeções.', href: '/dashboard/maintenance', action: 'Criar plano', extra: true }]
       : []),
     ...(setup && 'hasPassengerQr' in setup
-      ? [{ done: !!setup.hasPassengerQr, title: 'Colar o QR do passageiro nos veículos', hint: 'Adesivo "Como estou dirigindo?": o passageiro avalia o motorista do dia e envia sugestões de melhoria.', href: '/dashboard/vehicles', action: 'Imprimir QR', extra: true }]
+      ? [{ done: !!setup.hasPassengerQr, title: 'Colar o QR Code nos veículos', hint: 'Um QR por veículo: o passageiro vê o motorista, a rota e o checklist do dia, avalia a direção e envia sugestões.', href: '/dashboard/vehicles', action: 'Imprimir QR', extra: true }]
       : []),
     ...(setup && 'hasElectromechanical' in setup
       ? [{ done: !!setup.hasElectromechanical, title: 'Registrar a 1ª inspeção eletromecânica', hint: 'Validade do laudo de cada veículo: vencida, o veículo é bloqueado sozinho até o laudo novo (ou liberação provisória).', href: '/dashboard/vehicles', action: 'Registrar inspeção', extra: true }]

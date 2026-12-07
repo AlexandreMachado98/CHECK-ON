@@ -2,7 +2,6 @@
 
 package com.checkon.app.ui
 
-import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -76,9 +74,6 @@ import com.checkon.app.data.Draft
 import com.checkon.app.data.RouteRules
 import com.checkon.app.data.Rules
 import com.checkon.app.data.Vehicle
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.launch
 
 @Composable
@@ -201,10 +196,6 @@ fun HomeScreen(
     val loading by vm.loadingBootstrap.collectAsState()
     val bootstrapError by vm.bootstrapError.collectAsState()
     var confirmLogout by remember { mutableStateOf(false) }
-    var qrMessage by remember { mutableStateOf<QrNotice?>(null) }
-    // Dados atualizados (ex.: puxou a tela para baixo): o aviso antigo do QR Code perde o sentido.
-    LaunchedEffect(bootstrap?.downloadedAt) { qrMessage = null }
-    val context = androidx.compose.ui.platform.LocalContext.current
     val pending = queue.count { it.state == "PENDING" }
     val rejected = queue.count { it.state == "REJECTED" }
     val user = session?.user
@@ -243,7 +234,6 @@ fun HomeScreen(
                     if (bootstrapError != null) Tone.Danger else Tone.Info,
                 )
             }
-            qrMessage?.let { Banner(it.title, it.text, Tone.Warning, onDismiss = { qrMessage = null }) }
 
             draft?.takeIf { draftAvailable }?.let { d ->
                 val (started, old) = Rules.draftStarted(d.startedAt, java.time.Instant.now(), java.time.ZoneId.systemDefault())
@@ -266,18 +256,6 @@ fun HomeScreen(
             }
 
             PrimaryButton("Nova inspeção", onClick = onNewInspection, icon = Icons.AutoMirrored.Filled.Assignment, enabled = bootstrap != null)
-            SecondaryButton("Ler QR Code do veículo", icon = Icons.Filled.QrCodeScanner, enabled = bootstrap != null, onClick = {
-                qrMessage = null
-                scanQr(context, onResult = { raw ->
-                    val vehicle = Rules.findVehicleByQr(bootstrap?.vehicles ?: emptyList(), raw)
-                    if (vehicle != null) {
-                        qrMessage = null
-                        onVehicle(vehicle.id)
-                    } else {
-                        qrMessage = QrNotice.notFound("Este QR Code não é de um veículo ativo da sua empresa. Se o veículo for novo, puxe a tela para baixo para atualizar os dados.")
-                    }
-                }, onError = { qrMessage = QrNotice.scannerError(it) })
-            })
 
             // CNH vencida ou perto de vencer (validade cadastrada no portal).
             com.checkon.app.data.VehicleRules.cnhLine(bootstrap?.driver)?.let {
@@ -386,20 +364,10 @@ fun HomeScreen(
     }
 }
 
-/** Leitor de QR Code do Google Play Services (não precisa de permissão de câmera no app). */
-fun scanQr(context: Context, onResult: (String) -> Unit, onError: (String) -> Unit) {
-    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
-    GmsBarcodeScanning.getClient(context, options).startScan()
-        .addOnSuccessListener { barcode -> barcode.rawValue?.let(onResult) }
-        .addOnFailureListener { onError("Não foi possível abrir o leitor de QR Code. Escolha o veículo na lista.") }
-}
-
 @Composable
 fun VehiclesScreen(vm: AppViewModel, onVehicle: (String) -> Unit) {
     val bootstrap by vm.bootstrap.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var qrMessage by remember { mutableStateOf<QrNotice?>(null) }
     val loading by vm.loadingBootstrap.collectAsState()
     val allVehicles = bootstrap?.vehicles ?: emptyList()
     // Contratos: com mais de um, aparece o filtro e o nome do contrato em cada veículo.
@@ -444,16 +412,6 @@ fun VehiclesScreen(vm: AppViewModel, onVehicle: (String) -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        item {
-            SecondaryButton("Ler QR Code", icon = Icons.Filled.QrCodeScanner, onClick = {
-                qrMessage = null
-                scanQr(context, onResult = { raw ->
-                    val vehicle = Rules.findVehicleByQr(bootstrap?.vehicles ?: emptyList(), raw)
-                    if (vehicle != null) onVehicle(vehicle.id) else qrMessage = QrNotice.notFound("Este QR Code não é de um veículo ativo da sua empresa.")
-                }, onError = { qrMessage = QrNotice.scannerError(it) })
-            })
-        }
-        qrMessage?.let { notice -> item(key = "qr-notice") { Banner(notice.title, notice.text, Tone.Warning, onDismiss = { qrMessage = null }) } }
         if (multipleUnits) {
             item(key = "unit-filter") {
                 androidx.compose.foundation.layout.Row(

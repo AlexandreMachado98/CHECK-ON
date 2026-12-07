@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RateLimiter } from '../common/rate-limit';
 import { PassengerQrDto, SubmitDrivingFeedbackDto, TreatDrivingFeedbackDto } from './dto/driving.dto';
 import { effectiveVehicleStatus, emStatus } from '../electromechanical/em-rules';
+import { dashboardTimeZone, startOfDayInTimeZone } from '../dashboard/time-zone';
 import { DRIVING_TAGS, REPEAT_WINDOW_HOURS, TAG_GROUPS, contradiction, findPassengerVehicle, isAlert, shortName } from './driving-rules';
 
 /** Envios por IP na janela: sobra para um ônibus cheio no mesmo Wi-Fi, barra robô. */
@@ -13,6 +14,13 @@ const IP_WINDOW_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Só motoristas que inspecionaram ESTE veículo nas últimas horas aparecem para o passageiro. */
 const DRIVER_WINDOW_HOURS = 12;
+
+/** "MOTORISTA" ou "operador_de_maquina" vira "Motorista" / "Operador de maquina". */
+export const jobTitleLabel = (code: string | null) => {
+  if (!code) return null;
+  const text = code.replace(/_/g, ' ').toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
 
 type DriverOption = { checklistId: string; driverName: string; plate: string; prefix: string | null; model: string | null; completedAt: Date | null };
 type Actor = { id: string };
@@ -37,8 +45,12 @@ export class DrivingService {
     const drivers = await this.driversToday(vehicle);
     const current = drivers[0] ?? null;
     const em = emStatus(vehicle.emExpiresAt, vehicle.emReleasedUntil);
+    const { route, driver } = await this.routeAndDriver(vehicle, current?.driverId ?? null);
     return {
       companyName: vehicle.tenant.name,
+      // QR único do veículo: quem dirige agora (com o crachá), a rota de hoje, a segurança e os canais do passageiro.
+      driver,
+      route,
       vehicle: { plate: vehicle.plate, prefix: vehicle.prefix, model: vehicle.model },
       // Quadro de segurança para o passageiro: checklist de hoje, eletromecânica e situação.
       safety: {
@@ -222,6 +234,41 @@ export class DrivingService {
    * de cada motorista, o atual primeiro. Só deste veículo, para o passageiro não avaliar, por engano,
    * o motorista de outro veículo do contrato (ex.: a van do prefixo 45 puxando o motorista do 61).
    */
+  /**
+   * Rota de hoje do veículo (em andamento, ou a última que começou hoje no fuso da empresa) e o motorista dela; sem
+   * rota, o motorista é quem fez o checklist de hoje. Sem km nem dados pessoais além do crachá público.
+   */
+  private async routeAndDriver(vehicle: { id: string; tenantId: string }, checklistDriverId: string | null) {
+    const todayStart = startOfDayInTimeZone(new Date(), dashboardTimeZone());
+    const leg = await this.prisma.routeLeg.findFirst({
+      where: { tenantId: vehicle.tenantId, vehicleId: vehicle.id, OR: [{ endedAt: null }, { startedAt: { gte: todayStart } }] },
+      orderBy: { startedAt: 'desc' },
+      select: { kind: true, originName: true, destinationName: true, startedAt: true, endedAt: true, driverId: true, workFront: { select: { name: true } } },
+    });
+    const route = leg
+      ? {
+          kind: leg.kind,
+          originName: leg.originName,
+          destinationName: leg.destinationName,
+          workFront: leg.workFront?.name ?? null,
+          startedAt: leg.startedAt,
+          endedAt: leg.endedAt,
+          status: leg.endedAt ? ('CONCLUIDA' as const) : ('EM_ANDAMENTO' as const),
+        }
+      : null;
+    const driverId = leg?.driverId ?? checklistDriverId;
+    const employee = driverId
+      ? await this.prisma.employee.findFirst({
+          where: { id: driverId, tenantId: vehicle.tenantId, isActive: true },
+          select: { name: true, photoUrl: true, jobTitle: true, badgeToken: true },
+        })
+      : null;
+    const driver = employee
+      ? { name: shortName(employee.name), photoUrl: employee.photoUrl, jobTitle: jobTitleLabel(employee.jobTitle), badgeToken: employee.badgeToken }
+      : null;
+    return { route, driver };
+  }
+
   private async driversToday(vehicle: { id: string; tenantId: string }) {
     const since = new Date(Date.now() - DRIVER_WINDOW_HOURS * 60 * 60 * 1000);
     const checklists = await this.prisma.checklist.findMany({

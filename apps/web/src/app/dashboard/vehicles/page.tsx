@@ -13,9 +13,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Activity, AlertOctagon, Lock, Search, ShieldCheck, TriangleAlert, Truck, LockOpen, QrCode, Printer, FileUp, Star, Download, Pencil } from 'lucide-react';
-import { VehicleLabelsPrint, VehicleQrDialog, openLabelsWindow } from '@/components/vehicle-qr';
-import { PassengerLabelsPrint, type PassengerLabel } from '@/components/passenger-qr';
+import { Activity, AlertOctagon, Lock, Search, ShieldCheck, TriangleAlert, Truck, LockOpen, QrCode, Printer, FileUp, Download, Pencil } from 'lucide-react';
+import { VehicleQrDialog, openLabelsWindow } from '@/components/vehicle-qr';
+import { PassengerLabelsPrint, passengerUrl, type PassengerLabel } from '@/components/passenger-qr';
 import { formatKm } from '@/lib/utils';
 import { VehicleImportDialog } from '@/components/vehicle-import';
 import { confirmAction, notify } from '@/components/feedback';
@@ -46,9 +46,9 @@ function VehiclesContent() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [qrVehicle, setQrVehicle] = useState<Vehicle | null>(null);
-  // Impressão em lote das etiquetas: veículos da lista atual e a janela aberta no clique.
-  const [batch, setBatch] = useState<{ vehicles: Vehicle[]; win: Window } | null>(null);
-  // Adesivos "Como estou dirigindo?" (QR do passageiro) dos veículos da lista.
+  // QR único do veículo: o endereço da página pública (o código é criado na primeira vez).
+  const [qrUrl, setQrUrl] = useState<string | null>(null);
+  // Adesivos com o QR Code único de cada veículo (página pública do veículo).
   const [passengerBatch, setPassengerBatch] = useState<{ labels: PassengerLabel[]; win: Window } | null>(null);
   const [passengerLoading, setPassengerLoading] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -109,7 +109,20 @@ function VehiclesContent() {
     return found && emOk && (statusFilter === 'ALL' || (v.status ?? 'LIBERADO') === statusFilter);
   });
 
-  /** Adesivos do QR do passageiro dos veículos (cria os códigos que faltam). A janela abre no clique. */
+  /** Abre o QR do veículo: busca (ou cria) o código da página pública. */
+  async function openQr(v: Vehicle) {
+    setQrVehicle(v);
+    setQrUrl(null);
+    try {
+      const res = await api.post<PassengerLabel[]>('/driving-feedback/passenger-qr', { vehicleIds: [v.id] });
+      setQrUrl(res.data[0] ? passengerUrl(res.data[0].passengerToken) : null);
+    } catch (err) {
+      setQrVehicle(null);
+      notify(apiErrorMessage(err, 'Não foi possível gerar o QR Code.'));
+    }
+  }
+
+  /** Adesivos com o QR Code dos veículos (cria os códigos que faltam). A janela abre no clique. */
   async function printPassengerQr(ids: string[]) {
     if (!ids.length) return;
     // A janela abre antes do await: depois dele o navegador bloquearia.
@@ -137,27 +150,14 @@ function VehiclesContent() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            disabled={loading || !filtered.some((v) => v.isActive)}
-            onClick={() => {
-              const list = filtered.filter((v) => v.isActive);
-              const win = openLabelsWindow();
-              if (!win) { notify('O navegador bloqueou a janela de impressão. Permita janelas deste site e tente de novo.'); return; }
-              setBatch({ vehicles: list, win });
-            }}
-            title="Etiquetas de QR Code dos veículos da lista, 6 por folha A4"
-          >
-            <Printer className="h-4 w-4 mr-2" />Imprimir etiquetas ({filtered.filter((v) => v.isActive).length})
-          </Button>
           {manager && (
             <Button
               variant="outline"
               disabled={loading || passengerLoading || !filtered.some((v) => v.isActive)}
-              title="Adesivos com o QR do passageiro (Como estou dirigindo?) dos veículos da lista, 4 por folha A4"
+              title="Adesivos com o QR Code de cada veículo (motorista, rota, checklist, avaliação e sugestões), 4 por folha A4"
               onClick={() => printPassengerQr(filtered.filter((v) => v.isActive).map((v) => v.id))}
             >
-              <Star className="h-4 w-4 mr-2" />QR do passageiro ({filtered.filter((v) => v.isActive).length})
+              <Printer className="h-4 w-4 mr-2" />Imprimir QR Codes ({filtered.filter((v) => v.isActive).length})
             </Button>
           )}
           {manager && (
@@ -311,8 +311,8 @@ function VehiclesContent() {
                               <Pencil className="h-4 w-4 sm:mr-1.5 sm:h-3.5 sm:w-3.5" /><span className="hidden sm:inline">Editar</span>
                             </Button>
                           )}
-                          {v.isActive && (
-                            <Button size="sm" variant="outline" className="h-9 w-9 p-0 text-xs sm:h-8 sm:w-auto sm:px-3" onClick={() => setQrVehicle(v)} aria-label={`QR Code de ${v.plate}`} title="QR Code">
+                          {v.isActive && manager && (
+                            <Button size="sm" variant="outline" className="h-9 w-9 p-0 text-xs sm:h-8 sm:w-auto sm:px-3" onClick={() => openQr(v)} aria-label={`QR Code de ${v.plate}`} title="QR Code">
                               <QrCode className="h-4 w-4 sm:mr-1.5 sm:h-3.5 sm:w-3.5" /><span className="hidden sm:inline">QR Code</span>
                             </Button>
                           )}
@@ -350,12 +350,12 @@ function VehiclesContent() {
       </Card>
       <VehicleQrDialog
         vehicle={qrVehicle}
+        url={qrUrl}
         onClose={() => setQrVehicle(null)}
-        onPrintPassenger={manager && qrVehicle?.isActive ? () => printPassengerQr([qrVehicle.id]) : undefined}
-        passengerLoading={passengerLoading}
+        onPrint={() => qrVehicle && printPassengerQr([qrVehicle.id])}
+        printing={passengerLoading}
       />
       <VehicleImportDialog open={importOpen} onClose={() => setImportOpen(false)} onImported={fetchVehicles} exampleFleet={vehicles.find((v) => v.fleet?.name)?.fleet?.name} />
-      {batch && <VehicleLabelsPrint vehicles={batch.vehicles} win={batch.win} onDone={() => setBatch(null)} />}
       {passengerBatch && <PassengerLabelsPrint labels={passengerBatch.labels} company={getStoredUser()?.tenantName || ''} win={passengerBatch.win} onDone={() => setPassengerBatch(null)} />}
       {editVehicle && <VehicleEditDialog vehicle={editVehicle} onClose={() => setEditVehicle(null)} onSaved={fetchVehicles} />}
       {emVehicleId && <ElectromechanicalDialog vehicleId={emVehicleId} manager={manager} onClose={() => setEmVehicleId(null)} onChanged={fetchVehicles} />}
