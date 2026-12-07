@@ -13,7 +13,7 @@ function build(opts: { driver?: unknown; vehicle?: unknown; front?: unknown; sou
     assignment: {
       upsert: vi.fn(({ create }) => Promise.resolve({ id: 'a1', ...create })),
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
-      findMany: vi.fn().mockResolvedValueOnce(opts.source ?? []).mockResolvedValueOnce(opts.existing ?? []),
+      findMany: vi.fn().mockResolvedValue([]).mockResolvedValueOnce(opts.source ?? []).mockResolvedValueOnce(opts.existing ?? []),
       findFirst: vi.fn().mockResolvedValue(opts.row ?? null),
       createMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
@@ -57,7 +57,7 @@ describe('Escala do dia', () => {
       { driverId: 'd2', vehicleId: 'v2', workFrontId: null, destinationName: null, notes: null },
     ];
     const { service, prisma } = build({ source, existing: [{ driverId: 'd2' }] });
-    expect(await service.copy({ from: '2026-12-07', to: '2026-12-08' }, 'u1')).toEqual({ copied: 1, kept: 1 });
+    expect(await service.copy({ from: '2026-12-07', to: '2026-12-08' }, 'u1')).toEqual({ copied: 1, kept: 1, blocked: 0 });
     expect(prisma.assignment.createMany.mock.calls[0][0].data).toEqual([
       expect.objectContaining({ driverId: 'd1', vehicleId: 'v1', day: dayDate('2026-12-08'), destinationName: 'Obra' }),
     ]);
@@ -69,7 +69,7 @@ describe('Escala do dia', () => {
       row: { destinationName: 'Obra', notes: 'Levar EPI', vehicle: { id: 'v1', plate: 'ABC1D23', prefix: 'P-1', isActive: true }, workFront: { id: 'f1', name: 'Norte', isActive: false } },
     });
     const today = await service.todayFor('u1', new Date('2026-12-07T15:00:00Z'));
-    expect(today).toEqual({ day: '2026-12-07', vehicleId: 'v1', vehicleLabel: 'ABC1D23 · P-1', workFrontId: null, workFrontName: null, destinationName: 'Obra', notes: 'Levar EPI' });
+    expect(today).toMatchObject({ day: '2026-12-07', vehicleId: 'v1', vehicleLabel: 'ABC1D23 · P-1', workFrontId: null, workFrontName: null, destinationName: 'Obra', notes: 'Levar EPI' });
     expect(await build({ account: { employeeId: null } }).service.todayFor('u1')).toBeNull();
   });
 
@@ -87,12 +87,12 @@ describe('Escala do dia', () => {
   it('escala do mês: preenche só os dias vazios, ou substitui tudo com "substituir"', async () => {
     const base = { driverId: ids.driver, from: '2026-12-01', to: '2026-12-05', weekdays: [1, 2, 3, 4, 5, 6], vehicleId: ids.vehicle, destinationName: 'Obra' };
     const keep = build({ source: [{ day: dayDate('2026-12-02') }] });
-    expect(await keep.service.bulk(base, 'u1')).toEqual({ saved: 4, kept: 1, removed: 0 });
+    expect(await keep.service.bulk(base, 'u1')).toMatchObject({ saved: 4, kept: 1, removed: 0 });
     expect(keep.prisma.assignment.createMany.mock.calls[0][0].data.map((r: { day: Date }) => r.day.toISOString().slice(0, 10))).toEqual(['2026-12-01', '2026-12-03', '2026-12-04', '2026-12-05']);
     expect(keep.prisma.assignment.deleteMany).not.toHaveBeenCalled();
 
     const replace = build({ source: [{ day: dayDate('2026-12-02') }] });
-    expect(await replace.service.bulk({ ...base, overwrite: true }, 'u1')).toEqual({ saved: 5, kept: 0, removed: 0 });
+    expect(await replace.service.bulk({ ...base, overwrite: true }, 'u1')).toMatchObject({ saved: 5, kept: 0, removed: 0 });
     expect(replace.prisma.assignment.deleteMany).toHaveBeenCalled();
   });
 
@@ -101,5 +101,23 @@ describe('Escala do dia', () => {
     prisma.assignment.deleteMany.mockResolvedValueOnce({ count: 3 });
     expect(await service.bulk({ driverId: ids.driver, from: '2026-12-01', to: '2026-12-03', weekdays: [0, 1, 2, 3, 4, 5, 6], clear: true }, 'u1')).toEqual({ saved: 0, kept: 0, removed: 3 });
     await expect(build().service.bulk({ driverId: ids.driver, from: '2026-12-01', to: '2026-12-03', weekdays: [1] }, 'u1')).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('escala fora da lei: 409 com os problemas, a lei e as penalidades; com o risco assumido e justificativa, grava', async () => {
+    // Já trabalha de 01 a 06/12 (seg a sáb... 01/12 é terça): o dia 07 seria o 7º seguido.
+    const worked = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'].map((d) => ({ day: dayDate(d), shiftStart: '07:00', shiftEnd: '16:00' }));
+    const day = { day: '2026-12-07', driverId: ids.driver, vehicleId: ids.vehicle, shiftStart: '07:00', shiftEnd: '16:00' };
+    const blocked = build({ source: worked });
+    const error = await blocked.service.save(day, 'u1').catch((e) => e);
+    expect(error.getStatus()).toBe(409);
+    expect(error.getResponse()).toMatchObject({ code: 'LEGAL_RISK', issues: [expect.objectContaining({ code: 'SEM_FOLGA_7_DIAS', severity: 'ERRO' })] });
+    expect(error.getResponse().rules[0]).toMatchObject({ code: 'SEM_FOLGA_7_DIAS', law: expect.stringContaining('Lei 605/1949'), penalty: expect.stringContaining('dobro') });
+    expect(blocked.prisma.assignment.upsert).not.toHaveBeenCalled();
+
+    await expect(build({ source: worked }).service.save({ ...day, acceptRisk: true, riskNote: 'curto' }, 'u1')).rejects.toThrow('justificativa');
+    const accepted = build({ source: worked });
+    const res = await accepted.service.save({ ...day, acceptRisk: true, riskNote: 'Cobertura de férias, folga compensada dia 09' }, 'u1');
+    expect(accepted.prisma.assignment.upsert.mock.calls[0][0].create).toMatchObject({ riskNote: 'Cobertura de férias, folga compensada dia 09', riskAcceptedBy: 'Gestor Ana', shiftStart: '07:00' });
+    expect(res.riskAccepted.map((i: { code: string }) => i.code)).toContain('SEM_FOLGA_7_DIAS');
   });
 });

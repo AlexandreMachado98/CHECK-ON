@@ -465,4 +465,7 @@ data class TodayAssignment(
     val workFrontName: String? = null,
     val destinationName: String? = null,
     val notes: String? = null,
+    /** Turno previsto ("07:00" e "16:00"). */
+    val shiftStart: String? = null,
+    val shiftEnd: String? = null,
 )

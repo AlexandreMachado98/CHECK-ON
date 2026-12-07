@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarRange, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { CalendarRange, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
 import api from '@/lib/api';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage } from '@/lib/types';
@@ -11,9 +11,10 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
 
-interface Cell { vehicle: string | null; front: string | null; destination: string | null }
-interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null }; days: Record<string, Cell> }[] }
+interface Cell { vehicle: string | null; front: string | null; destination: string | null; start: string | null; end: string | null; risk: string | null }
+interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[] }
 interface Options { vehicles: { id: string; label: string; unitId: string }[]; fronts: { id: string; name: string; unitId: string }[] }
 
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -39,6 +40,13 @@ export function MonthView({ initialMonth, today, options, onOpenDay }: { initial
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const [openIssues, setOpenIssues] = useState<string | null>(null);
+  const [showLaws, setShowLaws] = useState(false);
+  const [laws, setLaws] = useState<{ rules: LegalRule[]; notes: { title: string; text: string }[] } | null>(null);
+  const toggleLaws = () => {
+    if (!laws) api.get('/assignments/rules').then((res) => setLaws(res.data)).catch(() => notify('Não foi possível carregar as leis.'));
+    setShowLaws((v) => !v);
+  };
 
   const load = useCallback(() => {
     return api
@@ -63,6 +71,9 @@ export function MonthView({ initialMonth, today, options, onOpenDay }: { initial
           <Button variant="outline" size="icon" aria-label="Próximo mês" onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight className="h-4 w-4" /></Button>
         </div>
         <p className="text-xs text-slate-500">Clique num dia para ajustar só aquele dia (folga, troca de veículo).</p>
+        <Button variant="outline" size="sm" onClick={() => window.open(`/imprimir/escala?month=${month}`, '_blank')}>
+          <Printer className="mr-2 h-4 w-4" aria-hidden="true" />Imprimir
+        </Button>
         <div className="relative sm:ml-auto sm:w-64">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
           <Input className="pl-8" placeholder="Motorista ou matrícula" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -102,19 +113,33 @@ export function MonthView({ initialMonth, today, options, onOpenDay }: { initial
                         <button type="button" className="mt-0.5 inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline" onClick={() => setEditing(row.driver)}>
                           <CalendarRange className="h-3 w-3" aria-hidden="true" />Definir no mês
                         </button>
+                        {row.issues.length > 0 && (() => {
+                          const errors = row.issues.filter((i) => i.severity === 'ERRO').length;
+                          const alerts = row.issues.length - errors;
+                          return (
+                            <button type="button" onClick={() => setOpenIssues(openIssues === row.driver.id ? null : row.driver.id)} className={`mt-1 block rounded-full px-2 py-0.5 text-[10px] font-semibold ${errors ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900'}`}>
+                              {errors ? `${errors} fora da lei` : ''}{errors && alerts ? ' · ' : ''}{alerts ? `${alerts} atenção` : ''}
+                            </button>
+                          );
+                        })()}
                       </td>
                       {data.days.map((day) => {
                         const cell = row.days[day];
-                        const title = cell ? [cell.vehicle, cell.front, cell.destination].filter(Boolean).join(' · ') : 'Sem escala';
+                        const title = cell ? [cell.start && cell.end ? `${cell.start}–${cell.end}` : null, cell.vehicle, cell.front, cell.destination, cell.risk ? `Fora da lei (${cell.risk})` : null].filter(Boolean).join(' · ') : 'Folga';
                         return (
                           <td key={day} className="px-0.5 py-1 text-center">
                             <button
                               type="button"
                               title={`${day.slice(8)}/${day.slice(5, 7)}: ${title}`}
                               onClick={() => onOpenDay(day)}
-                              className={`h-9 w-full rounded-md px-0.5 text-[10px] font-semibold leading-tight ${cell ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100' : 'text-slate-300 hover:bg-slate-100'}`}
+                              className={`h-10 w-full rounded-md px-0.5 text-[10px] font-semibold leading-tight ${cell ? (cell.risk ? 'bg-rose-50 text-rose-800 ring-1 ring-rose-300 hover:bg-rose-100' : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100') : 'text-slate-300 hover:bg-slate-100'}`}
                             >
-                              {cell ? (cell.vehicle ?? (cell.destination ? '✓' : '•')) : '—'}
+                              {cell ? (
+                                <>
+                                  {cell.start && cell.end && <span className="block font-normal tabular-nums">{cell.start.slice(0, 2)}–{cell.end.slice(0, 2)}</span>}
+                                  <span className="block truncate">{cell.vehicle ?? (cell.destination ? '✓' : '•')}</span>
+                                </>
+                              ) : 'F'}
                             </button>
                           </td>
                         );
@@ -123,6 +148,45 @@ export function MonthView({ initialMonth, today, options, onOpenDay }: { initial
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {openIssues && data && (() => {
+        const row = data.rows.find((r) => r.driver.id === openIssues);
+        return row ? (
+          <Card>
+            <CardContent className="space-y-3 p-4">
+              <p className="text-sm font-semibold text-slate-900">Conferência legal: {row.driver.name} em {monthTitle(month).toLowerCase()}</p>
+              <IssueList issues={row.issues} rules={data.rules} />
+            </CardContent>
+          </Card>
+        ) : null;
+      })()}
+
+      <Card>
+        <CardContent className="p-0">
+          <button type="button" onClick={toggleLaws} className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold text-slate-800">
+            <Scale className="h-4 w-4 text-emerald-700" aria-hidden="true" />Leis que a escala segue
+            <ChevronDown className={`ml-auto h-4 w-4 transition ${showLaws ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+          {showLaws && laws && (
+            <div className="space-y-3 border-t px-4 py-3 text-sm">
+              {laws.rules.filter((r) => r.code !== 'SEM_HORARIO').map((r) => (
+                <div key={r.code}>
+                  <p className="font-semibold text-slate-900">{r.title}</p>
+                  <p className="text-slate-700">{r.rule}</p>
+                  <p className="text-xs text-slate-500"><strong>Lei:</strong> {r.law}. <strong>Penalidades:</strong> {r.penalty}</p>
+                </div>
+              ))}
+              {laws.notes.map((n) => (
+                <div key={n.title}>
+                  <p className="font-semibold text-slate-900">{n.title}</p>
+                  <p className="text-slate-700">{n.text}</p>
+                </div>
+              ))}
+              <p className="text-xs text-slate-500">Resumo informativo da legislação vigente (EC 141/2026, CLT com a Lei 13.103/2015 e a ADI 5322, Lei 605/1949 e Código de Trânsito). Confirme com o jurídico e com o acordo coletivo da categoria.</p>
             </div>
           )}
         </CardContent>
@@ -139,12 +203,15 @@ export function MonthView({ initialMonth, today, options, onOpenDay }: { initial
 function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver: { id: string; name: string }; month: string; days: string[]; options: Options; onClose: () => void; onSaved: () => void }) {
   const [from, setFrom] = useState(days[0] ?? `${month}-01`);
   const [to, setTo] = useState(days[days.length - 1] ?? `${month}-28`);
-  const [weekdays, setWeekdays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
+  const [weekdays, setWeekdays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [vehicleId, setVehicleId] = useState('');
   const [workFrontId, setWorkFrontId] = useState('');
   const [destinationName, setDestinationName] = useState('');
   const [notes, setNotes] = useState('');
   const [overwrite, setOverwrite] = useState(false);
+  const [start, setStart] = useState('07:00');
+  const [end, setEnd] = useState('16:00');
+  const legal = useLegalRisk();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const vehicle = options.vehicles.find((v) => v.id === vehicleId);
@@ -153,16 +220,27 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
   async function submit(clear: boolean) {
     setSaving(true);
     setError('');
+    const body = {
+      driverId: driver.id,
+      from,
+      to,
+      weekdays,
+      ...(clear
+        ? { clear: true }
+        : { shiftStart: start || null, shiftEnd: end || null, vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null, overwrite }),
+    };
     try {
-      const res = await api.post<{ saved: number; kept: number; removed: number }>('/assignments/bulk', {
-        driverId: driver.id,
-        from,
-        to,
-        weekdays,
-        ...(clear
-          ? { clear: true }
-          : { vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null, overwrite }),
-      });
+      let res;
+      try {
+        res = await api.post<{ saved: number; kept: number; removed: number }>('/assignments/bulk', body);
+      } catch (err) {
+        // Fora da lei: mostra os riscos e só grava se o usuário assumir, com justificativa.
+        const risk = legalRiskOf(err);
+        if (!risk) throw err;
+        const note = await legal.ask(risk, driver.name);
+        if (!note) return;
+        res = await api.post<{ saved: number; kept: number; removed: number }>('/assignments/bulk', { ...body, acceptRisk: true, riskNote: note });
+      }
       const r = res.data;
       notify(
         clear
@@ -216,6 +294,15 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
+            <Label htmlFor="bulk-start" className="text-xs">Início do turno</Label>
+            <Input id="bulk-start" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bulk-end" className="text-xs">Fim do turno</Label>
+            <Input id="bulk-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+          </div>
+          <p className="text-xs text-slate-500 sm:col-span-2">O sistema confere a jornada, o descanso entre jornadas (11 h), as folgas (2 por semana a partir de 16/12/2026) e as horas da semana antes de gravar.</p>
+          <div className="space-y-1.5">
             <Label htmlFor="bulk-vehicle" className="text-xs">Veículo</Label>
             <select id="bulk-vehicle" className={selectClass} value={vehicleId} onChange={(e) => { setVehicleId(e.target.value); setWorkFrontId(''); }}>
               <option value="">Sem veículo</option>
@@ -253,6 +340,7 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
           </div>
         </DialogFooter>
       </DialogContent>
+      {legal.dialog}
     </Dialog>
   );
 }

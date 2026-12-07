@@ -868,6 +868,13 @@ model Assignment {
   workFront       WorkFront? @relation(fields: [workFrontId], references: [id], onDelete: SetNull)
   destinationName String?
   notes           String?
+  // Turno previsto ("07:00" e "16:00"; fim antes do início = termina no dia seguinte). Usado na conferência legal.
+  shiftStart      String?
+  shiftEnd        String?
+  // Escala gravada mesmo fora da lei: quem assumiu o risco, quando e por quê (fica registrado e sai na impressão).
+  riskAcceptedBy  String?
+  riskAcceptedAt  DateTime?
+  riskNote        String?
   updatedByName   String?
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt

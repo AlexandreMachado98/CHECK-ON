@@ -297,5 +297,6 @@ class RouteRulesTest {
         assertNull(RouteRules.assignmentFor(null, java.time.LocalDate.parse("2026-12-07")))
         assertEquals("ABC1D23 · P-1 · Norte · para Obra Sul", RouteRules.assignmentText(a))
         assertEquals("Sem veículo definido", RouteRules.assignmentText(TodayAssignment(day = "2026-12-07")))
+        assertEquals("07:00–16:00 · ABC1D23 · P-1 · Norte · para Obra Sul", RouteRules.assignmentText(a.copy(shiftStart = "07:00", shiftEnd = "16:00")))
     }
 }

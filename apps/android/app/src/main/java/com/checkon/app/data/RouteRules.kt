@@ -43,7 +43,12 @@ object RouteRules {
 
     /** "ABC1D23 · P-1 · Frente Norte · para Obra Sul": a linha da escala na tela inicial. */
     fun assignmentText(a: TodayAssignment): String =
-        listOfNotNull(a.vehicleLabel, a.workFrontName, a.destinationName?.let { "para $it" }).joinToString(" · ").ifEmpty { "Sem veículo definido" }
+        listOfNotNull(
+            if (a.shiftStart != null && a.shiftEnd != null) "${a.shiftStart}–${a.shiftEnd}" else null,
+            a.vehicleLabel,
+            a.workFrontName,
+            a.destinationName?.let { "para $it" },
+        ).joinToString(" · ").ifEmpty { "Sem veículo definido" }
 
     /** Nome do destino ou do ponto de partida: sem espaços sobrando; vazio vira null. */
     fun cleanPlace(text: String): String? = text.replace(Regex("\\s+"), " ").trim().take(MAX_PLACE).ifEmpty { null }

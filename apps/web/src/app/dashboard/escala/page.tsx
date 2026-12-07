@@ -11,10 +11,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { MonthView } from './month-view';
+import { legalRiskOf, useLegalRisk } from './legal';
 
 interface AssignmentRow {
   driver: { id: string; name: string; matricula: string | null };
-  assignment: { id: string; vehicleId: string | null; workFrontId: string | null; destinationName: string | null; notes: string | null; updatedByName: string | null } | null;
+  assignment: { id: string; vehicleId: string | null; workFrontId: string | null; destinationName: string | null; notes: string | null; updatedByName: string | null; shiftStart: string | null; shiftEnd: string | null; riskNote: string | null; riskAcceptedBy: string | null } | null;
   realization: { state: 'NAO_SAIU' | 'SAIU' | 'OUTRO_VEICULO'; startedAt: string | null; vehicleId: string | null };
 }
 interface DayView {
@@ -24,16 +25,18 @@ interface DayView {
   fronts: { id: string; name: string; unitId: string }[];
   rows: AssignmentRow[];
 }
-interface Draft { vehicleId: string; workFrontId: string; destinationName: string; notes: string }
+interface Draft { start: string; end: string; vehicleId: string; workFrontId: string; destinationName: string; notes: string }
 
-const EMPTY: Draft = { vehicleId: '', workFrontId: '', destinationName: '', notes: '' };
+const EMPTY: Draft = { start: '', end: '', vehicleId: '', workFrontId: '', destinationName: '', notes: '' };
 const draftOf = (row: AssignmentRow): Draft => ({
+  start: row.assignment?.shiftStart ?? '',
+  end: row.assignment?.shiftEnd ?? '',
   vehicleId: row.assignment?.vehicleId ?? '',
   workFrontId: row.assignment?.workFrontId ?? '',
   destinationName: row.assignment?.destinationName ?? '',
   notes: row.assignment?.notes ?? '',
 });
-const same = (a: Draft, b: Draft) => a.vehicleId === b.vehicleId && a.workFrontId === b.workFrontId && a.destinationName.trim() === b.destinationName.trim() && a.notes.trim() === b.notes.trim();
+const same = (a: Draft, b: Draft) => a.start === b.start && a.end === b.end && a.vehicleId === b.vehicleId && a.workFrontId === b.workFrontId && a.destinationName.trim() === b.destinationName.trim() && a.notes.trim() === b.notes.trim();
 const shiftDay = (day: string, delta: number) => {
   const d = new Date(`${day}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + delta);
@@ -97,23 +100,40 @@ export default function AssignmentsPage() {
     setDay(next);
   }
 
+  const legal = useLegalRisk();
+
   async function saveAll() {
     setSaving(true);
     let failed = 0;
     for (const row of changed) {
       const d = drafts[row.driver.id] ?? EMPTY;
+      const body = {
+        day,
+        driverId: row.driver.id,
+        shiftStart: d.start || null,
+        shiftEnd: d.end || null,
+        vehicleId: d.vehicleId || null,
+        workFrontId: d.workFrontId || null,
+        destinationName: d.destinationName.trim() || null,
+        notes: d.notes.trim() || null,
+      };
       try {
-        await api.put('/assignments', {
-          day,
-          driverId: row.driver.id,
-          vehicleId: d.vehicleId || null,
-          workFrontId: d.workFrontId || null,
-          destinationName: d.destinationName.trim() || null,
-          notes: d.notes.trim() || null,
-        });
+        await api.put('/assignments', body);
       } catch (err) {
-        failed++;
-        notify(`${row.driver.name}: ${apiErrorMessage(err, 'não foi possível salvar.')}`);
+        // Fora da lei: mostra os riscos e só grava se o usuário assumir, com justificativa.
+        const risk = legalRiskOf(err);
+        const note = risk ? await legal.ask(risk, row.driver.name) : null;
+        if (risk && !note) {
+          failed++;
+          continue;
+        }
+        try {
+          if (note) await api.put('/assignments', { ...body, acceptRisk: true, riskNote: note });
+          else throw err;
+        } catch (again) {
+          failed++;
+          notify(`${row.driver.name}: ${apiErrorMessage(again, 'não foi possível salvar.')}`);
+        }
       }
     }
     setSaving(false);
@@ -223,7 +243,7 @@ export default function AssignmentsPage() {
                 const r = row.realization;
                 const usedLabel = r.vehicleId ? view?.vehicles.find((v) => v.id === r.vehicleId)?.label : null;
                 return (
-                  <li key={row.driver.id} className={`grid gap-3 px-4 py-3 lg:grid-cols-[minmax(160px,1.1fr)_1fr_1fr_1fr_1fr] lg:items-center ${dirty ? 'bg-amber-50/60' : ''}`}>
+                  <li key={row.driver.id} className={`grid gap-3 px-4 py-3 lg:grid-cols-[minmax(150px,1fr)_auto_1fr_1fr_1fr_1fr] lg:items-center ${dirty ? 'bg-amber-50/60' : ''}`}>
                     <div className="min-w-0">
                       <p className="truncate font-medium text-slate-900">{row.driver.name}</p>
                       <p className="text-xs text-slate-500">
@@ -234,6 +254,16 @@ export default function AssignmentsPage() {
                             : ` · saiu às ${hhmm(r.startedAt!)} com ${usedLabel ?? 'outro veículo'}`
                         )}
                       </p>
+                      {row.assignment?.riskNote && (
+                        <p className="mt-0.5 text-[11px] font-medium text-rose-700" title={`Risco assumido por ${row.assignment.riskAcceptedBy ?? '—'}: ${row.assignment.riskNote}`}>
+                          Fora da lei · risco assumido por {row.assignment.riskAcceptedBy ?? '—'}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1" title="Turno previsto (fim antes do início = termina no dia seguinte)">
+                      <Input type="time" aria-label={`Início do turno de ${row.driver.name}`} value={d.start} onChange={(e) => update(row.driver.id, { start: e.target.value })} className="w-[6.5rem]" />
+                      <span className="text-slate-400">–</span>
+                      <Input type="time" aria-label={`Fim do turno de ${row.driver.name}`} value={d.end} onChange={(e) => update(row.driver.id, { end: e.target.value })} className="w-[6.5rem]" />
                     </div>
                     <label className="flex items-center gap-2">
                       <Truck className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
@@ -261,6 +291,7 @@ export default function AssignmentsPage() {
       </Card>
         </>
       )}
+      {legal.dialog}
     </div>
   );
 }
