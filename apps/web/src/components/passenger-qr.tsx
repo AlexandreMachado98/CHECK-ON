@@ -29,14 +29,14 @@ export function PassengerLabelsPrint({ labels, company, win, onDone }: { labels:
     written.current = true;
     const svgs = [...(ref.current?.querySelectorAll('svg') ?? [])].map((svg) => svg.outerHTML);
     const html = labels.map((l, i) => `<div class="label">
-  <div class="title">Como estou dirigindo?</div>
-  <div class="lead">Aponte a câmera do celular para avaliar a direção ou enviar uma sugestão de melhoria</div>
+  <div class="title">Informações do veículo</div>
+  <div class="lead">Aponte a câmera do celular: veja o motorista, a rota de hoje e o checklist, avalie a direção ou envie uma sugestão</div>
   ${svgs[i] ?? ''}
   <div class="plate">${escapeHtml(l.prefix ? `${l.prefix} · ${l.plate}` : l.plate)}</div>
-  <div class="foot">${escapeHtml(company)} · avaliação anônima · CHECK-ON</div>
+  <div class="foot">${escapeHtml(company)} · CHECK-ON</div>
 </div>`).join('');
     win.document.open();
-    win.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>QR do passageiro (${labels.length})</title>
+    win.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>QR Codes dos veículos (${labels.length})</title>
 <style>
   @page { size: A4; margin: 10mm; }
   body { font-family: system-ui, sans-serif; margin: 0; color: #0f172a; }

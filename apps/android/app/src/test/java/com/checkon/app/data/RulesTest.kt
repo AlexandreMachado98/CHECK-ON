@@ -65,17 +65,6 @@ class RulesTest {
         assertNull(Rules.parseNumber(""))
     }
 
-    @Test fun `QR do portal, codigo cadastrado, placa e prefixo`() {
-        val list = listOf(vehicle("v1", "ABC-1D23", qr = "QR-77"), vehicle("v2", "XYZ9876", prefix = "1020"))
-        assertEquals("v2", Rules.findVehicleByQr(list, "${Rules.VEHICLE_QR_PREFIX}v2")?.id)
-        assertEquals("v1", Rules.findVehicleByQr(list, "checkon:veiculo:v1")?.id)
-        assertEquals("v1", Rules.findVehicleByQr(list, "QR-77")?.id)
-        assertEquals("v1", Rules.findVehicleByQr(list, "abc1d23")?.id)
-        assertEquals("v2", Rules.findVehicleByQr(list, "1020")?.id)
-        assertNull(Rules.findVehicleByQr(list, "${Rules.VEHICLE_QR_PREFIX}outro"))
-        assertNull(Rules.findVehicleByQr(list, "https://site-qualquer.com"))
-    }
-
     @Test fun `busca de veiculo`() {
         val v = vehicle("v1", "ABC-1D23", model = "Atego 1719", fleet = "Leste")
         assertTrue(Rules.matchesVehicle(v, "abc1"))

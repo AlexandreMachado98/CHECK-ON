@@ -293,14 +293,6 @@ fun Banner(title: String, text: String?, tone: Tone, onDismiss: (() -> Unit)? = 
     }
 }
 
-/** Aviso do leitor de QR Code: título e texto. */
-data class QrNotice(val title: String, val text: String) {
-    companion object {
-        fun notFound(text: String) = QrNotice("QR Code não reconhecido", text)
-        fun scannerError(text: String) = QrNotice("Leitor de QR Code indisponível", text)
-    }
-}
-
 /** Título de seção da inspeção, com "Marcar conformes" quando há itens sem resposta. */
 @Composable
 fun SectionHeader(

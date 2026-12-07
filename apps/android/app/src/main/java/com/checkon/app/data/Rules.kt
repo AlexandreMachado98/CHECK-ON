@@ -13,8 +13,6 @@ import java.time.format.DateTimeFormatter
  */
 object Rules {
 
-    /** Prefixo do QR Code impresso pelo portal (Veículos → QR Code). */
-    const val VEHICLE_QR_PREFIX = "CHECKON:VEICULO:"
 
     fun hasPhoto(answer: Answer?): Boolean = !answer?.photoUrl.isNullOrBlank() || !answer?.localPhoto.isNullOrBlank()
 
@@ -301,24 +299,6 @@ object Rules {
 
     /** Código da empresa como a API espera: sem espaços e em maiúsculas. */
     fun normalizeCompanyCode(value: String): String = value.filterNot { it.isWhitespace() }.uppercase()
-
-    /**
-     * Acha o veículo pelo conteúdo do QR Code, sem internet: aceita o QR do portal,
-     * o código de QR cadastrado no veículo ou a placa/prefixo escritos no QR.
-     */
-    fun findVehicleByQr(vehicles: List<Vehicle>, raw: String): Vehicle? {
-        val data = raw.trim()
-        if (data.isEmpty()) return null
-        if (data.uppercase().startsWith(VEHICLE_QR_PREFIX)) {
-            val id = data.substring(VEHICLE_QR_PREFIX.length).trim()
-            return vehicles.firstOrNull { it.id == id }
-        }
-        vehicles.firstOrNull { it.qrCode != null && it.qrCode == data }?.let { return it }
-        val plate = normalizePlate(data)
-        if (plate.isEmpty()) return null
-        return vehicles.firstOrNull { normalizePlate(it.plate) == plate }
-            ?: vehicles.firstOrNull { it.prefix != null && normalizePlate(it.prefix) == plate }
-    }
 
     /** Filtro da lista de veículos: placa, prefixo, marca, modelo ou frota. */
     fun matchesVehicle(vehicle: Vehicle, query: String): Boolean {
