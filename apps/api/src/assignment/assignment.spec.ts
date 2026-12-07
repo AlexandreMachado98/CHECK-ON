@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { AssignmentService, clean, dayDate, realization } from './assignment';
+import { AssignmentService, clean, dayDate, daysInRange, monthDays, realization } from './assignment';
 
 const ids = { driver: '11111111-1111-4111-8111-111111111111', vehicle: '33333333-3333-4333-8333-333333333333', front: '66666666-6666-4666-8666-666666666666' };
 
@@ -17,6 +17,7 @@ function build(opts: { driver?: unknown; vehicle?: unknown; front?: unknown; sou
       findFirst: vi.fn().mockResolvedValue(opts.row ?? null),
       createMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
+    $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
   };
   const cls = { get: vi.fn().mockReturnValue('t1') };
   return { service: new AssignmentService(prisma as never, cls as never), prisma };
@@ -70,5 +71,35 @@ describe('Escala do dia', () => {
     const today = await service.todayFor('u1', new Date('2026-12-07T15:00:00Z'));
     expect(today).toEqual({ day: '2026-12-07', vehicleId: 'v1', vehicleLabel: 'ABC1D23 · P-1', workFrontId: null, workFrontName: null, destinationName: 'Obra', notes: 'Levar EPI' });
     expect(await build({ account: { employeeId: null } }).service.todayFor('u1')).toBeNull();
+  });
+
+  it('período: só os dias da semana escolhidos, no máximo 62 dias; o mês tem os dias certos', () => {
+    // Dezembro/2026 começa numa terça. Segunda a sábado = 1..6.
+    const days = daysInRange('2026-12-01', '2026-12-07', [1, 2, 3, 4, 5, 6]);
+    expect(days).toEqual(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-07']);
+    expect(() => daysInRange('2026-12-10', '2026-12-01', [1])).toThrow('Período inválido');
+    expect(() => daysInRange('2026-01-01', '2026-04-01', [1])).toThrow('longo demais');
+    expect(monthDays('2026-02')).toHaveLength(28);
+    expect(monthDays('2028-02')).toHaveLength(29);
+    expect(monthDays('2026-12')[30]).toBe('2026-12-31');
+  });
+
+  it('escala do mês: preenche só os dias vazios, ou substitui tudo com "substituir"', async () => {
+    const base = { driverId: ids.driver, from: '2026-12-01', to: '2026-12-05', weekdays: [1, 2, 3, 4, 5, 6], vehicleId: ids.vehicle, destinationName: 'Obra' };
+    const keep = build({ source: [{ day: dayDate('2026-12-02') }] });
+    expect(await keep.service.bulk(base, 'u1')).toEqual({ saved: 4, kept: 1, removed: 0 });
+    expect(keep.prisma.assignment.createMany.mock.calls[0][0].data.map((r: { day: Date }) => r.day.toISOString().slice(0, 10))).toEqual(['2026-12-01', '2026-12-03', '2026-12-04', '2026-12-05']);
+    expect(keep.prisma.assignment.deleteMany).not.toHaveBeenCalled();
+
+    const replace = build({ source: [{ day: dayDate('2026-12-02') }] });
+    expect(await replace.service.bulk({ ...base, overwrite: true }, 'u1')).toEqual({ saved: 5, kept: 0, removed: 0 });
+    expect(replace.prisma.assignment.deleteMany).toHaveBeenCalled();
+  });
+
+  it('limpar o período apaga a escala do motorista nesses dias; sem nada escolhido é recusado', async () => {
+    const { service, prisma } = build();
+    prisma.assignment.deleteMany.mockResolvedValueOnce({ count: 3 });
+    expect(await service.bulk({ driverId: ids.driver, from: '2026-12-01', to: '2026-12-03', weekdays: [0, 1, 2, 3, 4, 5, 6], clear: true }, 'u1')).toEqual({ saved: 0, kept: 0, removed: 3 });
+    await expect(build().service.bulk({ driverId: ids.driver, from: '2026-12-01', to: '2026-12-03', weekdays: [1] }, 'u1')).rejects.toBeInstanceOf(BadRequestException);
   });
 });

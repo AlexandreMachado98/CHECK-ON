@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import type { Request } from 'express';
-import { IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -44,6 +44,84 @@ export class SaveAssignmentDto {
   @IsString()
   @MaxLength(300)
   notes?: string | null;
+}
+
+const MONTH_PATTERN = /^\d{4}-\d{2}$/;
+
+export class AssignmentMonthQuery {
+  @Matches(MONTH_PATTERN, { message: 'Mês inválido. Use AAAA-MM.' })
+  month: string;
+}
+
+/** Escala de um motorista em vários dias de uma vez (ex.: o mês todo, de segunda a sábado). */
+export class BulkAssignmentDto {
+  @IsUUID('all', { message: 'Motorista inválido.' })
+  driverId: string;
+
+  @Matches(DAY_PATTERN, { message: DAY_MESSAGE })
+  from: string;
+
+  @Matches(DAY_PATTERN, { message: DAY_MESSAGE })
+  to: string;
+
+  /** Dias da semana: 0 = domingo ... 6 = sábado. */
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Escolha pelo menos um dia da semana.' })
+  @ArrayMaxSize(7)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  @Max(6, { each: true })
+  weekdays: number[];
+
+  @IsOptional()
+  @IsUUID('all', { message: 'Veículo inválido.' })
+  vehicleId?: string | null;
+
+  @IsOptional()
+  @IsUUID('all', { message: 'Frente de trabalho inválida.' })
+  workFrontId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  destinationName?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  notes?: string | null;
+
+  /** true: substitui a escala que já existe nesses dias; false: só preenche os dias vazios. */
+  @IsOptional()
+  @IsBoolean()
+  overwrite?: boolean;
+
+  /** true: apaga a escala do motorista nesses dias (os outros campos são ignorados). */
+  @IsOptional()
+  @IsBoolean()
+  clear?: boolean;
+}
+
+/** Dias entre [from] e [to] (inclusive) que caem nos dias da semana pedidos. No máximo 62 dias. */
+export function daysInRange(from: string, to: string, weekdays: number[]): string[] {
+  const start = dayDate(from).getTime();
+  const end = dayDate(to).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) throw new BadRequestException('Período inválido: a data final precisa ser igual ou depois da inicial.');
+  if ((end - start) / DAY_MS > 61) throw new BadRequestException('Período longo demais: escolha até 62 dias (ex.: um mês).');
+  const wanted = new Set(weekdays);
+  const days: string[] = [];
+  for (let at = start; at <= end; at += DAY_MS) {
+    const date = new Date(at);
+    if (wanted.has(date.getUTCDay())) days.push(date.toISOString().slice(0, 10));
+  }
+  return days;
+}
+
+/** Todos os dias do mês "2026-12". */
+export function monthDays(month: string): string[] {
+  const [year, m] = month.split('-').map(Number);
+  const count = new Date(Date.UTC(year, m, 0)).getUTCDate();
+  return Array.from({ length: count }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
 }
 
 export class CopyAssignmentsDto {
@@ -221,6 +299,75 @@ export class AssignmentService {
     return { copied: toCreate.length, kept: source.length - toCreate.length };
   }
 
+  /** Confere motorista, veículo e frente (do contrato do veículo). Usado no dia e no período. */
+  private async checkRefs(driverId: string, vehicleId?: string | null, workFrontId?: string | null) {
+    const driver = await this.prisma.employee.findFirst({ where: { id: driverId, isActive: true }, select: { id: true } });
+    if (!driver) throw new NotFoundException('Motorista não encontrado ou inativo.');
+    let unitId: string | null = null;
+    if (vehicleId) {
+      const vehicle = await this.prisma.vehicle.findFirst({ where: { id: vehicleId, isActive: true }, select: { fleet: { select: { unitId: true } } } });
+      if (!vehicle) throw new NotFoundException('Veículo não encontrado ou inativo.');
+      unitId = vehicle.fleet.unitId;
+    }
+    if (workFrontId) {
+      const front = await this.prisma.workFront.findFirst({ where: { id: workFrontId, isActive: true }, select: { unitId: true } });
+      if (!front) throw new NotFoundException('Frente de trabalho não encontrada.');
+      if (unitId && front.unitId !== unitId) throw new BadRequestException('A frente de trabalho é de outro contrato. Escolha uma frente do contrato do veículo.');
+    }
+    return driver.id;
+  }
+
+  /**
+   * Escala de um motorista em vários dias (o mês, de segunda a sábado, por exemplo). Sem [overwrite], só preenche os
+   * dias que ainda não têm escala; com [clear], apaga a escala desses dias.
+   */
+  async bulk(dto: BulkAssignmentDto, userId: string) {
+    const tenantId = this.requireTenant();
+    const days = daysInRange(dto.from, dto.to, dto.weekdays);
+    if (dto.clear) {
+      const driver = await this.prisma.employee.findFirst({ where: { id: dto.driverId }, select: { id: true } });
+      if (!driver) throw new NotFoundException('Motorista não encontrado.');
+      const removed = await this.prisma.assignment.deleteMany({ where: { driverId: driver.id, day: { in: days.map(dayDate) } } });
+      return { saved: 0, kept: 0, removed: removed.count };
+    }
+    const destinationName = clean(dto.destinationName, 120);
+    const notes = clean(dto.notes, 300);
+    if (!dto.vehicleId && !dto.workFrontId && !destinationName && !notes) throw new BadRequestException('Escolha o veículo, a frente, o destino ou a observação.');
+    const driverId = await this.checkRefs(dto.driverId, dto.vehicleId, dto.workFrontId);
+    const existing = await this.prisma.assignment.findMany({ where: { driverId, day: { in: days.map(dayDate) } }, select: { day: true } });
+    const taken = new Set(existing.map((row) => row.day.toISOString().slice(0, 10)));
+    const target = dto.overwrite ? days : days.filter((day) => !taken.has(day));
+    const data = { vehicleId: dto.vehicleId ?? null, workFrontId: dto.workFrontId ?? null, destinationName, notes, updatedByName: await this.actorName(userId) };
+    await this.prisma.$transaction(async (tx) => {
+      if (dto.overwrite && taken.size) await tx.assignment.deleteMany({ where: { driverId, day: { in: [...taken].map(dayDate) } } });
+      if (target.length) await tx.assignment.createMany({ data: target.map((day) => ({ tenantId, driverId, day: dayDate(day), ...data })), skipDuplicates: true });
+    }, { maxWait: 10_000, timeout: 20_000 });
+    return { saved: target.length, kept: days.length - target.length, removed: 0 };
+  }
+
+  /** Visão do mês: para cada motorista, o veículo (e se tem destino) de cada dia que tem escala. */
+  async month(month: string) {
+    const days = monthDays(month);
+    const [drivers, rows] = await Promise.all([
+      this.drivers(),
+      this.prisma.assignment.findMany({
+        where: { day: { gte: dayDate(days[0]), lte: dayDate(days[days.length - 1]) } },
+        select: { driverId: true, day: true, destinationName: true, workFront: { select: { name: true } }, vehicle: { select: { plate: true, prefix: true } } },
+      }),
+    ]);
+    const cells = new Map<string, Record<string, { vehicle: string | null; front: string | null; destination: string | null }>>();
+    for (const row of rows) {
+      const byDay = cells.get(row.driverId) ?? {};
+      byDay[row.day.toISOString().slice(0, 10)] = {
+        vehicle: row.vehicle ? row.vehicle.prefix || row.vehicle.plate : null,
+        front: row.workFront?.name ?? null,
+        destination: row.destinationName,
+      };
+      cells.set(row.driverId, byDay);
+    }
+    return { month, days, rows: drivers.map((driver) => ({ driver, days: cells.get(driver.id) ?? {} })) };
+  }
+
   /** Escala de hoje (fuso da empresa) do colaborador ligado ao usuário, para o app. */
   async todayFor(userId: string, now = new Date()) {
     const account = await this.prisma.user.findFirst({ where: { id: userId }, select: { employeeId: true } });
@@ -262,6 +409,16 @@ export class AssignmentController {
   @Put()
   save(@Body() dto: SaveAssignmentDto, @Req() req: Request) {
     return this.service.save(dto, userIdOf(req));
+  }
+
+  @Get('month')
+  month(@Query() query: AssignmentMonthQuery) {
+    return this.service.month(query.month);
+  }
+
+  @Post('bulk')
+  bulk(@Body() dto: BulkAssignmentDto, @Req() req: Request) {
+    return this.service.bulk(dto, userIdOf(req));
   }
 
   @Post('copy')

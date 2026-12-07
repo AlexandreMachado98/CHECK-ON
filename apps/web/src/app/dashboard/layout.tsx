@@ -56,7 +56,7 @@ const MENU_GROUPS = [
       { name: 'Não Conformidades', path: '/dashboard/ncs', icon: AlertOctagon },
       { name: 'Como estou dirigindo', path: '/dashboard/driving', icon: Star },
       { name: 'Sugestões de melhoria', path: '/dashboard/suggestions', icon: Lightbulb },
-      { name: 'Escala do dia', path: '/dashboard/escala', icon: CalendarDays },
+      { name: 'Escala', path: '/dashboard/escala', icon: CalendarDays },
       { name: 'Km por rota', path: '/dashboard/routes', icon: Route },
       { name: 'Abastecimentos', path: '/dashboard/fuel', icon: Fuel },
       { name: 'Vencimentos', path: '/dashboard/vencimentos', icon: CalendarClock },

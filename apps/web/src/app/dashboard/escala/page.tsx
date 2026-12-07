@@ -10,6 +10,7 @@ import { confirmAction, notify } from '@/components/feedback';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { MonthView } from './month-view';
 
 interface AssignmentRow {
   driver: { id: string; name: string; matricula: string | null };
@@ -49,6 +50,7 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-white px-2 tex
 /** Escala do dia: veículo, frente de trabalho e destino previstos de cada motorista; o app já preenche a rota. */
 export default function AssignmentsPage() {
   const [day, setDay] = useState(() => localIsoToday());
+  const [tab, setTab] = useState<'day' | 'month'>('day');
   const [view, setView] = useState<DayView | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [loading, setLoading] = useState(true);
@@ -133,19 +135,53 @@ export default function AssignmentsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><CalendarDays className="h-6 w-6 text-emerald-700" aria-hidden="true" />Escala do dia</h1>
+          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><CalendarDays className="h-6 w-6 text-emerald-700" aria-hidden="true" />Escala</h1>
           <p className="text-sm text-slate-600">Veículo, frente de trabalho e destino previstos de cada motorista. O app mostra a escala e já preenche a rota (o motorista pode mudar).</p>
         </div>
-        <div className="flex gap-2">
+        {tab === 'day' && <div className="flex gap-2">
           <Button variant="outline" onClick={copyPrevious} disabled={loading || saving}>
             <Copy className="mr-2 h-4 w-4" aria-hidden="true" />Copiar do dia anterior
           </Button>
           <Button onClick={saveAll} disabled={!changed.length || saving}>
             <Save className="mr-2 h-4 w-4" aria-hidden="true" />{saving ? 'Salvando…' : changed.length ? `Salvar (${changed.length})` : 'Salvar'}
           </Button>
-        </div>
+        </div>}
       </div>
 
+      <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 text-sm" role="tablist">
+        {(['day', 'month'] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            onClick={async () => {
+              if (t === 'month' && changed.length && !(await confirmAction({ title: 'Descartar alterações?', message: `Há ${changed.length} ${changed.length === 1 ? 'motorista alterado' : 'motoristas alterados'} sem salvar neste dia.`, confirmLabel: 'Descartar' }))) return;
+              if (t === 'day' && tab === 'month') void load();
+              setTab(t);
+            }}
+            className={`rounded-md px-4 py-1.5 font-medium ${tab === t ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
+          >
+            {t === 'day' ? 'Dia' : 'Mês'}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'month' ? (
+        <MonthView
+          initialMonth={day.slice(0, 7)}
+          today={view?.today ?? localIsoToday()}
+          options={view ? { vehicles: view.vehicles, fronts: view.fronts } : null}
+          onOpenDay={(next) => {
+            setTab('day');
+            if (next !== day) {
+              setLoading(true);
+              setDay(next);
+            } else void load();
+          }}
+        />
+      ) : (
+        <>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="flex items-center gap-1">
           <Button variant="outline" size="icon" aria-label="Dia anterior" onClick={() => goTo(shiftDay(day, -1))}><ChevronLeft className="h-4 w-4" /></Button>
@@ -223,6 +259,8 @@ export default function AssignmentsPage() {
           )}
         </CardContent>
       </Card>
+        </>
+      )}
     </div>
   );
 }
