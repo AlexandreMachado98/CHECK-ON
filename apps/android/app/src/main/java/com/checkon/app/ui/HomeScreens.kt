@@ -273,6 +273,9 @@ fun HomeScreen(
                 }
             }
 
+            // Sem escala hoje (folga): avisar que foi chamado para trabalhar; depois, se o gestor confirmou.
+            WorkStatusCard(vm, bootstrap)
+
             // Supervisor (e gestor): a equipe do dia, com quem não começou, quem está em rota e as NCs.
             if (vm.repository.canSeeTeam()) {
                 AppCard(accent = Palette.Primary, onClick = onTeam) {

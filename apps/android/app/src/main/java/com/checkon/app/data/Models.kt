@@ -123,6 +123,8 @@ data class Bootstrap(
     val assignment: TodayAssignment? = null,
     /** CNH de quem está logado (aviso de vencimento). Nulo: sem colaborador vinculado ou API antiga. */
     val driver: DriverInfo? = null,
+    /** Escalado, de folga ou sem escala hoje, e o aviso de trabalho fora da escala. Nulo: sem colaborador ou API antiga. */
+    val workStatus: WorkStatus? = null,
     val templates: List<Template> = emptyList(),
     val vehicles: List<Vehicle> = emptyList(),
     val openNcs: List<OpenNc> = emptyList(),
@@ -454,6 +456,37 @@ data class VehicleMaintenance(val state: String = "SEM_PLANO", val items: List<M
 /** CNH do motorista logado, como vem no pacote do app ("2027-03-10"). */
 @Serializable
 data class DriverInfo(val cnhCategory: String? = null, val cnhExpiresAt: String? = null)
+
+/**
+ * Situação de hoje na escala: ESCALADO, FOLGA (tem escala no mês, mas não hoje) ou SEM_ESCALA. [extraShift]: aviso de
+ * trabalho fora da escala (PENDENTE, CONFIRMADO ou RECUSADO). [authorizers]: quem pode liberar (gestor, supervisor).
+ */
+@Serializable
+data class WorkStatus(
+    val day: String,
+    val status: String,
+    val extraShift: ExtraShiftInfo? = null,
+    val authorizers: List<Authorizer> = emptyList(),
+)
+
+@Serializable
+data class ExtraShiftInfo(
+    val status: String,
+    val reason: String,
+    val authorizerName: String,
+    val workFrontName: String? = null,
+    val decisionNote: String? = null,
+)
+
+@Serializable
+data class Authorizer(val id: String, val name: String, val role: String)
+
+/** Aviso "fui chamado para trabalhar hoje". [reason]: COBRIR_FALTA, TROCA_FOLGA ou HORA_EXTRA. */
+@Serializable
+data class ExtraShiftPayload(val authorizerId: String, val reason: String, val workFrontId: String? = null, val note: String? = null)
+
+@Serializable
+data class ExtraShiftResult(val id: String, val status: String)
 
 /** Escala do dia do motorista, como a API manda no pacote do app. [day]: "2026-12-07" (fuso da empresa). */
 @Serializable

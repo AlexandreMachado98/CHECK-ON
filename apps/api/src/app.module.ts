@@ -14,6 +14,7 @@ import { DrivingModule } from './driving/driving.module';
 import { RouteModule } from './route/route.module';
 import { ExpirationModule } from './expiration/expiration';
 import { AssignmentModule } from './assignment/assignment';
+import { ExtraShiftModule } from './assignment/extra-shift';
 import { WorkFrontModule } from './work-front/work-front.module';
 import { JobFunctionModule } from './job-function/job-function.module';
 import { SuggestionModule } from './suggestion/suggestion.module';
@@ -51,6 +52,7 @@ import { TenantInterceptor } from './tenant/tenant.interceptor';
     RouteModule,
     ExpirationModule,
     AssignmentModule,
+    ExtraShiftModule,
     WorkFrontModule,
     JobFunctionModule,
     SuggestionModule,

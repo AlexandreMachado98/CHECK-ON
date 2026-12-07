@@ -69,6 +69,19 @@ export class SaveAssignmentDto {
 
 const MONTH_PATTERN = /^\d{4}-\d{2}$/;
 
+export class AssignmentCandidatesQuery {
+  @Matches(DAY_PATTERN, { message: DAY_MESSAGE })
+  day: string;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
+  start?: string;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
+  end?: string;
+}
+
 export class AssignmentMonthQuery {
   @Matches(MONTH_PATTERN, { message: 'Mês inválido. Use AAAA-MM.' })
   month: string;
@@ -244,12 +257,61 @@ export class AssignmentService {
   }
 
   /** Motoristas da escala: colaboradores ativos com função de motorista ou com acesso de motorista ao app. */
-  private drivers() {
+  /** Motoristas e, se [from]..[to] vier, qualquer colaborador com escala no período (ajudante, TST, administrativo...). */
+  private drivers(from?: string, to?: string) {
     return this.prisma.employee.findMany({
-      where: { isActive: true, OR: [{ jobTitle: 'MOTORISTA' }, { user: { role: { name: 'MOTORISTA' } } }] },
+      where: {
+        isActive: true,
+        OR: [
+          { jobTitle: 'MOTORISTA' },
+          { user: { role: { name: 'MOTORISTA' } } },
+          ...(from && to ? [{ assignments: { some: { day: { gte: dayDate(from), lte: dayDate(to) } } } }] : []),
+        ],
+      },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true, matricula: true },
+      select: { id: true, name: true, matricula: true, jobTitle: true },
     });
+  }
+
+  /**
+   * Quem pode cobrir um dia (desfalque ou reforço numa frente): todos os colaboradores ativos, com a situação no dia
+   * (já escalado, e onde, ou de folga) e, para quem está de folga, se escalar no turno informado fica dentro da lei.
+   */
+  async candidates(day: string, start?: string | null, end?: string | null) {
+    const from = shiftDay(monthRange(day).first, -7);
+    const to = monthRange(day).last;
+    const [people, rows] = await Promise.all([
+      this.prisma.employee.findMany({ where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, matricula: true, jobTitle: true }, take: 500 }),
+      this.prisma.assignment.findMany({
+        where: { day: { gte: dayDate(from), lte: dayDate(to) } },
+        select: { driverId: true, day: true, shiftStart: true, shiftEnd: true, workFront: { select: { name: true } }, vehicle: { select: { plate: true, prefix: true } }, destinationName: true },
+      }),
+    ]);
+    const byDriver = new Map<string, typeof rows>();
+    for (const r of rows) byDriver.set(r.driverId, [...(byDriver.get(r.driverId) ?? []), r]);
+    const result = people.map((p) => {
+      const mine = byDriver.get(p.id) ?? [];
+      const today = mine.find((r) => r.day.toISOString().slice(0, 10) === day);
+      const usual = mine.map((r) => r.workFront?.name).filter(Boolean);
+      const usualFront = usual.length ? usual.sort((a, b) => usual.filter((x) => x === b).length - usual.filter((x) => x === a).length)[0] ?? null : null;
+      if (today) {
+        return {
+          ...p,
+          usualFront,
+          scheduled: { front: today.workFront?.name ?? null, vehicle: today.vehicle ? vehicleLabel(today.vehicle) : null, destination: today.destinationName, start: today.shiftStart, end: today.shiftEnd },
+          legal: null,
+        };
+      }
+      const current = new Map(mine.map((r) => {
+        const d = r.day.toISOString().slice(0, 10);
+        return [d, { day: d, start: r.shiftStart, end: r.shiftEnd }];
+      }));
+      const { errors, alerts } = newIssues(current, new Map([[day, { day, start: start ?? null, end: end ?? null }]]));
+      return { ...p, usualFront, scheduled: null, legal: { errors: errors.map((i) => i.message), alerts: alerts.map((i) => i.message) } };
+    });
+    // De folga e dentro da lei primeiro; depois os com alerta, os fora da lei e, no fim, quem já está escalado.
+    const rank = (c: (typeof result)[number]) => (c.scheduled ? 3 : c.legal?.errors.length ? 2 : c.legal?.alerts.length ? 1 : 0);
+    return result.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'pt-BR'));
   }
 
   /**
@@ -503,7 +565,7 @@ export class AssignmentService {
     const first = days[0];
     const last = days[days.length - 1];
     const [drivers, rows, vehicles, fronts, units] = await Promise.all([
-      this.drivers(),
+      this.drivers(first, last),
       this.prisma.assignment.findMany({
         where: { day: { gte: dayDate(shiftDay(first, -7)), lte: dayDate(last) } },
         select: {
@@ -622,6 +684,11 @@ export class AssignmentController {
   @Get('rules')
   rules() {
     return this.service.rules();
+  }
+
+  @Get('candidates')
+  candidates(@Query() query: AssignmentCandidatesQuery) {
+    return this.service.candidates(query.day, query.start, query.end);
   }
 
   @Get('month')

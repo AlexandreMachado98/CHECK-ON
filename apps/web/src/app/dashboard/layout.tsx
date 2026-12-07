@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { PANEL_ROLES, canAccessPath, homePathFor, roleLabel } from '@/lib/roles';
 import { clearSession, getStoredUser, isImpersonating, returnToPlatform, sessionExpired, setLoginNotice } from '@/lib/session';
 import { useStoredUser } from '@/lib/use-stored-user';
+import api from '@/lib/api';
 import { SubscriptionBanner } from '@/components/subscription-banner';
 import { FeedbackHost } from '@/components/feedback';
 import { 
@@ -144,6 +145,26 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     else if (user && hasPanelAccess && !pathAllowed) router.replace(homePathFor());
   }, [user, hasPanelAccess, pathAllowed, router]);
 
+  // Avisos do app de trabalho fora da escala ainda sem resposta: contador no menu "Escala" (atualiza a cada 2 minutos).
+  const canSeeSchedule = !!user && canAccessPath(user.role, '/dashboard/escala');
+  const [extraPending, setExtraPending] = useState(0);
+  useEffect(() => {
+    if (!canSeeSchedule) return;
+    let alive = true;
+    const load = () => {
+      if (document.visibilityState !== 'visible') return;
+      api.get<unknown[]>('/assignments/extra-shifts').then((res) => alive && setExtraPending(res.data.length)).catch(() => {});
+    };
+    load();
+    const timer = window.setInterval(load, 120_000);
+    window.addEventListener('extra-shifts-changed', load);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener('extra-shifts-changed', load);
+    };
+  }, [canSeeSchedule]);
+
   function handleLogout() {
     clearSession();
     router.push('/login');
@@ -238,6 +259,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                   >
                     <Icon aria-hidden="true" className={`mr-3 h-4 w-4 shrink-0 ${isActive ? 'text-emerald-400' : 'text-slate-500'}`} />
                     <span className="truncate">{link.name}</span>
+                    {link.path === '/dashboard/escala' && extraPending > 0 && (
+                      <span className="ml-auto rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-slate-950" title="Avisos de trabalho fora da escala para confirmar">{extraPending}</span>
+                    )}
                   </Link>
                 );
               })}

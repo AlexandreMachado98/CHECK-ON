@@ -118,6 +118,12 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
     suspend fun alerts(since: String?): AlertsResponse =
         parse(AlertsResponse.serializer(), authorized { it.url("$baseUrl/mobile/alerts" + (since?.let { s -> "?since=" + java.net.URLEncoder.encode(s, "UTF-8") } ?: "")).get() })
 
+    /** Aviso de trabalho fora da escala (folga e chamado para trabalhar). Repetir só atualiza o aviso de hoje. */
+    suspend fun extraShift(payload: ExtraShiftPayload): ExtraShiftResult {
+        val body = AppJson.encodeToString(ExtraShiftPayload.serializer(), payload)
+        return parse(ExtraShiftResult.serializer(), authorized { it.url("$baseUrl/mobile/extra-shifts").post(body.toRequestBody(json)) })
+    }
+
     /** Relato de avaria (abre NC). A API grava pelo clientId: reenviar não duplica. */
     suspend fun damageReport(payload: DamageReportPayload): FieldReportResult {
         val body = AppJson.encodeToString(DamageReportPayload.serializer(), payload)

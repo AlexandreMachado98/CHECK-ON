@@ -108,6 +108,10 @@ class Repository(
 
     suspend fun cachedTeam(): TeamDay? = userId()?.let { store.readTeam(it) }
 
+    /** Avisa o gestor que foi chamado para trabalhar hoje (precisa de internet: o gestor precisa saber na hora). */
+    suspend fun declareExtraShift(authorizerId: String, reason: String, workFrontId: String?, note: String?): ExtraShiftResult =
+        api.extraShift(ExtraShiftPayload(authorizerId, reason, workFrontId, note?.trim()?.takeIf { it.isNotEmpty() }))
+
     /** Supervisor, gestor e administrador veem a equipe do dia no app. */
     fun canSeeTeam(): Boolean = sessions.current()?.user?.role in setOf("SUPERVISOR", "GESTOR", "ADMIN_EMPRESA")
 
