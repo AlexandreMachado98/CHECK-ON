@@ -791,6 +791,11 @@ model RouteLeg {
   endKm           Int?
   startedAt       DateTime
   endedAt         DateTime?
+  // Onde o celular estava ao sair e ao chegar (melhor esforço: vazio sem permissão ou sem sinal). Só o ponto do momento.
+  startLat        Float?
+  startLng        Float?
+  endLat          Float?
+  endLng          Float?
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 

@@ -214,7 +214,7 @@ fun InspectionScreen(
     // Localização é "melhor esforço": pede a permissão uma vez; sem ela, a inspeção segue normalmente.
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
     LaunchedEffect(Unit) {
-        if (!hasLocationPermission(context)) {
+        if (!com.checkon.app.data.DeviceLocation.hasPermission(context)) {
             locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }
     }
@@ -271,7 +271,7 @@ fun InspectionScreen(
     fun save() {
         saving = true
         scope.launch {
-            val location = lastLocation(context)
+            val location = com.checkon.app.data.DeviceLocation.last(context)
             val signature = try {
                 repository.photos.saveSignature(current.signature)
             } catch (e: Exception) {
@@ -829,20 +829,3 @@ private fun PhotoThumb(path: String, onOpen: () -> Unit) {
     }
 }
 
-private fun hasLocationPermission(context: Context) =
-    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-/** Última localização conhecida do celular (até 30 min). Sem permissão ou sem sinal: null. */
-@SuppressLint("MissingPermission")
-private fun lastLocation(context: Context): Location? {
-    if (!hasLocationPermission(context)) return null
-    val manager = context.getSystemService(LocationManager::class.java) ?: return null
-    val limit = System.currentTimeMillis() - 30 * 60 * 1000
-    return runCatching {
-        manager.getProviders(true)
-            .mapNotNull { manager.getLastKnownLocation(it) }
-            .filter { it.time >= limit }
-            .maxByOrNull { it.time }
-    }.getOrNull()
-}

@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { ReportQueryDto } from '../dashboard/report-period';
 import { MAX_PLACE_LENGTH, ROUTE_KINDS } from './route-rules';
 
@@ -55,6 +55,31 @@ export class RouteLegDto {
   @IsOptional()
   @IsDateString({}, { message: 'Data e hora de chegada inválidas.' })
   endedAt?: string;
+
+  /** Onde o celular estava ao sair e ao chegar (opcional: sem permissão ou sem sinal, vem vazio). */
+  @IsOptional()
+  @IsNumber({}, { message: 'Localização inválida.' })
+  @Min(-90)
+  @Max(90)
+  startLat?: number;
+
+  @IsOptional()
+  @IsNumber({}, { message: 'Localização inválida.' })
+  @Min(-180)
+  @Max(180)
+  startLng?: number;
+
+  @IsOptional()
+  @IsNumber({}, { message: 'Localização inválida.' })
+  @Min(-90)
+  @Max(90)
+  endLat?: number;
+
+  @IsOptional()
+  @IsNumber({}, { message: 'Localização inválida.' })
+  @Min(-180)
+  @Max(180)
+  endLng?: number;
 
   /** O motorista corrigiu o destino no app (lugar, frente ou km): o servidor regrava o que já tinha. */
   @IsOptional()

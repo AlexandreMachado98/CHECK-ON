@@ -20,6 +20,9 @@ export interface RouteRow {
   /** Soma dos trechos encerrados da mesma viagem (ida e volta). */
   tripKm: number | null;
   status: 'OPEN' | 'DONE';
+  /** Onde o celular estava ao sair e ao chegar (vazio sem permissão, sem sinal ou nas rotas antigas). */
+  startPoint?: { lat: number; lng: number } | null;
+  endPoint?: { lat: number; lng: number } | null;
   vehicle: { id: string; plate: string; prefix: string | null };
   /** Contrato do veículo. */
   contract: string | null;
@@ -225,7 +228,7 @@ export function formatDuration(ms: number): string {
 
 /** Passo da linha do tempo de uma viagem: parada (ponto), trecho (faixa entre pontos) ou intervalo entre trechos. */
 export type TimelineItem =
-  | { type: 'stop'; key: string; title: string; time: string; km: number | null; tone: 'start' | 'arrive' | 'depart' | 'end' | 'open' }
+  | { type: 'stop'; key: string; title: string; time: string; km: number | null; tone: 'start' | 'arrive' | 'depart' | 'end' | 'open'; point?: { lat: number; lng: number } | null }
   | { type: 'leg'; key: string; kind: 'IDA' | 'VOLTA'; km: number | null; duration: string | null; open: boolean; plate?: string }
   | { type: 'pause'; key: string; text: string };
 
@@ -248,7 +251,7 @@ export function buildTimeline(trip: RouteTrip): TimelineItem[] {
     const leaving = swapped
       ? `Segue no ${leg.vehicle.plate}`
       : leg.originName ? `Saída de ${leg.originName}` : i === 0 ? 'Saída' : 'Saída para a volta';
-    items.push({ type: 'stop', key: `s${i}`, title: leaving, time: time(leg.startedAt), km: leg.startKm, tone: i === 0 ? 'start' : 'depart' });
+    items.push({ type: 'stop', key: `s${i}`, title: leaving, time: time(leg.startedAt), km: leg.startKm, tone: i === 0 ? 'start' : 'depart', point: leg.startPoint ?? null });
     items.push({
       type: 'leg',
       key: `l${i}`,
@@ -264,10 +267,13 @@ export function buildTimeline(trip: RouteTrip): TimelineItem[] {
       const arriving = next
         ? `Troca de veículo${next.originName ? ` em ${next.originName}` : ''}: ${leg.vehicle.plate} → ${next.vehicle.plate}`
         : leg.kind === 'IDA' ? (leg.destinationName ? `Chegada em ${leg.destinationName}` : 'Chegada') : lastLeg ? 'Fim da rota' : 'Chegada';
-      items.push({ type: 'stop', key: `e${i}`, title: arriving, time: time(leg.endedAt), km: leg.endKm, tone: leg.kind === 'VOLTA' ? 'end' : 'arrive' });
+      items.push({ type: 'stop', key: `e${i}`, title: arriving, time: time(leg.endedAt), km: leg.endKm, tone: leg.kind === 'VOLTA' ? 'end' : 'arrive', point: leg.endPoint ?? null });
     } else {
       items.push({ type: 'stop', key: `o${i}`, title: 'Em andamento', time: '', km: null, tone: 'open' });
     }
   });
   return items;
 }
+
+/** Link do Google Maps para o ponto (abre no app de mapas do celular). */
+export const mapLink = (point: { lat: number; lng: number }) => `https://www.google.com/maps?q=${point.lat.toFixed(6)},${point.lng.toFixed(6)}`;

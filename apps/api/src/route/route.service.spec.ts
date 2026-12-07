@@ -137,6 +137,22 @@ describe('Rota — gravar trecho', () => {
   });
 });
 
+describe('Rota — ponto de saída e de chegada', () => {
+  it('grava a localização da saída e, com a chegada, a da chegada (só latitude e longitude juntas)', async () => {
+    const { service, prisma } = build();
+    await service.save(idaDto({ startLat: -23.55, startLng: -46.63, endLat: -23.6 }), user);
+    const data = prisma.routeLeg.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({ startLat: -23.55, startLng: -46.63 });
+    expect(data).not.toHaveProperty('endLat');
+  });
+
+  it('a chegada enviada depois grava o ponto de chegada', async () => {
+    const { service, prisma } = build({ existing: { id: 'leg1', driverId: 'e1', vehicleId: ids.vehicle, startKm: 1000, endKm: null, destinationName: 'Pátio Sul' } });
+    await service.save(idaDto({ endKm: 1042, endedAt, endLat: -23.6, endLng: -46.7 }), user);
+    expect(prisma.routeLeg.update.mock.calls[0][0].data).toMatchObject({ endKm: 1042, endLat: -23.6, endLng: -46.7 });
+  });
+});
+
 describe('Rota — o motorista corrige ou descarta o destino no app', () => {
   const mine = (over: Record<string, unknown> = {}) => ({ id: 'leg1', driverId: 'e1', vehicleId: ids.vehicle, startKm: 1000, endKm: null, endedAt: null, destinationName: 'Patio Sul', startedAt: new Date(startedAt), ...over });
 

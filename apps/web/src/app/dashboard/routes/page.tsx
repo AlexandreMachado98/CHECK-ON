@@ -7,7 +7,7 @@ import api from '@/lib/api';
 import { downloadCsv } from '@/lib/csv';
 import { dayBr, localIsoToday } from '@/lib/electromechanical';
 import { matchesSearch } from '@/lib/search';
-import { buildTimeline, driverExportRows, driverTotals, groupTrips, routeExportRows, summarizeRoutes, type RouteReport, type RouteTrip, type TimelineItem } from '@/lib/routes';
+import { buildTimeline, mapLink, driverExportRows, driverTotals, groupTrips, routeExportRows, summarizeRoutes, type RouteReport, type RouteTrip, type TimelineItem } from '@/lib/routes';
 import { apiErrorMessage } from '@/lib/types';
 import { frontExportRows, frontTotals } from '@/lib/routes-front';
 import { downloadFrontPdf, frontFileName } from '@/lib/routes-pdf';
@@ -530,7 +530,16 @@ function Timeline({ items }: { items: TimelineItem[] }) {
                 <span className="font-medium text-slate-900">{item.title}</span>
                 {item.time && <span className="tabular-nums text-slate-500">{item.time}</span>}
               </p>
-              {item.km != null && <p className="text-xs tabular-nums text-slate-500">Km {formatKm(item.km)}</p>}
+              {(item.km != null || item.point) && (
+                <p className="flex flex-wrap items-center gap-x-3 text-xs tabular-nums text-slate-500">
+                  {item.km != null && <span>Km {formatKm(item.km)}</span>}
+                  {item.point && (
+                    <a href={mapLink(item.point)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline">
+                      <MapPin className="h-3 w-3" aria-hidden="true" />ver no mapa
+                    </a>
+                  )}
+                </p>
+              )}
             </li>
           );
         }

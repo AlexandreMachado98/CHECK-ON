@@ -7,6 +7,9 @@ import java.time.Instant
  * espírito das da API (apps/api/src/route/route-rules.ts). Quem decide é a API; aqui o app avisa o
  * motorista antes de gravar, mesmo sem internet.
  */
+/** Ponto onde o celular estava (saída ou chegada da rota). */
+data class GeoPoint(val lat: Double, val lng: Double)
+
 object RouteRules {
     const val IDA = "IDA"
     const val VOLTA = "VOLTA"
@@ -58,7 +61,7 @@ object RouteRules {
     fun frontProblem(available: List<WorkFront>, chosen: WorkFront?): String? =
         if (available.isNotEmpty() && chosen == null) "Escolha a frente de trabalho." else null
 
-    fun startIda(vehicle: Vehicle, destination: String, startKm: Int, now: Instant, workFront: WorkFront? = null, origin: String = "", clientId: String = newId(), tripId: String = newId()) = RouteLeg(
+    fun startIda(vehicle: Vehicle, destination: String, startKm: Int, now: Instant, workFront: WorkFront? = null, origin: String = "", clientId: String = newId(), tripId: String = newId(), point: GeoPoint? = null) = RouteLeg(
         clientId = clientId,
         tripId = tripId,
         vehicleId = vehicle.id,
@@ -70,10 +73,12 @@ object RouteRules {
         destinationName = cleanPlace(destination),
         startKm = startKm,
         startedAt = now.toString(),
+        startLat = point?.lat,
+        startLng = point?.lng,
     )
 
     /** A volta é da mesma viagem e do mesmo veículo da ida. */
-    fun startVolta(ida: RouteLeg, origin: String, startKm: Int, now: Instant, clientId: String = newId()) = RouteLeg(
+    fun startVolta(ida: RouteLeg, origin: String, startKm: Int, now: Instant, clientId: String = newId(), point: GeoPoint? = null) = RouteLeg(
         clientId = clientId,
         tripId = ida.tripId,
         vehicleId = ida.vehicleId,
@@ -84,13 +89,17 @@ object RouteRules {
         originName = cleanPlace(origin),
         startKm = startKm,
         startedAt = now.toString(),
+        startLat = point?.lat,
+        startLng = point?.lng,
     )
 
     /** Fecha o trecho. Na volta, [arrival] é o local de chegada (ex.: garagem), que vai no texto do WhatsApp. */
-    fun finish(leg: RouteLeg, endKm: Int, now: Instant, arrival: String = "") =
+    fun finish(leg: RouteLeg, endKm: Int, now: Instant, arrival: String = "", point: GeoPoint? = null) =
         leg.copy(
             endKm = endKm,
             endedAt = now.toString(),
+            endLat = point?.lat ?: leg.endLat,
+            endLng = point?.lng ?: leg.endLng,
             destinationName = if (leg.kind == VOLTA) cleanPlace(arrival) ?: leg.destinationName else leg.destinationName,
             synced = false,
             error = null,
@@ -109,8 +118,9 @@ object RouteRules {
         startKm: Int,
         now: Instant,
         clientId: String = newId(),
+        point: GeoPoint? = null,
     ): Pair<RouteLeg, RouteLeg> {
-        val closed = finish(leg, endKm, now, arrival = if (leg.kind == VOLTA) place else "")
+        val closed = finish(leg, endKm, now, arrival = if (leg.kind == VOLTA) place else "", point = point)
         val opened = RouteLeg(
             clientId = clientId,
             tripId = leg.tripId,
@@ -123,6 +133,8 @@ object RouteRules {
             destinationName = if (leg.kind == IDA) leg.destinationName else null,
             startKm = startKm,
             startedAt = now.toString(),
+            startLat = point?.lat,
+            startLng = point?.lng,
         )
         return closed to opened
     }
@@ -175,6 +187,10 @@ object RouteRules {
         endKm = leg.endKm,
         startedAt = leg.startedAt,
         endedAt = leg.endedAt,
+        startLat = leg.startLat,
+        startLng = leg.startLng,
+        endLat = leg.endLat,
+        endLng = leg.endLng,
         edited = leg.edited.takeIf { it },
         discarded = leg.discarded.takeIf { it },
     )

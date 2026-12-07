@@ -289,4 +289,19 @@ class RouteRulesTest {
         assertTrue(RouteRules.canChange(open, now.plusSeconds(47 * 3600)))
         assertFalse(RouteRules.canChange(open, now.plusSeconds(49 * 3600)))
     }
+
+    @Test fun `ponto de saida e de chegada vao no envio, e a troca de veiculo marca os dois no mesmo lugar`() {
+        val here = GeoPoint(-23.55, -46.63)
+        val open = RouteRules.startIda(vehicle, "Pátio", 1000, now, clientId = "a", tripId = "t", point = here)
+        assertEquals(-23.55, RouteRules.payload(open).startLat!!, 0.0)
+        assertNull(RouteRules.payload(open).endLat)
+        val closed = RouteRules.finish(open, 1040, now, point = GeoPoint(-23.6, -46.7))
+        assertEquals(-46.7, RouteRules.payload(closed).endLng!!, 0.0)
+        // Sem localização na chegada: não apaga nada e vai sem ponto.
+        assertNull(RouteRules.finish(open, 1040, now).endLat)
+        val other = Vehicle(id = "v2", plate = "XYZ9Z99")
+        val (end, start) = RouteRules.swapVehicle(open, 1020, "Posto", other, 500, now, clientId = "b", point = here)
+        assertEquals(here.lat, end.endLat!!, 0.0)
+        assertEquals(here.lng, start.startLng!!, 0.0)
+    }
 }

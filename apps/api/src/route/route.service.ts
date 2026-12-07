@@ -29,6 +29,14 @@ const MY_DAY_HOURS = 36;
 /** Até quantas horas depois da saída o motorista ainda pode corrigir ou descartar o destino pelo app. Depois, só o gestor. */
 export const DRIVER_EDIT_HOURS = 48;
 
+/** Ponto de saída ou de chegada que o app mandou, só com latitude e longitude juntas. */
+export function pointOf(which: 'start' | 'end', dto: { startLat?: number; startLng?: number; endLat?: number; endLng?: number }) {
+  const lat = which === 'start' ? dto.startLat : dto.endLat;
+  const lng = which === 'start' ? dto.startLng : dto.endLng;
+  if (lat == null || lng == null) return {};
+  return which === 'start' ? { startLat: lat, startLng: lng } : { endLat: lat, endLng: lng };
+}
+
 @Injectable()
 export class RouteService {
   private readonly logger = new Logger(RouteService.name);
@@ -79,6 +87,8 @@ export class RouteService {
             endKm: input.endKm,
             startedAt,
             endedAt,
+            ...pointOf('start', dto),
+            ...(endedAt ? pointOf('end', dto) : {}),
           },
         });
         await this.raiseMileage(tx, vehicle.id, legMaxKm(input));
@@ -122,7 +132,7 @@ export class RouteService {
     await this.prisma.$transaction(async (tx) => {
       // O local de chegada (ex.: garagem, no fim da volta) vem junto com a chegada.
       const arrival = existing.destinationName ? undefined : cleanPlace(dto.destinationName);
-      await tx.routeLeg.update({ where: { id: existing.id }, data: { endKm, endedAt, ...(arrival ? { destinationName: arrival } : {}) } });
+      await tx.routeLeg.update({ where: { id: existing.id }, data: { endKm, endedAt, ...(arrival ? { destinationName: arrival } : {}), ...pointOf('end', dto) } });
       await this.raiseMileage(tx, existing.vehicleId, endKm);
     }, TRANSACTION);
     return { status: 'UPDATED', clientId: dto.clientId, legId: existing.id, kmDriven: endKm - existing.startKm };
@@ -387,6 +397,8 @@ export class RouteService {
         kmDriven: kmDriven(leg),
         tripKm: tripKm.get(leg.tripId) ?? null,
         status: leg.endedAt ? ('DONE' as const) : ('OPEN' as const),
+        startPoint: leg.startLat != null && leg.startLng != null ? { lat: leg.startLat, lng: leg.startLng } : null,
+        endPoint: leg.endLat != null && leg.endLng != null ? { lat: leg.endLat, lng: leg.endLng } : null,
         vehicle: { id: leg.vehicle.id, plate: leg.vehicle.plate, prefix: leg.vehicle.prefix },
         // Contrato do veículo e a frente de trabalho que o motorista escolheu ao iniciar a rota (vazia nas rotas antigas).
         contract: leg.vehicle.fleet?.unit?.name ?? null,
