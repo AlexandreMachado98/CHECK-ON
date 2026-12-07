@@ -1,5 +1,5 @@
 import { PlateField } from '../plate';
-import { IsOptional, IsBoolean, IsString, IsNumber, IsIn, IsInt, Max, Min } from 'class-validator';
+import { IsOptional, IsBoolean, IsString, IsNumber, IsIn, IsInt, Max, Min, IsDateString } from 'class-validator';
 
 export class UpdateVehicleDto {
   @IsOptional()
@@ -42,4 +42,17 @@ export class UpdateVehicleDto {
   @IsOptional()
   @IsIn(['LIBERADO', 'ATENCAO', 'BLOQUEADO'])
   status?: string;
+
+  /** Validade do CRLV/licenciamento, do seguro e do tacógrafo ("2027-03-10"; null apaga). */
+  @IsOptional()
+  @IsDateString({}, { message: 'Validade do CRLV inválida.' })
+  crlvExpiresAt?: string | null;
+
+  @IsOptional()
+  @IsDateString({}, { message: 'Validade do seguro inválida.' })
+  insuranceExpiresAt?: string | null;
+
+  @IsOptional()
+  @IsDateString({}, { message: 'Validade do tacógrafo inválida.' })
+  tachographExpiresAt?: string | null;
 }

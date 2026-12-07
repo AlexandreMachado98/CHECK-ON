@@ -101,6 +101,10 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+/**
+ * Rodapé com os botões, colado na borda de baixo e sempre à vista. O "!" do -mb-6 vence o "space-y-*" dos formulários
+ * (que zera a margem de baixo dos filhos e deixava uma faixa branca embaixo do rodapé).
+ */
 function DialogFooter({
   className,
   showCloseButton = false,
@@ -113,7 +117,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "sticky -bottom-6 z-10 -mx-6 -mb-6 mt-1 flex flex-col-reverse gap-2 rounded-b-2xl border-t border-slate-200/80 bg-slate-50/95 px-6 py-4 supports-backdrop-filter:backdrop-blur sm:flex-row sm:justify-end",
+        "sticky -bottom-6 z-10 -mx-6 !-mb-6 mt-1 flex flex-col-reverse gap-2 rounded-b-2xl border-t border-slate-200/80 bg-slate-50/95 px-6 py-4 supports-backdrop-filter:backdrop-blur sm:flex-row sm:justify-end",
         className
       )}
       {...props}

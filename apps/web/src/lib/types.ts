@@ -39,6 +39,10 @@ export interface Fleet {
 export interface Vehicle {
   id: string;
   plate: string;
+  /** Validade dos documentos (data). */
+  crlvExpiresAt?: string | null;
+  insuranceExpiresAt?: string | null;
+  tachographExpiresAt?: string | null;
   prefix?: string;
   brand: string;
   model: string;
@@ -106,6 +110,10 @@ export interface Tenant {
 export interface Employee {
   id: string;
   name: string;
+  /** CNH: só dígitos, categoria e validade ("2027-03-10T00:00:00.000Z"). */
+  cnhNumber?: string | null;
+  cnhCategory?: string | null;
+  cnhExpiresAt?: string | null;
   matricula?: string;
   jobTitle?: string;
   role?: string;

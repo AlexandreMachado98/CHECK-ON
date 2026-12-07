@@ -45,4 +45,27 @@ class VehicleRulesTest {
         val old = RouteRules.finish(RouteRules.startIda(v, "Pátio", 1000, Instant.parse("2026-12-04T11:00:00Z"), clientId = "b", tripId = "t2"), 1010, Instant.parse("2026-12-04T12:00:00Z"))
         assertTrue(VehicleRules.maintenanceAlerts(listOf(v), listOf(old), now, zone).isEmpty())
     }
+
+    @Test fun `documentos do veiculo vencidos ou vencendo em ate 30 dias entram na situacao`() {
+        val today = java.time.LocalDate.parse("2026-12-05")
+        val v = vehicle().copy(crlvExpiresAt = "2026-12-01T00:00:00.000Z", insuranceExpiresAt = "2026-12-20", tachographExpiresAt = "2027-06-01")
+        val lines = VehicleRules.documentLines(v, today)
+        assertEquals(listOf("CRLV vencido", "Seguro vence em 15 dias"), lines.map { it.title })
+        assertEquals("Venceu em 01/12/2026. Avise o seu gestor.", lines[0].text)
+        assertEquals(VehicleRules.Level.Danger, lines[0].level)
+        assertTrue(VehicleRules.situation(v, emptyList(), today).any { it.title == "CRLV vencido" })
+        assertEquals(null, VehicleRules.documentLine("CRLV", "lixo", today))
+    }
+
+    @Test fun `CNH do motorista vencida ou vencendo vira aviso, um por vencimento e situacao`() {
+        val today = java.time.LocalDate.parse("2026-12-05")
+        val soon = VehicleRules.cnhAlert(DriverInfo("D", "2026-12-25"), today)!!
+        assertEquals("Sua CNH (D) vence em 20 dias", soon.title)
+        assertEquals("cnh:2026-12-25:vence", soon.key)
+        val expired = VehicleRules.cnhLine(DriverInfo(null, "2026-12-01"), today)!!
+        assertEquals("Sua CNH vencida", expired.title)
+        assertTrue(expired.text.contains("Não dirija com a CNH vencida"))
+        assertEquals(null, VehicleRules.cnhAlert(DriverInfo("B", "2028-01-01"), today))
+        assertEquals(null, VehicleRules.cnhAlert(null, today))
+    }
 }

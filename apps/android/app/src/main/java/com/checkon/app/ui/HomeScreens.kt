@@ -279,6 +279,11 @@ fun HomeScreen(
                 }, onError = { qrMessage = QrNotice.scannerError(it) })
             })
 
+            // CNH vencida ou perto de vencer (validade cadastrada no portal).
+            com.checkon.app.data.VehicleRules.cnhLine(bootstrap?.driver)?.let {
+                Banner(it.title, it.text, if (it.level == com.checkon.app.data.VehicleRules.Level.Danger) Tone.Danger else Tone.Warning)
+            }
+
             RouteHomeCard(routeLegs, enabled = bootstrap != null, onClick = onRoute)
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

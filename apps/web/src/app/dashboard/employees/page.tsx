@@ -66,6 +66,9 @@ interface EmployeeFormData {
   companyIntegrationExpiresAt: string;
   clientIntegrationDate: string;
   clientIntegrationExpiresAt: string;
+  cnhNumber: string;
+  cnhCategory: string;
+  cnhExpiresAt: string;
   trainings: TrainingFormData[];
   photoFile: File | null;
   photoUrl: string;
@@ -84,6 +87,9 @@ const EMPTY_FORM: EmployeeFormData = {
   companyIntegrationExpiresAt: '',
   clientIntegrationDate: '',
   clientIntegrationExpiresAt: '',
+  cnhNumber: '',
+  cnhCategory: '',
+  cnhExpiresAt: '',
   trainings: [],
   photoFile: null,
   photoUrl: '',
@@ -274,6 +280,35 @@ function EmployeeForm({
         </div>
       </section>
 
+      <section className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900">CNH</h3>
+          <p className="text-xs leading-5 text-slate-500">Com a validade, o painel de vencimentos e o app do motorista avisam antes de vencer.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="cnh-number" className="text-xs">Número</Label>
+            <Input id="cnh-number" inputMode="numeric" value={form.cnhNumber} maxLength={20} onChange={(e) => setForm((f) => ({ ...f, cnhNumber: e.target.value.replace(/\D/g, '') }))} placeholder="Só números" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="cnh-category" className="text-xs">Categoria</Label>
+            <select
+              id="cnh-category"
+              value={form.cnhCategory}
+              onChange={(e) => setForm((f) => ({ ...f, cnhCategory: e.target.value }))}
+              className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="">Não informada</option>
+              {['A', 'B', 'AB', 'C', 'D', 'E', 'AC', 'AD', 'AE', 'ACC'].map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="cnh-expiry" className="text-xs">Válida até</Label>
+            <Input id="cnh-expiry" type="date" value={form.cnhExpiresAt} onChange={setText('cnhExpiresAt')} />
+          </div>
+        </div>
+      </section>
+
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -324,7 +359,7 @@ function EmployeeForm({
         )}
       </section>
 
-      <DialogFooter className="sticky bottom-0 -mx-4 -mb-4 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+      <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button>
         <Button type="submit" disabled={submitting || !form.name.trim() || !form.matricula.trim() || !form.jobTitle || !form.admissionDate}>
           {submitting ? 'Salvando cadastro…' : mode === 'create' ? 'Cadastrar e gerar crachá' : 'Salvar alterações'}
@@ -556,6 +591,9 @@ function buildPayload(data: EmployeeFormData, withUnits: boolean) {
     companyIntegrationExpiresAt: data.companyIntegrationExpiresAt || null,
     clientIntegrationDate: data.clientIntegrationDate || null,
     clientIntegrationExpiresAt: data.clientIntegrationExpiresAt || null,
+    cnhNumber: data.cnhNumber.replace(/\D/g, '') || null,
+    cnhCategory: data.cnhCategory || null,
+    cnhExpiresAt: data.cnhExpiresAt || null,
     trainings: data.trainings
       .filter((training) => training.name.trim())
       .map((training) => ({
@@ -737,6 +775,9 @@ export default function EmployeesPage() {
     companyIntegrationExpiresAt: dateInput(employee.companyIntegrationExpiresAt),
     clientIntegrationDate: dateInput(employee.clientIntegrationDate),
     clientIntegrationExpiresAt: dateInput(employee.clientIntegrationExpiresAt),
+    cnhNumber: employee.cnhNumber || '',
+    cnhCategory: employee.cnhCategory || '',
+    cnhExpiresAt: dateInput(employee.cnhExpiresAt),
     trainings: (employee.trainings || []).map((training: EmployeeTraining) => ({
       name: training.name,
       completedAt: dateInput(training.completedAt),
