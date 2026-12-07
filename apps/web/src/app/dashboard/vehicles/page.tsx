@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Activity, AlertOctagon, Lock, Search, ShieldCheck, TriangleAlert, Truck, LockOpen, QrCode, Printer, FileUp, Download, Pencil } from 'lucide-react';
+import { Activity, AlertOctagon, Lock, Search, ShieldCheck, TriangleAlert, Truck, LockOpen, QrCode, Printer, FileUp, Download, Pencil, Trash2 } from 'lucide-react';
 import { VehicleQrDialog, openLabelsWindow } from '@/components/vehicle-qr';
 import { PassengerLabelsPrint, passengerUrl, type PassengerLabel } from '@/components/passenger-qr';
 import { formatKm } from '@/lib/utils';
@@ -108,6 +108,24 @@ function VehiclesContent() {
     const emOk = emFilter === 'ALL' || (v.electromechanical?.state ?? 'SEM_REGISTRO') === emFilter;
     return found && emOk && (statusFilter === 'ALL' || (v.status ?? 'LIBERADO') === statusFilter);
   });
+
+  /** Exclui o veículo de vez. Com histórico, a API recusa e explica (o caminho é inativar). */
+  async function removeVehicle(v: Vehicle) {
+    const ok = await confirmAction({
+      title: 'Excluir veículo',
+      message: `Excluir ${v.plate} de vez? Só é possível se ele não tiver inspeções, rotas, abastecimentos ou outro histórico. Não tem como desfazer.`,
+      confirmLabel: 'Excluir',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/vehicles/${v.id}`);
+      notify(`Veículo ${v.plate} excluído.`, 'success');
+      void fetchVehicles();
+    } catch (err) {
+      notify(apiErrorMessage(err, 'Não foi possível excluir o veículo.'));
+    }
+  }
 
   /** Abre o QR do veículo: busca (ou cria) o código da página pública. */
   async function openQr(v: Vehicle) {
@@ -309,6 +327,11 @@ function VehiclesContent() {
                           {manager && (
                             <Button size="sm" variant="outline" className="h-9 w-9 p-0 text-xs sm:h-8 sm:w-auto sm:px-3" onClick={() => setEditVehicle(v)} aria-label={`Editar ${v.plate}`} title="Editar">
                               <Pencil className="h-4 w-4 sm:mr-1.5 sm:h-3.5 sm:w-3.5" /><span className="hidden sm:inline">Editar</span>
+                            </Button>
+                          )}
+                          {manager && (
+                            <Button size="sm" variant="outline" className="h-9 w-9 p-0 text-rose-700 hover:bg-rose-50 hover:text-rose-800 sm:h-8 sm:w-8" onClick={() => removeVehicle(v)} aria-label={`Excluir ${v.plate}`} title="Excluir">
+                              <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                             </Button>
                           )}
                           {v.isActive && manager && (

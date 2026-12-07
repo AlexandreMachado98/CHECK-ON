@@ -93,6 +93,10 @@ class LocalStore(context: Context) {
     suspend fun readMyInspections(userId: String) = lock.withLock { read(file(userId, "my-inspections.json"), MyInspectionPage.serializer()) }
     suspend fun saveMyInspections(userId: String, value: MyInspectionPage) = lock.withLock { write(file(userId, "my-inspections.json"), MyInspectionPage.serializer(), value) }
 
+    /** Última equipe do dia baixada (supervisor vê sem internet). */
+    suspend fun readTeam(userId: String) = lock.withLock { read(file(userId, "team.json"), TeamDay.serializer()) }
+    suspend fun saveTeam(userId: String, value: TeamDay) = lock.withLock { write(file(userId, "team.json"), TeamDay.serializer(), value) }
+
     suspend fun readLastAnswers(userId: String) = lock.withLock { read(file(userId, "last-answers.json"), LastAnswers.serializer()) }
     suspend fun saveLastAnswers(userId: String, value: LastAnswers) = lock.withLock { write(file(userId, "last-answers.json"), LastAnswers.serializer(), value) }
 

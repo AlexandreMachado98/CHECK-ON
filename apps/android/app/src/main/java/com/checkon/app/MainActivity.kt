@@ -51,6 +51,7 @@ import com.checkon.app.ui.HistoryScreen
 import com.checkon.app.ui.HomeScreen
 import com.checkon.app.ui.InspectionScreen
 import com.checkon.app.ui.RouteScreen
+import com.checkon.app.ui.TeamScreen
 import com.checkon.app.ui.LoginScreen
 import com.checkon.app.ui.Palette
 import com.checkon.app.ui.QueueScreen
@@ -102,6 +103,7 @@ private val TITLES = mapOf(
     "history/{id}" to "Inspeção",
     "damage" to "Relatar avaria",
     "fuel" to "Abastecimento",
+    "team" to "Equipe de hoje",
 )
 
 @Composable
@@ -153,8 +155,10 @@ private fun AppNavigation(vm: AppViewModel) {
                         onHistory = { nav.navigate("history") },
                         onDamage = { nav.navigate("damage") },
                         onFuel = { nav.navigate("fuel") },
+                        onTeam = { nav.navigate("team") },
                     )
                 }
+                composable("team") { TeamScreen(vm) }
                 composable("damage") {
                     val context = androidx.compose.ui.platform.LocalContext.current
                     DamageScreen(vm, onDone = {

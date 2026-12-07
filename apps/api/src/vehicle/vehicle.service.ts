@@ -21,6 +21,23 @@ export function withDocumentDates<T extends Partial<Record<(typeof DOCUMENT_DATE
   return data;
 }
 
+/** "3 inspeções e 1 abastecimento": o que impede excluir o veículo; vazio se não tem histórico. */
+export function historyText(c: { inspections: number; trips: number; fuel: number; ncs: number; maintenance: number; laudos: number; feedback: number; suggestions: number }): string {
+  const part = (n: number, one: string, many: string) => (n > 0 ? `${n} ${n === 1 ? one : many}` : '');
+  const parts = [
+    part(c.inspections, 'inspeção', 'inspeções'),
+    part(c.trips, 'destino de rota', 'destinos de rota'),
+    part(c.fuel, 'abastecimento', 'abastecimentos'),
+    part(c.ncs, 'não conformidade', 'não conformidades'),
+    part(c.maintenance, 'manutenção', 'manutenções'),
+    part(c.laudos, 'laudo eletromecânico', 'laudos eletromecânicos'),
+    part(c.feedback, 'avaliação de passageiro', 'avaliações de passageiros'),
+    part(c.suggestions, 'sugestão de passageiro', 'sugestões de passageiros'),
+  ].filter(Boolean);
+  if (parts.length <= 1) return parts[0] ?? '';
+  return `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}`;
+}
+
 @Injectable()
 export class VehicleService {
   constructor(private readonly prisma: PrismaService) {}
@@ -177,8 +194,30 @@ export class VehicleService {
     if (!fleet) throw new NotFoundException('Frota não encontrada.');
   }
 
+  /**
+   * Exclui o veículo de vez (com a escala e o QR dele). Com histórico (inspeções, rotas, abastecimentos, NCs,
+   * manutenções, laudos, avaliações ou sugestões de passageiros), não exclui: o histórico precisa do veículo.
+   * Nesse caso, inative, ou exclua antes as inspeções e viagens de teste.
+   */
   async remove(id: string) {
-    await this.findOne(id);
+    const vehicle = await this.findOne(id);
+    const where = { vehicleId: id };
+    const [inspections, trips, fuel, ncs, maintenance, laudos, feedback, suggestions] = await Promise.all([
+      this.prisma.checklist.count({ where }),
+      this.prisma.routeLeg.count({ where }),
+      this.prisma.fuelRecord.count({ where }),
+      this.prisma.nonConformity.count({ where }),
+      this.prisma.maintenanceRecord.count({ where }),
+      this.prisma.electromechanicalInspection.count({ where }),
+      this.prisma.drivingFeedback.count({ where }),
+      this.prisma.suggestion.count({ where }),
+    ]);
+    const history = historyText({ inspections, trips, fuel, ncs, maintenance, laudos, feedback, suggestions });
+    if (history) {
+      throw new ConflictException(
+        `${vehicle.plate} tem ${history} no histórico. Inative o veículo para manter o histórico, ou exclua antes as inspeções e viagens (se forem de teste).`,
+      );
+    }
     return this.prisma.vehicle.delete({ where: { id } });
   }
 }

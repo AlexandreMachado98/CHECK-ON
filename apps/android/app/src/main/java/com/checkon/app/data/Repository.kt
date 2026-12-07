@@ -99,6 +99,18 @@ class Repository(
         return page
     }
 
+    /** Equipe do dia (com internet); guarda a última para ver sem internet. */
+    suspend fun team(): TeamDay {
+        val team = api.team().copy(downloadedAt = System.currentTimeMillis())
+        userId()?.let { id -> runCatching { store.saveTeam(id, team) } }
+        return team
+    }
+
+    suspend fun cachedTeam(): TeamDay? = userId()?.let { store.readTeam(it) }
+
+    /** Supervisor, gestor e administrador veem a equipe do dia no app. */
+    fun canSeeTeam(): Boolean = sessions.current()?.user?.role in setOf("SUPERVISOR", "GESTOR", "ADMIN_EMPRESA")
+
     /** Histórico guardado no celular (a 1ª página da última consulta com internet). */
     suspend fun cachedMyInspections(): MyInspectionPage? = userId()?.let { store.readMyInspections(it) }
 

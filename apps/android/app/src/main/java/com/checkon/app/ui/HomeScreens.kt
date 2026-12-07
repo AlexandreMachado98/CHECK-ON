@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.ReportProblem
@@ -183,6 +184,7 @@ fun HomeScreen(
     onHistory: () -> Unit = {},
     onDamage: () -> Unit = {},
     onFuel: () -> Unit = {},
+    onTeam: () -> Unit = {},
 ) {
     val session by vm.session.collectAsState()
     val routeLegs by vm.routes.collectAsState()
@@ -268,6 +270,18 @@ fun HomeScreen(
                     Text("Sua escala de hoje", fontWeight = FontWeight.Bold, color = Palette.Text)
                     Text(com.checkon.app.data.RouteRules.assignmentText(a), color = Palette.Text)
                     a.notes?.takeIf { it.isNotBlank() }?.let { Muted(it) }
+                }
+            }
+
+            // Supervisor (e gestor): a equipe do dia, com quem não começou, quem está em rota e as NCs.
+            if (vm.repository.canSeeTeam()) {
+                AppCard(accent = Palette.Primary, onClick = onTeam) {
+                    IconRow(Icons.Filled.Groups, Palette.Primary) {
+                        Column {
+                            Text("Equipe de hoje", fontWeight = FontWeight.Bold, color = Palette.Text)
+                            Muted("Quem fez checklist, quem saiu, quem não começou e as NCs abertas.")
+                        }
+                    }
                 }
             }
 
