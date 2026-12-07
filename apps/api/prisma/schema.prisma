@@ -65,6 +65,7 @@ model Tenant {
   electromechanical  ElectromechanicalInspection[]
   emReleases         ElectromechanicalRelease[]
   routeLegs          RouteLeg[]
+  assignments        Assignment[]
   fuelRecords        FuelRecord[]
   workFronts         WorkFront[]
   jobFunctions       JobFunction[]
@@ -211,6 +212,7 @@ model Employee {
   units           EmployeeUnit[]
   drivingFeedback DrivingFeedback[]
   routeLegs       RouteLeg[]
+  assignments     Assignment[]
   fuelRecords     FuelRecord[]
 
   @@index([tenantId, isActive])
@@ -375,6 +377,7 @@ model Vehicle {
   suggestions         Suggestion[]
   electromechanical   ElectromechanicalInspection[]
   routeLegs           RouteLeg[]
+  assignments         Assignment[]
   fuelRecords         FuelRecord[]
   emReleases          ElectromechanicalRelease[]
 
@@ -814,7 +817,8 @@ model WorkFront {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  routeLegs RouteLeg[]
+  routeLegs   RouteLeg[]
+  assignments Assignment[]
 
   @@unique([unitId, name])
   @@index([tenantId, unitId])
@@ -847,4 +851,27 @@ model FuelRecord {
   @@unique([tenantId, clientId])
   @@index([tenantId, filledAt])
   @@index([tenantId, vehicleId, filledAt])
+}
+
+/// Escala do dia: o gestor define para cada motorista o veículo, a frente de trabalho e o destino previstos.
+/// O app mostra a escala de hoje e já preenche a rota (o motorista pode mudar). Um registro por motorista por dia.
+model Assignment {
+  id              String     @id @default(uuid())
+  tenantId        String
+  tenant          Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  day             DateTime   @db.Date
+  driverId        String
+  driver          Employee   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  vehicleId       String?
+  vehicle         Vehicle?   @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  workFrontId     String?
+  workFront       WorkFront? @relation(fields: [workFrontId], references: [id], onDelete: SetNull)
+  destinationName String?
+  notes           String?
+  updatedByName   String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@unique([tenantId, day, driverId])
+  @@index([tenantId, day])
 }

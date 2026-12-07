@@ -284,6 +284,15 @@ fun HomeScreen(
                 Banner(it.title, it.text, if (it.level == com.checkon.app.data.VehicleRules.Level.Danger) Tone.Danger else Tone.Warning)
             }
 
+            // Escala de hoje (definida pelo gestor no portal): a rota já vem preenchida com ela.
+            com.checkon.app.data.RouteRules.assignmentFor(bootstrap?.assignment, java.time.LocalDate.now())?.let { a ->
+                AppCard(accent = Palette.Info, onClick = onRoute) {
+                    Text("Sua escala de hoje", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Text(com.checkon.app.data.RouteRules.assignmentText(a), color = Palette.Text)
+                    a.notes?.takeIf { it.isNotBlank() }?.let { Muted(it) }
+                }
+            }
+
             RouteHomeCard(routeLegs, enabled = bootstrap != null, onClick = onRoute)
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

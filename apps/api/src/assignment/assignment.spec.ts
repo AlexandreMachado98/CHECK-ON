@@ -1,0 +1,74 @@
+import { describe, expect, it, vi } from 'vitest';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { AssignmentService, clean, dayDate, realization } from './assignment';
+
+const ids = { driver: '11111111-1111-4111-8111-111111111111', vehicle: '33333333-3333-4333-8333-333333333333', front: '66666666-6666-4666-8666-666666666666' };
+
+function build(opts: { driver?: unknown; vehicle?: unknown; front?: unknown; source?: unknown[]; existing?: unknown[]; account?: unknown; row?: unknown } = {}) {
+  const prisma = {
+    employee: { findFirst: vi.fn().mockResolvedValue('driver' in opts ? opts.driver : { id: ids.driver }), findMany: vi.fn().mockResolvedValue([]) },
+    vehicle: { findFirst: vi.fn().mockResolvedValue('vehicle' in opts ? opts.vehicle : { fleet: { unitId: 'u1' } }) },
+    workFront: { findFirst: vi.fn().mockResolvedValue('front' in opts ? opts.front : { unitId: 'u1' }) },
+    user: { findFirst: vi.fn().mockResolvedValue('account' in opts ? opts.account : { name: 'Gestor Ana', employeeId: ids.driver }) },
+    assignment: {
+      upsert: vi.fn(({ create }) => Promise.resolve({ id: 'a1', ...create })),
+      deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+      findMany: vi.fn().mockResolvedValueOnce(opts.source ?? []).mockResolvedValueOnce(opts.existing ?? []),
+      findFirst: vi.fn().mockResolvedValue(opts.row ?? null),
+      createMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
+  };
+  const cls = { get: vi.fn().mockReturnValue('t1') };
+  return { service: new AssignmentService(prisma as never, cls as never), prisma };
+}
+
+describe('Escala do dia', () => {
+  it('situação: não saiu, saiu com o veículo escalado (mesmo depois de trocar) ou com outro', () => {
+    expect(realization('v1', []).state).toBe('NAO_SAIU');
+    const at = new Date('2026-12-07T10:00:00Z');
+    expect(realization('v1', [{ vehicleId: 'v2', startedAt: at }, { vehicleId: 'v1', startedAt: at }])).toMatchObject({ state: 'SAIU', vehicleId: 'v2' });
+    expect(realization('v1', [{ vehicleId: 'v2', startedAt: at }]).state).toBe('OUTRO_VEICULO');
+    expect(realization(null, [{ vehicleId: 'v2', startedAt: at }]).state).toBe('SAIU');
+    expect(clean('  Pátio   Sul ', 120)).toBe('Pátio Sul');
+    expect(clean('   ', 120)).toBeNull();
+  });
+
+  it('grava a escala do motorista no dia, com quem alterou', async () => {
+    const { service, prisma } = build();
+    await service.save({ day: '2026-12-08', driverId: ids.driver, vehicleId: ids.vehicle, workFrontId: ids.front, destinationName: ' Obra  Norte ' }, 'u1');
+    const call = prisma.assignment.upsert.mock.calls[0][0];
+    expect(call.where).toEqual({ tenantId_day_driverId: { tenantId: 't1', day: dayDate('2026-12-08'), driverId: ids.driver } });
+    expect(call.create).toMatchObject({ vehicleId: ids.vehicle, workFrontId: ids.front, destinationName: 'Obra Norte', notes: null, updatedByName: 'Gestor Ana' });
+  });
+
+  it('tudo vazio apaga a escala do dia; frente de outro contrato e veículo inativo são recusados', async () => {
+    const empty = build();
+    expect(await empty.service.save({ day: '2026-12-08', driverId: ids.driver, destinationName: '  ' }, 'u1')).toEqual({ removed: true });
+    expect(empty.prisma.assignment.upsert).not.toHaveBeenCalled();
+    await expect(build({ front: { unitId: 'outro' } }).service.save({ day: '2026-12-08', driverId: ids.driver, vehicleId: ids.vehicle, workFrontId: ids.front }, 'u1')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(build({ vehicle: null }).service.save({ day: '2026-12-08', driverId: ids.driver, vehicleId: ids.vehicle }, 'u1')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(build({ driver: null }).service.save({ day: '2026-12-08', driverId: ids.driver, notes: 'x' }, 'u1')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('copiar do dia anterior não sobrescreve quem já tem escala no dia', async () => {
+    const source = [
+      { driverId: 'd1', vehicleId: 'v1', workFrontId: null, destinationName: 'Obra', notes: null },
+      { driverId: 'd2', vehicleId: 'v2', workFrontId: null, destinationName: null, notes: null },
+    ];
+    const { service, prisma } = build({ source, existing: [{ driverId: 'd2' }] });
+    expect(await service.copy({ from: '2026-12-07', to: '2026-12-08' }, 'u1')).toEqual({ copied: 1, kept: 1 });
+    expect(prisma.assignment.createMany.mock.calls[0][0].data).toEqual([
+      expect.objectContaining({ driverId: 'd1', vehicleId: 'v1', day: dayDate('2026-12-08'), destinationName: 'Obra' }),
+    ]);
+    await expect(build().service.copy({ from: '2026-12-07', to: '2026-12-07' }, 'u1')).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('para o app: a escala de hoje do motorista, sem veículo ou frente desativados', async () => {
+    const { service } = build({
+      row: { destinationName: 'Obra', notes: 'Levar EPI', vehicle: { id: 'v1', plate: 'ABC1D23', prefix: 'P-1', isActive: true }, workFront: { id: 'f1', name: 'Norte', isActive: false } },
+    });
+    const today = await service.todayFor('u1', new Date('2026-12-07T15:00:00Z'));
+    expect(today).toEqual({ day: '2026-12-07', vehicleId: 'v1', vehicleLabel: 'ABC1D23 · P-1', workFrontId: null, workFrontName: null, destinationName: 'Obra', notes: 'Levar EPI' });
+    expect(await build({ account: { employeeId: null } }).service.todayFor('u1')).toBeNull();
+  });
+});

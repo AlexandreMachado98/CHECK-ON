@@ -289,4 +289,13 @@ class RouteRulesTest {
         assertTrue(RouteRules.canChange(open, now.plusSeconds(47 * 3600)))
         assertFalse(RouteRules.canChange(open, now.plusSeconds(49 * 3600)))
     }
+
+    @Test fun `escala so vale no dia dela e vira o texto da tela inicial`() {
+        val a = TodayAssignment(day = "2026-12-07", vehicleId = "v1", vehicleLabel = "ABC1D23 · P-1", workFrontName = "Norte", destinationName = "Obra Sul")
+        assertEquals(a, RouteRules.assignmentFor(a, java.time.LocalDate.parse("2026-12-07")))
+        assertNull(RouteRules.assignmentFor(a, java.time.LocalDate.parse("2026-12-08")))
+        assertNull(RouteRules.assignmentFor(null, java.time.LocalDate.parse("2026-12-07")))
+        assertEquals("ABC1D23 · P-1 · Norte · para Obra Sul", RouteRules.assignmentText(a))
+        assertEquals("Sem veículo definido", RouteRules.assignmentText(TodayAssignment(day = "2026-12-07")))
+    }
 }
