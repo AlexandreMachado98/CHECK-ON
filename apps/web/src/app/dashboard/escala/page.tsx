@@ -18,7 +18,7 @@ export default function AssignmentsPage() {
           Monte o mês de cada motorista: clique num dia ou use &ldquo;Definir no mês&rdquo;. O sistema confere a lei (jornada, descanso de 11 h, folgas e horas da semana) antes de gravar, e o app já preenche a rota com a escala do dia.
         </p>
       </div>
-      <MonthView initialMonth={today.slice(0, 7)} today={today} />
+      <MonthView initialMonth={today.slice(0, 7)} />
     </div>
   );
 }
