@@ -13,8 +13,8 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
 
-interface Cell { vehicle: string | null; front: string | null; destination: string | null; start: string | null; end: string | null; risk: string | null }
-interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[] }
+interface Cell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
+interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts'] }
 interface Options { vehicles: { id: string; label: string; unitId: string }[]; fronts: { id: string; name: string; unitId: string }[] }
 
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -34,12 +34,14 @@ const monthTitle = (month: string) => {
  * Escala do mês: grade de motoristas por dia (o veículo de cada dia) e, por motorista, "Definir no mês" para aplicar
  * veículo, frente e destino aos dias da semana escolhidos. Clicar num dia abre a escala daquele dia.
  */
-export function MonthView({ initialMonth, today, options, onOpenDay }: { initialMonth: string; today: string; options: Options | null; onOpenDay: (day: string) => void }) {
+export function MonthView({ initialMonth, today }: { initialMonth: string; today: string }) {
   const [month, setMonth] = useState(initialMonth);
   const [data, setData] = useState<MonthData | null>(null);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  // Um dia de um motorista, editado direto na grade.
+  const [cellEdit, setCellEdit] = useState<{ driver: { id: string; name: string }; day: string; cell: Cell | null } | null>(null);
   const [openIssues, setOpenIssues] = useState<string | null>(null);
   const [showLaws, setShowLaws] = useState(false);
   const [laws, setLaws] = useState<{ rules: LegalRule[]; notes: { title: string; text: string }[] } | null>(null);
@@ -70,7 +72,7 @@ export function MonthView({ initialMonth, today, options, onOpenDay }: { initial
           <p className="w-44 text-center text-sm font-semibold text-slate-800">{monthTitle(month)}</p>
           <Button variant="outline" size="icon" aria-label="Próximo mês" onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight className="h-4 w-4" /></Button>
         </div>
-        <p className="text-xs text-slate-500">Clique num dia para ajustar só aquele dia (folga, troca de veículo).</p>
+        <p className="text-xs text-slate-500">Clique em qualquer dia para definir o turno, o veículo e o destino, ou deixar de folga.</p>
         <Button variant="outline" size="sm" onClick={() => window.open(`/imprimir/escala?month=${month}`, '_blank')}>
           <Printer className="mr-2 h-4 w-4" aria-hidden="true" />Imprimir
         </Button>
@@ -131,7 +133,7 @@ export function MonthView({ initialMonth, today, options, onOpenDay }: { initial
                             <button
                               type="button"
                               title={`${day.slice(8)}/${day.slice(5, 7)}: ${title}`}
-                              onClick={() => onOpenDay(day)}
+                              onClick={() => setCellEdit({ driver: row.driver, day, cell: cell ?? null })}
                               className={`h-10 w-full rounded-md px-0.5 text-[10px] font-semibold leading-tight ${cell ? (cell.risk ? 'bg-rose-50 text-rose-800 ring-1 ring-rose-300 hover:bg-rose-100' : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100') : 'text-slate-300 hover:bg-slate-100'}`}
                             >
                               {cell ? (
@@ -192,10 +194,124 @@ export function MonthView({ initialMonth, today, options, onOpenDay }: { initial
         </CardContent>
       </Card>
 
-      {editing && options && (
-        <BulkDialog driver={editing} month={month} days={data?.days ?? []} options={options} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />
+      {editing && data && (
+        <BulkDialog driver={editing} month={month} days={data.days} options={data} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />
+      )}
+      {cellEdit && data && (
+        <DayDialog edit={cellEdit} options={data} onClose={() => setCellEdit(null)} onSaved={() => { setCellEdit(null); void load(); }} />
       )}
     </div>
+  );
+}
+
+const dayTitle = (day: string) => {
+  const text = new Date(`${day}T12:00:00Z`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', timeZone: 'UTC' });
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+/**
+ * Um dia de um motorista, editado direto na grade: turno, veículo, frente, destino e observação, ou folga. A
+ * conferência legal vale aqui também (fora da lei só grava com o risco assumido).
+ */
+function DayDialog({ edit, options, onClose, onSaved }: { edit: { driver: { id: string; name: string }; day: string; cell: Cell | null }; options: Options; onClose: () => void; onSaved: () => void }) {
+  const c = edit.cell;
+  const [start, setStart] = useState(c?.start ?? '07:00');
+  const [end, setEnd] = useState(c?.end ?? '16:00');
+  const [vehicleId, setVehicleId] = useState(c?.vehicleId ?? '');
+  const [workFrontId, setWorkFrontId] = useState(c?.workFrontId ?? '');
+  const [destinationName, setDestinationName] = useState(c?.destination ?? '');
+  const [notes, setNotes] = useState(c?.notes ?? '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const legal = useLegalRisk();
+  const vehicle = options.vehicles.find((v) => v.id === vehicleId);
+  const fronts = options.fronts.filter((f) => !vehicle || f.unitId === vehicle.unitId);
+
+  async function put(body: Record<string, unknown>, okText: string) {
+    setSaving(true);
+    setError('');
+    try {
+      try {
+        await api.put('/assignments', body);
+      } catch (err) {
+        const risk = legalRiskOf(err);
+        if (!risk) throw err;
+        const note = await legal.ask(risk, edit.driver.name);
+        if (!note) return;
+        await api.put('/assignments', { ...body, acceptRisk: true, riskNote: note });
+      }
+      notify(okText, 'success');
+      onSaved();
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Não foi possível salvar a escala do dia.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const save = () => put(
+    { day: edit.day, driverId: edit.driver.id, shiftStart: start || null, shiftEnd: end || null, vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null },
+    'Dia salvo na escala.',
+  );
+  // Folga: sem nada no dia (a API apaga a escala do dia).
+  const dayOff = () => put({ day: edit.day, driverId: edit.driver.id }, 'Dia marcado como folga.');
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{edit.driver.name}</DialogTitle>
+          <DialogDescription>{dayTitle(edit.day)}{c ? '' : ' · hoje está de folga'}</DialogDescription>
+        </DialogHeader>
+        {c?.risk && <p className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-800">Gravado fora da lei com risco assumido — {c.risk}</p>}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="day-start" className="text-xs">Início do turno</Label>
+            <Input id="day-start" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="day-end" className="text-xs">Fim do turno</Label>
+            <Input id="day-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="day-vehicle" className="text-xs">Veículo</Label>
+            <select id="day-vehicle" className={selectClass} value={vehicleId} onChange={(e) => {
+              const next = options.vehicles.find((v) => v.id === e.target.value);
+              const keep = !next || options.fronts.find((f) => f.id === workFrontId)?.unitId === next.unitId;
+              setVehicleId(e.target.value);
+              if (!keep) setWorkFrontId('');
+            }}>
+              <option value="">Sem veículo</option>
+              {options.vehicles.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="day-front" className="text-xs">Frente de trabalho</Label>
+            <select id="day-front" className={selectClass} value={workFrontId} onChange={(e) => setWorkFrontId(e.target.value)} disabled={!fronts.length}>
+              <option value="">{fronts.length ? 'Sem frente' : 'Sem frentes'}</option>
+              {fronts.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="day-destination" className="text-xs">Destino</Label>
+            <Input id="day-destination" maxLength={120} value={destinationName} onChange={(e) => setDestinationName(e.target.value)} placeholder="Ex.: Obra Norte" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="day-notes" className="text-xs">Observação</Label>
+            <Input id="day-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Aparece no app" />
+          </div>
+        </div>
+        {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
+        <DialogFooter className="sm:justify-between">
+          <Button type="button" variant="ghost" className="text-slate-700" disabled={saving || !c} onClick={dayOff}>Deixar de folga</Button>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
+            <Button type="button" onClick={save} disabled={saving}>{saving ? 'Salvando…' : 'Salvar o dia'}</Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+      {legal.dialog}
+    </Dialog>
   );
 }
 
