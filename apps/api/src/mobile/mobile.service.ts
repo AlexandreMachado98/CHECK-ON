@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { DAMAGE_CATEGORIES, type DamageCategory } from './field-reports';
 import { MaintenanceService } from '../maintenance/maintenance.service';
 import { AssignmentService } from '../assignment/assignment';
+import { ExtraShiftService } from '../assignment/extra-shift';
 import { effectiveVehicleStatus, emStatus } from '../electromechanical/em-rules';
 
 /** NCs que ainda exigem atenção no veículo (as mesmas usadas na regra de reincidência). */
@@ -82,6 +83,7 @@ export class MobileService {
     // Opcional: sem ele (testes), os veículos vão sem a situação de manutenção.
     @Optional() private readonly maintenance?: MaintenanceService,
     @Optional() private readonly assignments?: AssignmentService,
+    @Optional() private readonly extraShifts?: ExtraShiftService,
   ) {}
 
   /** Pacote que o app baixa com internet para conseguir operar offline. */
@@ -149,10 +151,13 @@ export class MobileService {
     const driver = userId ? await this.driverInfo(userId) : null;
     // Escala de hoje do motorista (o app mostra e já preenche a rota). Falha aqui não derruba o pacote.
     const assignment = userId && this.assignments ? await this.assignments.todayFor(userId).catch(() => null) : null;
+    // Escalado, de folga ou sem escala hoje, e o aviso de trabalho fora da escala (com quem pode liberar).
+    const workStatus = userId && this.extraShifts ? await this.extraShifts.workStatusFor(userId).catch(() => null) : null;
     return {
       serverTime: new Date().toISOString(),
       driver,
       assignment,
+      workStatus,
       templates,
       vehicles: vehicles.map((vehicle) => ({
         ...withEffectiveStatus(vehicle),

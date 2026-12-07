@@ -82,9 +82,11 @@ function scaleOf(days: string[], worked: Set<string>): string {
   }
   // As pontas do mês ficam de fora: começam ou terminam no meio do ciclo.
   const inner = runs.slice(1, -1);
-  const on = mostFrequent(inner.filter((r) => r.on).map((r) => String(r.size)));
-  const off = mostFrequent(inner.filter((r) => !r.on).map((r) => String(r.size)));
-  return on && off ? `${on}X${off}` : '—';
+  const onRuns = inner.filter((r) => r.on);
+  const offRuns = inner.filter((r) => !r.on);
+  // Poucos dias no mês (um dia avulso, uma cobertura) não formam uma escala.
+  if (onRuns.length < 2 || offRuns.length < 2) return '—';
+  return `${mostFrequent(onRuns.map((r) => String(r.size)))}X${mostFrequent(offRuns.map((r) => String(r.size)))}`;
 }
 
 /** Sigla de cada horário de turno: D (diurno), N (noturno), DN (misto); numerada quando há mais de um do mesmo tipo. */
@@ -188,7 +190,7 @@ export function ScheduleSheet({
     .sort(([a], [b]) => (a === '|' ? 1 : b === '|' ? -1 : a.localeCompare(b, 'pt-BR')))
     .map(([key, items]) => ({
       key,
-      title: key === '|' ? 'SEM ESCALA NO MÊS' : `${key.split('|')[0].toUpperCase()} — ESCALA ${key.split('|')[1]}`,
+      title: key === '|' ? 'SEM ESCALA NO MÊS' : key.split('|')[1] === '—' ? `${key.split('|')[0].toUpperCase()} — DIAS AVULSOS` : `${key.split('|')[0].toUpperCase()} — ESCALA ${key.split('|')[1]}`,
       items: items.sort((a, b) => a.route.localeCompare(b.route, 'pt-BR') || a.row.driver.name.localeCompare(b.row.driver.name, 'pt-BR')),
     }));
 

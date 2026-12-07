@@ -66,6 +66,7 @@ model Tenant {
   emReleases         ElectromechanicalRelease[]
   routeLegs          RouteLeg[]
   assignments        Assignment[]
+  extraShifts        ExtraShift[]
   fuelRecords        FuelRecord[]
   workFronts         WorkFront[]
   jobFunctions       JobFunction[]
@@ -213,6 +214,7 @@ model Employee {
   drivingFeedback DrivingFeedback[]
   routeLegs       RouteLeg[]
   assignments     Assignment[]
+  extraShifts     ExtraShift[]
   fuelRecords     FuelRecord[]
 
   @@index([tenantId, isActive])
@@ -819,6 +821,7 @@ model WorkFront {
 
   routeLegs   RouteLeg[]
   assignments Assignment[]
+  extraShifts ExtraShift[]
 
   @@unique([unitId, name])
   @@index([tenantId, unitId])
@@ -881,4 +884,34 @@ model Assignment {
 
   @@unique([tenantId, day, driverId])
   @@index([tenantId, day])
+}
+
+// Trabalho fora da escala avisado pelo app: o colaborador estava de folga (ou sem escala) e foi chamado para
+// trabalhar, por exemplo para cobrir uma falta. Fica pendente até o gestor confirmar no portal (vira escala do dia,
+// com a conferência legal) ou recusar.
+model ExtraShift {
+  id             String     @id @default(uuid())
+  tenantId       String
+  tenant         Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  day            DateTime   @db.Date
+  driverId       String
+  driver         Employee   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  workFrontId    String?
+  workFront      WorkFront? @relation(fields: [workFrontId], references: [id], onDelete: SetNull)
+  // COBRIR_FALTA | TROCA_FOLGA | HORA_EXTRA
+  reason         String
+  // Quem liberou (gestor, supervisor ou administrador), escolhido pelo colaborador no app.
+  authorizerId   String?
+  authorizerName String
+  note           String?
+  // PENDENTE | CONFIRMADO | RECUSADO
+  status         String     @default("PENDENTE")
+  decidedByName  String?
+  decidedAt      DateTime?
+  decisionNote   String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@unique([tenantId, day, driverId])
+  @@index([tenantId, status])
 }

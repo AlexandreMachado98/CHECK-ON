@@ -148,7 +148,6 @@ function ActionDialog({ item, action, onClose, onDone }: { item: SuggestionItem;
                 maxLength={2000}
                 rows={4}
                 onChange={(e) => setResponse(e.target.value)}
-                placeholder={action === 'RESOLVER' ? 'Ex.: a saída passou para 5h50 a partir de segunda-feira.' : 'Ex.: o horário depende do contrato com o cliente e não pode mudar agora.'}
                 className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
               />
               {tooShort && <p className="text-xs text-slate-600">Mínimo de 10 caracteres ({response.trim().length}/10).</p>}
@@ -306,7 +305,7 @@ export default function SuggestionsPage() {
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative w-full sm:w-72">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" aria-hidden="true" />
-          <Input aria-label="Buscar sugestões" placeholder="Buscar protocolo, placa ou texto..." value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 bg-white pl-9 text-sm" />
+          <Input aria-label="Buscar sugestões" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 bg-white pl-9 text-sm" />
         </div>
         <Button variant="outline" size="sm" disabled={loading || items.length === 0} onClick={exportCsv} title="Planilha (.csv) das sugestões desta lista">
           <Download className="mr-2 h-4 w-4" />Exportar ({items.length})

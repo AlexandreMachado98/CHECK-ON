@@ -186,13 +186,13 @@ function EmployeeForm({
         <div className="grid content-start gap-4 sm:grid-cols-2">
           <div className="space-y-2 sm:col-span-2">
             <Label htmlFor="employee-name">Nome completo *</Label>
-            <Input id="employee-name" value={form.name} onChange={setText('name')} required maxLength={120} placeholder="Ex.: Carlos Eduardo de Souza" />
+            <Input id="employee-name" value={form.name} onChange={setText('name')} required maxLength={120} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="employee-matricula" className="flex items-center gap-1.5">
               <Hash className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" /> Matrícula *
             </Label>
-            <Input id="employee-matricula" value={form.matricula} onChange={setText('matricula')} required maxLength={40} placeholder="MAT-2026-089" />
+            <Input id="employee-matricula" value={form.matricula} onChange={setText('matricula')} required maxLength={40} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="employee-role">Função / cargo *</Label>
@@ -209,7 +209,7 @@ function EmployeeForm({
           </div>
           <div className="space-y-2">
             <Label htmlFor="employee-department">Setor</Label>
-            <Input id="employee-department" value={form.departmentName} onChange={setText('departmentName')} maxLength={100} placeholder="Ex.: Operações" />
+            <Input id="employee-department" value={form.departmentName} onChange={setText('departmentName')} maxLength={100} />
           </div>
           <div className="space-y-2 sm:col-span-2">
             <Label htmlFor="employee-supervisor">Supervisor responsável</Label>
@@ -288,7 +288,7 @@ function EmployeeForm({
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="space-y-1.5">
             <Label htmlFor="cnh-number" className="text-xs">Número</Label>
-            <Input id="cnh-number" inputMode="numeric" value={form.cnhNumber} maxLength={20} onChange={(e) => setForm((f) => ({ ...f, cnhNumber: e.target.value.replace(/\D/g, '') }))} placeholder="Só números" />
+            <Input id="cnh-number" inputMode="numeric" value={form.cnhNumber} maxLength={20} onChange={(e) => setForm((f) => ({ ...f, cnhNumber: e.target.value.replace(/\D/g, '') }))} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="cnh-category" className="text-xs">Categoria</Label>
@@ -869,7 +869,6 @@ export default function EmployeesPage() {
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" aria-hidden="true" />
               <Input
                 type="search"
-                placeholder="Buscar nome, matrícula ou setor…"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 className="h-9 bg-slate-50 pl-9 text-sm"

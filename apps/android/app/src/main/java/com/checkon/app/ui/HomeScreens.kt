@@ -149,7 +149,6 @@ fun LoginScreen(vm: AppViewModel) {
             value = companyCode,
             onValueChange = { companyCode = it.uppercase().take(20) },
             label = { Text("Código da empresa") },
-            placeholder = { Text("Ex.: VISTECSSQV") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { matriculaFocus.requestFocus() }),
@@ -272,6 +271,9 @@ fun HomeScreen(
                     a.notes?.takeIf { it.isNotBlank() }?.let { Muted(it) }
                 }
             }
+
+            // Sem escala hoje (folga): avisar que foi chamado para trabalhar; depois, se o gestor confirmou.
+            WorkStatusCard(vm, bootstrap)
 
             // Supervisor (e gestor): a equipe do dia, com quem não começou, quem está em rota e as NCs.
             if (vm.repository.canSeeTeam()) {

@@ -195,7 +195,7 @@ export function ElectromechanicalDialog({ vehicleId, manager, onClose, onChanged
                       </div>
                       <div className="space-y-1.5">
                         <Label htmlFor="em-reason">Justificativa</Label>
-                        <textarea id="em-reason" value={releaseReason} onChange={(e) => setReleaseReason(e.target.value)} rows={2} maxLength={1000} className={`${textarea} bg-white`} placeholder="Ex.: inspeção feita em 20/11, laudo da oficina chega até sexta." />
+                        <textarea id="em-reason" value={releaseReason} onChange={(e) => setReleaseReason(e.target.value)} rows={2} maxLength={1000} className={`${textarea} bg-white`} />
                       </div>
                     </div>
                     {releaseError && <p role="alert" className="text-sm text-rose-700">{releaseError}</p>}
@@ -223,16 +223,16 @@ export function ElectromechanicalDialog({ vehicleId, manager, onClose, onChanged
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="em-provider">Empresa ou inspetor</Label>
-                      <Input id="em-provider" value={provider} maxLength={120} onChange={(e) => setProvider(e.target.value)} placeholder="Opcional" />
+                      <Input id="em-provider" value={provider} maxLength={120} onChange={(e) => setProvider(e.target.value)} />
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="em-report">Número do laudo</Label>
-                      <Input id="em-report" value={reportNumber} maxLength={60} onChange={(e) => setReportNumber(e.target.value)} placeholder="Opcional" />
+                      <Input id="em-report" value={reportNumber} maxLength={60} onChange={(e) => setReportNumber(e.target.value)} />
                     </div>
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="em-notes">Observações</Label>
-                    <textarea id="em-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={1000} className={textarea} placeholder="Opcional" />
+                    <textarea id="em-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={1000} className={textarea} />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => addPhoto(e.target.files)} aria-label="Foto do laudo" />

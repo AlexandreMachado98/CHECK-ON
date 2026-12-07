@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
+import { UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
 import api from '@/lib/api';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage } from '@/lib/types';
@@ -12,11 +12,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScheduleSheet } from './sheet';
+import { CoverDialog, ExtraShiftsPanel } from './extra-shifts';
+import { localIsoToday } from '@/lib/electromechanical';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
 
 interface Cell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
 interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[] }
+/** Dia de um colaborador na grade. [prefill]: vindo de "Cobrir falta" (o dia ainda não foi gravado). */
+interface CellEdit { driver: { id: string; name: string }; day: string; cell: Cell | null; prefill?: boolean }
 interface Options { vehicles: { id: string; label: string; unitId: string }[]; fronts: { id: string; name: string; unitId: string }[] }
 
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -43,7 +47,8 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   // Um dia de um motorista, editado direto na grade.
-  const [cellEdit, setCellEdit] = useState<{ driver: { id: string; name: string }; day: string; cell: Cell | null } | null>(null);
+  const [cellEdit, setCellEdit] = useState<CellEdit | null>(null);
+  const [covering, setCovering] = useState(false);
   const [openIssues, setOpenIssues] = useState<string | null>(null);
   const [showLaws, setShowLaws] = useState(false);
   const [laws, setLaws] = useState<{ rules: LegalRule[]; notes: { title: string; text: string }[] } | null>(null);
@@ -78,11 +83,16 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         <Button variant="outline" size="sm" onClick={() => window.open(`/imprimir/escala?month=${month}`, '_blank')}>
           <Printer className="mr-2 h-4 w-4" aria-hidden="true" />Imprimir
         </Button>
+        <Button size="sm" onClick={() => setCovering(true)} disabled={!data}>
+          <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Cobrir falta / adicionar
+        </Button>
         <div className="relative sm:ml-auto sm:w-64">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
-          <Input className="pl-8" placeholder="Motorista ou matrícula" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input className="pl-8" aria-label="Motorista ou matrícula" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>
+
+      {data && <ExtraShiftsPanel options={data} onChanged={() => void load()} />}
 
       {error && <p className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
 
@@ -158,6 +168,17 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
       {editing && data && (
         <BulkDialog driver={editing} month={month} days={data.days} options={data} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />
       )}
+      {covering && data && (
+        <CoverDialog
+          options={data}
+          initialDay={data.days.includes(localIsoToday()) ? localIsoToday() : data.days[0]}
+          onClose={() => setCovering(false)}
+          onPick={(driver, day, p) => {
+            setCovering(false);
+            setCellEdit({ driver, day, prefill: true, cell: { vehicle: null, vehicleId: p.vehicleId || null, front: null, workFrontId: p.workFrontId || null, destination: null, notes: null, start: p.start || null, end: p.end || null, risk: null } });
+          }}
+        />
+      )}
       {cellEdit && data && (
         <DayDialog edit={cellEdit} options={data} onClose={() => setCellEdit(null)} onSaved={() => { setCellEdit(null); void load(); }} />
       )}
@@ -174,7 +195,7 @@ const dayTitle = (day: string) => {
  * Um dia de um motorista, editado direto na grade: turno, veículo, frente, destino e observação, ou folga. A
  * conferência legal vale aqui também (fora da lei só grava com o risco assumido).
  */
-function DayDialog({ edit, options, onClose, onSaved }: { edit: { driver: { id: string; name: string }; day: string; cell: Cell | null }; options: Options; onClose: () => void; onSaved: () => void }) {
+function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; options: Options; onClose: () => void; onSaved: () => void }) {
   const c = edit.cell;
   const [start, setStart] = useState(c?.start ?? '07:00');
   const [end, setEnd] = useState(c?.end ?? '16:00');
@@ -222,7 +243,7 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: { driver: { id: 
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{edit.driver.name}</DialogTitle>
-          <DialogDescription>{dayTitle(edit.day)}{c ? '' : ' · hoje está de folga'}</DialogDescription>
+          <DialogDescription>{dayTitle(edit.day)}{edit.prefill ? ' · cobrindo falta ou reforço (pode ser de outra frente)' : c ? '' : ' · hoje está de folga'}</DialogDescription>
         </DialogHeader>
         {c?.risk && <p className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-800">Gravado fora da lei com risco assumido — {c.risk}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
@@ -255,16 +276,16 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: { driver: { id: 
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="day-destination" className="text-xs">Destino</Label>
-            <Input id="day-destination" maxLength={120} value={destinationName} onChange={(e) => setDestinationName(e.target.value)} placeholder="Ex.: Obra Norte" />
+            <Input id="day-destination" maxLength={120} value={destinationName} onChange={(e) => setDestinationName(e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="day-notes" className="text-xs">Observação</Label>
-            <Input id="day-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Aparece no app" />
+            <Input id="day-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </div>
         {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
         <DialogFooter className="sm:justify-between">
-          <Button type="button" variant="ghost" className="text-slate-700" disabled={saving || !c} onClick={dayOff}>Deixar de folga</Button>
+          <Button type="button" variant="ghost" className="text-slate-700" disabled={saving || !c || edit.prefill} onClick={dayOff}>Deixar de folga</Button>
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
             <Button type="button" onClick={save} disabled={saving}>{saving ? 'Salvando…' : 'Salvar o dia'}</Button>
@@ -395,11 +416,11 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="bulk-destination" className="text-xs">Destino</Label>
-            <Input id="bulk-destination" maxLength={120} value={destinationName} onChange={(e) => setDestinationName(e.target.value)} placeholder="Ex.: Obra Norte" />
+            <Input id="bulk-destination" maxLength={120} value={destinationName} onChange={(e) => setDestinationName(e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="bulk-notes" className="text-xs">Observação</Label>
-            <Input id="bulk-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Aparece no app" />
+            <Input id="bulk-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </div>
         <label className="flex items-start gap-2 text-sm text-slate-700">

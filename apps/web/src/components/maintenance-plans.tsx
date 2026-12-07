@@ -127,16 +127,16 @@ export function MaintenancePlansDialog({
           <form onSubmit={save} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="plan-name">Nome</Label>
-              <Input id="plan-name" value={form.name} maxLength={80} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Ex.: Troca de óleo e filtros" autoFocus />
+              <Input id="plan-name" value={form.name} maxLength={80} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus />
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="space-y-1.5">
                 <Label htmlFor="plan-km">A cada (km)</Label>
-                <Input id="plan-km" inputMode="numeric" value={form.intervalKm} onChange={(e) => setForm({ ...form, intervalKm: digits(e.target.value) })} placeholder="10000" />
+                <Input id="plan-km" inputMode="numeric" value={form.intervalKm} onChange={(e) => setForm({ ...form, intervalKm: digits(e.target.value) })} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="plan-days">Ou a cada (dias)</Label>
-                <Input id="plan-days" inputMode="numeric" value={form.intervalDays} onChange={(e) => setForm({ ...form, intervalDays: digits(e.target.value).slice(0, 4) })} placeholder="Opcional" />
+                <Input id="plan-days" inputMode="numeric" value={form.intervalDays} onChange={(e) => setForm({ ...form, intervalDays: digits(e.target.value).slice(0, 4) })} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="plan-warn">Avisar antes (km)</Label>
@@ -145,7 +145,6 @@ export function MaintenancePlansDialog({
                   inputMode="numeric"
                   value={form.warnBeforeKm}
                   onChange={(e) => setForm({ ...form, warnBeforeKm: digits(e.target.value) })}
-                  placeholder={form.intervalKm ? String(Math.min(1000, Math.round(Number(form.intervalKm) / 10))) : '1000'}
                 />
               </div>
             </div>

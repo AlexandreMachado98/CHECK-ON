@@ -129,7 +129,7 @@ export default function MaintenancePage() {
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
-                  <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar placa, prefixo ou modelo" aria-label="Buscar veículos" className="h-9 pl-8 sm:w-64" />
+                  <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar veículos" className="h-9 pl-8 sm:w-64" />
                 </div>
                 <Button
                   variant="outline"

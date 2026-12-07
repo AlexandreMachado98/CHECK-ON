@@ -115,7 +115,7 @@ export default function ExpirationsPage() {
         </Select>
         <div className="relative sm:ml-auto sm:w-72">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
-          <Input className="pl-8" placeholder="Nome, placa ou documento" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input className="pl-8" aria-label="Nome, placa ou documento" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>
 

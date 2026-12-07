@@ -292,7 +292,6 @@ export function NcTreatmentDialog({ nc, onClose, onSaved }: { nc: NC | null; onC
                 rows={3}
                 maxLength={2000}
                 className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                placeholder="Ex.: pneu trocado e calibrado na borracharia parceira em 06/11"
               />
             </div>
 

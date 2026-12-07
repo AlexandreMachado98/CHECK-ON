@@ -228,7 +228,7 @@ export default function SettingsPage() {
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="cnpj">CNPJ</Label>
-                        <Input id="cnpj" value={form.cnpj} onChange={field('cnpj')} className="bg-slate-50" inputMode="numeric" placeholder="00.000.000/0000-00" />
+                        <Input id="cnpj" value={form.cnpj} onChange={field('cnpj')} className="bg-slate-50" inputMode="numeric" />
                       </div>
                       <div className="space-y-2 md:col-span-2">
                         <Label htmlFor="address">Endereço</Label>

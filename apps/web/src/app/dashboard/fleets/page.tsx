@@ -223,7 +223,6 @@ export default function FleetsPage() {
                 <Label htmlFor="name">Nome da Frota *</Label>
                 <Input
                   id="name"
-                  placeholder="Ex: Base Sul Operacional"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
@@ -239,7 +238,6 @@ export default function FleetsPage() {
                 <Label htmlFor="desc">Descrição / Observações</Label>
                 <Input
                   id="desc"
-                  placeholder="Ex: Veículos pesados de transferência interestadual"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />
@@ -264,7 +262,7 @@ export default function FleetsPage() {
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
             <Input 
               type="text" 
-              placeholder="Buscar frota..." 
+              aria-label="Buscar frota" 
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-9 h-9 text-sm" 
@@ -428,7 +426,6 @@ export default function FleetsPage() {
                 <Label htmlFor="v-plate">Placa do Veículo *</Label>
                 <Input
                   id="v-plate"
-                  placeholder="ABC1234 ou ABC1D23"
                   value={vehicleForm.plate}
                   onChange={(e) => setVehicleForm({ ...vehicleForm, plate: e.target.value.toUpperCase() })}
                   required
@@ -438,7 +435,6 @@ export default function FleetsPage() {
                 <Label htmlFor="v-prefix">Prefixo / Código</Label>
                 <Input
                   id="v-prefix"
-                  placeholder="Ex: V-101"
                   value={vehicleForm.prefix}
                   onChange={(e) => setVehicleForm({ ...vehicleForm, prefix: e.target.value })}
                 />
@@ -450,7 +446,6 @@ export default function FleetsPage() {
                 <Label htmlFor="v-brand">Marca</Label>
                 <Input
                   id="v-brand"
-                  placeholder="Ex: Volvo, Scania, Iveco"
                   value={vehicleForm.brand}
                   onChange={(e) => setVehicleForm({ ...vehicleForm, brand: e.target.value })}
                 />
@@ -459,7 +454,6 @@ export default function FleetsPage() {
                 <Label htmlFor="v-model">Modelo</Label>
                 <Input
                   id="v-model"
-                  placeholder="Ex: FH 540, Daily 35S14"
                   value={vehicleForm.model}
                   onChange={(e) => setVehicleForm({ ...vehicleForm, model: e.target.value })}
                 />

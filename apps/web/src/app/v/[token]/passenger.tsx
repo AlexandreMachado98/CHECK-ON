@@ -426,12 +426,12 @@ export default function PassengerPage({ token }: { token: string }) {
               </fieldset>
               <div className="mt-4">
                 <label htmlFor="suggestion" className="text-sm font-semibold">Sua sugestão</label>
-                <textarea id="suggestion" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={5} placeholder="O que pode melhorar? Ex.: antecipar a saída das 6h para chegar antes da troca de turno." className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+                <textarea id="suggestion" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={5} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
                 <p className="mt-1 text-right text-xs text-slate-600">{text.length}/1000</p>
               </div>
               <div className="mt-2">
                 <label htmlFor="suggestion-contact" className="text-sm font-semibold">Seu contato <span className="font-normal text-slate-500">(opcional)</span></label>
-                <input id="suggestion-contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} placeholder="Telefone ou e-mail" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+                <input id="suggestion-contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
               </div>
               {sendError && <p role="alert" className="mt-3 text-sm text-rose-700">{sendError}</p>}
               <button type="submit" disabled={sending} className="mt-5 w-full rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">
@@ -572,11 +572,11 @@ export default function PassengerPage({ token }: { token: string }) {
 
               <div className="mt-5">
                 <label htmlFor="comment" className="text-sm font-semibold">Comentário <span className="font-normal text-slate-500">(opcional)</span></label>
-                <textarea id="comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} rows={3} placeholder="Conte o que aconteceu, se quiser" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+                <textarea id="comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} rows={3} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
               </div>
               <div className="mt-3">
                 <label htmlFor="contact" className="text-sm font-semibold">Seu contato <span className="font-normal text-slate-500">(opcional, para retorno)</span></label>
-                <input id="contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} placeholder="Telefone ou e-mail" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+                <input id="contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
               </div>
 
               {sendError && <p role="alert" className="mt-3 text-sm text-rose-700">{sendError}</p>}

@@ -212,7 +212,7 @@ export function CreateAccessDialog({
           </fieldset>
           <div className="space-y-2">
             <Label htmlFor="access-email">E-mail (opcional)</Label>
-            <Input id="access-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Se preencher, também poderá entrar com ele" autoCapitalize="none" />
+            <Input id="access-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoCapitalize="none" />
           </div>
           {selected && accessChannel(selected.name) === 'APP' && (
             <p className="text-xs text-slate-500">Este colaborador não entra no portal; só no aplicativo.</p>

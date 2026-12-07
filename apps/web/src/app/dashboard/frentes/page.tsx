@@ -144,7 +144,7 @@ export default function WorkFrontsPage() {
                 </SelectContent>
               </Select>
             )}
-            <Input aria-label="Buscar frentes de trabalho" placeholder="Buscar frente ou contrato..." value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-full text-sm sm:w-64" />
+            <Input aria-label="Buscar frentes de trabalho" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-full text-sm sm:w-64" />
           </div>
         </CardHeader>
         <CardContent className="p-0">
@@ -227,7 +227,7 @@ export default function WorkFrontsPage() {
             )}
             <div className="space-y-1.5">
               <Label htmlFor="front-name">Nome da frente de trabalho *</Label>
-              <Input id="front-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Coleta Norte" autoFocus />
+              <Input id="front-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoFocus />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>

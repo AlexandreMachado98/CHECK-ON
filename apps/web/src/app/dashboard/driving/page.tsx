@@ -100,7 +100,6 @@ function TreatDialog({ item, tags, onClose, onSaved }: { item: DrivingFeedbackIt
               maxLength={2000}
               rows={4}
               onChange={(e) => setTreatment(e.target.value)}
-              placeholder="Ex.: conversa com o motorista, reciclagem de direção defensiva, retorno ao passageiro..."
               className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
             />
             {tooShort && <p className="text-xs text-slate-600">Para marcar como tratada, descreva o que foi feito (mínimo de 5 caracteres).</p>}
@@ -285,7 +284,7 @@ export default function DrivingPage() {
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" aria-hidden="true" />
-                <Input aria-label="Buscar avaliações" placeholder="Placa, motorista ou comentário" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-56 pl-9 text-sm" />
+                <Input aria-label="Buscar avaliações" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-56 pl-9 text-sm" />
               </div>
               <Button variant="outline" size="sm" disabled={loading || items.length === 0} onClick={exportCsv} title="Planilha (.csv) das avaliações desta lista">
                 <Download className="mr-2 h-4 w-4" />Exportar ({items.length})
