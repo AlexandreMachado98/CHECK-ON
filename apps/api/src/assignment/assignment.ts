@@ -139,6 +139,77 @@ export function sourceDay(day: string, last: string, period: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) - back * DAY_MS).toISOString().slice(0, 10);
 }
 
+export class AutoScheduleDto {
+  @Matches(MONTH_PATTERN, { message: 'Mês inválido. Use AAAA-MM.' })
+  month: string;
+
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Escolha pelo menos um motorista.' })
+  @ArrayMaxSize(300)
+  @IsUUID('all', { each: true, message: 'Colaborador inválido.' })
+  driverIds: string[];
+
+  /** Escala para quem não tem uma escolhida (padrão 5X2). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  defaultScale?: string;
+
+  /** Turno para quem não tem um anterior (padrão 07:00–16:00). */
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
+  shiftStart?: string;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
+  shiftEnd?: string;
+
+  /** true: folgas espalhadas na semana (operação todos os dias); false: folgas no fim de semana. */
+  @IsOptional()
+  @IsBoolean()
+  spread?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  acceptRisk?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  riskNote?: string | null;
+}
+
+/** Dias de trabalho e de folga de cada escala no ciclo. Semanais (5X2, 4X3, 6X1) seguem os dias da semana. */
+const CYCLES: Record<string, { on: number; off: number; weekly: boolean }> = {
+  '5X2': { on: 5, off: 2, weekly: true },
+  '4X3': { on: 4, off: 3, weekly: true },
+  '6X1': { on: 6, off: 1, weekly: true },
+  '4X2': { on: 4, off: 2, weekly: false },
+  '5X1': { on: 5, off: 1, weekly: false },
+  '6X2': { on: 6, off: 2, weekly: false },
+  '12X36': { on: 1, off: 1, weekly: false },
+  '1X1': { on: 1, off: 1, weekly: false },
+};
+
+/**
+ * Dias de trabalho de uma escala no mês. [index]: posição do motorista no grupo da mesma escala, para espalhar as
+ * folgas (nem todos folgam no mesmo dia). Semanais com [spread] = false folgam no fim de semana (sábado e domingo
+ * no 5X2; sexta a domingo no 4X3; domingo no 6X1).
+ */
+export function autoWorkDays(days: string[], scale: string, index: number, spread: boolean): string[] {
+  const c = CYCLES[scale] ?? CYCLES['5X2'];
+  if (c.weekly) {
+    // Dias da semana contados a partir da segunda (segunda = 0 ... domingo = 6). Folgas seguidas: no fim de
+    // semana ou, espalhadas, começando num dia diferente para cada motorista.
+    const offStart = spread ? index % 7 : 7 - c.off;
+    const offs = new Set(Array.from({ length: c.off }, (_, k) => (offStart + k) % 7));
+    return days.filter((d) => !offs.has((new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7));
+  }
+  const period = c.on + c.off;
+  const phase = index % period;
+  return days.filter((_, i) => (i + phase) % period < c.on);
+}
+
 export class WorkScaleDto {
   @IsArray()
   @ArrayMinSize(1, { message: 'Escolha pelo menos um colaborador.' })
@@ -767,6 +838,59 @@ export class AssignmentService {
     return { month: dto.month, from: prevMonth, drivers: done.length, days: filled, blocked, rules: rulesFor(blocked.flatMap((b) => b.issues)) };
   }
 
+  /**
+   * Gera a escala do mês automaticamente para os motoristas escolhidos, pela escala de cada um (ou a padrão),
+   * espalhando as folgas. Turno, veículo e frente vêm do último dia que cada um teve na escala (ou do turno padrão).
+   * Só preenche os dias vazios; quem ficaria fora da lei fica de fora, a menos que o risco seja assumido.
+   */
+  async autoSchedule(dto: AutoScheduleDto, userId: string) {
+    const tenantId = this.requireTenant();
+    const note = clean(dto.riskNote, 500);
+    if (dto.acceptRisk && (!note || note.length < 10)) throw new BadRequestException('Para gravar fora da lei, escreva a justificativa (pelo menos 10 letras).');
+    const fallback = (dto.defaultScale ?? '5X2').toUpperCase();
+    if (!CYCLES[fallback]) throw new BadRequestException('Escala padrão desconhecida.');
+    const days = monthDays(dto.month);
+    const first = dayDate(days[0]);
+    const [people, existing] = await Promise.all([
+      this.prisma.employee.findMany({ where: { id: { in: dto.driverIds }, isActive: true, isRelief: false }, orderBy: { name: 'asc' }, select: { id: true, name: true, workScale: true } }),
+      this.prisma.assignment.findMany({ where: { driverId: { in: dto.driverIds }, day: { gte: first, lte: dayDate(days[days.length - 1]) } }, select: { driverId: true, day: true } }),
+    ]);
+    const taken = new Set(existing.map((r) => `${r.driverId}|${r.day.toISOString().slice(0, 10)}`));
+    const actor = await this.actorName(userId);
+    const position = new Map<string, number>();
+    let filled = 0;
+    const done: string[] = [];
+    const blocked: { id: string; name: string; issues: Issue[] }[] = [];
+    for (const p of people) {
+      const scale = p.workScale && CYCLES[p.workScale] ? p.workScale : fallback;
+      const index = position.get(scale) ?? 0;
+      position.set(scale, index + 1);
+      // Posto: o do último dia na escala antes do mês (turno, veículo, frente, destino).
+      const last = await this.prisma.assignment.findFirst({
+        where: { driverId: p.id, day: { lt: first } },
+        orderBy: { day: 'desc' },
+        select: { shiftStart: true, shiftEnd: true, vehicleId: true, workFrontId: true, destinationName: true },
+      });
+      const start = last?.shiftStart ?? dto.shiftStart ?? '07:00';
+      const end = last?.shiftEnd ?? dto.shiftEnd ?? '16:00';
+      const target = autoWorkDays(days, scale, index, dto.spread ?? true).filter((d) => !taken.has(`${p.id}|${d}`));
+      if (!target.length) continue;
+      const { errors } = newIssues(await this.scheduleOf(p.id, shiftDay(days[0], -7), days[days.length - 1]), new Map(target.map((d) => [d, { day: d, start, end }])));
+      if (errors.length && !dto.acceptRisk) {
+        blocked.push({ id: p.id, name: p.name, issues: errors });
+        continue;
+      }
+      const risk = errors.length ? { riskAcceptedBy: actor, riskAcceptedAt: new Date(), riskNote: note } : {};
+      await this.prisma.assignment.createMany({
+        data: target.map((d) => ({ tenantId, driverId: p.id, day: dayDate(d), shiftStart: start, shiftEnd: end, vehicleId: last?.vehicleId ?? null, workFrontId: last?.workFrontId ?? null, destinationName: last?.destinationName ?? null, updatedByName: actor, ...risk })),
+        skipDuplicates: true,
+      });
+      filled += target.length;
+      done.push(p.name);
+    }
+    return { month: dto.month, drivers: done.length, days: filled, blocked, rules: rulesFor(blocked.flatMap((b) => b.issues)) };
+  }
+
   /** Escala de trabalho de um ou mais colaboradores (5X2, 12X36...); vazio volta para "reconhecida pelo mês". */
   async setScale(dto: WorkScaleDto) {
     const scale = dto.scale ? dto.scale.toUpperCase() : null;
@@ -835,6 +959,11 @@ export class AssignmentController {
   @Get('candidates')
   candidates(@Query() query: AssignmentCandidatesQuery) {
     return this.service.candidates(query.day, query.start, query.end);
+  }
+
+  @Post('auto')
+  autoSchedule(@Body() dto: AutoScheduleDto, @Req() req: Request) {
+    return this.service.autoSchedule(dto, userIdOf(req));
   }
 
   @Post('continue')

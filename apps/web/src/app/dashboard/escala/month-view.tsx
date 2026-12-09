@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Repeat, UserCog, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
+import { Repeat, Sparkles, UserCog, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
 import api from '@/lib/api';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage } from '@/lib/types';
@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ScheduleSheet, type WorkScale } from './sheet';
 import { CoverDialog, ExtraShiftsPanel } from './extra-shifts';
 import { ReliefDialog } from './relief';
+import { AutoDialog } from './auto';
 import { localIsoToday } from '@/lib/electromechanical';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
@@ -52,6 +53,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
   const [covering, setCovering] = useState(false);
   const [continuing, setContinuing] = useState(false);
   const [reliefOpen, setReliefOpen] = useState(false);
+  const [autoOpen, setAutoOpen] = useState(false);
   const legal = useLegalRisk();
 
   /** Segue o ciclo de cada motorista do mês anterior (5x1, 1x1, semana...) nos dias ainda vazios deste mês. */
@@ -117,18 +119,21 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1">
           <Button variant="outline" size="icon" aria-label="Mês anterior" onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft className="h-4 w-4" /></Button>
           <p className="w-44 text-center text-sm font-semibold text-slate-800">{monthTitle(month)}</p>
           <Button variant="outline" size="icon" aria-label="Próximo mês" onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight className="h-4 w-4" /></Button>
         </div>
-        <p className="text-xs text-slate-500">Clique num dia para definir o turno, o veículo e o destino (ou folga). Clique no nome para definir o mês inteiro.</p>
+        <p className="order-last basis-full text-xs text-slate-500">Clique num dia para definir o turno, o veículo e o destino (ou folga). Clique no nome para definir o mês inteiro; na coluna ESCALA, para escolher a escala.</p>
         <Button variant="outline" size="sm" onClick={() => window.open(`/imprimir/escala?month=${month}`, '_blank')}>
           <Printer className="mr-2 h-4 w-4" aria-hidden="true" />Imprimir
         </Button>
         <Button variant="outline" size="sm" onClick={continuePrevious} disabled={!data || continuing}>
           <Repeat className="mr-2 h-4 w-4" aria-hidden="true" />{continuing ? 'Continuando…' : 'Continuar do mês anterior'}
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setAutoOpen(true)} disabled={!data}>
+          <Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />Escala automática
         </Button>
         <Button variant="outline" size="sm" onClick={() => setReliefOpen(true)} disabled={!data}>
           <UserCog className="mr-2 h-4 w-4" aria-hidden="true" />Folguistas
@@ -136,7 +141,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         <Button size="sm" onClick={() => setCovering(true)} disabled={!data}>
           <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Cobrir falta / adicionar
         </Button>
-        <div className="relative sm:ml-auto sm:w-64">
+        <div className="relative w-full sm:ml-auto sm:w-56">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
           <Input className="pl-8" aria-label="Motorista ou matrícula" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
@@ -220,6 +225,16 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         <BulkDialog driver={editing} month={month} days={data.days} options={data} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />
       )}
       {legal.dialog}
+      {autoOpen && data && (
+        <AutoDialog
+          month={month}
+          monthLabel={monthTitle(month).toLowerCase()}
+          scales={data.scales}
+          people={data.rows.map((r) => ({ ...r.driver, scheduled: Object.keys(r.days).length > 0 }))}
+          onClose={() => setAutoOpen(false)}
+          onSaved={() => { setAutoOpen(false); void load(); }}
+        />
+      )}
       {reliefOpen && <ReliefDialog month={month} monthLabel={monthTitle(month).toLowerCase()} onClose={() => setReliefOpen(false)} onSaved={() => { setReliefOpen(false); void load(); }} />}
       {scaleEdit && data && (
         <ScaleDialog edit={scaleEdit} scales={data.scales} month={month} onClose={() => setScaleEdit(null)} onSaved={() => { setScaleEdit(null); void load(); }} />

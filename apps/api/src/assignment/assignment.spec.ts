@@ -155,3 +155,36 @@ describe('continuar a escala do mês anterior', () => {
     expect(detectPeriod(nov, new Map())).toBeNull();
   });
 });
+
+describe('escala automática', () => {
+  const dec = Array.from({ length: 31 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`);
+  const wd = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
+
+  it('5x2 no fim de semana folga sábado e domingo', async () => {
+    const { autoWorkDays } = await import('./assignment');
+    const work = autoWorkDays(dec, '5X2', 0, false);
+    expect(work.every((d) => wd(d) !== 0 && wd(d) !== 6)).toBe(true);
+    expect(work.length).toBe(23);
+  });
+
+  it('5x2 espalhado: cada motorista folga em dias diferentes', async () => {
+    const { autoWorkDays } = await import('./assignment');
+    const a = new Set(dec.filter((d) => !autoWorkDays(dec, '5X2', 0, true).includes(d)).map(wd));
+    const b = new Set(dec.filter((d) => !autoWorkDays(dec, '5X2', 1, true).includes(d)).map(wd));
+    expect(a.size).toBe(2);
+    expect([...a].join()).not.toBe([...b].join());
+  });
+
+  it('1x1 alterna e a dupla se completa', async () => {
+    const { autoWorkDays } = await import('./assignment');
+    const a = autoWorkDays(dec, '1X1', 0, true);
+    const b = autoWorkDays(dec, '1X1', 1, true);
+    expect(a.length + b.length).toBe(31);
+    expect(a.some((d) => b.includes(d))).toBe(false);
+  });
+
+  it('5x1 folga um a cada seis dias', async () => {
+    const { autoWorkDays } = await import('./assignment');
+    expect(autoWorkDays(dec, '5X1', 0, true).length).toBe(26);
+  });
+});
