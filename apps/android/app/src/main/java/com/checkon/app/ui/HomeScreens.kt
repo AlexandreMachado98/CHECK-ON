@@ -214,7 +214,20 @@ fun HomeScreen(
         ) {
             val hour = java.time.LocalTime.now().hour
             Text("${Rules.greeting(hour)}, ${user?.name?.substringBefore(' ') ?: ""}", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Text)
-            Muted(listOfNotNull(user?.tenantName, user?.tenantCode).joinToString(" · "))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusDot(if (!online) Palette.Warning else if (pending > 0) Palette.Info else Palette.Primary)
+                Muted(
+                    listOfNotNull(
+                        user?.tenantName,
+                        when {
+                            !online -> "sem internet"
+                            pending > 0 -> Rules.plural(pending, "envio na fila", "envios na fila")
+                            bootstrap != null -> "sincronizado ${java.time.Instant.ofEpochMilli(bootstrap!!.downloadedAt).atZone(java.time.ZoneId.systemDefault()).toLocalTime().toString().take(5)}"
+                            else -> null
+                        },
+                    ).joinToString(" · "),
+                )
+            }
             UpdateCard(vm)
 
             bootstrap?.let {
@@ -256,20 +269,30 @@ fun HomeScreen(
                 }
             }
 
-            PrimaryButton("Nova inspeção", onClick = onNewInspection, icon = Icons.AutoMirrored.Filled.Assignment, enabled = bootstrap != null)
+            // Seu dia (opção B): anel com os passos, turno da escala e o botão do próximo passo.
+            val today = java.time.LocalDate.now()
+            val todayAssignment = com.checkon.app.data.RouteRules.assignmentFor(bootstrap?.assignment, today)
+            val checklistToday = history.any { com.checkon.app.data.DayRules.isOn(it.completedAt, today) } ||
+                queue.any { com.checkon.app.data.DayRules.isOn(it.payload.completedAt, today) }
+            val routeState = RouteRules.state(routeLegs)
+            val dayState = com.checkon.app.data.DayRules.day(
+                checklistToday = checklistToday,
+                routeToday = routeLegs.any { com.checkon.app.data.DayRules.isOn(it.startedAt, today) },
+                routeOpen = routeState !is RouteRules.State.Idle,
+            )
+            DayCard(
+                dayState,
+                todayAssignment,
+                enabled = bootstrap != null,
+                onChecklist = { draft?.takeIf { draftAvailable }?.let { onResumeDraft(it.vehicleId, it.templateId) } ?: onNewInspection() },
+                onRoute = onRoute,
+            )
+            todayAssignment?.notes?.takeIf { it.isNotBlank() }?.let { Muted("Recado da escala: $it") }
+            QuickActions(enabled = bootstrap != null, onInspection = onNewInspection, onDamage = onDamage, onFuel = onFuel, onRoute = onRoute)
 
             // CNH vencida ou perto de vencer (validade cadastrada no portal).
             com.checkon.app.data.VehicleRules.cnhLine(bootstrap?.driver)?.let {
                 Banner(it.title, it.text, if (it.level == com.checkon.app.data.VehicleRules.Level.Danger) Tone.Danger else Tone.Warning)
-            }
-
-            // Escala de hoje (definida pelo gestor no portal): a rota já vem preenchida com ela.
-            com.checkon.app.data.RouteRules.assignmentFor(bootstrap?.assignment, java.time.LocalDate.now())?.let { a ->
-                AppCard(accent = Palette.Info, onClick = onRoute) {
-                    Text("Sua escala de hoje", fontWeight = FontWeight.Bold, color = Palette.Text)
-                    Text(com.checkon.app.data.RouteRules.assignmentText(a), color = Palette.Text)
-                    a.notes?.takeIf { it.isNotBlank() }?.let { Muted(it) }
-                }
             }
 
             // Sem escala hoje (folga): avisar que foi chamado para trabalhar; depois, se o gestor confirmou.
@@ -287,12 +310,8 @@ fun HomeScreen(
                 }
             }
 
-            RouteHomeCard(routeLegs, enabled = bootstrap != null, onClick = onRoute)
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                SecondaryButton("Relatar avaria", icon = Icons.Filled.ReportProblem, onClick = onDamage, enabled = bootstrap != null, modifier = Modifier.weight(1f))
-                SecondaryButton("Abastecer", icon = Icons.Filled.LocalGasStation, onClick = onFuel, enabled = bootstrap != null, modifier = Modifier.weight(1f))
-            }
+            // Rota em andamento: o detalhe (destino, km de saída) continua aqui.
+            if (RouteRules.state(routeLegs) !is RouteRules.State.Idle) RouteHomeCard(routeLegs, enabled = bootstrap != null, onClick = onRoute)
             FieldReportsCard(vm, fieldReports)
 
             AppCard(onClick = onHistory) {

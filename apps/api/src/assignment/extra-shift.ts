@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { dashboardTimeZone } from '../dashboard/time-zone';
 import { localDay } from '../route/route-rules';
 import { AssignmentModule, AssignmentService, clean, dayDate } from './assignment';
+import { weeklyLimit, workedHours } from './labor-rules';
 
 /**
  * Trabalho fora da escala: o colaborador está de folga (ou sem escala) e foi chamado para trabalhar, por exemplo para
@@ -74,6 +75,19 @@ export class RejectExtraShiftDto {
   note?: string | null;
 }
 
+export class WeekQuery {
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Data inválida. Use AAAA-MM-DD.' })
+  start?: string;
+}
+
+/** Segunda-feira da semana de [day] ("2026-12-09" -> "2026-12-07"). */
+export function mondayOf(day: string): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  const back = (d.getUTCDay() + 6) % 7;
+  return new Date(d.getTime() - back * 86_400_000).toISOString().slice(0, 10);
+}
+
 export class ExtraShiftQuery {
   @IsOptional()
   @IsIn(['PENDENTE', 'TODOS'])
@@ -134,6 +148,40 @@ export class ExtraShiftService {
         : null,
       authorizers: authorizers.map((u) => ({ id: u.id, name: u.name, role: u.role.name })),
     };
+  }
+
+  /**
+   * Minha semana (app): a escala de segunda a domingo de quem está logado, com as horas da semana e o limite da lei.
+   * [start]: qualquer dia da semana desejada (padrão: hoje).
+   */
+  async weekFor(userId: string, start?: string, now = new Date()) {
+    const account = await this.prisma.user.findFirst({ where: { id: userId }, select: { employeeId: true } });
+    if (!account?.employeeId) return null;
+    const today = localDay(now, dashboardTimeZone());
+    const from = mondayOf(start ?? today);
+    const days = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(`${from}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10));
+    const rows = await this.prisma.assignment.findMany({
+      where: { driverId: account.employeeId, day: { gte: dayDate(days[0]), lte: dayDate(days[6]) } },
+      select: { day: true, shiftStart: true, shiftEnd: true, destinationName: true, notes: true, vehicle: { select: { plate: true, prefix: true } }, workFront: { select: { name: true } } },
+    });
+    const byDay = new Map(rows.map((r) => [r.day.toISOString().slice(0, 10), r]));
+    let hours = 0;
+    const list = days.map((day) => {
+      const r = byDay.get(day);
+      if (!r) return { day, working: false, shiftStart: null, shiftEnd: null, vehicleLabel: null, workFrontName: null, destinationName: null, notes: null };
+      hours += workedHours({ day, start: r.shiftStart, end: r.shiftEnd }) ?? 0;
+      return {
+        day,
+        working: true,
+        shiftStart: r.shiftStart,
+        shiftEnd: r.shiftEnd,
+        vehicleLabel: r.vehicle ? (r.vehicle.prefix ? `${r.vehicle.plate} · ${r.vehicle.prefix}` : r.vehicle.plate) : null,
+        workFrontName: r.workFront?.name ?? null,
+        destinationName: r.destinationName,
+        notes: r.notes,
+      };
+    });
+    return { today, from: days[0], to: days[6], days: list, hours: Math.round(hours * 10) / 10, limit: weeklyLimit(days[0]) };
   }
 
   /** Aviso do app: "fui chamado para trabalhar hoje", com quem liberou. Repetir o envio só atualiza o aviso. */
@@ -250,6 +298,12 @@ export class ExtraShiftMobileController {
   @Roles(...DRIVER_ROLES)
   status(@Req() req: Request) {
     return this.service.workStatusFor(userIdOf(req));
+  }
+
+  @Get('my-week')
+  @Roles(...DRIVER_ROLES)
+  week(@Query() query: WeekQuery, @Req() req: Request) {
+    return this.service.weekFor(userIdOf(req), query.start);
   }
 
   @Post('extra-shifts')

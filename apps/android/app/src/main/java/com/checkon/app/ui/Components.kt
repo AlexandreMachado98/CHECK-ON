@@ -88,25 +88,22 @@ val LightColors = CheckOnColors(
     isDark = false,
 )
 
-/**
- * Tema escuro: fundo azul-noite (mesma família do ícone), textos claros e cores de
- * estado mais vivas para manter o contraste. O verde dos botões continua o mesmo.
- */
+/** Tema escuro (opção B): verde-grafite com destaque verde-menta; botões em menta com texto escuro. */
 val DarkColors = CheckOnColors(
-    primary = Color(0xFF059669),
-    primaryDark = Color(0xFF34D399),
-    primarySoft = Color(0xFF0B3B2E),
-    text = Color(0xFFE2E8F0),
-    muted = Color(0xFF94A3B8),
-    border = Color(0xFF334155),
-    background = Color(0xFF0B1120),
-    surface = Color(0xFF172033),
-    danger = Color(0xFFF43F5E),
-    dangerSoft = Color(0xFF3F1220),
-    warning = Color(0xFFFBBF24),
-    warningSoft = Color(0xFF3A2A0C),
-    info = Color(0xFF38BDF8),
-    infoSoft = Color(0xFF0C2A40),
+    primary = Color(0xFF3DDC97),
+    primaryDark = Color(0xFF7BEBB9),
+    primarySoft = Color(0xFF10261C),
+    text = Color(0xFFEEF3F0),
+    muted = Color(0xFF9AA8A1),
+    border = Color(0xFF26302C),
+    background = Color(0xFF0B0F0E),
+    surface = Color(0xFF141A18),
+    danger = Color(0xFFFF8A7E),
+    dangerSoft = Color(0xFF2E1714),
+    warning = Color(0xFFF5B544),
+    warningSoft = Color(0xFF2A2213),
+    info = Color(0xFF6EA8FE),
+    infoSoft = Color(0xFF16223C),
     isDark = true,
 )
 
@@ -140,7 +137,7 @@ fun CheckOnTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () 
     val scheme = if (dark) {
         darkColorScheme(
             primary = colors.primary,
-            onPrimary = Color.White,
+            onPrimary = Palette.contentOn(colors.primary),
             secondary = colors.primaryDark,
             background = colors.background,
             onBackground = colors.text,
@@ -183,7 +180,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         colors = if (danger) ButtonDefaults.buttonColors(containerColor = Palette.Danger) else ButtonDefaults.buttonColors(),
     ) {
         if (loading) {
-            CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
         } else {
             if (icon != null) {
                 Icon(icon, contentDescription = null)
