@@ -37,27 +37,27 @@
     --radius: 0.5rem;
   }
 
-  /* Opção B: escuro, verde-grafite com destaque verde-menta. */
+  /* Escuro em preto e branco (tela OLED): fundo preto puro, cinzas neutros e botões brancos. */
   html.dark {
-    --background: 160 15% 5%;
-    --foreground: 150 17% 94%;
-    --card: 156 12% 9%;
-    --card-foreground: 150 17% 94%;
-    --popover: 156 12% 9%;
-    --popover-foreground: 150 17% 94%;
-    --primary: 154 70% 55%;
-    --primary-foreground: 160 15% 5%;
-    --secondary: 156 13% 13%;
-    --secondary-foreground: 150 17% 94%;
-    --muted: 156 13% 13%;
-    --muted-foreground: 150 8% 63%;
-    --accent: 156 13% 13%;
-    --accent-foreground: 150 17% 94%;
+    --background: 0 0% 0%;
+    --foreground: 0 0% 96%;
+    --card: 0 0% 4%;
+    --card-foreground: 0 0% 96%;
+    --popover: 0 0% 4%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 0 0% 96%;
+    --primary-foreground: 0 0% 0%;
+    --secondary: 0 0% 9%;
+    --secondary-foreground: 0 0% 96%;
+    --muted: 0 0% 9%;
+    --muted-foreground: 0 0% 64%;
+    --accent: 0 0% 12%;
+    --accent-foreground: 0 0% 96%;
     --destructive: 5 100% 75%;
-    --destructive-foreground: 160 15% 5%;
-    --border: 155 12% 17%;
-    --input: 155 12% 20%;
-    --ring: 154 70% 55%;
+    --destructive-foreground: 0 0% 0%;
+    --border: 0 0% 15%;
+    --input: 0 0% 18%;
+    --ring: 0 0% 80%;
     color-scheme: dark;
   }
 }
