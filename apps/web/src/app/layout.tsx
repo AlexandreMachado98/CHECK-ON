@@ -9,13 +9,19 @@ export const metadata: Metadata = {
   other: { google: 'notranslate' },
 };
 
+const THEME_SCRIPT = "try{if(location.pathname.indexOf('/dashboard')===0&&localStorage.getItem('theme')!=='light')document.documentElement.classList.add('dark')}catch(e){}";
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" translate="no" className="notranslate">
+    <html lang="pt-BR" translate="no" className="notranslate" suppressHydrationWarning>
+      <head>
+        {/* Tema do painel antes de pintar a tela (sem piscar): escuro por padrão; impressões e páginas públicas ficam claras. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="font-sans">
         {children}
       </body>
