@@ -52,7 +52,7 @@ const MENU_GROUPS = [
   {
     title: 'OPERAÇÃO',
     items: [
-      { name: 'Visão Geral', path: '/dashboard', icon: LayoutDashboard },
+      { name: 'Painel do dia', path: '/dashboard', icon: LayoutDashboard },
       { name: 'Modelos', path: '/dashboard/templates', icon: ClipboardCheck },
       { name: 'Inspeções', path: '/dashboard/executions', icon: ClipboardList },
       { name: 'Não Conformidades', path: '/dashboard/ncs', icon: AlertOctagon },

@@ -11,6 +11,7 @@ import type { DashboardSummary, NC } from '@/lib/types';
 import { VEHICLE_STATUS } from '@/lib/status';
 import { canManage, SUPER_ADMIN } from '@/lib/roles';
 import { FirstSteps } from '@/components/first-steps';
+import { DayPanel } from '@/components/day-panel';
 import { KmDashboard } from '@/components/km-dashboard';
 import { useStoredUser } from '@/lib/use-stored-user';
 
@@ -75,9 +76,9 @@ export default function DashboardPage() {
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Visão Geral da Operação</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Painel do dia</h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Acompanhe a situação atual da frota, equipes e conformidade de inspeções.
+            O que está acontecendo agora, o que precisa da sua ação e, mais abaixo, o resumo da frota e das inspeções.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -94,6 +95,8 @@ export default function DashboardPage() {
           )}
         </div>
       </div>
+
+      <DayPanel />
 
       {manager && summary && !loadFailed && <FirstSteps summary={summary} />}
 
