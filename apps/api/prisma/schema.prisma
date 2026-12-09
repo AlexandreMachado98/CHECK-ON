@@ -190,6 +190,11 @@ model Employee {
   jobTitle                    String?
   // Escala de trabalho do colaborador (5X2, 12X36...), escolhida pelo gestor na tela da escala.
   workScale                   String?
+  // Folguista: cobre as folgas de um grupo de motoristas (os que apontam para ele em reliefId).
+  isRelief                    Boolean    @default(false)
+  reliefId                    String?
+  relief                      Employee?  @relation("ReliefGroup", fields: [reliefId], references: [id], onDelete: SetNull)
+  relieved                    Employee[] @relation("ReliefGroup")
   admissionDate               DateTime?
   departmentName              String?
   supervisorId                String?

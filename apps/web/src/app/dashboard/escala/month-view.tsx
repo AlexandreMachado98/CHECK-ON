@@ -1,11 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
+import { Repeat, Sparkles, UserCog, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
 import api from '@/lib/api';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage } from '@/lib/types';
-import { notify } from '@/components/feedback';
+import { confirmAction, notify } from '@/components/feedback';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -13,12 +13,14 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScheduleSheet, type WorkScale } from './sheet';
 import { CoverDialog, ExtraShiftsPanel } from './extra-shifts';
+import { ReliefDialog } from './relief';
+import { AutoDialog } from './auto';
 import { localIsoToday } from '@/lib/electromechanical';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
 
 interface Cell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
-interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null; workScale?: string | null }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[]; scales: WorkScale[]; monthLimit: number }
+interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null; workScale?: string | null; isRelief?: boolean }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[]; scales: WorkScale[]; monthLimit: number }
 /** Dia de um colaborador na grade. [prefill]: vindo de "Cobrir falta" (o dia ainda não foi gravado). */
 interface CellEdit { driver: { id: string; name: string }; day: string; cell: Cell | null; prefill?: boolean }
 interface Options { vehicles: { id: string; label: string; unitId: string }[]; fronts: { id: string; name: string; unitId: string }[] }
@@ -49,6 +51,48 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
   // Um dia de um motorista, editado direto na grade.
   const [cellEdit, setCellEdit] = useState<CellEdit | null>(null);
   const [covering, setCovering] = useState(false);
+  const [continuing, setContinuing] = useState(false);
+  const [reliefOpen, setReliefOpen] = useState(false);
+  const [autoOpen, setAutoOpen] = useState(false);
+  const legal = useLegalRisk();
+
+  /** Segue o ciclo de cada motorista do mês anterior (5x1, 1x1, semana...) nos dias ainda vazios deste mês. */
+  async function continuePrevious() {
+    const prev = monthTitle(shiftMonth(month, -1)).toLowerCase();
+    const ok = await confirmAction({
+      title: 'Continuar a escala do mês anterior',
+      message: `Cada motorista segue o ciclo que tinha em ${prev}, sem quebrar a contagem (ex.: o 5x1 continua de onde parou). Só os dias vazios de ${monthTitle(month).toLowerCase()} são preenchidos; o que já está na escala não muda. Quem ficaria fora da lei fica de fora, para ajustar à mão.`,
+      confirmLabel: 'Continuar',
+    });
+    if (!ok) return;
+    setContinuing(true);
+    try {
+      type Result = { drivers: number; days: number; blocked: { id: string; name: string; issues: LegalIssue[] }[]; rules: LegalRule[] };
+      const r = (await api.post<Result>('/assignments/continue', { month })).data;
+      let days = r.days;
+      let drivers = r.drivers;
+      let left = r.blocked;
+      if (left.length) {
+        // Quem sairia da lei: mostra os riscos e as leis; continua só se o gestor assumir, com justificativa.
+        const names = left.map((b) => b.name).join(', ');
+        const issues = left.flatMap((b) => b.issues.map((i) => ({ ...i, message: `${b.name} — ${i.message}` })));
+        const note = await legal.ask({ code: 'LEGAL_RISK', message: 'Continuar o ciclo do mês anterior deixa estes motoristas fora da lei.', issues, rules: r.rules }, names);
+        if (note) {
+          const again = (await api.post<Result>('/assignments/continue', { month, driverIds: left.map((b) => b.id), acceptRisk: true, riskNote: note })).data;
+          days += again.days;
+          drivers += again.drivers;
+          left = again.blocked;
+        }
+      }
+      if (!days && !left.length) notify(`Nada a continuar: ninguém tinha escala em ${prev} ou os dias já estão preenchidos.`);
+      else notify(`${days} ${days === 1 ? 'dia preenchido' : 'dias preenchidos'} para ${drivers} ${drivers === 1 ? 'motorista' : 'motoristas'}.${left.length ? ` Ficaram de fora: ${left.map((b) => b.name).join(', ')}.` : ''}`, left.length ? 'info' : 'success');
+      void load();
+    } catch (err) {
+      notify(apiErrorMessage(err, 'Não foi possível continuar a escala.'));
+    } finally {
+      setContinuing(false);
+    }
+  }
   // Escolha da escala (5X2, 12X36...) dos motoristas de um bloco da grade.
   const [scaleEdit, setScaleEdit] = useState<{ drivers: { id: string; name: string; workScale?: string | null }[]; current: string } | null>(null);
   const [openIssues, setOpenIssues] = useState<string | null>(null);
@@ -75,20 +119,29 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1">
           <Button variant="outline" size="icon" aria-label="Mês anterior" onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft className="h-4 w-4" /></Button>
           <p className="w-44 text-center text-sm font-semibold text-slate-800">{monthTitle(month)}</p>
           <Button variant="outline" size="icon" aria-label="Próximo mês" onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight className="h-4 w-4" /></Button>
         </div>
-        <p className="text-xs text-slate-500">Clique num dia para definir o turno, o veículo e o destino (ou folga). Clique no nome para definir o mês inteiro.</p>
+        <p className="order-last basis-full text-xs text-slate-500">Clique num dia para definir o turno, o veículo e o destino (ou folga). Clique no nome para definir o mês inteiro; na coluna ESCALA, para escolher a escala.</p>
         <Button variant="outline" size="sm" onClick={() => window.open(`/imprimir/escala?month=${month}`, '_blank')}>
           <Printer className="mr-2 h-4 w-4" aria-hidden="true" />Imprimir
+        </Button>
+        <Button variant="outline" size="sm" onClick={continuePrevious} disabled={!data || continuing}>
+          <Repeat className="mr-2 h-4 w-4" aria-hidden="true" />{continuing ? 'Continuando…' : 'Continuar do mês anterior'}
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setAutoOpen(true)} disabled={!data}>
+          <Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />Escala automática
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setReliefOpen(true)} disabled={!data}>
+          <UserCog className="mr-2 h-4 w-4" aria-hidden="true" />Folguistas
         </Button>
         <Button size="sm" onClick={() => setCovering(true)} disabled={!data}>
           <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Cobrir falta / adicionar
         </Button>
-        <div className="relative sm:ml-auto sm:w-64">
+        <div className="relative w-full sm:ml-auto sm:w-56">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
           <Input className="pl-8" aria-label="Motorista ou matrícula" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
@@ -171,6 +224,18 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
       {editing && data && (
         <BulkDialog driver={editing} month={month} days={data.days} options={data} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />
       )}
+      {legal.dialog}
+      {autoOpen && data && (
+        <AutoDialog
+          month={month}
+          monthLabel={monthTitle(month).toLowerCase()}
+          scales={data.scales}
+          people={data.rows.map((r) => ({ ...r.driver, scheduled: Object.keys(r.days).length > 0 }))}
+          onClose={() => setAutoOpen(false)}
+          onSaved={() => { setAutoOpen(false); void load(); }}
+        />
+      )}
+      {reliefOpen && <ReliefDialog month={month} monthLabel={monthTitle(month).toLowerCase()} onClose={() => setReliefOpen(false)} onSaved={() => { setReliefOpen(false); void load(); }} />}
       {scaleEdit && data && (
         <ScaleDialog edit={scaleEdit} scales={data.scales} month={month} onClose={() => setScaleEdit(null)} onSaved={() => { setScaleEdit(null); void load(); }} />
       )}
