@@ -188,6 +188,8 @@ model Employee {
   matricula                   String?
   name                        String
   jobTitle                    String?
+  // Escala de trabalho do colaborador (5X2, 12X36...), escolhida pelo gestor na tela da escala.
+  workScale                   String?
   admissionDate               DateTime?
   departmentName              String?
   supervisorId                String?

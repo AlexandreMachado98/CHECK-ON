@@ -9,7 +9,8 @@ import type { ReactNode } from 'react';
  */
 
 export interface SheetCell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
-export interface SheetDriver { id: string; name: string; matricula: string | null }
+export interface SheetDriver { id: string; name: string; matricula: string | null; workScale?: string | null }
+export interface WorkScale { code: string; label: string; daily: number; until: string | null; agreement: boolean; note: string }
 export interface SheetRow { driver: SheetDriver; days: Record<string, SheetCell>; issues: { severity: 'ERRO' | 'ALERTA' }[] }
 export interface SheetData {
   month: string;
@@ -18,6 +19,9 @@ export interface SheetData {
   vehicles: { id: string; label: string; unitId: string }[];
   fronts: { id: string; name: string; unitId: string }[];
   units?: { id: string; name: string }[];
+  /** Escalas que o gestor pode escolher e o limite legal de horas do mês. */
+  scales?: WorkScale[];
+  monthLimit?: number;
 }
 
 const WEEKDAYS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
@@ -120,6 +124,8 @@ interface Line {
   route: string;
   plate: string;
   scale: string;
+  /** A escala foi escolhida pelo gestor (senão, reconhecida pelo jeito que os dias caem no mês). */
+  scaleSet: boolean;
   period: string;
   worked: number;
   hours: number;
@@ -145,6 +151,7 @@ export function ScheduleSheet({
   onCell,
   onDriver,
   driverExtra,
+  onScale,
 }: {
   data: SheetData;
   company?: string | null;
@@ -155,12 +162,16 @@ export function ScheduleSheet({
   onCell?: (row: SheetRow, day: string, cell: SheetCell | null) => void;
   onDriver?: (row: SheetRow) => void;
   driverExtra?: (row: SheetRow) => ReactNode;
+  /** Clique na coluna ESCALA de um bloco: escolher a escala dos motoristas dele. */
+  onScale?: (rows: SheetRow[], current: string) => void;
 }) {
   const { days } = data;
   const unitName = new Map((data.units ?? []).map((u) => [u.id, u.name]));
   const vehicleUnit = new Map(data.vehicles.map((v) => [v.id, v.unitId]));
   const frontUnit = new Map(data.fronts.map((f) => [f.id, f.unitId]));
   const codes = shiftCodes(data.rows, days);
+  const dailyOf = (code?: string | null) => (data.scales ?? []).find((x) => x.code === code)?.daily ?? 0;
+  const limit = data.monthLimit ?? null;
 
   const lines: Line[] = data.rows
     .map((row) => {
@@ -173,10 +184,12 @@ export function ScheduleSheet({
         unit: (unitId && unitName.get(unitId)) || NO_UNIT,
         route: mostFrequent(cells.map((c) => c.front ?? c.destination)) ?? '—',
         plate: mostFrequent(cells.map((c) => c.vehicle)) ?? '—',
-        scale: scaleOf(days, new Set(days.filter((d) => row.days[d]))),
+        scale: row.driver.workScale ?? scaleOf(days, new Set(days.filter((d) => row.days[d]))),
+        scaleSet: !!row.driver.workScale,
         period,
         worked: cells.length,
-        hours: cells.reduce((s, c) => s + hoursOf(c), 0),
+        // Dia com horário: as horas do turno; sem horário: a jornada padrão da escala escolhida.
+        hours: cells.reduce((s, c) => s + (c.start && c.end ? hoursOf(c) : dailyOf(row.driver.workScale)), 0),
       };
     })
     .filter((l) => showEmpty || l.worked > 0);
@@ -265,7 +278,16 @@ export function ScheduleSheet({
                       <td rowSpan={routeSpan[i]} className={`${s.info} ${dark} rounded-sm text-center font-semibold`}>{l.plate}</td>
                     </>
                   )}
-                  {i === 0 && <td rowSpan={section.items.length} className={`${s.info} ${dark} rounded-sm text-center text-[1.25em] font-bold`}>{l.scale}</td>}
+                  {i === 0 && (
+                    <td rowSpan={section.items.length} className={`${s.info} ${dark} rounded-sm p-0 text-center text-[1.25em] font-bold`}>
+                      {onScale ? (
+                        <button type="button" onClick={() => onScale(section.items.map((x) => x.row), l.scale)} title="Escolher a escala deste bloco" className="flex h-full min-h-[44px] w-full flex-col items-center justify-center gap-0.5 hover:bg-[#ffffff]/10">
+                          {l.scale}
+                          <span className="text-[10px] font-semibold opacity-80">{l.scaleSet ? 'editar' : 'escolher'}</span>
+                        </button>
+                      ) : l.scale}
+                    </td>
+                  )}
                   {periodSpan[i] > 0 && <td rowSpan={periodSpan[i]} className={`${s.info} ${dark} rounded-sm text-center`}>{l.period}</td>}
                   <td className={`${s.info} ${s.name} rounded-sm bg-gradient-to-r from-[#16346b] via-[#2563a8] to-[#16346b] text-center font-bold uppercase text-[#ffffff]`}>
                     {onDriver ? (
@@ -288,7 +310,10 @@ export function ScheduleSheet({
                     );
                   })}
                   <td className="rounded-sm border border-slate-300 bg-white px-1 text-center">{l.worked}</td>
-                  <td className="rounded-sm border border-slate-300 bg-white px-1 text-center">{fmtNumber(l.hours)}</td>
+                  <td className={`rounded-sm border px-1 text-center ${limit != null && l.hours > limit ? 'border-[#dc2626] bg-[#fee2e2] font-bold text-[#991b1b]' : 'border-slate-300 bg-white'}`} title={limit != null ? `Limite legal do mês: ${fmtNumber(limit)} h` : undefined}>
+                    {fmtNumber(l.hours)}
+                    {limit != null && !compact && <span className="block text-[9px] font-normal opacity-70">lim. {fmtNumber(Math.round(limit))}</span>}
+                  </td>
                 </tr>
               ))}
               {section.key !== '|' && (
