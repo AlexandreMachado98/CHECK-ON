@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
  */
 
 export interface SheetCell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
-export interface SheetDriver { id: string; name: string; matricula: string | null; workScale?: string | null }
+export interface SheetDriver { id: string; name: string; matricula: string | null; workScale?: string | null; isRelief?: boolean }
 export interface WorkScale { code: string; label: string; daily: number; until: string | null; agreement: boolean; note: string }
 export interface SheetRow { driver: SheetDriver; days: Record<string, SheetCell>; issues: { severity: 'ERRO' | 'ALERTA' }[] }
 export interface SheetData {
@@ -182,10 +182,11 @@ export function ScheduleSheet({
       return {
         row,
         unit: (unitId && unitName.get(unitId)) || NO_UNIT,
-        route: mostFrequent(cells.map((c) => c.front ?? c.destination)) ?? '—',
+        // Folguista: rota e escala "FOLGUISTA" (como na planilha); cada dia dele diz de quem cobre a folga.
+        route: row.driver.isRelief ? 'FOLGUISTA' : mostFrequent(cells.map((c) => c.front ?? c.destination)) ?? '—',
         plate: mostFrequent(cells.map((c) => c.vehicle)) ?? '—',
-        scale: row.driver.workScale ?? scaleOf(days, new Set(days.filter((d) => row.days[d]))),
-        scaleSet: !!row.driver.workScale,
+        scale: row.driver.isRelief ? 'FOLGUISTA' : row.driver.workScale ?? scaleOf(days, new Set(days.filter((d) => row.days[d]))),
+        scaleSet: !!row.driver.workScale || !!row.driver.isRelief,
         period,
         worked: cells.length,
         // Dia com horário: as horas do turno; sem horário: a jornada padrão da escala escolhida.

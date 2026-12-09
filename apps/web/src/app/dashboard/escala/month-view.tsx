@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Repeat, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
+import { Repeat, UserCog, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
 import api from '@/lib/api';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage } from '@/lib/types';
@@ -13,12 +13,13 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScheduleSheet, type WorkScale } from './sheet';
 import { CoverDialog, ExtraShiftsPanel } from './extra-shifts';
+import { ReliefDialog } from './relief';
 import { localIsoToday } from '@/lib/electromechanical';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
 
 interface Cell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
-interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null; workScale?: string | null }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[]; scales: WorkScale[]; monthLimit: number }
+interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null; workScale?: string | null; isRelief?: boolean }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[]; scales: WorkScale[]; monthLimit: number }
 /** Dia de um colaborador na grade. [prefill]: vindo de "Cobrir falta" (o dia ainda não foi gravado). */
 interface CellEdit { driver: { id: string; name: string }; day: string; cell: Cell | null; prefill?: boolean }
 interface Options { vehicles: { id: string; label: string; unitId: string }[]; fronts: { id: string; name: string; unitId: string }[] }
@@ -50,6 +51,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
   const [cellEdit, setCellEdit] = useState<CellEdit | null>(null);
   const [covering, setCovering] = useState(false);
   const [continuing, setContinuing] = useState(false);
+  const [reliefOpen, setReliefOpen] = useState(false);
   const legal = useLegalRisk();
 
   /** Segue o ciclo de cada motorista do mês anterior (5x1, 1x1, semana...) nos dias ainda vazios deste mês. */
@@ -127,6 +129,9 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         </Button>
         <Button variant="outline" size="sm" onClick={continuePrevious} disabled={!data || continuing}>
           <Repeat className="mr-2 h-4 w-4" aria-hidden="true" />{continuing ? 'Continuando…' : 'Continuar do mês anterior'}
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setReliefOpen(true)} disabled={!data}>
+          <UserCog className="mr-2 h-4 w-4" aria-hidden="true" />Folguistas
         </Button>
         <Button size="sm" onClick={() => setCovering(true)} disabled={!data}>
           <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Cobrir falta / adicionar
@@ -215,6 +220,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         <BulkDialog driver={editing} month={month} days={data.days} options={data} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />
       )}
       {legal.dialog}
+      {reliefOpen && <ReliefDialog month={month} monthLabel={monthTitle(month).toLowerCase()} onClose={() => setReliefOpen(false)} onSaved={() => { setReliefOpen(false); void load(); }} />}
       {scaleEdit && data && (
         <ScaleDialog edit={scaleEdit} scales={data.scales} month={month} onClose={() => setScaleEdit(null)} onSaved={() => { setScaleEdit(null); void load(); }} />
       )}

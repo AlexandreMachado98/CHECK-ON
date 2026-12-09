@@ -335,11 +335,12 @@ export class AssignmentService {
         OR: [
           { jobTitle: 'MOTORISTA' },
           { user: { role: { name: 'MOTORISTA' } } },
+          { isRelief: true },
           ...(from && to ? [{ assignments: { some: { day: { gte: dayDate(from), lte: dayDate(to) } } } }] : []),
         ],
       },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true, matricula: true, jobTitle: true, workScale: true },
+      select: { id: true, name: true, matricula: true, jobTitle: true, workScale: true, isRelief: true },
     });
   }
 
