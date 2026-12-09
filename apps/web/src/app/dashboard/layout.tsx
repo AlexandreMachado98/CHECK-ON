@@ -10,6 +10,7 @@ import { useStoredUser } from '@/lib/use-stored-user';
 import api from '@/lib/api';
 import { SubscriptionBanner } from '@/components/subscription-banner';
 import { FeedbackHost } from '@/components/feedback';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { 
   LayoutDashboard, 
   ClipboardCheck,
@@ -51,7 +52,7 @@ const MENU_GROUPS = [
   {
     title: 'OPERAÇÃO',
     items: [
-      { name: 'Visão Geral', path: '/dashboard', icon: LayoutDashboard },
+      { name: 'Painel do dia', path: '/dashboard', icon: LayoutDashboard },
       { name: 'Modelos', path: '/dashboard/templates', icon: ClipboardCheck },
       { name: 'Inspeções', path: '/dashboard/executions', icon: ClipboardList },
       { name: 'Não Conformidades', path: '/dashboard/ncs', icon: AlertOctagon },
@@ -214,19 +215,19 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     ?? menuItems.find(i => i.path !== '/dashboard' && pathname.startsWith(`${i.path}/`));
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-slate-950 text-slate-300">
+    <div className="flex flex-col h-full bg-rail-950 text-rail-300">
       {/* Brand */}
-      <div className="h-16 flex items-center justify-between px-6 border-b border-slate-800 bg-slate-950/50 shrink-0">
+      <div className="h-16 flex items-center justify-between px-6 border-b border-rail-800 bg-rail-950/50 shrink-0">
         <div className="flex items-center">
-          <div className="h-8 w-8 rounded-lg bg-emerald-600 flex items-center justify-center mr-3 shadow-md shadow-emerald-600/30">
-            <ClipboardCheck className="h-5 w-5 text-white" />
+          <div className="h-8 w-8 rounded-lg bg-[#3DDC97] flex items-center justify-center mr-3">
+            <ClipboardCheck className="h-5 w-5 text-rail-950" />
           </div>
-          <span className="font-bold text-lg tracking-tight text-white">CHECK-ON</span>
+          <span className="font-bold text-lg tracking-tight text-rail-50">CHECK-ON</span>
         </div>
         {/* Mobile Close Button */}
         <button 
           onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-850"
+          className="lg:hidden p-1.5 text-rail-400 hover:text-rail-50 rounded-lg hover:bg-rail-800"
           aria-label="Fechar menu"
         >
           <X className="h-5 w-5" />
@@ -237,7 +238,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       <nav className="flex-1 overflow-y-auto py-6 custom-scrollbar px-3">
         {visibleGroups.map((group, idx) => (
           <div key={idx} className="mb-6">
-            <p className="px-4 text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">
+            <p className="px-4 text-[11px] font-semibold text-rail-400 uppercase tracking-wider mb-2">
               {group.title}
             </p>
             <div className="space-y-1">
@@ -251,16 +252,16 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                     prefetch
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => setMobileMenuOpen(false)}
-                    className={`flex h-11 w-full items-center rounded-md px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 ${
+                    className={`flex h-11 w-full items-center rounded-md px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] focus-visible:ring-offset-2 focus-visible:ring-offset-rail-950 ${
                       isActive
-                        ? 'bg-emerald-600/15 text-emerald-400 hover:bg-emerald-600/25 hover:text-emerald-300'
-                        : 'text-slate-400 hover:bg-slate-900 hover:text-white'
+                        ? 'bg-[#3DDC97]/15 text-[#3DDC97] hover:bg-[#3DDC97]/25 hover:text-[#7BEBB9]'
+                        : 'text-rail-400 hover:bg-rail-900 hover:text-rail-50'
                     }`}
                   >
-                    <Icon aria-hidden="true" className={`mr-3 h-4 w-4 shrink-0 ${isActive ? 'text-emerald-400' : 'text-slate-500'}`} />
+                    <Icon aria-hidden="true" className={`mr-3 h-4 w-4 shrink-0 ${isActive ? 'text-[#3DDC97]' : 'text-rail-400'}`} />
                     <span className="truncate">{link.name}</span>
                     {link.path === '/dashboard/escala' && extraPending > 0 && (
-                      <span className="ml-auto rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-slate-950" title="Avisos de trabalho fora da escala para confirmar">{extraPending}</span>
+                      <span className="ml-auto rounded-full bg-[#F5B544] px-2 py-0.5 text-[11px] font-bold text-rail-950" title="Avisos de trabalho fora da escala para confirmar">{extraPending}</span>
                     )}
                   </Link>
                 );
@@ -271,35 +272,35 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       </nav>
 
       {/* User Profile Footer */}
-      <div className="p-4 border-t border-slate-800 bg-slate-950/50 shrink-0">
+      <div className="p-4 border-t border-rail-800 bg-rail-950/50 shrink-0">
         <div className="flex items-center gap-3 px-2 mb-3">
-          <div className="h-9 w-9 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-200 font-bold text-sm shrink-0">
+          <div className="h-9 w-9 rounded-full bg-rail-800 border border-rail-700 flex items-center justify-center text-rail-300 font-bold text-sm shrink-0">
             {user.name.charAt(0).toUpperCase()}
           </div>
           <div className="overflow-hidden">
-            <p className="text-sm font-medium text-white truncate">{user.name}</p>
-            <p className="text-xs text-slate-400 truncate">{roleLabel(user.role)}</p>
-            {user.tenantName && <p className="text-[11px] text-slate-400 truncate">{user.tenantName}</p>}
+            <p className="text-sm font-medium text-rail-50 truncate">{user.name}</p>
+            <p className="text-xs text-rail-400 truncate">{roleLabel(user.role)}</p>
+            {user.tenantName && <p className="text-[11px] text-rail-400 truncate">{user.tenantName}</p>}
           </div>
         </div>
         <button
           type="button"
           onClick={() => setAppOpen(true)}
-          className="mb-1 flex h-9 w-full items-center rounded-md px-4 text-xs text-slate-400 hover:bg-slate-900 hover:text-white"
+          className="mb-1 flex h-9 w-full items-center rounded-md px-4 text-xs text-rail-400 hover:bg-rail-900 hover:text-rail-50"
         >
           <Smartphone className="mr-2 h-4 w-4" />
           Baixar o app (APK)
         </button>
         <Link
           href="/dashboard/conta"
-          className="mb-1 flex h-9 w-full items-center rounded-md px-4 text-xs text-slate-400 hover:bg-slate-900 hover:text-white"
+          className="mb-1 flex h-9 w-full items-center rounded-md px-4 text-xs text-rail-400 hover:bg-rail-900 hover:text-rail-50"
         >
           <KeyRound className="mr-2 h-4 w-4" />
           Minha conta e senha
         </Link>
         <Button 
           variant="ghost" 
-          className="w-full justify-start text-slate-400 hover:text-rose-400 hover:bg-rose-950/20 h-9 text-xs" 
+          className="w-full justify-start text-rail-400 hover:text-[#FF8A7E] hover:bg-[#FF8A7E]/10 h-9 text-xs" 
           onClick={handleLogout}
         >
           <LogOut className="mr-2 h-4 w-4" />
@@ -313,7 +314,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen w-full bg-slate-50 overflow-x-hidden">
       
       {/* Menu lateral fixo só a partir de 1024 px: no tablet ele tirava 256 px das tabelas. */}
-      <aside className="hidden lg:flex w-64 flex-col border-r border-slate-900 shrink-0">
+      <aside className="hidden lg:flex w-64 flex-col border-r border-rail-800 shrink-0">
         {sidebarContent}
       </aside>
 
@@ -358,6 +359,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
           {/* Quick Actions */}
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <Link href="/dashboard/ncs">
               <Button variant="ghost" size="icon" className="text-slate-400 hover:text-amber-600 hover:bg-amber-50" title="Ver Não Conformidades">
                 <AlertTriangle className="h-5 w-5" />

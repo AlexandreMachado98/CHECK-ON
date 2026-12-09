@@ -211,7 +211,7 @@ export function ScheduleSheet({
   const s = compact
     ? { text: 'text-[8px] leading-tight', day: 'h-[17px] overflow-hidden', info: 'px-0.5 break-words', name: '', title: 'text-[14px] py-1', section: 'text-[9px] pt-1.5' }
     : { text: 'text-[11px]', day: 'w-[34px] min-w-[34px] h-8', info: 'px-1.5', name: 'min-w-[150px]', title: 'text-lg py-2', section: 'text-xs pt-4' };
-  const dark = 'bg-[#3a3d42] text-white';
+  const dark = 'bg-[#3a3d42] text-[#ffffff]';
   const cols = 5 + days.length + 2;
 
   return (
@@ -235,17 +235,17 @@ export function ScheduleSheet({
           </tr>
           <tr>
             {['ROTA', 'FROTA PLACA', 'ESCALA', 'TURNO', 'NOME'].map((h, i) => (
-              <th key={h} rowSpan={2} className={`${i === 0 ? 'bg-[#b91c1c] text-white' : dark} ${s.info} rounded-sm text-center font-bold`}>{h}</th>
+              <th key={h} rowSpan={2} className={`${i === 0 ? 'bg-[#b91c1c] text-[#ffffff]' : dark} ${s.info} rounded-sm text-center font-bold`}>{h}</th>
             ))}
             {days.map((d) => {
               const weekend = weekday(d) === 0 || weekday(d) === 6;
-              return <th key={d} className={`${s.day} rounded-sm text-center text-[0.8em] font-semibold text-white ${weekend ? 'bg-[#c0262d]' : 'bg-[#16346b]'}`}>{WEEKDAYS[weekday(d)]}</th>;
+              return <th key={d} className={`${s.day} rounded-sm text-center text-[0.8em] font-semibold text-[#ffffff] ${weekend ? 'bg-[#c0262d]' : 'bg-[#16346b]'}`}>{WEEKDAYS[weekday(d)]}</th>;
             })}
             <th className={`${dark} rounded-sm px-1 text-center text-[0.8em] font-bold`}>DIAS</th>
             <th rowSpan={2} className={`${dark} rounded-sm px-1 text-center font-bold`}>HHT</th>
           </tr>
           <tr>
-            {days.map((d) => <th key={d} className={`${s.day} rounded-sm bg-[#3a3d42] text-center font-semibold text-white`}>{Number(d.slice(8))}</th>)}
+            {days.map((d) => <th key={d} className={`${s.day} rounded-sm bg-[#3a3d42] text-center font-semibold text-[#ffffff]`}>{Number(d.slice(8))}</th>)}
             <th className={`${dark} rounded-sm px-1 text-center text-[0.8em] font-bold`}>TRAB.</th>
           </tr>
         </thead>
@@ -261,13 +261,13 @@ export function ScheduleSheet({
                 <tr key={l.row.driver.id} className="break-inside-avoid">
                   {routeSpan[i] > 0 && (
                     <>
-                      <td rowSpan={routeSpan[i]} className={`${s.info} rounded-sm bg-[#b91c1c] text-center font-bold text-white`}>{l.route}</td>
+                      <td rowSpan={routeSpan[i]} className={`${s.info} rounded-sm bg-[#b91c1c] text-center font-bold text-[#ffffff]`}>{l.route}</td>
                       <td rowSpan={routeSpan[i]} className={`${s.info} ${dark} rounded-sm text-center font-semibold`}>{l.plate}</td>
                     </>
                   )}
                   {i === 0 && <td rowSpan={section.items.length} className={`${s.info} ${dark} rounded-sm text-center text-[1.25em] font-bold`}>{l.scale}</td>}
                   {periodSpan[i] > 0 && <td rowSpan={periodSpan[i]} className={`${s.info} ${dark} rounded-sm text-center`}>{l.period}</td>}
-                  <td className={`${s.info} ${s.name} rounded-sm bg-gradient-to-r from-[#16346b] via-[#2563a8] to-[#16346b] text-center font-bold uppercase text-white`}>
+                  <td className={`${s.info} ${s.name} rounded-sm bg-gradient-to-r from-[#16346b] via-[#2563a8] to-[#16346b] text-center font-bold uppercase text-[#ffffff]`}>
                     {onDriver ? (
                       <button type="button" title="Definir a escala no mês" onClick={() => onDriver(l.row)} className="w-full py-1 font-bold uppercase hover:underline">{l.row.driver.name}</button>
                     ) : l.row.driver.name}
@@ -313,16 +313,16 @@ export function ScheduleSheet({
         <div className={`flex flex-col gap-2 ${compact ? 'col-start-3 row-span-2 row-start-1' : 'md:col-start-3 md:row-span-2 md:row-start-1'}`}>
           <div className="overflow-hidden rounded-sm border border-slate-300 text-center">
             <p className="px-3 py-1 font-bold">TOTAL GERAL HORAS =</p>
-            <p className="bg-[#ef4444] py-1 text-[1.2em] font-bold text-white">{fmtNumber(totalHours)}</p>
+            <p className="bg-[#ef4444] py-1 text-[1.2em] font-bold text-[#ffffff]">{fmtNumber(totalHours)}</p>
           </div>
           <div className="overflow-hidden rounded-sm border border-slate-300 text-center">
             <p className="px-3 py-1 font-bold">TOTAL DE COLABORADORES:</p>
-            {[...byUnit].map(([u, n]) => <p key={u} className="border-t border-white bg-[#ef4444] px-2 font-bold text-white">{u.toUpperCase()}: {n}</p>)}
-            <p className="border-t border-white bg-[#ef4444] px-2 font-bold text-white">TOTAL: {people}</p>
+            {[...byUnit].map(([u, n]) => <p key={u} className="border-t border-white bg-[#ef4444] px-2 font-bold text-[#ffffff]">{u.toUpperCase()}: {n}</p>)}
+            <p className="border-t border-white bg-[#ef4444] px-2 font-bold text-[#ffffff]">TOTAL: {people}</p>
           </div>
         </div>
         <div className="overflow-hidden rounded-sm border border-slate-300">
-          <p className="bg-[#1d6fc0] px-2 py-0.5 text-center font-bold text-white">LEGENDA — TURNOS</p>
+          <p className="bg-[#1d6fc0] px-2 py-0.5 text-center font-bold text-[#ffffff]">LEGENDA — TURNOS</p>
           {codes.size ? [...codes].map(([key, code]) => {
             const [start, end] = key.split('-');
             const color = colorOf(code);
@@ -337,7 +337,7 @@ export function ScheduleSheet({
           }) : <p className="px-2 py-1 text-slate-500">Nenhum turno com horário no mês.</p>}
         </div>
         <div className="overflow-hidden rounded-sm border border-slate-300">
-          <p className="bg-[#15803d] px-2 py-0.5 text-center font-bold text-white">LEGENDA — SIGLAS</p>
+          <p className="bg-[#15803d] px-2 py-0.5 text-center font-bold text-[#ffffff]">LEGENDA — SIGLAS</p>
           {[
             ['F', 'Folga'],
             ['T', 'Trabalho (sem horário informado)'],

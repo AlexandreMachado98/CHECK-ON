@@ -1,5 +1,12 @@
 import type { Config } from 'tailwindcss';
 
+// Cores do portal em variáveis (src/app/palette.css): o mesmo nome de classe vale no claro e no escuro.
+const HUES = ['slate', 'emerald', 'rose', 'amber', 'sky', 'blue', 'orange', 'violet', 'purple', 'teal', 'red', 'green', 'yellow', 'indigo'];
+const SHADES = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'];
+const themed = Object.fromEntries(
+  HUES.map((hue) => [hue, Object.fromEntries(SHADES.map((s) => [s, `rgb(var(--c-${hue}-${s}) / <alpha-value>)`]))]),
+);
+
 
 const config: Config = {
   darkMode: ['class'],
@@ -19,6 +26,10 @@ const config: Config = {
     },
     extend: {
       colors: {
+        ...themed,
+        white: 'rgb(var(--c-white) / <alpha-value>)',
+        // Menu lateral: sempre escuro (não inverte no modo claro).
+        rail: { 50: '#EEF3F0', 950: '#0B0F0E', 900: '#141A18', 800: '#1E2723', 700: '#2C3732', 400: '#9AA8A1', 300: '#C9D3CE' },
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
