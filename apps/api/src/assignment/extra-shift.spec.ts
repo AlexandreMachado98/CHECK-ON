@@ -48,3 +48,12 @@ describe('ExtraShiftService', () => {
     expect(prisma.extraShift.update.mock.calls[0][0].data.status).toBe('CONFIRMADO');
   });
 });
+
+describe('minha semana', () => {
+  it('começa na segunda-feira', async () => {
+    const { mondayOf } = await import('./extra-shift');
+    expect(mondayOf('2026-12-09')).toBe('2026-12-07');
+    expect(mondayOf('2026-12-13')).toBe('2026-12-07');
+    expect(mondayOf('2026-12-07')).toBe('2026-12-07');
+  });
+});

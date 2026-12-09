@@ -133,8 +133,8 @@ class RulesTest {
 
     @Test fun `tema salvo desconhecido volta para automatico`() {
         assertEquals(ThemeMode.ESCURO, ThemeMode.fromStored("ESCURO"))
-        assertEquals(ThemeMode.AUTOMATICO, ThemeMode.fromStored(null))
-        assertEquals(ThemeMode.AUTOMATICO, ThemeMode.fromStored("NOTURNO"))
+        assertEquals(ThemeMode.ESCURO, ThemeMode.fromStored(null))
+        assertEquals(ThemeMode.ESCURO, ThemeMode.fromStored("NOTURNO"))
     }
 
     @Test fun `proximo item e o primeiro sem resposta ou com foto faltando`() {

@@ -488,6 +488,30 @@ data class ExtraShiftPayload(val authorizerId: String, val reason: String, val w
 @Serializable
 data class ExtraShiftResult(val id: String, val status: String)
 
+/** Minha semana (segunda a domingo), como a API manda em /mobile/my-week. */
+@Serializable
+data class WeekSchedule(
+    val today: String,
+    val from: String,
+    val to: String,
+    val days: List<WeekDay> = emptyList(),
+    /** Horas de trabalho na semana (sem o intervalo) e o limite da lei para a semana. */
+    val hours: Double = 0.0,
+    val limit: Int = 44,
+)
+
+@Serializable
+data class WeekDay(
+    val day: String,
+    val working: Boolean,
+    val shiftStart: String? = null,
+    val shiftEnd: String? = null,
+    val vehicleLabel: String? = null,
+    val workFrontName: String? = null,
+    val destinationName: String? = null,
+    val notes: String? = null,
+)
+
 /** Escala do dia do motorista, como a API manda no pacote do app. [day]: "2026-12-07" (fuso da empresa). */
 @Serializable
 data class TodayAssignment(

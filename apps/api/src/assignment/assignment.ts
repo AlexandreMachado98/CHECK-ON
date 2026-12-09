@@ -9,7 +9,7 @@ import { OPERATION_ROLES } from '../role/role-definitions';
 import { PrismaService } from '../prisma/prisma.service';
 import { dashboardTimeZone } from '../dashboard/time-zone';
 import { localDay } from '../route/route-rules';
-import { PRINT_NOTES, RULES, checkSchedule, rulesFor, type Issue, type ScheduleDay } from './labor-rules';
+import { PRINT_NOTES, RULES, WORK_SCALES, checkSchedule, monthLimit, rulesFor, scaleOf, type Issue, type ScheduleDay } from './labor-rules';
 
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MESSAGE = 'Data inválida. Use AAAA-MM-DD.';
@@ -80,6 +80,19 @@ export class AssignmentCandidatesQuery {
   @IsOptional()
   @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
   end?: string;
+}
+
+export class WorkScaleDto {
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Escolha pelo menos um colaborador.' })
+  @ArrayMaxSize(300)
+  @IsUUID('all', { each: true, message: 'Colaborador inválido.' })
+  driverIds: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  scale?: string | null;
 }
 
 export class AssignmentMonthQuery {
@@ -269,7 +282,7 @@ export class AssignmentService {
         ],
       },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true, matricula: true, jobTitle: true },
+      select: { id: true, name: true, matricula: true, jobTitle: true, workScale: true },
     });
   }
 
@@ -628,7 +641,20 @@ export class AssignmentService {
       fronts,
       // Nome de cada contrato, para agrupar a grade como na planilha (contrato e escala).
       units,
+      // Escalas que o gestor pode escolher e o limite legal de horas do mês (44/42/40 h por semana, conforme a data).
+      scales: WORK_SCALES,
+      monthLimit: monthLimit(days),
     };
+  }
+
+  /** Escala de trabalho de um ou mais colaboradores (5X2, 12X36...); vazio volta para "reconhecida pelo mês". */
+  async setScale(dto: WorkScaleDto) {
+    const scale = dto.scale ? dto.scale.toUpperCase() : null;
+    if (scale && !scaleOf(scale)) throw new BadRequestException('Escala desconhecida. Escolha uma da lista.');
+    const found = await this.prisma.employee.findMany({ where: { id: { in: dto.driverIds } }, select: { id: true } });
+    if (found.length !== dto.driverIds.length) throw new NotFoundException('Colaborador não encontrado.');
+    await this.prisma.employee.updateMany({ where: { id: { in: found.map((e) => e.id) } }, data: { workScale: scale } });
+    return { updated: found.length, scale };
   }
 
   /** Leis e observações da escala (tela e impressão). */
@@ -689,6 +715,11 @@ export class AssignmentController {
   @Get('candidates')
   candidates(@Query() query: AssignmentCandidatesQuery) {
     return this.service.candidates(query.day, query.start, query.end);
+  }
+
+  @Put('scale')
+  setScale(@Body() dto: WorkScaleDto) {
+    return this.service.setScale(dto);
   }
 
   @Get('month')

@@ -11,14 +11,14 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { ScheduleSheet } from './sheet';
+import { ScheduleSheet, type WorkScale } from './sheet';
 import { CoverDialog, ExtraShiftsPanel } from './extra-shifts';
 import { localIsoToday } from '@/lib/electromechanical';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
 
 interface Cell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
-interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[] }
+interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null; workScale?: string | null }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[]; scales: WorkScale[]; monthLimit: number }
 /** Dia de um colaborador na grade. [prefill]: vindo de "Cobrir falta" (o dia ainda não foi gravado). */
 interface CellEdit { driver: { id: string; name: string }; day: string; cell: Cell | null; prefill?: boolean }
 interface Options { vehicles: { id: string; label: string; unitId: string }[]; fronts: { id: string; name: string; unitId: string }[] }
@@ -49,6 +49,8 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
   // Um dia de um motorista, editado direto na grade.
   const [cellEdit, setCellEdit] = useState<CellEdit | null>(null);
   const [covering, setCovering] = useState(false);
+  // Escolha da escala (5X2, 12X36...) dos motoristas de um bloco da grade.
+  const [scaleEdit, setScaleEdit] = useState<{ drivers: { id: string; name: string; workScale?: string | null }[]; current: string } | null>(null);
   const [openIssues, setOpenIssues] = useState<string | null>(null);
   const [showLaws, setShowLaws] = useState(false);
   const [laws, setLaws] = useState<{ rules: LegalRule[]; notes: { title: string; text: string }[] } | null>(null);
@@ -109,6 +111,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
                 company={company}
                 showEmpty
                 onDriver={(row) => setEditing(row.driver)}
+                onScale={(rows, current) => setScaleEdit({ drivers: rows.map((r) => r.driver), current })}
                 onCell={(row, day, cell) => setCellEdit({ driver: row.driver, day, cell })}
                 driverExtra={(row) => {
                   if (!row.issues.length) return null;
@@ -167,6 +170,9 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
 
       {editing && data && (
         <BulkDialog driver={editing} month={month} days={data.days} options={data} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />
+      )}
+      {scaleEdit && data && (
+        <ScaleDialog edit={scaleEdit} scales={data.scales} month={month} onClose={() => setScaleEdit(null)} onSaved={() => { setScaleEdit(null); void load(); }} />
       )}
       {covering && data && (
         <CoverDialog
@@ -439,6 +445,78 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
         </DialogFooter>
       </DialogContent>
       {legal.dialog}
+    </Dialog>
+  );
+}
+
+/**
+ * Escala de trabalho dos motoristas de um bloco (5X2, 12X36...). Ela define o agrupamento da grade e a jornada usada
+ * nos dias sem horário. As escalas que deixam de valer com a EC 141/2026 aparecem marcadas.
+ */
+function ScaleDialog({ edit, scales, month, onClose, onSaved }: { edit: { drivers: { id: string; name: string; workScale?: string | null }[]; current: string }; scales: WorkScale[]; month: string; onClose: () => void; onSaved: () => void }) {
+  const [scale, setScale] = useState(scales.some((x) => x.code === edit.current) ? edit.current : '5X2');
+  const [picked, setPicked] = useState<string[]>(edit.drivers.map((d) => d.id));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const chosen = scales.find((x) => x.code === scale);
+  const monthEnd = `${month}-31`;
+  const expired = chosen?.until && chosen.until < monthEnd;
+
+  async function save(code: string | null) {
+    if (!picked.length) return setError('Escolha pelo menos um motorista.');
+    setSaving(true);
+    setError('');
+    try {
+      await api.put('/assignments/scale', { driverIds: picked, scale: code });
+      notify(code ? `Escala ${code} definida para ${picked.length} ${picked.length === 1 ? 'motorista' : 'motoristas'}.` : 'Escala volta a ser reconhecida pelos dias do mês.', 'success');
+      onSaved();
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Não foi possível salvar a escala.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Escala de trabalho</DialogTitle>
+          <DialogDescription>Define o bloco da grade e a jornada usada nos dias sem horário. A conferência da lei continua valendo dia a dia.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-1.5">
+          <Label htmlFor="scale-code" className="text-xs">Escala</Label>
+          <select id="scale-code" className={selectClass} value={scale} onChange={(e) => setScale(e.target.value)}>
+            {scales.map((x) => (
+              <option key={x.code} value={x.code}>{x.label}{x.until ? ' (até 15/12/2026)' : ''}{x.agreement ? ' · acordo coletivo' : ''}</option>
+            ))}
+          </select>
+          {chosen && (
+            <p className={`rounded-lg p-2 text-xs ${expired ? 'border border-rose-200 bg-rose-50 text-rose-800' : chosen.agreement ? 'border border-amber-200 bg-amber-50 text-amber-900' : 'bg-slate-50 text-slate-700'}`}>
+              {chosen.note} Jornada padrão: {String(chosen.daily).replace('.', ',')} h por dia.
+            </p>
+          )}
+        </div>
+        <fieldset className="space-y-1.5">
+          <legend className="text-xs font-medium text-slate-700">Motoristas</legend>
+          <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border p-2">
+            {edit.drivers.map((d) => (
+              <label key={d.id} className="flex items-center gap-2 text-sm text-slate-800">
+                <input type="checkbox" checked={picked.includes(d.id)} onChange={(e) => setPicked((all) => (e.target.checked ? [...all, d.id] : all.filter((x) => x !== d.id)))} />
+                {d.name}{d.workScale && <span className="text-xs text-slate-500">· hoje {d.workScale}</span>}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
+        <DialogFooter className="sm:justify-between">
+          <Button type="button" variant="ghost" className="text-slate-700" disabled={saving} onClick={() => save(null)}>Reconhecer pelos dias</Button>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
+            <Button type="button" onClick={() => save(scale)} disabled={saving}>{saving ? 'Salvando…' : 'Salvar escala'}</Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
     </Dialog>
   );
 }

@@ -42,6 +42,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.checkon.app.ui.AppViewModel
+import com.checkon.app.ui.BOTTOM_TABS
+import com.checkon.app.ui.BottomTabs
+import com.checkon.app.ui.ScheduleScreen
 import com.checkon.app.ui.CheckOnTheme
 import com.checkon.app.ui.DamageScreen
 import com.checkon.app.ui.DoneScreen
@@ -104,6 +107,7 @@ private val TITLES = mapOf(
     "damage" to "Relatar avaria",
     "fuel" to "Abastecimento",
     "team" to "Equipe de hoje",
+    "schedule" to "Minha escala",
 )
 
 @Composable
@@ -139,6 +143,18 @@ private fun AppNavigation(vm: AppViewModel) {
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Palette.Surface),
             )
         },
+        // Barra de baixo nas telas principais (opção B): Início, Rota, Escala e Histórico.
+        bottomBar = {
+            if (BOTTOM_TABS.any { it.first == route }) {
+                BottomTabs(route) { target ->
+                    nav.navigate(target) {
+                        popUpTo("home") { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+            }
+        },
         containerColor = Palette.Background,
     ) { padding ->
         // consumeWindowInsets: o imePadding das telas não soma de novo a barra de navegação.
@@ -159,6 +175,7 @@ private fun AppNavigation(vm: AppViewModel) {
                     )
                 }
                 composable("team") { TeamScreen(vm) }
+                composable("schedule") { ScheduleScreen(vm) }
                 composable("damage") {
                     val context = androidx.compose.ui.platform.LocalContext.current
                     DamageScreen(vm, onDone = {

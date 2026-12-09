@@ -108,6 +108,30 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const EC141_START = '2026-12-16';
 export const EC141_40H = '2027-12-16';
 
+/**
+ * Escalas de trabalho que o gestor pode escolher. [daily]: jornada padrão em horas (já sem o intervalo), usada no
+ * dia sem horário informado. [until]: último dia em que a escala é permitida (fim da 6x1 com a EC 141/2026).
+ * [agreement]: precisa de acordo ou convenção coletiva.
+ */
+export const WORK_SCALES = [
+  { code: '5X2', label: '5x2 — 5 dias de trabalho e 2 de folga', daily: 8, until: null, agreement: false, note: 'Escala padrão: duas folgas por semana, como pede a EC 141/2026.' },
+  { code: '4X3', label: '4x3 — 4 dias de trabalho e 3 de folga', daily: 10, until: null, agreement: true, note: 'Jornada de 10 h por dia com compensação de horas: precisa de acordo de compensação.' },
+  { code: '4X2', label: '4x2 — 4 dias de trabalho e 2 de folga', daily: 8, until: null, agreement: false, note: 'Folgas rotativas; média acima de duas folgas por semana.' },
+  { code: '12X36', label: '12x36 — 12 h de trabalho e 36 h de descanso', daily: 11, until: null, agreement: true, note: 'CLT, art. 59-A: precisa de acordo ou convenção coletiva. 11 h de trabalho (12 h com 1 h de intervalo).' },
+  { code: '1X1', label: '1x1 — um dia de trabalho e um de folga (turno de 12 h)', daily: 11, until: null, agreement: true, note: 'Na prática é a 12x36: precisa de acordo ou convenção coletiva.' },
+  { code: '6X1', label: '6x1 — 6 dias de trabalho e 1 de folga', daily: 7.33, until: '2026-12-15', agreement: false, note: 'Permitida até 15/12/2026. A EC 141/2026 exige duas folgas por semana.' },
+  { code: '5X1', label: '5x1 — 5 dias de trabalho e 1 de folga', daily: 7.33, until: '2026-12-15', agreement: false, note: 'Menos de duas folgas por semana em média: permitida até 15/12/2026.' },
+  { code: '6X2', label: '6x2 — 6 dias de trabalho e 2 de folga', daily: 7.33, until: '2026-12-15', agreement: false, note: 'Média abaixo de duas folgas por semana: permitida até 15/12/2026.' },
+] as const;
+
+export type WorkScaleCode = (typeof WORK_SCALES)[number]['code'];
+export const scaleOf = (code?: string | null) => WORK_SCALES.find((s) => s.code === code) ?? null;
+
+/** Limite de horas do mês: o limite de cada semana dividido pelos dias, somado dia a dia. */
+export function monthLimit(days: string[]): number {
+  return Math.round(days.reduce((sum, day) => sum + weeklyLimit(day) / 7, 0) * 10) / 10;
+}
+
 /** Limite de horas na semana que começa em [day]. */
 export function weeklyLimit(day: string): number {
   if (day >= EC141_40H) return 40;

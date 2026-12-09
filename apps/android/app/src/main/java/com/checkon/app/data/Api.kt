@@ -81,6 +81,9 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         parse(MyInspectionDetail.serializer(), authorized { it.url("$baseUrl/mobile/my-inspections/$id").get() })
 
     /** Equipe do dia (supervisor, gestor e administrador). */
+    suspend fun myWeek(start: String?): WeekSchedule =
+        parse(WeekSchedule.serializer(), authorized { it.url("$baseUrl/mobile/my-week" + (start?.let { s -> "?start=$s" } ?: "")).get() })
+
     suspend fun team(): TeamDay = parse(TeamDay.serializer(), authorized { it.url("$baseUrl/mobile/team").get() })
 
     /** Destinos recentes e inspeções de hoje do motorista (para retomar a rota em outro celular). */

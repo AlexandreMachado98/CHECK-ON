@@ -65,3 +65,14 @@ describe('Escala conforme a lei', () => {
     expect(codes(checkSchedule(nov, '2026-11-01', '2026-11-30'))).toContain('SEM_DOMINGO:ALERTA');
   });
 });
+
+describe('escalas de trabalho', () => {
+  it('limite do mês segue o limite da semana em cada dia', async () => {
+    const { monthLimit, scaleOf } = await import('./labor-rules');
+    const nov = Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`);
+    expect(monthLimit(nov)).toBeCloseTo((44 / 7) * 30, 1);
+    expect(scaleOf('12X36')?.agreement).toBe(true);
+    expect(scaleOf('6X1')?.until).toBe('2026-12-15');
+    expect(scaleOf('9X9')).toBeNull();
+  });
+});

@@ -1,0 +1,175 @@
+package com.checkon.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.checkon.app.data.WeekDay
+import com.checkon.app.data.WeekSchedule
+import java.time.LocalDate
+
+private val WEEKDAYS = listOf("SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM")
+
+/** Minutos do dia de "HH:MM". */
+private fun minutes(t: String?): Int? = t?.takeIf { it.length >= 5 }?.let { it.substring(0, 2).toIntOrNull()?.times(60)?.plus(it.substring(3, 5).toIntOrNull() ?: 0) }
+
+/**
+ * Minha semana (opção B): os sete dias com o turno numa linha do tempo (00h–24h), as folgas e as horas da semana
+ * em relação ao limite da lei. Setas trocam de semana.
+ */
+@Composable
+fun ScheduleScreen(vm: AppViewModel) {
+    var start by remember { mutableStateOf<String?>(null) }
+    var week by remember { mutableStateOf(vm.repository.lastWeek) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(start) {
+        loading = true
+        error = null
+        try {
+            week = vm.repository.myWeek(start)
+        } catch (e: Exception) {
+            error = e.message ?: "Não foi possível carregar a escala. Confira a internet."
+        } finally {
+            loading = false
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Minha semana", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Palette.Text)
+                week?.let { Muted(rangeText(it)) }
+            }
+            IconButton(onClick = { week?.let { start = LocalDate.parse(it.from).minusDays(7).toString() } }, enabled = week != null && !loading) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Semana anterior", tint = Palette.Text)
+            }
+            IconButton(onClick = { week?.let { start = LocalDate.parse(it.from).plusDays(7).toString() } }, enabled = week != null && !loading) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Próxima semana", tint = Palette.Text)
+            }
+        }
+
+        error?.let { Banner("Escala indisponível", it, Tone.Warning) }
+        if (week == null && loading) Muted("Carregando a escala…")
+
+        week?.let { w ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                w.days.forEachIndexed { i, d ->
+                    val today = d.day == w.today
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .height(62.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (today) Palette.Primary else Palette.Surface)
+                            .border(1.dp, if (today) Palette.Primary else Palette.Border, RoundedCornerShape(16.dp)),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        val fg = if (today) Palette.contentOn(Palette.Primary) else if (d.working) Palette.Text else Palette.Muted
+                        Text(WEEKDAYS.getOrElse(i) { "" }, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = fg)
+                        Text(d.day.takeLast(2).trimStart('0'), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = fg)
+                    }
+                }
+            }
+
+            AppCard {
+                w.days.forEachIndexed { i, d -> DayLine(WEEKDAYS.getOrElse(i) { "" } + " " + d.day.takeLast(2).trimStart('0'), d, d.day == w.today) }
+                Row(Modifier.fillMaxWidth().padding(start = 62.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf("00h", "06h", "12h", "18h", "24h").forEach { Text(it, fontSize = 10.sp, color = Palette.Muted) }
+                }
+            }
+
+            AppCard {
+                Text("Horas na semana", fontSize = 13.sp, color = Palette.Muted)
+                val over = w.hours > w.limit
+                Text(
+                    "${formatHours(w.hours)} de ${w.limit} h",
+                    fontSize = 22.sp, fontWeight = FontWeight.Bold, color = if (over) Palette.Danger else Palette.Text,
+                )
+                Muted(if (over) "Acima do limite da semana: fale com o gestor." else "Dias de folga: ${w.days.count { !it.working }}")
+            }
+
+            w.days.firstOrNull { it.day == w.today }?.notes?.takeIf { it.isNotBlank() }?.let { Banner("Recado da escala de hoje", it, Tone.Info) }
+        }
+    }
+}
+
+private fun rangeText(w: WeekSchedule): String {
+    val from = LocalDate.parse(w.from)
+    val to = LocalDate.parse(w.to)
+    return "%02d/%02d a %02d/%02d".format(from.dayOfMonth, from.monthValue, to.dayOfMonth, to.monthValue)
+}
+
+private fun formatHours(h: Double): String = if (h % 1.0 == 0.0) "${h.toInt()} h" else "${"%.1f".format(h).replace('.', ',')} h"
+
+@Composable
+private fun DayLine(label: String, d: WeekDay, today: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(46.dp)) {
+        Text(label, fontSize = 13.sp, fontWeight = if (today) FontWeight.Bold else FontWeight.SemiBold, color = if (today) Palette.PrimaryDark else Palette.Text, modifier = Modifier.width(62.dp))
+        BoxWithConstraints(Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape(9.dp)).background(Palette.Background)) {
+            val s = minutes(d.shiftStart)
+            val e = minutes(d.shiftEnd)
+            when {
+                !d.working -> Box(Modifier.fillMaxSize().background(Palette.Border), contentAlignment = Alignment.CenterStart) {
+                    Text("Folga", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Palette.Muted, modifier = Modifier.padding(start = 8.dp))
+                }
+                s == null || e == null -> Box(Modifier.fillMaxSize().background(Palette.PrimarySoft), contentAlignment = Alignment.CenterStart) {
+                    Text(d.vehicleLabel ?: "Escalado", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Palette.PrimaryDark, modifier = Modifier.padding(start = 8.dp))
+                }
+                else -> {
+                    // Turno que vira a meia-noite: desenha até o fim do dia.
+                    val end = if (e <= s) 24 * 60 else e
+                    val left = maxWidth * (s / 1440f)
+                    val width = maxWidth * ((end - s) / 1440f)
+                    Box(
+                        Modifier.offset(x = left).width(width).fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(if (today) Palette.Primary else Palette.PrimarySoft),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            "${d.shiftStart}–${d.shiftEnd}",
+                            fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                            color = if (today) Palette.contentOn(Palette.Primary) else Palette.PrimaryDark,
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

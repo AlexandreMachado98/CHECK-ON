@@ -112,6 +112,17 @@ class Repository(
     suspend fun declareExtraShift(authorizerId: String, reason: String, workFrontId: String?, note: String?): ExtraShiftResult =
         api.extraShift(ExtraShiftPayload(authorizerId, reason, workFrontId, note?.trim()?.takeIf { it.isNotEmpty() }))
 
+    /** Minha semana: busca na API e guarda a última no celular (para ver sem internet). */
+    suspend fun myWeek(start: String?): WeekSchedule {
+        val week = api.myWeek(start)
+        lastWeek = week
+        return week
+    }
+
+    /** Última semana vista nesta sessão do app. */
+    @Volatile var lastWeek: WeekSchedule? = null
+        private set
+
     /** Supervisor, gestor e administrador veem a equipe do dia no app. */
     fun canSeeTeam(): Boolean = sessions.current()?.user?.role in setOf("SUPERVISOR", "GESTOR", "ADMIN_EMPRESA")
 
