@@ -1,11 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
+import { Repeat, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
 import api from '@/lib/api';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage } from '@/lib/types';
-import { notify } from '@/components/feedback';
+import { confirmAction, notify } from '@/components/feedback';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -49,6 +49,46 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
   // Um dia de um motorista, editado direto na grade.
   const [cellEdit, setCellEdit] = useState<CellEdit | null>(null);
   const [covering, setCovering] = useState(false);
+  const [continuing, setContinuing] = useState(false);
+  const legal = useLegalRisk();
+
+  /** Segue o ciclo de cada motorista do mês anterior (5x1, 1x1, semana...) nos dias ainda vazios deste mês. */
+  async function continuePrevious() {
+    const prev = monthTitle(shiftMonth(month, -1)).toLowerCase();
+    const ok = await confirmAction({
+      title: 'Continuar a escala do mês anterior',
+      message: `Cada motorista segue o ciclo que tinha em ${prev}, sem quebrar a contagem (ex.: o 5x1 continua de onde parou). Só os dias vazios de ${monthTitle(month).toLowerCase()} são preenchidos; o que já está na escala não muda. Quem ficaria fora da lei fica de fora, para ajustar à mão.`,
+      confirmLabel: 'Continuar',
+    });
+    if (!ok) return;
+    setContinuing(true);
+    try {
+      type Result = { drivers: number; days: number; blocked: { id: string; name: string; issues: LegalIssue[] }[]; rules: LegalRule[] };
+      const r = (await api.post<Result>('/assignments/continue', { month })).data;
+      let days = r.days;
+      let drivers = r.drivers;
+      let left = r.blocked;
+      if (left.length) {
+        // Quem sairia da lei: mostra os riscos e as leis; continua só se o gestor assumir, com justificativa.
+        const names = left.map((b) => b.name).join(', ');
+        const issues = left.flatMap((b) => b.issues.map((i) => ({ ...i, message: `${b.name} — ${i.message}` })));
+        const note = await legal.ask({ code: 'LEGAL_RISK', message: 'Continuar o ciclo do mês anterior deixa estes motoristas fora da lei.', issues, rules: r.rules }, names);
+        if (note) {
+          const again = (await api.post<Result>('/assignments/continue', { month, driverIds: left.map((b) => b.id), acceptRisk: true, riskNote: note })).data;
+          days += again.days;
+          drivers += again.drivers;
+          left = again.blocked;
+        }
+      }
+      if (!days && !left.length) notify(`Nada a continuar: ninguém tinha escala em ${prev} ou os dias já estão preenchidos.`);
+      else notify(`${days} ${days === 1 ? 'dia preenchido' : 'dias preenchidos'} para ${drivers} ${drivers === 1 ? 'motorista' : 'motoristas'}.${left.length ? ` Ficaram de fora: ${left.map((b) => b.name).join(', ')}.` : ''}`, left.length ? 'info' : 'success');
+      void load();
+    } catch (err) {
+      notify(apiErrorMessage(err, 'Não foi possível continuar a escala.'));
+    } finally {
+      setContinuing(false);
+    }
+  }
   // Escolha da escala (5X2, 12X36...) dos motoristas de um bloco da grade.
   const [scaleEdit, setScaleEdit] = useState<{ drivers: { id: string; name: string; workScale?: string | null }[]; current: string } | null>(null);
   const [openIssues, setOpenIssues] = useState<string | null>(null);
@@ -84,6 +124,9 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         <p className="text-xs text-slate-500">Clique num dia para definir o turno, o veículo e o destino (ou folga). Clique no nome para definir o mês inteiro.</p>
         <Button variant="outline" size="sm" onClick={() => window.open(`/imprimir/escala?month=${month}`, '_blank')}>
           <Printer className="mr-2 h-4 w-4" aria-hidden="true" />Imprimir
+        </Button>
+        <Button variant="outline" size="sm" onClick={continuePrevious} disabled={!data || continuing}>
+          <Repeat className="mr-2 h-4 w-4" aria-hidden="true" />{continuing ? 'Continuando…' : 'Continuar do mês anterior'}
         </Button>
         <Button size="sm" onClick={() => setCovering(true)} disabled={!data}>
           <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Cobrir falta / adicionar
@@ -171,6 +214,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
       {editing && data && (
         <BulkDialog driver={editing} month={month} days={data.days} options={data} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />
       )}
+      {legal.dialog}
       {scaleEdit && data && (
         <ScaleDialog edit={scaleEdit} scales={data.scales} month={month} onClose={() => setScaleEdit(null)} onSaved={() => { setScaleEdit(null); void load(); }} />
       )}

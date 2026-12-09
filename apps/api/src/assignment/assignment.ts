@@ -82,6 +82,63 @@ export class AssignmentCandidatesQuery {
   end?: string;
 }
 
+export class ContinueMonthDto {
+  @Matches(MONTH_PATTERN, { message: 'Mês inválido. Use AAAA-MM.' })
+  month: string;
+
+  /** Só estes motoristas (ex.: os que ficaram de fora, para continuar assumindo o risco). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(300)
+  @IsUUID('all', { each: true, message: 'Colaborador inválido.' })
+  driverIds?: string[];
+
+  /** Continuar mesmo fora da lei: quem pede assume o risco, com a justificativa em [riskNote]. */
+  @IsOptional()
+  @IsBoolean()
+  acceptRisk?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  riskNote?: string | null;
+}
+
+/** Ciclo de cada escala em dias (5X1 = 5 de trabalho + 1 de folga = 6). 5X2, 4X3 e 6X1 seguem a semana. */
+export const SCALE_PERIOD: Record<string, number> = { '5X2': 7, '4X3': 7, '6X1': 7, '4X2': 6, '5X1': 6, '6X2': 8, '12X36': 2, '1X1': 2 };
+
+type PatternDay = { start: string | null; end: string | null; vehicleId: string | null; workFrontId: string | null; destinationName: string | null } | null;
+const sameDay = (a: PatternDay, b: PatternDay) => (!a && !b) || (!!a && !!b && a.start === b.start && a.end === b.end);
+
+/**
+ * Menor ciclo (2 a 14 dias) que repete o mês anterior: cada dia igual ao de [p] dias antes (trabalho ou folga, e o
+ * mesmo turno). Conferido nas últimas quatro semanas; sem ciclo claro, devolve null.
+ */
+export function detectPeriod(days: string[], byDay: Map<string, PatternDay>): number | null {
+  const tail = days.slice(-28);
+  if (!tail.some((d) => byDay.get(d))) return null;
+  for (let p = 2; p <= 14; p++) {
+    let checked = 0;
+    let ok = true;
+    for (let i = p; i < tail.length; i++) {
+      checked++;
+      if (!sameDay(byDay.get(tail[i]) ?? null, byDay.get(tail[i - p]) ?? null)) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok && checked >= p) return p;
+  }
+  return null;
+}
+
+/** Dia do mês anterior que o dia [day] repete, seguindo o ciclo de [period] dias a partir do último dia [last]. */
+export function sourceDay(day: string, last: string, period: number): string {
+  const diff = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${last}T00:00:00Z`)) / DAY_MS);
+  const back = Math.ceil(diff / period) * period;
+  return new Date(Date.parse(`${day}T00:00:00Z`) - back * DAY_MS).toISOString().slice(0, 10);
+}
+
 export class WorkScaleDto {
   @IsArray()
   @ArrayMinSize(1, { message: 'Escolha pelo menos um colaborador.' })
@@ -647,6 +704,68 @@ export class AssignmentService {
     };
   }
 
+  /**
+   * Continua a escala do mês anterior: para cada motorista com escala no mês anterior, repete o ciclo dele (5x1,
+   * 1x1, semana...) sem quebrar a contagem, só nos dias ainda vazios. Quem ficaria fora da lei fica de fora.
+   */
+  async continueMonth(dto: ContinueMonthDto, userId: string) {
+    const tenantId = this.requireTenant();
+    const note = clean(dto.riskNote, 500);
+    if (dto.acceptRisk && (!note || note.length < 10)) throw new BadRequestException('Para continuar fora da lei, escreva a justificativa (pelo menos 10 letras).');
+    const only = dto.driverIds?.length ? new Set(dto.driverIds) : null;
+    const days = monthDays(dto.month);
+    const [y, m] = dto.month.split('-').map(Number);
+    const prevMonth = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+    const prevDays = monthDays(prevMonth);
+    const last = prevDays[prevDays.length - 1];
+    const [prevRows, current, people] = await Promise.all([
+      this.prisma.assignment.findMany({
+        where: { day: { gte: dayDate(prevDays[0]), lte: dayDate(last) }, driver: { isActive: true } },
+        select: { driverId: true, day: true, shiftStart: true, shiftEnd: true, vehicleId: true, workFrontId: true, destinationName: true },
+      }),
+      this.prisma.assignment.findMany({ where: { day: { gte: dayDate(days[0]), lte: dayDate(days[days.length - 1]) } }, select: { driverId: true, day: true } }),
+      this.prisma.employee.findMany({ where: { isActive: true }, select: { id: true, name: true, workScale: true } }),
+    ]);
+    const byDriver = new Map<string, Map<string, PatternDay>>();
+    for (const r of prevRows) {
+      const map = byDriver.get(r.driverId) ?? new Map<string, PatternDay>();
+      map.set(r.day.toISOString().slice(0, 10), { start: r.shiftStart, end: r.shiftEnd, vehicleId: r.vehicleId, workFrontId: r.workFrontId, destinationName: r.destinationName });
+      byDriver.set(r.driverId, map);
+    }
+    const taken = new Set(current.map((r) => `${r.driverId}|${r.day.toISOString().slice(0, 10)}`));
+    const person = new Map(people.map((p) => [p.id, p]));
+    const actor = await this.actorName(userId);
+    let filled = 0;
+    const done: string[] = [];
+    const blocked: { id: string; name: string; issues: Issue[] }[] = [];
+    for (const [driverId, pattern] of byDriver) {
+      const who = person.get(driverId);
+      if (!who || (only && !only.has(driverId))) continue;
+      const period = detectPeriod(prevDays, pattern) ?? SCALE_PERIOD[who.workScale ?? ''] ?? 7;
+      const target = days
+        .filter((d) => !taken.has(`${driverId}|${d}`))
+        .map((d) => ({ day: d, from: pattern.get(sourceDay(d, last, period)) ?? null }))
+        .filter((t): t is { day: string; from: NonNullable<PatternDay> } => !!t.from);
+      if (!target.length) continue;
+      const { errors } = newIssues(
+        await this.scheduleOf(driverId, shiftDay(days[0], -7), days[days.length - 1]),
+        new Map(target.map((t) => [t.day, { day: t.day, start: t.from.start, end: t.from.end }])),
+      );
+      if (errors.length && !dto.acceptRisk) {
+        blocked.push({ id: driverId, name: who.name, issues: errors });
+        continue;
+      }
+      const risk = errors.length ? { riskAcceptedBy: actor, riskAcceptedAt: new Date(), riskNote: note } : {};
+      await this.prisma.assignment.createMany({
+        data: target.map((t) => ({ tenantId, driverId, day: dayDate(t.day), shiftStart: t.from.start, shiftEnd: t.from.end, vehicleId: t.from.vehicleId, workFrontId: t.from.workFrontId, destinationName: t.from.destinationName, updatedByName: actor, ...risk })),
+        skipDuplicates: true,
+      });
+      filled += target.length;
+      done.push(who.name);
+    }
+    return { month: dto.month, from: prevMonth, drivers: done.length, days: filled, blocked, rules: rulesFor(blocked.flatMap((b) => b.issues)) };
+  }
+
   /** Escala de trabalho de um ou mais colaboradores (5X2, 12X36...); vazio volta para "reconhecida pelo mês". */
   async setScale(dto: WorkScaleDto) {
     const scale = dto.scale ? dto.scale.toUpperCase() : null;
@@ -715,6 +834,11 @@ export class AssignmentController {
   @Get('candidates')
   candidates(@Query() query: AssignmentCandidatesQuery) {
     return this.service.candidates(query.day, query.start, query.end);
+  }
+
+  @Post('continue')
+  continueMonth(@Body() dto: ContinueMonthDto, @Req() req: Request) {
+    return this.service.continueMonth(dto, userIdOf(req));
   }
 
   @Put('scale')
