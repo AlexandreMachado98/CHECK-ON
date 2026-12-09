@@ -28,8 +28,8 @@ const config: Config = {
       colors: {
         ...themed,
         white: 'rgb(var(--c-white) / <alpha-value>)',
-        // Menu lateral: sempre escuro (não inverte no modo claro).
-        rail: { 50: '#EEF3F0', 950: '#0B0F0E', 900: '#141A18', 800: '#1E2723', 700: '#2C3732', 400: '#9AA8A1', 300: '#C9D3CE' },
+        // Menu lateral: sempre preto (não inverte no modo claro).
+        rail: { 50: '#FAFAFA', 950: '#000000', 900: '#0A0A0A', 800: '#1F1F1F', 700: '#2E2E2E', 400: '#A3A3A3', 300: '#D4D4D4' },
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',

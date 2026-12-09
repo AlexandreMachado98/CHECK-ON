@@ -88,16 +88,19 @@ val LightColors = CheckOnColors(
     isDark = false,
 )
 
-/** Tema escuro (opção B): verde-grafite com destaque verde-menta; botões em menta com texto escuro. */
+/**
+ * Tema escuro em preto e branco (tela OLED): fundo preto puro, cinzas neutros e botões brancos com texto preto.
+ * Vermelho, âmbar e azul continuam só para alerta, atenção e informação.
+ */
 val DarkColors = CheckOnColors(
-    primary = Color(0xFF3DDC97),
-    primaryDark = Color(0xFF7BEBB9),
-    primarySoft = Color(0xFF10261C),
-    text = Color(0xFFEEF3F0),
-    muted = Color(0xFF9AA8A1),
-    border = Color(0xFF26302C),
-    background = Color(0xFF0B0F0E),
-    surface = Color(0xFF141A18),
+    primary = Color(0xFFF5F5F5),
+    primaryDark = Color(0xFFFFFFFF),
+    primarySoft = Color(0xFF1F1F1F),
+    text = Color(0xFFF5F5F5),
+    muted = Color(0xFFA3A3A3),
+    border = Color(0xFF262626),
+    background = Color(0xFF000000),
+    surface = Color(0xFF0E0E0E),
     danger = Color(0xFFFF8A7E),
     dangerSoft = Color(0xFF2E1714),
     warning = Color(0xFFF5B544),

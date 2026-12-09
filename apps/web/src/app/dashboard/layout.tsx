@@ -219,7 +219,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       {/* Brand */}
       <div className="h-16 flex items-center justify-between px-6 border-b border-rail-800 bg-rail-950/50 shrink-0">
         <div className="flex items-center">
-          <div className="h-8 w-8 rounded-lg bg-[#3DDC97] flex items-center justify-center mr-3">
+          <div className="h-8 w-8 rounded-lg bg-rail-50 flex items-center justify-center mr-3">
             <ClipboardCheck className="h-5 w-5 text-rail-950" />
           </div>
           <span className="font-bold text-lg tracking-tight text-rail-50">CHECK-ON</span>
@@ -252,13 +252,13 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                     prefetch
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => setMobileMenuOpen(false)}
-                    className={`flex h-11 w-full items-center rounded-md px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3DDC97] focus-visible:ring-offset-2 focus-visible:ring-offset-rail-950 ${
+                    className={`flex h-11 w-full items-center rounded-md px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rail-300 focus-visible:ring-offset-2 focus-visible:ring-offset-rail-950 ${
                       isActive
-                        ? 'bg-[#3DDC97]/15 text-[#3DDC97] hover:bg-[#3DDC97]/25 hover:text-[#7BEBB9]'
+                        ? 'bg-[#ffffff]/10 text-rail-50 hover:bg-[#ffffff]/15'
                         : 'text-rail-400 hover:bg-rail-900 hover:text-rail-50'
                     }`}
                   >
-                    <Icon aria-hidden="true" className={`mr-3 h-4 w-4 shrink-0 ${isActive ? 'text-[#3DDC97]' : 'text-rail-400'}`} />
+                    <Icon aria-hidden="true" className={`mr-3 h-4 w-4 shrink-0 ${isActive ? 'text-rail-50' : 'text-rail-400'}`} />
                     <span className="truncate">{link.name}</span>
                     {link.path === '/dashboard/escala' && extraPending > 0 && (
                       <span className="ml-auto rounded-full bg-[#F5B544] px-2 py-0.5 text-[11px] font-bold text-rail-950" title="Avisos de trabalho fora da escala para confirmar">{extraPending}</span>
