@@ -223,6 +223,25 @@ export class WorkScaleDto {
   scale?: string | null;
 }
 
+/** Frente de trabalho de um ou mais colaboradores nos dias de escala de um mês (a partir de um dia, se quiser). */
+export class WorkFrontMonthDto {
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Escolha pelo menos um colaborador.' })
+  @ArrayMaxSize(300)
+  @IsUUID('all', { each: true, message: 'Colaborador inválido.' })
+  driverIds: string[];
+
+  @Matches(MONTH_PATTERN, { message: 'Mês inválido. Use AAAA-MM.' })
+  month: string;
+
+  @IsUUID('all', { message: 'Frente de trabalho inválida.' })
+  workFrontId: string;
+
+  @IsOptional()
+  @Matches(DAY_PATTERN, { message: DAY_MESSAGE })
+  from?: string;
+}
+
 export class AssignmentMonthQuery {
   @Matches(MONTH_PATTERN, { message: 'Mês inválido. Use AAAA-MM.' })
   month: string;
@@ -901,6 +920,28 @@ export class AssignmentService {
     return { updated: found.length, scale };
   }
 
+  /**
+   * Muda a frente de trabalho dos colaboradores nos dias de escala do mês (a partir de `from`, se vier). Onde o veículo
+   * do dia é de outro contrato, ele sai da escala daquele dia (a frente nova manda); os horários não mudam.
+   */
+  async setFront(dto: WorkFrontMonthDto, userId: string) {
+    const days = monthDays(dto.month);
+    const from = dto.from && dto.from > days[0] ? dto.from : days[0];
+    const last = days[days.length - 1];
+    if (from > last) throw new BadRequestException('O dia de início precisa estar no mês.');
+    const front = await this.prisma.workFront.findFirst({ where: { id: dto.workFrontId, isActive: true }, select: { id: true, name: true, unitId: true } });
+    if (!front) throw new NotFoundException('Frente de trabalho não encontrada.');
+    const found = await this.prisma.employee.findMany({ where: { id: { in: dto.driverIds } }, select: { id: true } });
+    if (found.length !== dto.driverIds.length) throw new NotFoundException('Colaborador não encontrado.');
+    const where = { driverId: { in: dto.driverIds }, day: { gte: dayDate(from), lte: dayDate(last) } };
+    const actor = await this.actorName(userId);
+    const [moved, updated] = await this.prisma.$transaction([
+      this.prisma.assignment.updateMany({ where: { ...where, vehicle: { fleet: { unitId: { not: front.unitId } } } }, data: { vehicleId: null } }),
+      this.prisma.assignment.updateMany({ where, data: { workFrontId: front.id, updatedByName: actor } }),
+    ]);
+    return { front: front.name, days: updated.count, vehiclesCleared: moved.count };
+  }
+
   /** Leis e observações da escala (tela e impressão). */
   rules() {
     return { rules: Object.entries(RULES).map(([code, rule]) => ({ code, ...rule })), notes: PRINT_NOTES };
@@ -974,6 +1015,11 @@ export class AssignmentController {
   @Put('scale')
   setScale(@Body() dto: WorkScaleDto) {
     return this.service.setScale(dto);
+  }
+
+  @Put('front')
+  setFront(@Body() dto: WorkFrontMonthDto, @Req() req: Request) {
+    return this.service.setFront(dto, userIdOf(req));
   }
 
   @Get('month')

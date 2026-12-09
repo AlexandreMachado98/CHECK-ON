@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScheduleSheet, type WorkScale } from './sheet';
+import { FrontDialog } from './front';
 import { CoverDialog, ExtraShiftsPanel } from './extra-shifts';
 import { ReliefDialog } from './relief';
 import { AutoDialog } from './auto';
@@ -95,6 +96,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
   }
   // Escolha da escala (5X2, 12X36...) dos motoristas de um bloco da grade.
   const [scaleEdit, setScaleEdit] = useState<{ drivers: { id: string; name: string; workScale?: string | null }[]; current: string } | null>(null);
+  const [routeEdit, setRouteEdit] = useState<{ drivers: { id: string; name: string; scheduled: boolean }[]; route: string } | null>(null);
   const [openIssues, setOpenIssues] = useState<string | null>(null);
   const [showLaws, setShowLaws] = useState(false);
   const [laws, setLaws] = useState<{ rules: LegalRule[]; notes: { title: string; text: string }[] } | null>(null);
@@ -164,6 +166,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
                 company={company}
                 showEmpty
                 onDriver={(row) => setEditing(row.driver)}
+                onRoute={(rows, route) => setRouteEdit({ drivers: rows.filter((r) => !r.driver.isRelief).map((r) => ({ ...r.driver, scheduled: Object.keys(r.days).length > 0 })), route })}
                 onScale={(rows, current) => setScaleEdit({ drivers: rows.map((r) => r.driver), current })}
                 onCell={(row, day, cell) => setCellEdit({ driver: row.driver, day, cell })}
                 driverExtra={(row) => {
@@ -236,6 +239,9 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         />
       )}
       {reliefOpen && <ReliefDialog month={month} monthLabel={monthTitle(month).toLowerCase()} onClose={() => setReliefOpen(false)} onSaved={() => { setReliefOpen(false); void load(); }} />}
+      {routeEdit && data && (
+        <FrontDialog edit={routeEdit} fronts={data.fronts} units={data.units} days={data.days} month={month} onClose={() => setRouteEdit(null)} onSaved={() => { setRouteEdit(null); void load(); }} />
+      )}
       {scaleEdit && data && (
         <ScaleDialog edit={scaleEdit} scales={data.scales} month={month} onClose={() => setScaleEdit(null)} onSaved={() => { setScaleEdit(null); void load(); }} />
       )}
