@@ -261,14 +261,18 @@ export class ExtraShiftService {
     const row = await this.pending(id);
     const day = row.day.toISOString().slice(0, 10);
     const reason = EXTRA_REASONS[row.reason as keyof typeof EXTRA_REASONS] ?? row.reason;
-    await this.assignments.save(
+    // O gestor já pôs o motorista na escala desse dia depois do aviso: confirma sem apagar o que ele montou.
+    const scheduled = await this.prisma.assignment.count({ where: { driverId: row.driverId, day: row.day } });
+    // A frente do aviso pode ter sido desativada depois: aí o dia entra sem frente, em vez de dar erro.
+    const front = dto.workFrontId !== undefined ? dto.workFrontId : row.workFrontId && (await this.prisma.workFront.count({ where: { id: row.workFrontId, isActive: true } })) ? row.workFrontId : null;
+    if (!scheduled) await this.assignments.save(
       {
         day,
         driverId: row.driverId,
         shiftStart: dto.shiftStart ?? null,
         shiftEnd: dto.shiftEnd ?? null,
         vehicleId: dto.vehicleId ?? null,
-        workFrontId: dto.workFrontId !== undefined ? dto.workFrontId : row.workFrontId,
+        workFrontId: front,
         notes: clean(`Fora da escala: ${reason.toLowerCase()}, liberado por ${row.authorizerName}.${row.note ? ` ${row.note}` : ''}`, 300),
         acceptRisk: dto.acceptRisk,
         riskNote: dto.riskNote,

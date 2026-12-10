@@ -150,6 +150,11 @@ export class ReliefService {
       byDriver.set(r.driverId, m);
     }
     const reliefDays = new Set(byDriver.get(relief.id)?.keys() ?? []);
+    // Veículo do posto: só se ninguém estiver com ele no dia (no 1x1, o parceiro de quem folga usa o mesmo veículo).
+    const busy = new Set(
+      (await this.prisma.assignment.findMany({ where: { day: range, vehicleId: { not: null } }, select: { day: true, vehicleId: true } }))
+        .map((r) => `${r.day.toISOString().slice(0, 10)}|${r.vehicleId}`),
+    );
     const group: Covered[] = members.map((m) => ({ id: m.id, name: m.name, days: byDriver.get(m.id) ?? new Map() }));
     const plan = planRelief(days, group, reliefDays);
     const toWrite = plan.filter((d) => d.cover && d.post);
@@ -188,7 +193,7 @@ export class ReliefService {
           day: dayDate(d.day),
           shiftStart: d.post!.start,
           shiftEnd: d.post!.end,
-          vehicleId: d.post!.vehicleId,
+          vehicleId: d.post!.vehicleId && !busy.has(`${d.day}|${d.post!.vehicleId}`) ? d.post!.vehicleId : null,
           workFrontId: d.post!.workFrontId,
           destinationName: d.post!.destinationName,
           notes: `Cobre a folga de ${d.cover!.name}`,
