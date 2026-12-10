@@ -34,6 +34,7 @@ function delta(now: number, before: number, unit = '') {
 export function DayPanel() {
   const [today, setToday] = useState<Today | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
+  const [pendingTotal, setPendingTotal] = useState(0);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -50,9 +51,11 @@ export function DayPanel() {
         const list: Pending[] = [];
         if (extra.status === 'fulfilled') for (const e of extra.value.data) list.push({ key: `x${e.id}`, tone: 'warn', title: `${e.driver.name} fora da escala`, sub: `${e.reasonLabel} · liberado por ${e.authorizerName}`, action: 'Confirmar', href: '/dashboard/escala' });
         if (ncs.status === 'fulfilled') for (const nc of ncs.value.data.items) list.push({ key: `n${nc.id}`, tone: nc.severity === 'CRITICAL' || nc.severity === 'HIGH' ? 'bad' : 'warn', title: `${nc.vehicle?.plate ?? 'Veículo'}: ${NC_TEXT(nc)}`, sub: nc.severity === 'CRITICAL' ? 'NC crítica · veículo bloqueado' : 'NC aberta', action: 'Tratar', href: '/dashboard/ncs' });
-        if (exp.status === 'fulfilled') for (const it of exp.value.data.items.slice(0, 3)) list.push({ key: `v${it.kind}${it.subject.name}`, tone: it.daysLeft < 0 ? 'bad' : 'warn', title: `${it.label} · ${it.subject.name}`, sub: it.daysLeft < 0 ? `venceu há ${-it.daysLeft} dias` : it.daysLeft === 0 ? 'vence hoje' : `vence em ${it.daysLeft} dias`, action: 'Ver', href: '/dashboard/vencimentos' });
+        if (exp.status === 'fulfilled') for (const it of exp.value.data.items.slice(0, 3)) list.push({ key: `v${it.kind}${it.label}${it.subject.name}`, tone: it.daysLeft < 0 ? 'bad' : 'warn', title: `${it.label} · ${it.subject.name}`, sub: it.daysLeft < 0 ? `venceu há ${-it.daysLeft} dias` : it.daysLeft === 0 ? 'vence hoje' : `vence em ${it.daysLeft} dias`, action: 'Ver', href: '/dashboard/vencimentos' });
         if (sug.status === 'fulfilled' && sug.value.data.received > 0) list.push({ key: 'sug', tone: 'info', title: `${sug.value.data.received} ${sug.value.data.received === 1 ? 'sugestão nova' : 'sugestões novas'} de passageiros`, sub: 'Sugestões de melhoria', action: 'Responder', href: '/dashboard/suggestions' });
         setPending(list);
+        // O total conta todas as NCs abertas, não só as quatro da lista.
+        setPendingTotal(list.length + (ncs.status === 'fulfilled' ? Math.max(0, ncs.value.data.total - ncs.value.data.items.length) : 0) + (exp.status === 'fulfilled' ? Math.max(0, exp.value.data.items.length - 3) : 0));
       });
     };
     load();
@@ -71,7 +74,7 @@ export function DayPanel() {
   const ck = delta(today.checklists.done, today.checklists.yesterday);
   const rt = delta(today.inRoute.now, today.inRoute.yesterday);
   const maxBar = Math.max(1, ...today.departures);
-  const hours = today.departures.map((n, h) => ({ n, h })).filter(({ h }) => h >= 3 && h <= 22);
+  const hours = today.departures.map((n, h) => ({ n, h }));
   const updated = new Date(today.updatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
   return (
@@ -117,7 +120,7 @@ export function DayPanel() {
       <section className={card}>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-slate-900">Para resolver</h2>
-          <span className={`text-2xl font-bold tabular-nums ${pending.length ? 'text-amber-600' : 'text-emerald-600'}`}>{pending.length}</span>
+          <span className={`text-2xl font-bold tabular-nums ${pendingTotal ? 'text-amber-600' : 'text-emerald-600'}`}>{pendingTotal}</span>
         </div>
         {!pending.length ? (
           <p className="mt-4 text-sm text-slate-600">Nada pendente agora.</p>

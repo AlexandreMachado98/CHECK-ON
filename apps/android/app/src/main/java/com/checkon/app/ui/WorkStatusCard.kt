@@ -50,7 +50,9 @@ fun WorkStatusCard(vm: AppViewModel, bootstrap: Bootstrap?) {
                     Muted("Foi chamado para trabalhar (cobrir uma falta, por exemplo)? Avise o gestor antes de começar.")
                 }
             }
-            PrimaryButton("Fui chamado para trabalhar", onClick = { open = true }, enabled = status?.authorizers?.isNotEmpty() == true)
+            val canAsk = status?.authorizers?.isNotEmpty() == true
+            PrimaryButton("Fui chamado para trabalhar", onClick = { open = true }, enabled = canAsk)
+            if (!canAsk) Muted("Nenhum gestor ou supervisor ativo para liberar. Fale com o gestor por telefone.")
         }
         is WorkStatusRules.Card.Pending -> AppCard(accent = Palette.Info) {
             Text("Trabalho fora da escala avisado", fontWeight = FontWeight.Bold, color = Palette.Text)

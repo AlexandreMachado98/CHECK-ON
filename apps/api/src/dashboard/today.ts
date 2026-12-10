@@ -58,7 +58,7 @@ export class TodayService {
         where: { OR: [{ endedAt: null }, { startedAt: { gte: yStart } }, { endedAt: { gte: yStart } }] },
         select: { driverId: true, startedAt: true, endedAt: true },
       }),
-      this.prisma.vehicle.findMany({ where: { isActive: true }, select: { id: true, plate: true, prefix: true, status: true } }),
+      this.prisma.vehicle.findMany({ where: { isActive: true, fleet: { isActive: true } }, select: { id: true, plate: true, prefix: true, status: true } }),
       this.prisma.nonConformity.findMany({
         where: { status: { in: ACTIVE_NC_STATUSES }, vehicle: { isActive: true } },
         orderBy: { createdAt: 'desc' },
@@ -106,7 +106,9 @@ export class TodayService {
       day,
       updatedAt: now.toISOString(),
       hour: localHour(now, timeZone),
-      checklists: { done: checkedNow.size, expected: usesSchedule ? working.length : drivers, yesterday: checkedYesterday.size },
+      // Com escala, o esperado é quem está escalado mais quem fez checklist fora da escala (chamado para cobrir uma
+      // falta): assim o placar nunca passa de 100% (ex.: 12/10).
+      checklists: { done: checkedNow.size, expected: usesSchedule ? new Set([...working.map((a) => a.driverId), ...checkedNow]).size : Math.max(drivers, checkedNow.size), yesterday: checkedYesterday.size },
       inRoute: { now: openAt(now), yesterday: openAt(yNow) },
       notStarted: { count: usesSchedule ? notStarted.length : Math.max(0, drivers - new Set([...checkedNow, ...startedToday]).size), late, usesSchedule },
       fleet: { total: vehicles.length, released: byStatus('LIBERADO'), attention: byStatus('ATENCAO'), blocked: byStatus('BLOQUEADO'), list: attention },
