@@ -37,9 +37,11 @@ export function AutoDialog({ month, monthLabel, people, scales, onClose, onSaved
     if (!picked.length) return setError('Escolha pelo menos um motorista.');
     setBusy(true);
     setError('');
+    let saved = false;
     const body = { month, driverIds: picked, defaultScale: scale, shiftStart: start, shiftEnd: end, spread };
     try {
       const r = (await api.post<Result>('/assignments/auto', body)).data;
+      saved = true;
       let days = r.days;
       let count = r.drivers;
       let left = r.blocked;
@@ -74,6 +76,12 @@ export function AutoDialog({ month, monthLabel, people, scales, onClose, onSaved
       else notify(`Escala automática: ${days} ${days === 1 ? 'dia' : 'dias'} para ${count} ${count === 1 ? 'motorista' : 'motoristas'}${reliefDays ? ` e ${reliefDays} de folguista` : ''}.${left.length ? ` Ficaram de fora: ${left.map((b) => b.name).join(', ')}.` : ''}`, left.length ? 'info' : 'success');
       onSaved();
     } catch (err) {
+      // A primeira parte já foi gravada (ex.: falhou só o folguista): avisa e recarrega a grade.
+      if (saved) {
+        notify(`A escala foi gerada, mas parte não deu certo: ${apiErrorMessage(err, 'erro ao montar os folguistas')}`);
+        onSaved();
+        return;
+      }
       setError(apiErrorMessage(err, 'Não foi possível gerar a escala.'));
     } finally {
       setBusy(false);

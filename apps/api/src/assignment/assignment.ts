@@ -205,9 +205,11 @@ export function autoWorkDays(days: string[], scale: string, index: number, sprea
     const offs = new Set(Array.from({ length: c.off }, (_, k) => (offStart + k) % 7));
     return days.filter((d) => !offs.has((new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7));
   }
+  // Contado a partir de uma data fixa: o ciclo continua de um mês para o outro (o 1x1 que trabalhou no dia 31 folga
+  // no dia 1), em vez de recomeçar todo mês.
   const period = c.on + c.off;
-  const phase = index % period;
-  return days.filter((_, i) => (i + phase) % period < c.on);
+  const base = Math.round(Date.parse(`${days[0]}T00:00:00Z`) / DAY_MS);
+  return days.filter((_, i) => (base + i + index) % period < c.on);
 }
 
 export class WorkScaleDto {
@@ -528,6 +530,31 @@ export class AssignmentService {
   }
 
 
+  /**
+   * Veículos e frentes que ainda podem ir para a escala gerada (continuar, automática): só os ativos, e o veículo só
+   * se ninguém mais já estiver com ele no dia. [take] reserva o veículo no dia para os próximos motoristas.
+   */
+  async usableRefs(days: string[]) {
+    const [vehicles, fronts, used] = await Promise.all([
+      this.prisma.vehicle.findMany({ where: { isActive: true, fleet: { isActive: true } }, select: { id: true } }),
+      this.prisma.workFront.findMany({ where: { isActive: true }, select: { id: true } }),
+      this.prisma.assignment.findMany({
+        where: { day: { gte: dayDate(days[0]), lte: dayDate(days[days.length - 1]) }, vehicleId: { not: null } },
+        select: { day: true, vehicleId: true },
+      }),
+    ]);
+    const activeVehicles = new Set(vehicles.map((v) => v.id));
+    const activeFronts = new Set(fronts.map((f) => f.id));
+    const busy = new Set(used.map((u) => `${u.day.toISOString().slice(0, 10)}|${u.vehicleId}`));
+    return {
+      take(day: string, vehicleId: string | null, workFrontId: string | null) {
+        const free = !!vehicleId && activeVehicles.has(vehicleId) && !busy.has(`${day}|${vehicleId}`);
+        if (free) busy.add(`${day}|${vehicleId}`);
+        return { vehicleId: free ? vehicleId : null, workFrontId: workFrontId && activeFronts.has(workFrontId) ? workFrontId : null };
+      },
+    };
+  }
+
   /** Escala gravada do motorista entre [from] e [to] (dia -> turno), para a conferência legal. */
   private async scheduleOf(driverId: string, from: string, to: string): Promise<Map<string, ScheduleDay>> {
     const rows = await this.prisma.assignment.findMany({
@@ -817,6 +844,7 @@ export class AssignmentService {
       this.prisma.assignment.findMany({ where: { day: { gte: dayDate(days[0]), lte: dayDate(days[days.length - 1]) } }, select: { driverId: true, day: true } }),
       this.prisma.employee.findMany({ where: { isActive: true }, select: { id: true, name: true, workScale: true } }),
     ]);
+    const refs = await this.usableRefs(days);
     const byDriver = new Map<string, Map<string, PatternDay>>();
     for (const r of prevRows) {
       const map = byDriver.get(r.driverId) ?? new Map<string, PatternDay>();
@@ -848,7 +876,7 @@ export class AssignmentService {
       }
       const risk = errors.length ? { riskAcceptedBy: actor, riskAcceptedAt: new Date(), riskNote: note } : {};
       await this.prisma.assignment.createMany({
-        data: target.map((t) => ({ tenantId, driverId, day: dayDate(t.day), shiftStart: t.from.start, shiftEnd: t.from.end, vehicleId: t.from.vehicleId, workFrontId: t.from.workFrontId, destinationName: t.from.destinationName, updatedByName: actor, ...risk })),
+        data: target.map((t) => ({ tenantId, driverId, day: dayDate(t.day), shiftStart: t.from.start, shiftEnd: t.from.end, ...refs.take(t.day, t.from.vehicleId, t.from.workFrontId), destinationName: t.from.destinationName, updatedByName: actor, ...risk })),
         skipDuplicates: true,
       });
       filled += target.length;
@@ -875,6 +903,7 @@ export class AssignmentService {
       this.prisma.assignment.findMany({ where: { driverId: { in: dto.driverIds }, day: { gte: first, lte: dayDate(days[days.length - 1]) } }, select: { driverId: true, day: true } }),
     ]);
     const taken = new Set(existing.map((r) => `${r.driverId}|${r.day.toISOString().slice(0, 10)}`));
+    const refs = await this.usableRefs(days);
     const actor = await this.actorName(userId);
     const position = new Map<string, number>();
     let filled = 0;
@@ -901,7 +930,7 @@ export class AssignmentService {
       }
       const risk = errors.length ? { riskAcceptedBy: actor, riskAcceptedAt: new Date(), riskNote: note } : {};
       await this.prisma.assignment.createMany({
-        data: target.map((d) => ({ tenantId, driverId: p.id, day: dayDate(d), shiftStart: start, shiftEnd: end, vehicleId: last?.vehicleId ?? null, workFrontId: last?.workFrontId ?? null, destinationName: last?.destinationName ?? null, updatedByName: actor, ...risk })),
+        data: target.map((d) => ({ tenantId, driverId: p.id, day: dayDate(d), shiftStart: start, shiftEnd: end, ...refs.take(d, last?.vehicleId ?? null, last?.workFrontId ?? null), destinationName: last?.destinationName ?? null, updatedByName: actor, ...risk })),
         skipDuplicates: true,
       });
       filled += target.length;
@@ -914,8 +943,9 @@ export class AssignmentService {
   async setScale(dto: WorkScaleDto) {
     const scale = dto.scale ? dto.scale.toUpperCase() : null;
     if (scale && !scaleOf(scale)) throw new BadRequestException('Escala desconhecida. Escolha uma da lista.');
-    const found = await this.prisma.employee.findMany({ where: { id: { in: dto.driverIds } }, select: { id: true } });
-    if (found.length !== dto.driverIds.length) throw new NotFoundException('Colaborador não encontrado.');
+    const ids = [...new Set(dto.driverIds)];
+    const found = await this.prisma.employee.findMany({ where: { id: { in: ids } }, select: { id: true } });
+    if (found.length !== ids.length) throw new NotFoundException('Colaborador não encontrado.');
     await this.prisma.employee.updateMany({ where: { id: { in: found.map((e) => e.id) } }, data: { workScale: scale } });
     return { updated: found.length, scale };
   }
@@ -931,8 +961,9 @@ export class AssignmentService {
     if (from > last) throw new BadRequestException('O dia de início precisa estar no mês.');
     const front = await this.prisma.workFront.findFirst({ where: { id: dto.workFrontId, isActive: true }, select: { id: true, name: true, unitId: true } });
     if (!front) throw new NotFoundException('Frente de trabalho não encontrada.');
-    const found = await this.prisma.employee.findMany({ where: { id: { in: dto.driverIds } }, select: { id: true } });
-    if (found.length !== dto.driverIds.length) throw new NotFoundException('Colaborador não encontrado.');
+    const ids = [...new Set(dto.driverIds)];
+    const found = await this.prisma.employee.findMany({ where: { id: { in: ids } }, select: { id: true } });
+    if (found.length !== ids.length) throw new NotFoundException('Colaborador não encontrado.');
     const where = { driverId: { in: dto.driverIds }, day: { gte: dayDate(from), lte: dayDate(last) } };
     const actor = await this.actorName(userId);
     const [moved, updated] = await this.prisma.$transaction([

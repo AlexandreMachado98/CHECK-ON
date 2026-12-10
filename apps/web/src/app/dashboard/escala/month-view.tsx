@@ -87,11 +87,12 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
       }
       if (!days && !left.length) notify(`Nada a continuar: ninguém tinha escala em ${prev} ou os dias já estão preenchidos.`);
       else notify(`${days} ${days === 1 ? 'dia preenchido' : 'dias preenchidos'} para ${drivers} ${drivers === 1 ? 'motorista' : 'motoristas'}.${left.length ? ` Ficaram de fora: ${left.map((b) => b.name).join(', ')}.` : ''}`, left.length ? 'info' : 'success');
-      void load();
     } catch (err) {
       notify(apiErrorMessage(err, 'Não foi possível continuar a escala.'));
     } finally {
       setContinuing(false);
+      // Mesmo com erro no meio (ex.: no segundo envio), parte pode ter sido gravada: a grade sempre recarrega.
+      void load();
     }
   }
   // Escolha da escala (5X2, 12X36...) dos motoristas de um bloco da grade.
