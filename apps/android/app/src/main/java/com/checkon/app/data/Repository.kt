@@ -115,7 +115,8 @@ class Repository(
     /** Minha semana: busca na API e guarda a última no celular (para ver sem internet). */
     suspend fun myWeek(start: String?): WeekSchedule {
         val week = api.myWeek(start)
-        lastWeek = week
+        // Guarda só a semana atual: sem internet, a tela abre nela, e não numa semana que só foi consultada.
+        if (start == null) lastWeek = week
         return week
     }
 
