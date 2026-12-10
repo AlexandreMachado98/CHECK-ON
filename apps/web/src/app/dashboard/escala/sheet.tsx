@@ -152,6 +152,7 @@ export function ScheduleSheet({
   onDriver,
   driverExtra,
   onScale,
+  onRoute,
 }: {
   data: SheetData;
   company?: string | null;
@@ -164,6 +165,8 @@ export function ScheduleSheet({
   driverExtra?: (row: SheetRow) => ReactNode;
   /** Clique na coluna ESCALA de um bloco: escolher a escala dos motoristas dele. */
   onScale?: (rows: SheetRow[], current: string) => void;
+  /** Clique na coluna ROTA: escolher a frente de trabalho dos colaboradores daquela rota. */
+  onRoute?: (rows: SheetRow[], route: string) => void;
 }) {
   const { days } = data;
   const unitName = new Map((data.units ?? []).map((u) => [u.id, u.name]));
@@ -275,7 +278,14 @@ export function ScheduleSheet({
                 <tr key={l.row.driver.id} className="break-inside-avoid">
                   {routeSpan[i] > 0 && (
                     <>
-                      <td rowSpan={routeSpan[i]} className={`${s.info} rounded-sm bg-[#b91c1c] text-center font-bold text-[#ffffff]`}>{l.route}</td>
+                      <td rowSpan={routeSpan[i]} className={`${s.info} rounded-sm bg-[#b91c1c] text-center font-bold text-[#ffffff] ${onRoute && l.route !== 'FOLGUISTA' ? 'p-0' : ''}`}>
+                        {onRoute && l.route !== 'FOLGUISTA' ? (
+                          <button type="button" onClick={() => onRoute(section.items.slice(i, i + routeSpan[i]).map((x) => x.row), l.route)} title="Escolher a frente de trabalho" className="flex h-full min-h-[44px] w-full flex-col items-center justify-center gap-0.5 px-1.5 font-bold hover:bg-[#ffffff]/10">
+                            {l.route}
+                            <span className="text-[10px] font-semibold opacity-80">{l.route === '—' ? 'escolher' : 'editar'}</span>
+                          </button>
+                        ) : l.route}
+                      </td>
                       <td rowSpan={routeSpan[i]} className={`${s.info} ${dark} rounded-sm text-center font-semibold`}>{l.plate}</td>
                     </>
                   )}
