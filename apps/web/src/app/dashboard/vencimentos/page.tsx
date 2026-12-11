@@ -1,6 +1,6 @@
 'use client';
 
-import { ErrorBanner } from '@/components/page-states';
+import { ErrorBanner, ClearFilters } from '@/components/page-states';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CalendarClock, Download, IdCard, Search, ShieldAlert, Truck } from 'lucide-react';
@@ -118,6 +118,7 @@ export default function ExpirationsPage() {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
           <Input className="pl-8" aria-label="Nome, placa ou documento" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
+            <ClearFilters active={!!search.trim() || filter !== 'ALL'} onClear={() => { setSearch(''); setFilter('ALL'); }} />
       </div>
 
       {error && <ErrorBanner message={error} onRetry={() => void load()} />}
