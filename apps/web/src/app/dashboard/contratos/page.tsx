@@ -105,7 +105,7 @@ export default function FrentesPage() {
               Carregando contratos...
             </div>
           ) : units.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500">Nenhum contrato cadastrado.</div>
+            <div className="px-6 py-10 text-center text-sm text-slate-500">Nenhum contrato cadastrado.</div>
           ) : (
             <Table>
               <TableHeader className="bg-slate-50/50">

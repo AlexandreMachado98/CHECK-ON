@@ -259,7 +259,7 @@ export default function FleetsPage() {
         <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
           <CardTitle className="text-base font-semibold text-slate-700">Relação de Frotas</CardTitle>
           <div className="relative w-64 hidden sm:block">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
             <Input 
               type="text" 
               aria-label="Buscar frota" 
@@ -289,7 +289,7 @@ export default function FleetsPage() {
               </Button>
             </div>
           ) : filteredFleets.length === 0 ? (
-            <div className="py-12 px-6 text-center text-slate-500 text-sm">
+            <div className="px-6 py-10 text-center text-sm text-slate-500">
               Nenhuma frota encontrada para a busca &quot;{search}&quot;.
             </div>
           ) : (

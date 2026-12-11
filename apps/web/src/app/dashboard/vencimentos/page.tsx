@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorBanner } from '@/components/page-states';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CalendarClock, Download, IdCard, Search, ShieldAlert, Truck } from 'lucide-react';
@@ -114,19 +115,19 @@ export default function ExpirationsPage() {
           <SelectContent>{WINDOWS.map((w) => <SelectItem key={w.key} value={w.key}>{w.label}</SelectItem>)}</SelectContent>
         </Select>
         <div className="relative sm:ml-auto sm:w-72">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
           <Input className="pl-8" aria-label="Nome, placa ou documento" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>
 
-      {error && <p className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+      {error && <ErrorBanner message={error} onRetry={() => void load()} />}
 
       <Card>
         <CardContent className="p-0">
           {loading ? (
-            <p className="p-6 text-sm text-slate-500">Carregando…</p>
+            <p className="px-6 py-10 text-center text-sm text-slate-500">Carregando…</p>
           ) : !items.length ? (
-            <p className="p-6 text-sm text-slate-500">Nada vencido nem vencendo no período. Cadastre as validades no colaborador (CNH, integrações, treinamentos) e no veículo (CRLV, seguro, tacógrafo).</p>
+            <p className="px-6 py-10 text-center text-sm text-slate-500">Nada vencido nem vencendo no período. Cadastre as validades no colaborador (CNH, integrações, treinamentos) e no veículo (CRLV, seguro, tacógrafo).</p>
           ) : (
             <ul className="divide-y">
               {items.map((i) => {

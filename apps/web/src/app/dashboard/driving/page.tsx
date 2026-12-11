@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorBanner } from '@/components/page-states';
 import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { AlertTriangle, Download, MessageSquare, Phone, Search, Star, Trash2, X } from 'lucide-react';
@@ -207,12 +208,7 @@ export default function DrivingPage() {
         </Select>
       </div>
 
-      {error && (
-        <div role="alert" className="mb-4 flex flex-col gap-2 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 sm:flex-row sm:items-center sm:justify-between">
-          <p>{error}</p>
-          <Button size="sm" variant="outline" className="shrink-0 bg-white" onClick={() => { setLoading(true); void load(); }}>Tentar de novo</Button>
-        </div>
-      )}
+      {error && <ErrorBanner message={error} onRetry={() => { setLoading(true); void load(); }} />}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Card className="shadow-sm">
@@ -246,7 +242,7 @@ export default function DrivingPage() {
           <CardHeader className="border-b"><CardTitle className="text-base font-semibold text-slate-800">Motoristas</CardTitle></CardHeader>
           <CardContent className="p-0">
             {!data?.drivers.length ? (
-              <p className="p-6 text-center text-sm text-slate-500">{loading ? 'Carregando...' : 'Nenhuma avaliação no período.'}</p>
+              <p className="px-6 py-10 text-center text-sm text-slate-500">{loading ? 'Carregando...' : 'Nenhuma avaliação no período.'}</p>
             ) : (
               <Table>
                 <TableHeader>
@@ -283,7 +279,7 @@ export default function DrivingPage() {
             <CardTitle className="text-base font-semibold text-slate-800">Avaliações</CardTitle>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" aria-hidden="true" />
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
                 <Input aria-label="Buscar avaliações" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-56 pl-9 text-sm" />
               </div>
               <Button variant="outline" size="sm" disabled={loading || items.length === 0} onClick={exportCsv} title="Planilha (.csv) das avaliações desta lista">
@@ -319,7 +315,7 @@ export default function DrivingPage() {
           </CardHeader>
           <CardContent className="p-0">
             {!items.length ? (
-              <p className="p-6 text-center text-sm text-slate-500">{loading ? 'Carregando...' : search && data?.items.length ? 'Nenhuma avaliação para a busca.' : 'Nenhuma avaliação com estes filtros.'}</p>
+              <p className="px-6 py-10 text-center text-sm text-slate-500">{loading ? 'Carregando...' : search && data?.items.length ? 'Nenhuma avaliação para a busca.' : 'Nenhuma avaliação com estes filtros.'}</p>
             ) : (
               <ul className="divide-y">
                 {items.map((item) => (

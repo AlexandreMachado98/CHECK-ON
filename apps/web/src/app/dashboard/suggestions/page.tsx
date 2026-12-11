@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorBanner } from '@/components/page-states';
 import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { Download, Phone, Search, Star, Trash2 } from 'lucide-react';
@@ -256,12 +257,7 @@ export default function SuggestionsPage() {
         </Select>
       </div>
 
-      {error && (
-        <div role="alert" className="mb-4 flex flex-col gap-2 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 sm:flex-row sm:items-center sm:justify-between">
-          <p>{error}</p>
-          <Button size="sm" variant="outline" className="shrink-0 bg-white" onClick={() => { setLoading(true); void load(); }}>Tentar de novo</Button>
-        </div>
-      )}
+      {error && <ErrorBanner message={error} onRetry={() => { setLoading(true); void load(); }} />}
 
       <Card className="mb-6 shadow-sm">
         <CardContent className="grid gap-4 p-4 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8 sm:p-6">
@@ -304,7 +300,7 @@ export default function SuggestionsPage() {
 
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative w-full sm:w-72">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" aria-hidden="true" />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
           <Input aria-label="Buscar sugestões" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 bg-white pl-9 text-sm" />
         </div>
         <Button variant="outline" size="sm" disabled={loading || items.length === 0} onClick={exportCsv} title="Planilha (.csv) das sugestões desta lista">
@@ -315,7 +311,7 @@ export default function SuggestionsPage() {
       <Card className="shadow-sm">
         <CardContent className="p-0">
           {!items.length ? (
-            <p className="p-8 text-center text-sm text-slate-500">{loading ? 'Carregando...' : search && data?.items.length ? 'Nenhuma sugestão para a busca.' : tab === 'RECEBIDA' ? 'Nenhuma sugestão esperando avaliação.' : 'Nenhuma sugestão nesta situação.'}</p>
+            <p className="px-6 py-10 text-center text-sm text-slate-500">{loading ? 'Carregando...' : search && data?.items.length ? 'Nenhuma sugestão para a busca.' : tab === 'RECEBIDA' ? 'Nenhuma sugestão esperando avaliação.' : 'Nenhuma sugestão nesta situação.'}</p>
           ) : (
             <ul className="divide-y">
               {items.map((item) => (

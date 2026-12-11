@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorState } from '@/components/page-states';
 import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { Building2, CheckCircle2, History, LogIn, Plus, Power, Search, ShieldOff, Truck, Users } from 'lucide-react';
@@ -223,7 +224,7 @@ export default function TenantsPage() {
               {tenants.length} {tenants.length === 1 ? 'empresa' : 'empresas'}
             </CardTitle>
             <div className="relative w-full sm:w-72">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
               <Input
                 aria-label="Buscar por nome ou CNPJ"
                 value={search}
@@ -235,14 +236,11 @@ export default function TenantsPage() {
         </CardHeader>
         <CardContent className="p-0">
           {loading ? (
-            <div className="p-10 text-center text-sm text-slate-500">Carregando empresas...</div>
+            <div className="px-6 py-10 text-center text-sm text-slate-500">Carregando empresas...</div>
           ) : loadError ? (
-            <div className="p-10 text-center text-sm">
-              <p className="text-rose-700 mb-3">{loadError}</p>
-              <Button variant="outline" size="sm" onClick={fetchTenants}>Tentar de novo</Button>
-            </div>
+            <ErrorState message={loadError} onRetry={fetchTenants} />
           ) : filtered.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500">
+            <div className="px-6 py-10 text-center text-sm text-slate-500">
               {tenants.length === 0 ? 'Nenhuma empresa cadastrada.' : 'Nenhuma empresa encontrada nesta busca.'}
             </div>
           ) : (

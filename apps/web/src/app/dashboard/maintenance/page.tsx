@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorBanner } from '@/components/page-states';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ClipboardList, Download, Search, Wrench } from 'lucide-react';
 import api from '@/lib/api';
@@ -82,12 +83,7 @@ export default function MaintenancePage() {
         </Button>
       </div>
 
-      {error && (
-        <div role="alert" className="mb-4 flex flex-col gap-2 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 sm:flex-row sm:items-center sm:justify-between">
-          <p>{error}</p>
-          <Button size="sm" variant="outline" className="shrink-0 bg-white" onClick={() => { setLoading(true); void load(); }}>Tentar de novo</Button>
-        </div>
-      )}
+      {error && <ErrorBanner message={error} onRetry={() => { setLoading(true); void load(); }} />}
 
       {noPlans ? (
         <Card className="border-dashed shadow-sm">
@@ -128,7 +124,7 @@ export default function MaintenancePage() {
               <CardTitle className="text-base font-semibold text-slate-800">Veículos ({loading ? '—' : vehicles.length})</CardTitle>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
                   <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar veículos" className="h-9 pl-8 sm:w-64" />
                 </div>
                 <Button
@@ -153,9 +149,9 @@ export default function MaintenancePage() {
             </CardHeader>
             <CardContent className="p-0">
               {loading ? (
-                <p className="p-8 text-center text-sm text-slate-500">Carregando...</p>
+                <p className="px-6 py-10 text-center text-sm text-slate-500">Carregando...</p>
               ) : vehicles.length === 0 ? (
-                <p className="p-8 text-center text-sm text-slate-500">Nenhum veículo nesta situação.</p>
+                <p className="px-6 py-10 text-center text-sm text-slate-500">Nenhum veículo nesta situação.</p>
               ) : (
                 <Table>
                   <TableHeader>

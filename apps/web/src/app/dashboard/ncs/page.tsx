@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorState } from '@/components/page-states';
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { Pagination } from '@/components/pagination';
@@ -113,7 +114,7 @@ export default function NCsPage() {
           <CardTitle className="text-base font-semibold text-slate-700">Painel de tratativas</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-64">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
               <Input
                 type="text"
                 aria-label="Buscar placa, item, motorista"
@@ -151,10 +152,7 @@ export default function NCsPage() {
               Carregando NCs...
             </div>
           ) : loadError ? (
-            <div className="p-10 text-center text-sm">
-              <p className="text-rose-700 mb-3">{loadError}</p>
-              <Button variant="outline" size="sm" onClick={fetchNCs}>Tentar de novo</Button>
-            </div>
+            <ErrorState message={loadError} onRetry={fetchNCs} />
           ) : !hasAny ? (
             <div className="py-20 px-6 text-center flex flex-col items-center bg-slate-50/30">
               <div className="h-16 w-16 bg-white rounded-full flex items-center justify-center mb-4 border border-slate-200 shadow-sm">
@@ -166,7 +164,7 @@ export default function NCsPage() {
               </p>
             </div>
           ) : total === 0 ? (
-            <div className="py-12 px-6 text-center text-slate-500 text-sm">
+            <div className="px-6 py-10 text-center text-sm text-slate-500">
               Nenhuma não conformidade para os filtros escolhidos.
             </div>
           ) : (

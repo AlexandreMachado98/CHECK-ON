@@ -271,7 +271,7 @@ export default function RoutesPage() {
             )}
             <Field label="Buscar" className={fronts.length > 0 ? 'col-span-2 lg:col-span-3' : 'col-span-2 lg:col-span-4'}>
               <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" aria-hidden="true" />
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
                 <Input aria-label="Buscar rotas" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 pl-9 text-sm" />
               </div>
             </Field>
@@ -341,7 +341,7 @@ export default function RoutesPage() {
         ) : (
           <Card className="overflow-hidden shadow-sm">
             {totals.length === 0 ? (
-              <p className="p-10 text-center text-sm text-slate-500">{loading ? 'Carregando...' : 'Nenhuma rota neste período.'}</p>
+              <p className="px-6 py-10 text-center text-sm text-slate-500">{loading ? 'Carregando...' : 'Nenhuma rota neste período.'}</p>
             ) : (
               <div className="overflow-x-auto">
                 <Table>
