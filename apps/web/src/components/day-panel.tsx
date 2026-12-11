@@ -12,6 +12,7 @@ interface Today {
   checklists: { done: number; expected: number; yesterday: number };
   inRoute: { now: number; yesterday: number };
   notStarted: { count: number; late: number; usesSchedule: boolean };
+  submissionIssues?: { id: string; kind: string; userName: string | null; vehicleLabel: string | null; reason: string; accepted: boolean; createdAt: string }[];
   forgottenRoutes?: { id: string; startedAt: string; driver: string; plate: string; place: string }[];
   fleet: { total: number; released: number; attention: number; blocked: number; list: { id: string; plate: string; status: string; reason: string }[] };
   departures: number[];
@@ -57,6 +58,18 @@ export function DayPanel() {
           for (const r of day.value.data.forgottenRoutes ?? []) {
             const since = new Date(r.startedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
             list.push({ key: `r${r.id}`, tone: 'warn', title: `${r.driver}: rota aberta desde ${since}`, sub: `${r.plate} · ${r.place} · rota esquecida`, action: 'Encerrar', href: '/dashboard/routes' });
+          }
+          // Envio do app recusado (não entrou no sistema) ou aceito com aviso.
+          for (const i of day.value.data.submissionIssues ?? []) {
+            const what = i.kind === 'ROTA' ? 'rota' : 'checklist';
+            list.push({
+              key: `s${i.id}`,
+              tone: i.accepted ? 'warn' : 'bad',
+              title: `${i.userName ?? 'Motorista'}: ${what} ${i.accepted ? 'gravado com aviso' : 'recusado'}${i.vehicleLabel ? ` · ${i.vehicleLabel}` : ''}`,
+              sub: i.reason,
+              action: 'Ver',
+              href: i.kind === 'ROTA' ? '/dashboard/routes' : '/dashboard/executions',
+            });
           }
         }
         if (extra.status === 'fulfilled') for (const e of extra.value.data) list.push({ key: `x${e.id}`, tone: 'warn', title: `${e.driver.name} fora da escala`, sub: `${e.reasonLabel} · liberado por ${e.authorizerName}`, action: 'Confirmar', href: '/dashboard/escala' });

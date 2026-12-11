@@ -1,3 +1,5 @@
+import { issueMessage, recordSubmissionIssue } from '../common/submission-issues';
+import { plausibleMileage, raiseMileageWhere } from '../common/mileage';
 import {
   BadRequestException,
   ForbiddenException,
@@ -77,7 +79,23 @@ export class ChecklistExecutionService {
     return { photoUrl };
   }
 
+  /**
+   * Grava a inspeção. Recusa (dado inválido) fica registrada para o gestor ver no Painel do dia; antes, só aparecia na
+   * fila do celular do motorista.
+   */
   async submit(dto: SubmitChecklistDto, user: AuthenticatedUser): Promise<SubmitResult> {
+    try {
+      return await this.submitOnce(dto, user);
+    } catch (error) {
+      const tenantId = this.cls.get<string>('tenantId');
+      if (tenantId && error instanceof HttpException && error.getStatus() < 500) {
+        await recordSubmissionIssue(this.prisma, tenantId, { kind: 'CHECKLIST', clientId: dto.clientId, userId: user.id, vehicleId: dto.vehicleId, reason: issueMessage(error), accepted: false });
+      }
+      throw error;
+    }
+  }
+
+  private async submitOnce(dto: SubmitChecklistDto, user: AuthenticatedUser): Promise<SubmitResult> {
     const tenantId = this.requireTenant();
 
     const existing = await this.findByClientId(tenantId, dto.clientId);
@@ -89,19 +107,28 @@ export class ChecklistExecutionService {
     const timeErrors = validateTimestamps(startedAt, completedAt);
     if (timeErrors.length) throw new UnprocessableEntityException(timeErrors);
 
+    // Inspeção feita antes de uma mudança no portal (veículo trocado de contrato ou desativado, modelo desativado)
+    // é gravada com aviso, em vez de recusada: ela aconteceu, e o motorista não tem como refazer.
+    const warnings: string[] = [];
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const result = await this.prisma.$transaction(async (tx) => {
         const template = await tx.template.findFirst({
-          where: { id: dto.templateId, isActive: true },
+          where: { id: dto.templateId },
           include: { categories: { include: { items: true } }, units: { select: { unitId: true } } },
         });
-        if (!template) throw new NotFoundException('Template não encontrado ou inativo.');
+        if (!template) throw new NotFoundException('Template não encontrado.');
+        if (template.isActive === false) warnings.push('O modelo de checklist foi desativado depois da inspeção.');
 
-        const vehicle = await tx.vehicle.findFirst({ where: { id: dto.vehicleId, isActive: true }, include: { fleet: { select: { unitId: true } } } });
-        if (!vehicle) throw new NotFoundException('Veículo não encontrado ou inativo.');
-        // Modelo de alguns contratos só vale nos veículos deles (o motorista pode estar em vários contratos).
+        const vehicle = await tx.vehicle.findFirst({ where: { id: dto.vehicleId }, include: { fleet: { select: { unitId: true } } } });
+        if (!vehicle) throw new NotFoundException('Veículo não encontrado.');
+        if (vehicle.isActive === false) warnings.push('O veículo foi desativado depois da inspeção.');
+        // Modelo de alguns contratos só vale nos veículos deles. O app só oferece o modelo certo; se não vale mais, o
+        // veículo mudou de contrato depois da inspeção.
         if (!template.allUnits && !template.units.some((unit) => unit.unitId === vehicle.fleet.unitId)) {
-          throw new UnprocessableEntityException(['Este checklist não vale para o contrato deste veículo.']);
+          warnings.push('O veículo mudou de contrato e este checklist não vale mais para ele.');
+        }
+        if (dto.odometerKm != null && !plausibleMileage(vehicle.mileage, dto.odometerKm)) {
+          warnings.push(`Km ${dto.odometerKm} muito acima do último registro (${vehicle.mileage}): o km do veículo não foi atualizado.`);
         }
 
         const driver = await tx.employee.findFirst({ where: { id: driverId, isActive: true } });
@@ -158,14 +185,16 @@ export class ChecklistExecutionService {
             signatureUrl,
             signedName: signatureUrl ? dto.signedName?.trim() || driver.name : null,
             odometerKm: dto.odometerKm ?? null,
+            syncWarning: warnings.length ? warnings.join(' ').slice(0, 500) : null,
             syncedAt: new Date(),
           },
         });
         // O km do veículo só sobe: inspeção offline que chega atrasada (ou digitada errada para menos)
         // fica registrada, mas não baixa o km atual.
         // Condição no próprio UPDATE: duas inspeções do mesmo veículo ao mesmo tempo não se atropelam.
+        // Salto absurdo (um zero a mais): a inspeção fica com o km informado, mas o km do veículo não muda.
         if (dto.odometerKm != null && dto.odometerKm > vehicle.mileage) {
-          await tx.vehicle.updateMany({ where: { id: vehicle.id, mileage: { lt: dto.odometerKm } }, data: { mileage: dto.odometerKm } });
+          await tx.vehicle.updateMany({ where: raiseMileageWhere(vehicle.id, dto.odometerKm), data: { mileage: dto.odometerKm } });
         }
 
         let ncsOpened = 0;
@@ -258,6 +287,10 @@ export class ChecklistExecutionService {
           vehicleStatus: effectiveVehicleStatus(vehicleStatus, emStatus(vehicle.emExpiresAt, vehicle.emReleasedUntil)),
         };
       }, SUBMIT_TRANSACTION);
+      if (warnings.length) {
+        await recordSubmissionIssue(this.prisma, tenantId, { kind: 'CHECKLIST', clientId: dto.clientId, userId: user.id, vehicleId: dto.vehicleId, reason: warnings.join(' '), accepted: true });
+      }
+      return result;
     } catch (error) {
       // Dois envios simultâneos do mesmo clientId: o segundo esbarra no índice único.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {

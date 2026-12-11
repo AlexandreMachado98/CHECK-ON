@@ -50,7 +50,7 @@ export class TodayService {
     const yNow = new Date(now.getTime() - DAY_MS);
     const dayDate = new Date(`${day}T00:00:00Z`);
 
-    const [drivers, assignments, checklists, legs, vehicles, criticalNcs, forgotten] = await Promise.all([
+    const [drivers, assignments, checklists, legs, vehicles, criticalNcs, forgotten, issues] = await Promise.all([
       this.prisma.employee.count({ where: { isActive: true, OR: [{ jobTitle: 'MOTORISTA' }, { user: { role: { name: 'MOTORISTA' } } }] } }),
       this.prisma.assignment.findMany({
         where: { day: dayDate, driver: { isActive: true } },
@@ -74,6 +74,13 @@ export class TodayService {
         orderBy: { startedAt: 'asc' },
         take: 20,
         select: { id: true, startedAt: true, kind: true, originName: true, destinationName: true, driver: { select: { name: true } }, vehicle: { select: { plate: true } } },
+      }),
+      // Envios do app com problema nos últimos 3 dias (recusados ou aceitos com aviso).
+      this.prisma.submissionIssue.findMany({
+        where: { createdAt: { gte: new Date(now.getTime() - 3 * DAY_MS) } },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: { id: true, kind: true, userName: true, vehicleLabel: true, reason: true, accepted: true, createdAt: true },
       }),
     ]);
 
@@ -129,6 +136,7 @@ export class TodayService {
         plate: l.vehicle.plate,
         place: l.kind === 'IDA' ? `para ${l.destinationName ?? 'destino'}` : `de ${l.originName ?? 'partida'}`,
       })),
+      submissionIssues: issues.map((i) => ({ ...i, createdAt: i.createdAt.toISOString() })),
       departures: departuresByHour(legs.filter((l) => l.startedAt >= start).map((l) => l.startedAt), timeZone),
       schedule: usesSchedule
         ? { scheduled: working.length, started: working.filter((a) => begun(a.driverId)).length, fronts: [...fronts].map(([name, f]) => ({ name, ...f })).sort((a, b) => b.scheduled - a.scheduled) }

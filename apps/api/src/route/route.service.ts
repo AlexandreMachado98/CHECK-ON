@@ -1,3 +1,4 @@
+import { recordSubmissionIssue } from '../common/submission-issues';
 import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
@@ -5,6 +6,7 @@ import { resolveReportRange } from '../dashboard/report-period';
 import { dashboardTimeZone, startOfDayInTimeZone } from '../dashboard/time-zone';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReportQueryDto } from '../dashboard/report-period';
+import { MAX_LEG_KM, raiseMileageWhere } from '../common/mileage';
 import { ManagerEditLegDto, RouteLegDto, RouteReportQueryDto } from './route.dto';
 import { buildKmSummary, cleanPlace, kmDriven, legMaxKm, legProblem, localDay, routeLabel, type KmLeg } from './route-rules';
 
@@ -120,6 +122,7 @@ export class RouteService {
     const duplicate: SaveLegResult = { status: 'DUPLICATE', clientId: dto.clientId, legId: existing.id, kmDriven: kmDriven(existing) };
     if (existing.endKm != null || dto.endKm == null || !endedAt) return duplicate;
     if (dto.endKm < existing.startKm) throw new BadRequestException('O km de chegada não pode ser menor que o km inicial.');
+    if (dto.endKm - existing.startKm > MAX_LEG_KM) throw new BadRequestException(`Mais de ${MAX_LEG_KM.toLocaleString('pt-BR')} km num trecho: confira o km de chegada (parece um número a mais).`);
 
     const endKm = dto.endKm;
     await this.prisma.$transaction(async (tx) => {
@@ -218,6 +221,9 @@ export class RouteService {
       } catch (error) {
         if (error instanceof HttpException && error.getStatus() < 500) {
           results.push({ status: 'REJECTED', clientId: leg.clientId, message: messageOf(error) });
+          // O gestor vê no Painel do dia (antes, a recusa só aparecia no celular do motorista).
+          const tenantId = this.cls.get<string>('tenantId');
+          if (tenantId) await recordSubmissionIssue(this.prisma, tenantId, { kind: 'ROTA', clientId: leg.clientId, userId: user.id, vehicleId: leg.vehicleId, reason: messageOf(error), accepted: false });
         } else {
           this.logger.error(`Falha ao sincronizar o destino ${leg.clientId}`, error as Error);
           results.push({ status: 'RETRY', clientId: leg.clientId, message: 'Erro temporário no servidor.' });
@@ -513,9 +519,9 @@ export class RouteService {
     return found;
   }
 
-  /** O km do veículo só sobe (mesma regra da inspeção). */
+  /** O km do veículo só sobe, e só com salto plausível (mesma regra da inspeção e do abastecimento). */
   private raiseMileage(tx: Pick<PrismaService, 'vehicle'>, vehicleId: string, km: number) {
-    return tx.vehicle.updateMany({ where: { id: vehicleId, mileage: { lt: km } }, data: { mileage: km } });
+    return tx.vehicle.updateMany({ where: raiseMileageWhere(vehicleId, km), data: { mileage: km } });
   }
 
   private async ownDriverId(user: RouteUser): Promise<string> {

@@ -336,4 +336,9 @@ class RouteRulesTest {
         // Sem a hora (chamada antiga), nada some.
         assertEquals(2, RouteRules.mergeFromServer(listOf(sent, notSent), emptyList()).size)
     }
+
+    @Test fun `trecho com mais de 2000 km e numero digitado errado`() {
+        assertTrue(RouteRules.endKmProblem(10_000, 12_500)!!.contains("Mais de"))
+        assertNull(RouteRules.endKmProblem(10_000, 10_400))
+    }
 }
