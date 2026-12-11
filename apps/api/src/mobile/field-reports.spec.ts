@@ -129,6 +129,20 @@ describe('Abastecimento pelo app', () => {
   });
 });
 
+describe('consumo fora do plausível', () => {
+  it('km digitado com um zero a mais não vira consumo (fica vazio)', () => {
+    const at = (d: string) => new Date(`2026-12-${d}T10:00:00Z`);
+    const rows: FuelRow[] = [
+      { id: 'a', vehicleId: 'v', odometerKm: 10000, liters: 50, fullTank: true, filledAt: at('01') },
+      { id: 'b', vehicleId: 'v', odometerKm: 105000, liters: 50, fullTank: true, filledAt: at('02') },
+      { id: 'c', vehicleId: 'v', odometerKm: 105400, liters: 40, fullTank: true, filledAt: at('03') },
+    ];
+    const result = fuelConsumption(rows);
+    expect(result.get('b')).toBeNull(); // 95.000 km em 50 l
+    expect(result.get('c')).toEqual({ kmDriven: 400, kmPerLiter: 10 });
+  });
+});
+
 describe('Avisos para o celular', () => {
   const now = new Date('2026-12-04T12:00:00Z');
   const since = '2026-12-04T11:00:00Z';
