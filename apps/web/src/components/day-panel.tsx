@@ -12,6 +12,7 @@ interface Today {
   checklists: { done: number; expected: number; yesterday: number };
   inRoute: { now: number; yesterday: number };
   notStarted: { count: number; late: number; usesSchedule: boolean };
+  forgottenRoutes?: { id: string; startedAt: string; driver: string; plate: string; place: string }[];
   fleet: { total: number; released: number; attention: number; blocked: number; list: { id: string; plate: string; status: string; reason: string }[] };
   departures: number[];
   schedule: { scheduled: number; started: number; fronts: { name: string; scheduled: number; started: number }[] } | null;
@@ -40,15 +41,24 @@ export function DayPanel() {
   useEffect(() => {
     let alive = true;
     const load = () => {
-      api.get<Today>('/dashboard/today').then((res) => alive && (setToday(res.data), setFailed(false))).catch(() => alive && setFailed(true));
+      const today = api.get<Today>('/dashboard/today');
+      today.then((res) => alive && (setToday(res.data), setFailed(false))).catch(() => alive && setFailed(true));
       Promise.allSettled([
+        today,
         api.get<{ id: string; driver: { name: string }; reasonLabel: string; authorizerName: string }[]>('/assignments/extra-shifts'),
         api.get<{ items: NC[]; total: number }>('/ncs', { params: { page: 1, pageSize: 4, status: 'ACTIVE', sort: 'severity' } }),
         api.get<{ items: { kind: string; label: string; subject: { name: string }; daysLeft: number }[] }>('/expirations', { params: { days: 7 } }),
         api.get<{ received: number }>('/suggestions/summary'),
-      ]).then(([extra, ncs, exp, sug]) => {
+      ]).then(([day, extra, ncs, exp, sug]) => {
         if (!alive) return;
         const list: Pending[] = [];
+        // Rota esquecida: trecho aberto há mais de 16 h. O gestor encerra ou corrige no relatório de rotas.
+        if (day.status === 'fulfilled') {
+          for (const r of day.value.data.forgottenRoutes ?? []) {
+            const since = new Date(r.startedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+            list.push({ key: `r${r.id}`, tone: 'warn', title: `${r.driver}: rota aberta desde ${since}`, sub: `${r.plate} · ${r.place} · rota esquecida`, action: 'Encerrar', href: '/dashboard/routes' });
+          }
+        }
         if (extra.status === 'fulfilled') for (const e of extra.value.data) list.push({ key: `x${e.id}`, tone: 'warn', title: `${e.driver.name} fora da escala`, sub: `${e.reasonLabel} · liberado por ${e.authorizerName}`, action: 'Confirmar', href: '/dashboard/escala' });
         if (ncs.status === 'fulfilled') for (const nc of ncs.value.data.items) list.push({ key: `n${nc.id}`, tone: nc.severity === 'CRITICAL' || nc.severity === 'HIGH' ? 'bad' : 'warn', title: `${nc.vehicle?.plate ?? 'Veículo'}: ${NC_TEXT(nc)}`, sub: nc.severity === 'CRITICAL' ? 'NC crítica · veículo bloqueado' : 'NC aberta', action: 'Tratar', href: '/dashboard/ncs' });
         if (exp.status === 'fulfilled') for (const it of exp.value.data.items.slice(0, 3)) list.push({ key: `v${it.kind}${it.label}${it.subject.name}`, tone: it.daysLeft < 0 ? 'bad' : 'warn', title: `${it.label} · ${it.subject.name}`, sub: it.daysLeft < 0 ? `venceu há ${-it.daysLeft} dias` : it.daysLeft === 0 ? 'vence hoje' : `vence em ${it.daysLeft} dias`, action: 'Ver', href: '/dashboard/vencimentos' });

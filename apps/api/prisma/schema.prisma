@@ -364,6 +364,10 @@ model Vehicle {
   status              String                        @default("LIBERADO") // LIBERADO, ATENCAO, BLOQUEADO
   // Maior km informado nas inspeções (hodômetro).
   mileage             Int                           @default(0)
+  // Última correção do km feita pelo gestor (o km só sobe sozinho; baixar exige justificativa).
+  mileageNote         String?
+  mileageEditedBy     String?
+  mileageEditedAt     DateTime?
   qrCode              String?                       @unique
   // Código do QR do passageiro (adesivo dentro do veículo, página pública "Como estou dirigindo").
   // Diferente do qrCode da inspeção; pode ser trocado (o adesivo antigo para de valer).
@@ -803,6 +807,10 @@ model RouteLeg {
   endKm           Int?
   startedAt       DateTime
   endedAt         DateTime?
+  // Última correção feita pelo gestor no portal (quem, quando e por quê).
+  editedByName    String?
+  editedAt        DateTime?
+  editNote        String?
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 

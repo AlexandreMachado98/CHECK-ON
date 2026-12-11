@@ -35,6 +35,9 @@ export function departuresByHour(starts: Date[], timeZone: string): number[] {
  * Painel do dia (opção B): os números de agora comparados com ontem no mesmo horário, as saídas por hora, a
  * cobertura da escala por frente e os veículos que pedem atenção.
  */
+/** Trecho aberto há mais que isso é rota esquecida (igual à regra do app e da rota). */
+const FORGOTTEN_HOURS = 16;
+
 @Injectable()
 export class TodayService {
   constructor(private readonly prisma: PrismaService) {}
@@ -47,7 +50,7 @@ export class TodayService {
     const yNow = new Date(now.getTime() - DAY_MS);
     const dayDate = new Date(`${day}T00:00:00Z`);
 
-    const [drivers, assignments, checklists, legs, vehicles, criticalNcs] = await Promise.all([
+    const [drivers, assignments, checklists, legs, vehicles, criticalNcs, forgotten] = await Promise.all([
       this.prisma.employee.count({ where: { isActive: true, OR: [{ jobTitle: 'MOTORISTA' }, { user: { role: { name: 'MOTORISTA' } } }] } }),
       this.prisma.assignment.findMany({
         where: { day: dayDate, driver: { isActive: true } },
@@ -64,6 +67,13 @@ export class TodayService {
         orderBy: { createdAt: 'desc' },
         select: { vehicleId: true, severity: true, item: { select: { text: true } }, answer: { select: { itemText: true } } },
         take: 200,
+      }),
+      // Rotas esquecidas: trecho aberto há mais de 16 h (de outro dia).
+      this.prisma.routeLeg.findMany({
+        where: { endedAt: null, startedAt: { lt: new Date(now.getTime() - FORGOTTEN_HOURS * 60 * 60 * 1000) } },
+        orderBy: { startedAt: 'asc' },
+        take: 20,
+        select: { id: true, startedAt: true, kind: true, originName: true, destinationName: true, driver: { select: { name: true } }, vehicle: { select: { plate: true } } },
       }),
     ]);
 
@@ -112,6 +122,13 @@ export class TodayService {
       inRoute: { now: openAt(now), yesterday: openAt(yNow) },
       notStarted: { count: usesSchedule ? notStarted.length : Math.max(0, drivers - new Set([...checkedNow, ...startedToday]).size), late, usesSchedule },
       fleet: { total: vehicles.length, released: byStatus('LIBERADO'), attention: byStatus('ATENCAO'), blocked: byStatus('BLOQUEADO'), list: attention },
+      forgottenRoutes: forgotten.map((l) => ({
+        id: l.id,
+        startedAt: l.startedAt.toISOString(),
+        driver: l.driver.name,
+        plate: l.vehicle.plate,
+        place: l.kind === 'IDA' ? `para ${l.destinationName ?? 'destino'}` : `de ${l.originName ?? 'partida'}`,
+      })),
       departures: departuresByHour(legs.filter((l) => l.startedAt >= start).map((l) => l.startedAt), timeZone),
       schedule: usesSchedule
         ? { scheduled: working.length, started: working.filter((a) => begun(a.driverId)).length, fronts: [...fronts].map(([name, f]) => ({ name, ...f })).sort((a, b) => b.scheduled - a.scheduled) }

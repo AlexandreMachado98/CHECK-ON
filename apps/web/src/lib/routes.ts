@@ -35,6 +35,10 @@ export interface RouteRow {
     admissionDate: string | null;
   };
   checklist: { done: boolean; at: string | null };
+  /** Última correção do gestor no portal. */
+  editedByName?: string | null;
+  editedAt?: string | null;
+  editNote?: string | null;
 }
 
 export interface RouteReport {

@@ -5,7 +5,7 @@ import { resolveReportRange } from '../dashboard/report-period';
 import { dashboardTimeZone, startOfDayInTimeZone } from '../dashboard/time-zone';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReportQueryDto } from '../dashboard/report-period';
-import { RouteLegDto, RouteReportQueryDto } from './route.dto';
+import { ManagerEditLegDto, RouteLegDto, RouteReportQueryDto } from './route.dto';
 import { buildKmSummary, cleanPlace, kmDriven, legMaxKm, legProblem, localDay, routeLabel, type KmLeg } from './route-rules';
 
 export interface RouteUser {
@@ -307,6 +307,58 @@ export class RouteService {
    * Relatório de km rodados: um trecho por linha, com o motorista completo e se ele fez o checklist daquele
    * veículo no dia (no fuso da empresa), mais o total da viagem, o resumo e o total por motorista.
    */
+  /**
+   * Correção do gestor no portal (sem o prazo de 48 h do motorista): veículo, frente, lugares, km e horários. Com a
+   * chegada, encerra uma rota esquecida. Registra quem corrigiu, quando e por quê. O km do veículo só sobe (para
+   * baixar um km digitado errado, há a correção do km do veículo).
+   */
+  async managerEdit(id: string, dto: ManagerEditLegDto, userId: string) {
+    const note = dto.note?.replace(/\s+/g, ' ').trim() ?? '';
+    if (note.length < 5) throw new BadRequestException('Escreva o motivo da correção (pelo menos 5 letras).');
+    const leg = await this.prisma.routeLeg.findFirst({ where: { id } });
+    if (!leg) throw new NotFoundException('Trecho não encontrado.');
+    const startedAt = new Date(dto.startedAt);
+    const endKm = dto.endKm ?? null;
+    const endedAt = dto.endedAt ? new Date(dto.endedAt) : null;
+    if ((endKm == null) !== (endedAt == null)) throw new BadRequestException('Para encerrar o trecho, informe o km e a hora de chegada (ou deixe os dois vazios).');
+    if (endKm != null && endKm < dto.startKm) throw new BadRequestException('O km de chegada não pode ser menor que o km de saída.');
+    if (endedAt && endedAt < startedAt) throw new BadRequestException('A chegada não pode ser antes da saída.');
+    if (startedAt.getTime() > Date.now() + 5 * 60_000 || (endedAt && endedAt.getTime() > Date.now() + 5 * 60_000)) throw new BadRequestException('A hora não pode ser no futuro.');
+    const vehicleId = dto.vehicleId ?? leg.vehicleId;
+    const vehicle = await this.prisma.vehicle.findFirst({
+      where: vehicleId === leg.vehicleId ? { id: vehicleId } : { id: vehicleId, isActive: true },
+      select: { id: true, fleet: { select: { unitId: true } } },
+    });
+    if (!vehicle) throw new NotFoundException('Veículo não encontrado ou inativo.');
+    const workFrontId = dto.workFrontId === undefined ? leg.workFrontId : dto.workFrontId ? await this.checkWorkFront(dto.workFrontId, vehicle.fleet.unitId) : null;
+    if (workFrontId && dto.workFrontId === undefined && vehicle.id !== leg.vehicleId) {
+      // Trocou o veículo e manteve a frente: ela precisa ser do contrato do veículo novo.
+      await this.checkWorkFront(workFrontId, vehicle.fleet.unitId);
+    }
+    const actor = (await this.prisma.user.findFirst({ where: { id: userId }, select: { name: true } }))?.name ?? null;
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.routeLeg.update({
+        where: { id: leg.id },
+        data: {
+          vehicleId: vehicle.id,
+          workFrontId,
+          originName: dto.originName === undefined ? leg.originName : cleanPlace(dto.originName),
+          destinationName: dto.destinationName === undefined ? leg.destinationName : cleanPlace(dto.destinationName),
+          startKm: dto.startKm,
+          endKm,
+          startedAt,
+          endedAt,
+          editedByName: actor,
+          editedAt: new Date(),
+          editNote: note.slice(0, 300),
+        },
+      });
+      await this.raiseMileage(tx, vehicle.id, Math.max(dto.startKm, endKm ?? 0));
+      return saved;
+    }, TRANSACTION);
+    return { id: updated.id, kmDriven: kmDriven(updated), editedByName: actor };
+  }
+
   /** Exclui todos os trechos da viagem (do contrato de quem pede). O km do veículo não volta atrás. */
   async removeTrip(tripId: string) {
     const legs = await this.prisma.routeLeg.findMany({ where: { tripId }, select: { id: true } });
@@ -410,6 +462,9 @@ export class RouteService {
         endedAt: leg.endedAt,
         startKm: leg.startKm,
         endKm: leg.endKm,
+        editedByName: leg.editedByName,
+        editedAt: leg.editedAt,
+        editNote: leg.editNote,
         kmDriven: kmDriven(leg),
         tripKm: tripKm.get(leg.tripId) ?? null,
         status: leg.endedAt ? ('DONE' as const) : ('OPEN' as const),

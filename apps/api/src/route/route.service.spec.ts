@@ -326,3 +326,28 @@ describe('Rota — "meu dia" (outro celular retoma a rota)', () => {
     await expect(build({ account: { employeeId: null } }).service.myDay(user)).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('Rota — o gestor corrige no portal', () => {
+  const leg = { id: 'leg1', vehicleId: ids.vehicle, workFrontId: null, originName: 'Garagem', destinationName: 'Pátio Sul', startKm: 1000, endKm: null, startedAt: new Date('2026-12-09T10:00:00Z'), endedAt: null };
+  const base = { startKm: 1000, startedAt: '2026-12-09T10:00:00Z', note: 'Rota esquecida aberta' };
+
+  it('encerra a rota esquecida com o km e a hora de chegada e registra quem corrigiu e por quê', async () => {
+    const { service, prisma } = build({ existing: leg });
+    prisma.routeLeg.update.mockImplementationOnce(({ data }) => Promise.resolve({ id: 'leg1', ...data }));
+    const res = await service.managerEdit('leg1', { ...base, endKm: 1040, endedAt: '2026-12-09T12:00:00Z' }, 'u1');
+    expect(res.kmDriven).toBe(40);
+    expect(prisma.routeLeg.update.mock.calls[0][0].data).toMatchObject({ endKm: 1040, editNote: 'Rota esquecida aberta', destinationName: 'Pátio Sul' });
+  });
+
+  it('confere chegada e km, motivo obrigatório e veículo novo ativo', async () => {
+    const s = () => build({ existing: leg }).service;
+    await expect(s().managerEdit('leg1', { ...base, endKm: 1040 }, 'u1')).rejects.toThrow('km e a hora de chegada');
+    await expect(s().managerEdit('leg1', { ...base, endKm: 900, endedAt: '2026-12-09T12:00:00Z' }, 'u1')).rejects.toThrow('menor que o km de saída');
+    await expect(s().managerEdit('leg1', { ...base, endKm: 1040, endedAt: '2026-12-09T09:00:00Z' }, 'u1')).rejects.toThrow('antes da saída');
+    await expect(s().managerEdit('leg1', { ...base, note: 'ok' }, 'u1')).rejects.toThrow('motivo');
+    const other = '77777777-7777-4777-8777-777777777777';
+    const none = build({ existing: leg, vehicle: null });
+    await expect(none.service.managerEdit('leg1', { ...base, vehicleId: other }, 'u1')).rejects.toThrow('inativo');
+    expect(none.prisma.vehicle.findFirst.mock.calls[0][0].where).toEqual({ id: other, isActive: true });
+  });
+});

@@ -1,11 +1,11 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, HttpCode, HttpStatus, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, HttpCode, HttpStatus, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { OPERATION_ROLES, PANEL_ROLES } from '../role/role-definitions';
 import { ReportQueryDto } from '../dashboard/report-period';
-import { RouteLegDto, RouteReportQueryDto, SyncRouteLegsDto } from './route.dto';
+import { ManagerEditLegDto, RouteLegDto, RouteReportQueryDto, SyncRouteLegsDto } from './route.dto';
 import { RouteService, type RouteUser } from './route.service';
 
 /** Perfis que registram rota em campo (app). */
@@ -65,6 +65,13 @@ export class RouteController {
   }
 
   /** Exclui a viagem (ida e volta) com os km registrados. Não tem como desfazer: só administrador e gestor. */
+  /** Gestor corrige um trecho (ou encerra uma rota esquecida) no portal, com justificativa. */
+  @Put('legs/:id')
+  @Roles(...PANEL_ROLES)
+  managerEdit(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ManagerEditLegDto, @Req() req: Request) {
+    return this.service.managerEdit(id, dto, (req.user as { id: string }).id);
+  }
+
   @Delete('trips/:tripId')
   @Roles(...PANEL_ROLES)
   removeTrip(@Param('tripId', ParseUUIDPipe) tripId: string) {
