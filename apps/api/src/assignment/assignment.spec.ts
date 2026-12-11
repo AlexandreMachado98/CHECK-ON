@@ -140,6 +140,17 @@ describe('veículo com dois motoristas', () => {
     expect(prisma.assignment.upsert).toHaveBeenCalled();
   });
 
+  it('definir no mês: recusa e diz os dias em que o veículo já está com outro', async () => {
+    const busy = [{ day: dayDate('2026-12-03'), shiftStart: '07:00', shiftEnd: '16:00', driver: { name: 'Beto' } }, { day: dayDate('2026-12-04'), shiftStart: '19:00', shiftEnd: '07:00', driver: { name: 'Caio' } }];
+    const { service, prisma } = build({ busy });
+    const dto = { driverId: ids.driver, from: '2026-12-01', to: '2026-12-05', weekdays: [0, 1, 2, 3, 4, 5, 6], vehicleId: ids.vehicle, shiftStart: '08:00', shiftEnd: '17:00' };
+    const err = await service.bulk(dto as never, 'u1').catch((e) => e);
+    expect(err.getStatus()).toBe(409);
+    expect(err.message).toContain('03/12 com Beto (07:00–16:00)');
+    expect(err.message).not.toContain('Caio');
+    expect(prisma.assignment.createMany).not.toHaveBeenCalled();
+  });
+
   it('cruzamento de turnos', async () => {
     const { shiftsOverlap } = await import('./assignment');
     expect(shiftsOverlap({ start: '07:00', end: '19:00' }, { start: '19:00', end: '07:00' })).toBe(false);
