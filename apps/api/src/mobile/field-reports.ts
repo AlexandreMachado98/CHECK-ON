@@ -151,6 +151,10 @@ export interface FuelRow {
   filledAt: Date;
 }
 
+/** Consumo plausível de um veículo da frota (de caminhão pesado a carro pequeno). */
+export const MIN_KM_PER_LITER = 0.5;
+export const MAX_KM_PER_LITER = 40;
+
 /**
  * Consumo de cada abastecimento: km rodados desde o tanque cheio anterior do mesmo veículo, divididos pelos litros
  * colocados desde então (inclusive este). Só sai em tanque cheio com tanque cheio anterior; km que não sobe dá vazio.
@@ -170,7 +174,9 @@ export function fuelConsumption(rows: FuelRow[]): Map<string, { kmDriven: number
         continue;
       }
       const km = lastFull ? row.odometerKm - lastFull.odometerKm : 0;
-      result.set(row.id, lastFull && km > 0 && litersSince > 0 ? { kmDriven: km, kmPerLiter: Math.round((km / litersSince) * 100) / 100 } : null);
+      const kmPerLiter = lastFull && km > 0 && litersSince > 0 ? km / litersSince : null;
+      // Fora de [MIN, MAX] km/l é quase sempre km digitado errado (um zero a mais): fica vazio para não distorcer a média.
+      result.set(row.id, kmPerLiter != null && kmPerLiter >= MIN_KM_PER_LITER && kmPerLiter <= MAX_KM_PER_LITER ? { kmDriven: km, kmPerLiter: Math.round(kmPerLiter * 100) / 100 } : null);
       lastFull = row;
       litersSince = 0;
     }

@@ -56,9 +56,13 @@ fun RouteHomeCard(legs: List<RouteLeg>, enabled: Boolean, onClick: () -> Unit) {
         is RouteRules.State.InProgress -> AppCard(accent = Palette.Primary, onClick = onClick) {
             IconRow(Icons.Filled.Place, Palette.Primary) {
                 Column {
-                    Text(if (state.leg.kind == RouteRules.IDA) "Rota em andamento (ida)" else "Rota em andamento (volta)", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    val stale = RouteRules.isStale(state.leg)
+                    Text(
+                        if (stale) "Rota aberta desde ${formatDateTime(state.leg.startedAt)}" else if (state.leg.kind == RouteRules.IDA) "Rota em andamento (ida)" else "Rota em andamento (volta)",
+                        fontWeight = FontWeight.Bold, color = if (stale) Palette.Danger else Palette.Text,
+                    )
                     Muted("${RouteRules.label(state.leg)} · saída ${Rules.formatKm(state.leg.startKm)} · ${state.leg.vehicleLabel}${state.leg.workFrontName?.let { " · $it" } ?: ""}")
-                    Muted("Toque para informar a chegada.")
+                    Muted(if (stale) "Ficou aberta de outro dia: toque para encerrar ou descartar antes de começar outra." else "Toque para informar a chegada.")
                 }
             }
         }
@@ -114,6 +118,8 @@ fun RouteScreen(
         is RouteRules.State.Idle -> null
     }
     var checklistFor by remember { mutableStateOf<Vehicle?>(null) }
+    // Rota nova para o mesmo destino da ida que ainda espera a volta: pede confirmação antes de gravar.
+    var duplicate by remember { mutableStateOf<RouteLeg?>(null) }
 
     fun messageFor(leg: RouteLeg): String = RouteMessage.forLeg(leg, legs, session?.user?.name ?: "")
 
@@ -145,10 +151,11 @@ fun RouteScreen(
         if (editing && current != null) {
             EditLegForm(
                 leg = current,
-                fronts = vehicles.firstOrNull { it.id == current.vehicleId }?.let { RouteRules.frontsFor(it, fronts) } ?: emptyList(),
+                vehicles = vehicles,
+                allFronts = fronts,
                 onCancel = { editing = false },
-                onSave = { place, startKm, endKm, front ->
-                    if (vm.editLeg(current.clientId, place, startKm, endKm, front)) {
+                onSave = { place, startKm, endKm, front, vehicle ->
+                    if (vm.editLeg(current.clientId, place, startKm, endKm, front, vehicle)) {
                         saveError = null
                         editing = false
                     } else {
@@ -173,6 +180,11 @@ fun RouteScreen(
             }
             is RouteRules.State.AwaitingReturn -> {
                 if (newRoute) {
+                    Banner(
+                        "A ida para ${state.ida.destinationName ?: "o destino"} ainda espera a volta",
+                        "Se você está voltando de lá, toque em \"Voltar para a volta\". Uma rota nova deixa essa ida sem volta.",
+                        Tone.Warning,
+                    )
                     NewIdaForm(
                         vehicles = vehicles,
                         fronts = fronts,
@@ -182,7 +194,11 @@ fun RouteScreen(
                         assignment = assignment,
                         originInitial = legs.lastOrNull { it.kind == RouteRules.VOLTA }?.destinationName ?: "Garagem",
                         openNcs = bootstrap?.openNcs ?: emptyList(),
-                        onStart = { vehicle, front, origin, destination, km -> save(RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front, origin = origin)) },
+                        onStart = { vehicle, front, origin, destination, km ->
+                            val leg = RouteRules.startIda(vehicle, destination, km, Instant.now(), workFront = front, origin = origin)
+                            // Mesmo destino da ida que espera a volta: quase sempre é a volta lançada como rota nova.
+                            if (RouteRules.sameDestination(state.ida, destination)) duplicate = leg else save(leg)
+                        },
                     )
                     SecondaryButton("Voltar para a volta", onClick = { newRoute = false })
                 } else {
@@ -207,6 +223,14 @@ fun RouteScreen(
             is RouteRules.State.InProgress -> {
                 val leg = state.leg
                 val isIda = leg.kind == RouteRules.IDA
+                if (RouteRules.isStale(leg)) {
+                    Banner(
+                        "Rota aberta desde ${formatDateTime(leg.startedAt)}",
+                        if (RouteRules.canChange(leg, Instant.now())) "Ficou aberta de outro dia. Informe o km de chegada para encerrar, ou descarte se foi lançada por engano."
+                        else "Ficou aberta de outro dia. Informe o km de chegada para encerrar. Para apagar, peça ao gestor (passou de ${RouteRules.EDIT_HOURS} horas).",
+                        Tone.Danger,
+                    )
+                }
                 LegForm(
                     formKey = "fim-${leg.clientId}",
                     title = if (isIda) "Rota em andamento (ida)" else "Rota em andamento (volta)",
@@ -216,7 +240,8 @@ fun RouteScreen(
                     placeWhat = "o local de chegada",
                     kmLabel = if (isIda) "Km de chegada" else "Km final da volta",
                     kmInitial = "",
-                    lastKm = 0,
+                    // Compara com a saída: avisa um km de chegada com salto grande (número digitado errado).
+                    lastKm = leg.startKm,
                     minKm = leg.startKm,
                     button = if (isIda) "Cheguei ao destino" else "Concluir a rota",
                     onSubmit = { place, km, _ -> save(RouteRules.finish(leg, km, Instant.now(), arrival = place)) },
@@ -279,6 +304,26 @@ fun RouteScreen(
                 }) { Text("Descartar", color = Palette.Danger) }
             },
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Cancelar") } },
+        )
+    }
+
+    duplicate?.let { leg ->
+        AlertDialog(
+            onDismissRequest = { duplicate = null },
+            title = { Text("Já tem uma rota para ${leg.destinationName}") },
+            text = { Text("A ida para ${leg.destinationName} ainda espera a volta. Se você está voltando de lá, registre a volta em vez de abrir uma rota nova.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    duplicate = null
+                    newRoute = false
+                }) { Text("Registrar a volta") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    duplicate = null
+                    scope.launch { save(leg) }
+                }) { Text("É outra rota, abrir") }
+            },
         )
     }
 
@@ -502,11 +547,17 @@ private fun LegForm(
 @Composable
 private fun EditLegForm(
     leg: RouteLeg,
-    fronts: List<WorkFront>,
+    vehicles: List<Vehicle>,
+    allFronts: List<WorkFront>,
     onCancel: () -> Unit,
-    onSave: suspend (place: String, startKm: Int, endKm: Int?, front: WorkFront?) -> Unit,
+    onSave: suspend (place: String, startKm: Int, endKm: Int?, front: WorkFront?, vehicle: Vehicle?) -> Unit,
 ) {
     val isIda = leg.kind == RouteRules.IDA
+    // Placa errada: o motorista escolhe o veículo certo (vale para a viagem toda que estava no veículo errado).
+    var vehicleId by rememberSaveable(leg.clientId) { mutableStateOf(leg.vehicleId) }
+    var picking by remember { mutableStateOf(false) }
+    val vehicle = vehicles.firstOrNull { it.id == vehicleId }
+    val fronts = vehicle?.let { RouteRules.frontsFor(it, allFronts) } ?: emptyList()
     var place by rememberSaveable(leg.clientId) { mutableStateOf((if (isIda) leg.destinationName else leg.originName) ?: "") }
     var frontId by rememberSaveable(leg.clientId) { mutableStateOf(leg.workFrontId) }
     var startText by rememberSaveable(leg.clientId) { mutableStateOf(leg.startKm.toString()) }
@@ -517,10 +568,21 @@ private fun EditLegForm(
     val startKm = Rules.parseKm(startText)
     val endKm = if (leg.endKm != null) Rules.parseKm(endText) else null
     val problem = RouteRules.editProblem(leg, place, startKm, endKm)
+    // Km fora do esperado para o veículo (menor que o último registro ou com salto grande): avisa, não impede.
+    val startWarning = vehicle?.let { v -> Rules.kmWarning(startKm, v.mileage).takeIf { vehicleId != leg.vehicleId || startKm != leg.startKm } }
+    val endWarning = if (endKm != null && startKm != null) Rules.kmWarning(endKm, startKm)?.takeIf { endKm >= startKm } else null
 
     AppCard(accent = if (tried && problem != null) Palette.Danger else Palette.Primary) {
         Text("Corrigir rota", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Text)
-        Muted("${leg.vehicleLabel} · ${if (isIda) "ida" else "volta"} · saída em ${formatDateTime(leg.startedAt)}. O portal recebe a correção.")
+        Muted("${if (isIda) "Ida" else "Volta"} · saída em ${formatDateTime(leg.startedAt)}. O portal recebe a correção.")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Veículo", fontWeight = FontWeight.SemiBold, color = Palette.Text)
+                Text(vehicle?.label ?: leg.vehicleLabel, color = if (vehicleId != leg.vehicleId) Palette.PrimaryDark else Palette.Text, fontWeight = FontWeight.Bold)
+                if (vehicleId != leg.vehicleId) Muted("Antes: ${leg.vehicleLabel}")
+            }
+            TextButton(onClick = { picking = true }, enabled = vehicles.isNotEmpty()) { Text("Trocar placa", color = Palette.Primary) }
+        }
         OutlinedTextField(
             value = place,
             onValueChange = { place = it.take(RouteRules.MAX_PLACE) },
@@ -543,6 +605,7 @@ private fun EditLegForm(
             label = { Text("Km de saída") },
             suffix = { Text("km") },
             singleLine = true,
+            supportingText = { startWarning?.let { Text("Atenção: $it", color = Palette.Text) } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -553,6 +616,7 @@ private fun EditLegForm(
                 label = { Text("Km de chegada") },
                 suffix = { Text("km") },
                 singleLine = true,
+                supportingText = { endWarning?.let { Text("Atenção: $it", color = Palette.Text) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -568,7 +632,7 @@ private fun EditLegForm(
                 busy = true
                 scope.launch {
                     try {
-                        onSave(RouteRules.cleanPlace(place) ?: "", startKm, endKm, fronts.firstOrNull { it.id == frontId })
+                        onSave(RouteRules.cleanPlace(place) ?: "", startKm, endKm, fronts.firstOrNull { it.id == frontId }, vehicle?.takeIf { it.id != leg.vehicleId })
                     } finally {
                         busy = false
                     }
@@ -576,6 +640,14 @@ private fun EditLegForm(
             },
         )
         SecondaryButton("Cancelar", onClick = onCancel, enabled = !busy)
+    }
+    if (picking) {
+        VehiclePickerDialog(vehicles, onPick = { picked ->
+            vehicleId = picked.id
+            // Frente de outro contrato não serve no veículo novo: escolhe de novo.
+            if (RouteRules.frontsFor(picked, allFronts).none { it.id == frontId }) frontId = null
+            picking = false
+        }, onDismiss = { picking = false })
     }
 }
 
