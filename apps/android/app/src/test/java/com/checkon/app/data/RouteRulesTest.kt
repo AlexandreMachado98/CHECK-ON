@@ -341,4 +341,10 @@ class RouteRulesTest {
         assertTrue(RouteRules.endKmProblem(10_000, 12_500)!!.contains("Mais de"))
         assertNull(RouteRules.endKmProblem(10_000, 10_400))
     }
+
+    @Test fun `rota aberta antiga que veio do servidor aparece mesmo com viagem mais nova concluida`() {
+        val old = ida(id = "old", trip = "t0").copy(startedAt = now.minusSeconds(3 * 24 * 3600).toString())
+        val done = ida(id = "c1", trip = "t1", endKm = 1042).let { listOf(it, volta(it, endKm = 1090)) }
+        assertEquals(RouteRules.State.InProgress(old), RouteRules.state(listOf(old) + done, now))
+    }
 }
