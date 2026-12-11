@@ -39,8 +39,10 @@ object RouteRules {
     /** O trecho mais recente decide o estado ([legs] em ordem cronológica). */
     fun state(legs: List<RouteLeg>, now: Instant = Instant.now()): State {
         val last = legs.lastOrNull() ?: return State.Idle
+        // Trecho aberto em qualquer posição (ex.: rota esquecida que veio do servidor, de outro celular, mais antiga
+        // que a última viagem): ele manda, senão o motorista não teria como encerrar e a API recusaria a rota nova.
+        legs.lastOrNull { it.endKm == null }?.let { return State.InProgress(it) }
         return when {
-            last.endKm == null -> State.InProgress(last)
             // Ida de outro dia que nunca teve volta: não prende o motorista esperando uma volta que não vai existir.
             last.kind == IDA && !isOld(last.endedAt ?: last.startedAt, now) -> State.AwaitingReturn(last)
             else -> State.Idle

@@ -137,7 +137,7 @@ export class VehicleService {
     const [vehicles, active] = await Promise.all([
       this.prisma.vehicle.findMany({
         orderBy: { createdAt: 'desc' },
-        include: { fleet: { select: { id: true, name: true } } },
+        include: { fleet: { select: { id: true, name: true, unitId: true } } },
       }),
       // NCs ativas por veículo (`_count.ncs`), só desta empresa: o `_count` do Prisma agruparia as NCs
       // de todas as empresas a cada consulta.

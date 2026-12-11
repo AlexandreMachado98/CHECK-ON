@@ -44,6 +44,10 @@ export function LegEditDialog({ leg, onClose, onSaved }: { leg: RouteRow; onClos
     api.get<WorkFront[]>('/work-fronts').then((res) => setFronts(res.data.filter((f) => f.isActive || f.id === leg.workFront?.id))).catch(() => setFronts([]));
   }, [leg.vehicle.id, leg.workFront?.id]);
 
+  // Só as frentes do contrato do veículo escolhido (a API recusa frente de outro contrato).
+  const unitId = vehicles.find((v) => v.id === vehicleId)?.fleet?.unitId;
+  const shownFronts = unitId ? fronts.filter((f) => f.unitId === unitId) : fronts;
+
   const toInt = (v: string) => (v.trim() === '' ? null : Number(v.replace(/\D/g, '')));
 
   async function save() {
@@ -84,7 +88,12 @@ export function LegEditDialog({ leg, onClose, onSaved }: { leg: RouteRow; onClos
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="leg-vehicle" className="text-xs">Veículo</Label>
-            <select id="leg-vehicle" className={selectClass} value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
+            <select id="leg-vehicle" className={selectClass} value={vehicleId} onChange={(e) => {
+              const next = vehicles.find((v) => v.id === e.target.value);
+              setVehicleId(e.target.value);
+              // Trocou para um veículo de outro contrato: a frente antiga não vale mais.
+              if (next?.fleet?.unitId && fronts.find((f) => f.id === frontId)?.unitId !== next.fleet.unitId) setFrontId('');
+            }}>
               {!vehicles.some((v) => v.id === leg.vehicle.id) && <option value={leg.vehicle.id}>{leg.vehicle.plate}</option>}
               {vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}{v.prefix ? ` · ${v.prefix}` : ''}</option>)}
             </select>
@@ -93,7 +102,7 @@ export function LegEditDialog({ leg, onClose, onSaved }: { leg: RouteRow; onClos
             <Label htmlFor="leg-front" className="text-xs">Frente de trabalho</Label>
             <select id="leg-front" className={selectClass} value={frontId} onChange={(e) => setFrontId(e.target.value)}>
               <option value="">Sem frente</option>
-              {fronts.map((f) => <option key={f.id} value={f.id}>{f.name}{f.unit ? ` · ${f.unit.name}` : ''}</option>)}
+              {shownFronts.map((f) => <option key={f.id} value={f.id}>{f.name}{f.unit ? ` · ${f.unit.name}` : ''}</option>)}
             </select>
           </div>
           <div className="space-y-1.5 sm:col-span-2">
