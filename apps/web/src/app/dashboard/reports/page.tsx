@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorState } from '@/components/page-states';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ReportPassengers } from '@/components/report-passengers';
@@ -271,10 +272,7 @@ export default function ReportsPage() {
           Consolidando métricas operacionais...
         </div>
       ) : loadError ? (
-        <div role="alert" className="p-10 text-center text-sm">
-          <p className="text-rose-700 mb-3">{loadError}</p>
-          <Button variant="outline" size="sm" onClick={() => filter && reload(filter)}>Tentar de novo</Button>
-        </div>
+        <ErrorState message={loadError} onRetry={() => filter && reload(filter)} />
       ) : (
         <>
           <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 xl:gap-5">

@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorBanner } from '@/components/page-states';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, Edit2, Layers, Plus, Power } from 'lucide-react';
 import api from '@/lib/api';
@@ -124,12 +125,7 @@ export default function WorkFrontsPage() {
         )}
       </div>
 
-      {error && (
-        <div role="alert" className="mb-4 flex flex-col gap-2 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 sm:flex-row sm:items-center sm:justify-between">
-          <p>{error}</p>
-          <Button size="sm" variant="outline" className="shrink-0 bg-white" onClick={() => void load()}>Tentar de novo</Button>
-        </div>
-      )}
+      {error && <ErrorBanner message={error} onRetry={() => void load()} />}
 
       <Card className="shadow-sm">
         <CardHeader className="flex flex-col gap-3 border-b sm:flex-row sm:items-center sm:justify-between">
@@ -154,7 +150,7 @@ export default function WorkFrontsPage() {
               Carregando frentes de trabalho...
             </div>
           ) : shown.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500">
+            <div className="px-6 py-10 text-center text-sm text-slate-500">
               {fronts.length > 0 ? 'Nenhuma frente de trabalho para os filtros escolhidos.' : manager ? 'Nenhuma frente de trabalho cadastrada. Toque em "Nova frente de trabalho" para começar.' : 'Nenhuma frente de trabalho cadastrada.'}
             </div>
           ) : (

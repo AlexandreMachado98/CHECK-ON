@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorState } from '@/components/page-states';
 import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -167,10 +168,7 @@ export default function SettingsPage() {
           Carregando configurações...
         </div>
       ) : loadError || !company ? (
-        <div role="alert" className="p-10 text-center text-sm">
-          <p className="text-rose-700 mb-3">{loadError || 'Empresa não encontrada.'}</p>
-          <Button variant="outline" size="sm" onClick={fetchCompany}>Tentar de novo</Button>
-        </div>
+        <ErrorState message={loadError || 'Empresa não encontrada.'} onRetry={fetchCompany} />
       ) : (
         <div className="flex flex-col md:flex-row gap-6">
           <div className="w-full md:w-64 shrink-0">

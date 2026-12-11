@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorBanner } from '@/components/page-states';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { Camera, Download, Fuel, Gauge, Receipt, Search } from 'lucide-react';
@@ -131,12 +132,12 @@ export default function FuelPage() {
           </div>
         )}
         <div className="relative sm:ml-auto sm:w-72">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
           <Input className="pl-8" aria-label="Placa, motorista ou posto" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>
 
-      {error && <p className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+      {error && <ErrorBanner message={error} onRetry={() => void load()} />}
       {!datesOk && <p className="text-sm text-amber-800">Escolha a data inicial e a final (a inicial antes da final).</p>}
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -173,9 +174,9 @@ export default function FuelPage() {
         <CardContent className="p-0">
           <h2 className="border-b px-4 py-3 text-sm font-semibold text-slate-800">Abastecimentos</h2>
           {loading ? (
-            <p className="p-6 text-sm text-slate-500">Carregando…</p>
+            <p className="px-6 py-10 text-center text-sm text-slate-500">Carregando…</p>
           ) : !records.length ? (
-            <p className="p-6 text-sm text-slate-500">Nenhum abastecimento no período. Os motoristas registram pelo aplicativo, em <strong>Abastecer</strong>.</p>
+            <p className="px-6 py-10 text-center text-sm text-slate-500">Nenhum abastecimento no período. Os motoristas registram pelo aplicativo, em <strong>Abastecer</strong>.</p>
           ) : (
             <div className="overflow-x-auto">
               <Table>

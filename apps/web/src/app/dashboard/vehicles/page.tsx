@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorState } from '@/components/page-states';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -243,7 +244,7 @@ function VehiclesContent() {
             </SelectContent>
           </Select>
           <div className="relative w-full sm:w-64">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
             <Input
               aria-label="Buscar placa, modelo ou frota"
               value={search}
@@ -260,12 +261,9 @@ function VehiclesContent() {
               Carregando veículos...
             </div>
           ) : loadError ? (
-            <div className="p-10 text-center text-sm">
-              <p className="text-rose-700 mb-3">{loadError}</p>
-              <Button variant="outline" size="sm" onClick={fetchVehicles}>Tentar de novo</Button>
-            </div>
+            <ErrorState message={loadError} onRetry={fetchVehicles} />
           ) : vehicles.length === 0 ? (
-            <div className="py-16 text-center text-sm text-slate-500">
+            <div className="px-6 py-10 text-center text-sm text-slate-500">
               <p className="mb-3">Nenhum veículo cadastrado ainda.</p>
               <Link href="/dashboard/fleets"><Button size="sm">Cadastrar o primeiro veículo</Button></Link>
             </div>
