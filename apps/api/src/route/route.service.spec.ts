@@ -147,9 +147,30 @@ describe('Rota — o motorista corrige ou descarta o destino no app', () => {
     expect(res).toEqual({ status: 'UPDATED', clientId: ids.client, legId: 'leg1', kmDriven: null });
     expect(prisma.routeLeg.update).toHaveBeenCalledWith({
       where: { id: 'leg1' },
-      data: { workFrontId: ids.front, originName: null, destinationName: 'Pátio Norte', startKm: 1010, endKm: null, endedAt: null },
+      data: { vehicleId: ids.vehicle, workFrontId: ids.front, originName: null, destinationName: 'Pátio Norte', startKm: 1010, endKm: null, endedAt: null },
     });
     expect(prisma.vehicle.updateMany.mock.calls[0][0].data).toEqual({ mileage: 1010 });
+  });
+
+  it('edição com placa errada troca o veículo (o novo precisa estar ativo) e sobe o km do novo', async () => {
+    const other = '77777777-7777-4777-8777-777777777777';
+    const { service, prisma } = build({ existing: mine(), vehicle: { id: other, fleet: { unitId: 'u1' } } });
+    prisma.routeLeg.update.mockImplementationOnce(({ data }) => Promise.resolve({ id: 'leg1', ...data }));
+    await service.save(idaDto({ edited: true, vehicleId: other }), user);
+    expect(prisma.vehicle.findFirst.mock.calls[0][0].where).toEqual({ id: other, isActive: true });
+    expect(prisma.routeLeg.update.mock.calls[0][0].data.vehicleId).toBe(other);
+    expect(prisma.vehicle.updateMany.mock.calls[0][0].where.id).toBe(other);
+    await expect(build({ existing: mine(), vehicle: null }).service.save(idaDto({ edited: true, vehicleId: other }), user)).rejects.toThrow('inativo');
+  });
+
+  it('rota esquecida: não abre outra enquanto há uma aberta desde outro dia', async () => {
+    const { service, prisma } = build({ legs: [{ startedAt: new Date('2026-12-09T10:00:00Z'), kind: 'IDA', destinationName: 'Pátio Sul', originName: null }] });
+    await expect(service.save(idaDto(), user)).rejects.toThrow('Você tem uma rota aberta desde');
+    expect(prisma.routeLeg.create).not.toHaveBeenCalled();
+    // Fechar a antiga (km de chegada) continua podendo: a regra é só para abrir uma nova.
+    const ok = build();
+    await ok.service.save(idaDto(), user);
+    expect(ok.prisma.routeLeg.create).toHaveBeenCalled();
   });
 
   it('edição de destino já encerrado mantém a hora de chegada e confere o km de chegada', async () => {

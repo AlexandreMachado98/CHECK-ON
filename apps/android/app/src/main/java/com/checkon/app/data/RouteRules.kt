@@ -12,6 +12,9 @@ object RouteRules {
     const val VOLTA = "VOLTA"
     const val MAX_PLACE = 120
 
+    /** Janela do "meu dia" da API (horas): o que começou nela e não veio do servidor foi apagado no portal. Um pouco menor que a da API. */
+    const val MY_DAY_HOURS = 35L
+
     /** Trechos já enviados que ficam no celular, além dos que ainda não foram. */
     const val KEEP_SYNCED = 20
 
@@ -27,15 +30,32 @@ object RouteRules {
         data class AwaitingReturn(val ida: RouteLeg) : State
     }
 
+    /**
+     * Depois de quantas horas uma rota é "esquecida": o trecho aberto pede para ser encerrado ou descartado, e a ida
+     * que chegou e nunca teve volta deixa de esperar a volta (o motorista já pode começar outra rota).
+     */
+    const val STALE_HOURS = 16L
+
     /** O trecho mais recente decide o estado ([legs] em ordem cronológica). */
-    fun state(legs: List<RouteLeg>): State {
+    fun state(legs: List<RouteLeg>, now: Instant = Instant.now()): State {
         val last = legs.lastOrNull() ?: return State.Idle
         return when {
             last.endKm == null -> State.InProgress(last)
-            last.kind == IDA -> State.AwaitingReturn(last)
+            // Ida de outro dia que nunca teve volta: não prende o motorista esperando uma volta que não vai existir.
+            last.kind == IDA && !isOld(last.endedAt ?: last.startedAt, now) -> State.AwaitingReturn(last)
             else -> State.Idle
         }
     }
+
+    /** O trecho está aberto há mais de [STALE_HOURS] horas (rota esquecida de outro dia)? */
+    fun isStale(leg: RouteLeg, now: Instant = Instant.now()): Boolean = leg.endKm == null && isOld(leg.startedAt, now)
+
+    private fun isOld(iso: String, now: Instant): Boolean =
+        runCatching { Instant.parse(iso).plusSeconds(STALE_HOURS * 3600).isBefore(now) }.getOrDefault(false)
+
+    /** Ida esperando a volta para o mesmo destino que o motorista digitou (evita duas rotas para o mesmo lugar). */
+    fun sameDestination(ida: RouteLeg, destination: String): Boolean =
+        cleanPlace(destination)?.lowercase() == ida.destinationName?.let { cleanPlace(it) }?.lowercase()
 
     /** A escala só vale no dia dela (os dados no celular podem ser de ontem, sem internet). */
     fun assignmentFor(assignment: TodayAssignment?, today: java.time.LocalDate): TodayAssignment? =
@@ -221,14 +241,20 @@ object RouteRules {
     }
 
     /**
-     * Corrige o destino [clientId]: o lugar (destino na ida, ponto de partida na volta) e os km. A frente vale para a viagem
-     * inteira. O veículo, o sentido e os horários não mudam (troca de veículo tem botão próprio).
+     * Corrige o destino [clientId]: o lugar (destino na ida, ponto de partida na volta), os km e, se a placa estava
+     * errada, o veículo. A frente vale para a viagem inteira. O sentido e os horários não mudam (trocar de veículo no
+     * meio do caminho tem botão próprio).
      */
-    fun applyEdit(legs: List<RouteLeg>, clientId: String, place: String, startKm: Int, endKm: Int?, front: WorkFront?): List<RouteLeg> {
+    fun applyEdit(legs: List<RouteLeg>, clientId: String, place: String, startKm: Int, endKm: Int?, front: WorkFront?, vehicle: Vehicle? = null): List<RouteLeg> {
         val target = legs.firstOrNull { it.clientId == clientId } ?: return legs
+        // Placa errada: o veículo novo vale para todos os destinos da viagem que estavam no veículo errado.
+        val newVehicle = vehicle?.takeIf { it.id != target.vehicleId }
+        val oldVehicleId = target.vehicleId
         return legs.map { leg ->
+            val sameTrip = leg.tripId == target.tripId
+            val moved = if (newVehicle != null && sameTrip && leg.vehicleId == oldVehicleId) leg.copy(vehicleId = newVehicle.id, vehicleLabel = newVehicle.label) else leg
             when {
-                leg.clientId == clientId -> leg.copy(
+                leg.clientId == clientId -> moved.copy(
                     originName = if (leg.kind == VOLTA) cleanPlace(place) else leg.originName,
                     destinationName = if (leg.kind == IDA) cleanPlace(place) else leg.destinationName,
                     startKm = startKm,
@@ -237,8 +263,9 @@ object RouteRules {
                     workFrontName = front?.name ?: leg.workFrontName,
                     edited = true, synced = false, error = null,
                 )
-                front != null && leg.tripId == target.tripId && leg.workFrontId != front.id ->
-                    leg.copy(workFrontId = front.id, workFrontName = front.name, edited = true, synced = false, error = null)
+                front != null && sameTrip && moved.workFrontId != front.id ->
+                    moved.copy(workFrontId = front.id, workFrontName = front.name, edited = true, synced = false, error = null)
+                moved !== leg -> moved.copy(edited = true, synced = false, error = null)
                 else -> leg
             }
         }
@@ -278,14 +305,21 @@ object RouteRules {
      * chegada registrada em outro celular); o que este celular ainda não enviou (ou o servidor recusou) fica como
      * está. Mesmo clientId nunca duplica. Fica em ordem de saída.
      */
-    fun mergeFromServer(local: List<RouteLeg>, server: List<RouteLeg>): List<RouteLeg> {
+    fun mergeFromServer(local: List<RouteLeg>, server: List<RouteLeg>, now: Instant? = null): List<RouteLeg> {
         val localById = local.associateBy { it.clientId }
+        // O servidor manda as viagens recentes e toda rota aberta. Um destino já enviado que não veio, e que deveria ter
+        // vindo, foi apagado no portal pelo gestor: sai do celular (senão a rota ficava presa aberta no app).
+        val serverIdsAll = server.map { it.clientId }.toSet()
+        val deletedInPortal = { leg: RouteLeg ->
+            now != null && leg.synced && leg.error == null && leg.clientId !in serverIdsAll &&
+                (leg.endKm == null || runCatching { Instant.parse(leg.startedAt).plusSeconds(MY_DAY_HOURS * 3600).isAfter(now) }.getOrDefault(false))
+        }
         val fromServer = server.map { remote ->
             val mine = localById[remote.clientId]
             if (mine != null && (!mine.synced || mine.error != null)) mine else remote.copy(synced = true, error = null)
         }
         val serverIds = server.map { it.clientId }.toSet()
-        return (fromServer + local.filter { it.clientId !in serverIds })
+        return (fromServer + local.filter { it.clientId !in serverIds && !deletedInPortal(it) })
             .sortedBy { runCatching { Instant.parse(it.startedAt) }.getOrDefault(Instant.EPOCH) }
     }
 

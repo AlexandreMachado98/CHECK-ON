@@ -281,7 +281,7 @@ class Repository(
         val id = userId() ?: return true
         val day = api.myDay()
         try {
-            _routes.setFor(id, store.updateRoutes(id) { RouteRules.prune(RouteRules.mergeFromServer(it, day.legs)) })
+            _routes.setFor(id, store.updateRoutes(id) { RouteRules.prune(RouteRules.mergeFromServer(it, day.legs, java.time.Instant.now())) })
             if (day.inspections.isNotEmpty()) {
                 _history.setFor(id, store.addHistory(
                     id,

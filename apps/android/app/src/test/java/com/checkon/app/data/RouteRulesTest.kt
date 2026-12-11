@@ -22,18 +22,18 @@ class RouteRulesTest {
         }
 
     @Test fun `sem trechos ou com a volta concluida a pessoa esta livre`() {
-        assertEquals(RouteRules.State.Idle, RouteRules.state(emptyList()))
+        assertEquals(RouteRules.State.Idle, RouteRules.state(emptyList(), now))
         val done = ida(endKm = 1042).let { listOf(it, volta(it, endKm = 1090)) }
-        assertEquals(RouteRules.State.Idle, RouteRules.state(done))
+        assertEquals(RouteRules.State.Idle, RouteRules.state(done, now))
     }
 
     @Test fun `trecho aberto esta em andamento e ida concluida espera a volta`() {
         val open = ida()
-        assertEquals(RouteRules.State.InProgress(open), RouteRules.state(listOf(open)))
+        assertEquals(RouteRules.State.InProgress(open), RouteRules.state(listOf(open), now))
         val closed = ida(endKm = 1042)
-        assertEquals(RouteRules.State.AwaitingReturn(closed), RouteRules.state(listOf(closed)))
+        assertEquals(RouteRules.State.AwaitingReturn(closed), RouteRules.state(listOf(closed), now))
         val returning = volta(closed)
-        assertEquals(RouteRules.State.InProgress(returning), RouteRules.state(listOf(closed, returning)))
+        assertEquals(RouteRules.State.InProgress(returning), RouteRules.state(listOf(closed, returning), now))
     }
 
     @Test fun `ida e volta sao da mesma viagem e do mesmo veiculo, com o nome do lugar limpo`() {
@@ -180,7 +180,7 @@ class RouteRulesTest {
         assertEquals(1, merged.size)
         assertEquals(1042, merged[0].endKm)
         assertTrue(merged[0].synced)
-        assertEquals(RouteRules.State.AwaitingReturn::class, RouteRules.state(merged)::class)
+        assertEquals(RouteRules.State.AwaitingReturn::class, RouteRules.state(merged, now)::class)
     }
 
     @Test fun `meu dia - celular novo recebe a viagem e o que este celular nao enviou continua`() {
@@ -190,7 +190,7 @@ class RouteRulesTest {
         assertEquals(listOf("c1", "c2"), merged.map { it.clientId })
         assertFalse(merged[1].synced)
         // Celular sem nada: recebe a ida encerrada e fica esperando a volta.
-        assertEquals(RouteRules.State.AwaitingReturn::class, RouteRules.state(RouteRules.mergeFromServer(emptyList(), listOf(doServidor)))::class)
+        assertEquals(RouteRules.State.AwaitingReturn::class, RouteRules.state(RouteRules.mergeFromServer(emptyList(), listOf(doServidor)), now)::class)
     }
 
     @Test fun `meu dia - destino recusado no celular nao e sobrescrito`() {
@@ -212,7 +212,7 @@ class RouteRulesTest {
         assertEquals("Pátio Sul", seguinte.destinationName)
         assertEquals(98100, seguinte.startKm)
         val legs = listOf(fechado, seguinte)
-        assertEquals(RouteRules.State.InProgress(seguinte), RouteRules.state(legs))
+        assertEquals(RouteRules.State.InProgress(seguinte), RouteRules.state(legs, now))
         assertEquals(fechado.clientId, RouteRules.swappedFrom(seguinte, legs)?.clientId)
         assertNull(RouteRules.swappedFrom(fechado, legs))
     }
@@ -298,5 +298,42 @@ class RouteRulesTest {
         assertEquals("ABC1D23 · P-1 · Norte · para Obra Sul", RouteRules.assignmentText(a))
         assertEquals("Sem veículo definido", RouteRules.assignmentText(TodayAssignment(day = "2026-12-07")))
         assertEquals("07:00–16:00 · ABC1D23 · P-1 · Norte · para Obra Sul", RouteRules.assignmentText(a.copy(shiftStart = "07:00", shiftEnd = "16:00")))
+    }
+
+    @Test fun `rota esquecida - trecho aberto de outro dia e ida sem volta deixam de prender`() {
+        val later = now.plusSeconds(17 * 3600)
+        val open = ida()
+        assertTrue(RouteRules.isStale(open, later))
+        assertFalse(RouteRules.isStale(open, now))
+        // Trecho aberto continua em andamento (precisa encerrar ou descartar); ida antiga sem volta não espera mais.
+        assertEquals(RouteRules.State.InProgress(open), RouteRules.state(listOf(open), later))
+        assertEquals(RouteRules.State.Idle, RouteRules.state(listOf(ida(endKm = 1042)), later))
+    }
+
+    @Test fun `mesmo destino da ida que espera a volta`() {
+        val i = ida(endKm = 1042)
+        assertTrue(RouteRules.sameDestination(i, " pátio  sul"))
+        assertFalse(RouteRules.sameDestination(i, "Pátio Norte"))
+    }
+
+    @Test fun `corrigir a placa troca o veiculo da viagem que estava no veiculo errado`() {
+        val i = ida(endKm = 1042)
+        val v = volta(i)
+        val right = Vehicle(id = "v2", plate = "XYZ9A87")
+        val edited = RouteRules.applyEdit(listOf(i, v), i.clientId, "Pátio Sul", 1000, 1042, null, right)
+        assertTrue(edited.all { it.vehicleId == "v2" && it.edited && !it.synced })
+        assertEquals("v2", RouteRules.payload(edited[1]).vehicleId)
+        // Sem troca de placa, a volta não é reenviada.
+        val same = RouteRules.applyEdit(listOf(i, v.copy(synced = true)), i.clientId, "Pátio Sul", 1000, 1042, null, null)
+        assertTrue(same[1].synced)
+    }
+
+    @Test fun `meu dia - viagem apagada no portal sai do celular`() {
+        val sent = ida().copy(synced = true)
+        val notSent = ida(id = "c9", trip = "t9")
+        val merged = RouteRules.mergeFromServer(listOf(sent, notSent), emptyList(), now)
+        assertEquals(listOf("c9"), merged.map { it.clientId })
+        // Sem a hora (chamada antiga), nada some.
+        assertEquals(2, RouteRules.mergeFromServer(listOf(sent, notSent), emptyList()).size)
     }
 }

@@ -28,6 +28,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MY_DAY_HOURS = 36;
 /** Até quantas horas depois da saída o motorista ainda pode corrigir ou descartar o destino pelo app. Depois, só o gestor. */
 export const DRIVER_EDIT_HOURS = 48;
+/** Rota aberta há mais que isso (de outro dia) é "esquecida": precisa ser encerrada antes de abrir outra. Igual ao app. */
+export const STALE_HOURS = 16;
 
 @Injectable()
 export class RouteService {
@@ -58,6 +60,7 @@ export class RouteService {
     if (existing && dto.edited) return this.editExisting(existing, dto, driverId, endedAt);
     if (existing) return this.closeExisting(existing, dto, driverId, endedAt);
 
+    if (input.endKm == null) await this.checkForgottenRoute(driverId, dto.clientId, startedAt);
     const vehicle = await this.prisma.vehicle.findFirst({ where: { id: dto.vehicleId, isActive: true }, select: { id: true, fleet: { select: { unitId: true } } } });
     if (!vehicle) throw new NotFoundException('Veículo não encontrado ou inativo.');
     const workFrontId = await this.checkWorkFront(dto.workFrontId, vehicle.fleet.unitId);
@@ -128,6 +131,23 @@ export class RouteService {
     return { status: 'UPDATED', clientId: dto.clientId, legId: existing.id, kmDriven: endKm - existing.startKm };
   }
 
+  /**
+   * Rota esquecida: o motorista não abre uma rota nova enquanto tem outra aberta desde mais de [STALE_HOURS] horas
+   * antes (de outro dia). Ele encerra (km de chegada) ou descarta a antiga primeiro, no app.
+   */
+  private async checkForgottenRoute(driverId: string, clientId: string, startedAt: Date) {
+    const [old] = await this.prisma.routeLeg.findMany({
+      where: { driverId, endedAt: null, clientId: { not: clientId }, startedAt: { lt: new Date(startedAt.getTime() - STALE_HOURS * 60 * 60 * 1000) } },
+      orderBy: { startedAt: 'desc' },
+      take: 1,
+      select: { startedAt: true, kind: true, destinationName: true, originName: true },
+    });
+    if (!old) return;
+    const when = old.startedAt.toLocaleString('pt-BR', { timeZone: dashboardTimeZone(), day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const where = old.kind === 'IDA' ? `para ${old.destinationName ?? 'o destino'}` : `de ${old.originName ?? 'o ponto de partida'}`;
+    throw new BadRequestException(`Você tem uma rota aberta desde ${when} (${where}). Encerre ou descarte essa rota no app antes de começar outra.`);
+  }
+
   /** O destino é do motorista e ainda está no prazo para ele mesmo corrigir ou descartar. */
   private checkDriverCanChange(existing: { driverId: string; startedAt: Date }, driverId: string, now = new Date()) {
     if (existing.driverId !== driverId) throw new ForbiddenException('Este destino pertence a outro motorista.');
@@ -147,8 +167,13 @@ export class RouteService {
     endedAt: Date | null,
   ): Promise<SaveLegResult> {
     this.checkDriverCanChange(existing, driverId);
-    const vehicle = await this.prisma.vehicle.findFirst({ where: { id: existing.vehicleId }, select: { fleet: { select: { unitId: true } } } });
-    if (!vehicle) throw new NotFoundException('Veículo não encontrado.');
+    // Placa errada: o motorista pode trocar o veículo do destino (o novo precisa estar ativo).
+    const changing = !!dto.vehicleId && dto.vehicleId !== existing.vehicleId;
+    const vehicle = await this.prisma.vehicle.findFirst({
+      where: changing ? { id: dto.vehicleId, isActive: true } : { id: existing.vehicleId },
+      select: { id: true, fleet: { select: { unitId: true } } },
+    });
+    if (!vehicle) throw new NotFoundException(changing ? 'Veículo não encontrado ou inativo.' : 'Veículo não encontrado.');
     const workFrontId = await this.checkWorkFront(dto.workFrontId, vehicle.fleet.unitId);
     const endKm = dto.endKm ?? existing.endKm;
     if (endKm != null && endKm < dto.startKm) throw new BadRequestException('O km de chegada não pode ser menor que o km inicial.');
@@ -158,6 +183,7 @@ export class RouteService {
       const updated = await tx.routeLeg.update({
         where: { id: existing.id },
         data: {
+          vehicleId: vehicle.id,
           workFrontId,
           originName: cleanPlace(dto.originName),
           destinationName: cleanPlace(dto.destinationName),
@@ -166,7 +192,7 @@ export class RouteService {
           endedAt: finishedAt,
         },
       });
-      await this.raiseMileage(tx, existing.vehicleId, Math.max(dto.startKm, endKm ?? 0));
+      await this.raiseMileage(tx, vehicle.id, Math.max(dto.startKm, endKm ?? 0));
       return updated;
     }, TRANSACTION);
     return { status: 'UPDATED', clientId: dto.clientId, legId: leg.id, kmDriven: kmDriven(leg) };

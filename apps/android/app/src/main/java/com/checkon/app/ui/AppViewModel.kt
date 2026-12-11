@@ -239,8 +239,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Corrige o destino (lugar, km e a frente da viagem) e envia. Devolve false se o celular está sem espaço. */
-    suspend fun editLeg(clientId: String, place: String, startKm: Int, endKm: Int?, front: WorkFront?): Boolean {
-        val saved = repository.changeRoutes { RouteRules.applyEdit(it, clientId, place, startKm, endKm, front) }
+    suspend fun editLeg(clientId: String, place: String, startKm: Int, endKm: Int?, front: WorkFront?, vehicle: com.checkon.app.data.Vehicle? = null): Boolean {
+        val saved = repository.changeRoutes { RouteRules.applyEdit(it, clientId, place, startKm, endKm, front, vehicle) }
         if (saved) syncNow()
         return saved
     }
