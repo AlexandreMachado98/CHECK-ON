@@ -1,6 +1,5 @@
 'use client';
 
-import { CalendarDays } from 'lucide-react';
 import { localIsoToday } from '@/lib/electromechanical';
 import { MonthView } from './month-view';
 
@@ -13,8 +12,8 @@ export default function AssignmentsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><CalendarDays className="h-6 w-6 text-emerald-700" aria-hidden="true" />Escala</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Escala</h1>
+        <p className="mt-1 max-w-3xl text-sm text-slate-500">
           Monte o mês de cada motorista: clique num dia ou use &ldquo;Definir no mês&rdquo;. O sistema confere a lei (jornada, descanso de 11 h, folgas e horas da semana) antes de gravar, e o app já preenche a rota com a escala do dia.
         </p>
       </div>

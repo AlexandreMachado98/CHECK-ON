@@ -193,8 +193,8 @@ export default function ReportsPage() {
       <div className="mb-6 space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900">Relatórios Gerenciais</h1>
-            <p className="text-muted-foreground mt-1 text-sm">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Relatórios</h1>
+            <p className="mt-1 max-w-3xl text-sm text-slate-500">
               Conformidade e não conformidades das inspeções
               {report ? ` · ${periodText}${report.unit ? ` · ${report.unit.name}` : ''}` : ''}.
             </p>
@@ -221,7 +221,7 @@ export default function ReportsPage() {
                 onClick={() => choosePeriod(p.key)}
                 disabled={loading && period === p.key}
                 className={`whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium transition-colors sm:px-3 ${
-                  period === p.key ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+                  period === p.key ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
                 {p.label}
@@ -233,7 +233,7 @@ export default function ReportsPage() {
               aria-label="Contrato"
               value={filter.unitId}
               onChange={(event) => apply({ ...filter, unitId: event.target.value })}
-              className="h-10 rounded-lg border border-slate-200 bg-white px-3 pr-8 text-sm text-slate-700 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 lg:w-auto lg:min-w-64"
+              className="h-10 rounded-lg border border-slate-200 bg-white px-3 pr-8 text-sm text-slate-700 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 lg:w-auto lg:min-w-64"
             >
               <option value="">Todos os contratos</option>
               {units.map((unit) => (
@@ -267,7 +267,7 @@ export default function ReportsPage() {
 
       {loading ? (
         <div className="p-16 text-center text-sm text-slate-500 flex flex-col items-center">
-          <Activity className="h-8 w-8 animate-pulse text-emerald-600 mb-2" />
+          <Activity className="h-8 w-8 animate-pulse text-brand-600 mb-2" />
           Consolidando métricas operacionais...
         </div>
       ) : loadError ? (
@@ -281,7 +281,7 @@ export default function ReportsPage() {
             <Card className="min-h-32 border-slate-200 shadow-sm">
               <CardHeader className="flex min-w-0 flex-row items-start justify-between gap-3 space-y-0 pb-2">
                 <CardTitle className="min-w-0 break-words text-sm font-medium leading-5 text-slate-600">Inspeções no período</CardTitle>
-                <ClipboardCheck className="h-4 w-4 text-emerald-600" />
+                <ClipboardCheck className="h-4 w-4 text-brand-600" />
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-slate-900 sm:text-3xl">{totalInspections}</div>
@@ -327,7 +327,7 @@ export default function ReportsPage() {
             <Card className="border-slate-200 shadow-sm">
               <CardContent className="py-16 text-center flex flex-col items-center">
                 <div className="h-16 w-16 bg-emerald-50 rounded-full flex items-center justify-center mb-4 border border-emerald-100">
-                  <ShieldCheck className="h-8 w-8 text-emerald-600" />
+                  <ShieldCheck className="h-8 w-8 text-brand-600" />
                 </div>
                 {shownPeriod !== 'all' ? (
                   <>
@@ -346,7 +346,7 @@ export default function ReportsPage() {
                     </p>
                     <Link href="/dashboard/templates">
                       <Button variant="outline">
-                        Ver Modelos de Checklist
+                        Ver Modelos de checklist
                         <ArrowRight className="h-4 w-4 ml-2" />
                       </Button>
                     </Link>
@@ -373,7 +373,7 @@ export default function ReportsPage() {
                           <div className="w-24 text-sm font-medium text-slate-800">{v.plate}</div>
                           <div className="flex-1 ml-2">
                             <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                              <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${Math.max(v.pct, 5)}%` }}></div>
+                              <div className="h-full bg-brand-600 rounded-full" style={{ width: `${Math.max(v.pct, 5)}%` }}></div>
                             </div>
                           </div>
                           <div className="w-16 text-right text-xs text-slate-500 font-medium ml-4">
@@ -395,7 +395,7 @@ export default function ReportsPage() {
                 </CardHeader>
                 <CardContent className="pt-6">
                   {totalNcs === 0 ? (
-                    <p className="text-xs text-emerald-600 text-center py-6 font-medium">
+                    <p className="text-xs text-brand-600 text-center py-6 font-medium">
                       Nenhuma não conformidade aberta no período!
                     </p>
                   ) : (

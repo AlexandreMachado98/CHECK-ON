@@ -96,7 +96,7 @@ export function LoginIntro() {
       <ol className="mt-10 space-y-6 border-l border-white/10 pl-6">
         {steps.map((step) => (
           <li key={step.title} className="relative">
-            <span className="absolute -left-[29px] top-1.5 h-2 w-2 rounded-full bg-emerald-400 ring-4 ring-slate-950" aria-hidden="true" />
+            <span className="absolute -left-[29px] top-1.5 h-2 w-2 rounded-full bg-brand-400 ring-4 ring-slate-950" aria-hidden="true" />
             <h3 className="text-sm font-semibold text-slate-100">{step.title}</h3>
             <p className="mt-1 text-sm leading-relaxed text-slate-400">{step.text}</p>
           </li>

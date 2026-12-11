@@ -103,7 +103,7 @@ export function CredentialsDialog({ name, credentials, onClose }: { name: string
           {credentials.temporaryPassword ? (
             <div>
               <p className="text-xs text-slate-500">Senha provisória</p>
-              <p data-testid="temporary-password" className="font-mono text-lg font-bold tracking-wider text-emerald-700">{credentials.temporaryPassword}</p>
+              <p data-testid="temporary-password" className="font-mono text-lg font-bold tracking-wider text-brand-700">{credentials.temporaryPassword}</p>
             </div>
           ) : (
             <p data-testid="app-only" className="text-xs text-slate-600">

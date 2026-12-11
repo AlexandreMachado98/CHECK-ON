@@ -199,7 +199,7 @@ export default function DrivingPage() {
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Como estou dirigindo</h1>
-          <p className="mt-1 text-sm text-slate-500">Avaliações dos passageiros pelo QR Code de dentro do veículo. O motorista é identificado pela inspeção do dia.</p>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">Avaliações dos passageiros pelo QR Code de dentro do veículo. O motorista é identificado pela inspeção do dia.</p>
         </div>
         <Select value={days} onValueChange={(v) => setDays((v as string) || '30')}>
           <SelectTrigger aria-label="Período" className="w-full sm:w-48"><SelectValue /></SelectTrigger>

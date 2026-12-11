@@ -111,8 +111,8 @@ export default function FuelPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><Fuel className="h-6 w-6 text-emerald-700" aria-hidden="true" />Abastecimentos</h1>
-          <p className="text-sm text-slate-600">Registrados pelos motoristas no aplicativo, com a foto do cupom. O consumo (km/l) sai entre dois tanques cheios do mesmo veículo.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Abastecimentos</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">Registrados pelos motoristas no aplicativo, com a foto do cupom. O consumo (km/l) sai entre dois tanques cheios do mesmo veículo.</p>
         </div>
         <Button variant="outline" onClick={exportCsv} disabled={!records.length}>
           <Download className="mr-2 h-4 w-4" aria-hidden="true" />Exportar CSV
@@ -140,7 +140,7 @@ export default function FuelPage() {
       {!datesOk && <p className="text-sm text-amber-800">Escolha a data inicial e a final (a inicial antes da final).</p>}
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Card><CardContent className="flex items-center gap-3 p-4"><Fuel className="h-8 w-8 text-emerald-700" aria-hidden="true" /><div><p className="text-xs text-slate-500">Litros no período</p><p className="text-xl font-bold text-slate-900">{report ? num(report.totals.liters) : '—'}</p><p className="text-xs text-slate-500">{report?.totals.count ?? 0} {report?.totals.count === 1 ? 'abastecimento' : 'abastecimentos'}</p></div></CardContent></Card>
+        <Card><CardContent className="flex items-center gap-3 p-4"><Fuel className="h-8 w-8 text-brand-700" aria-hidden="true" /><div><p className="text-xs text-slate-500">Litros no período</p><p className="text-xl font-bold text-slate-900">{report ? num(report.totals.liters) : '—'}</p><p className="text-xs text-slate-500">{report?.totals.count ?? 0} {report?.totals.count === 1 ? 'abastecimento' : 'abastecimentos'}</p></div></CardContent></Card>
         <Card><CardContent className="flex items-center gap-3 p-4"><Receipt className="h-8 w-8 text-sky-700" aria-hidden="true" /><div><p className="text-xs text-slate-500">Gasto no período</p><p className="text-xl font-bold text-slate-900">{report ? money(report.totals.totalCost) : '—'}</p><p className="text-xs text-slate-500">{report && report.totals.liters > 0 ? `${money(report.totals.totalCost / report.totals.liters)} por litro em média` : ' '}</p></div></CardContent></Card>
         <Card><CardContent className="flex items-center gap-3 p-4"><Gauge className="h-8 w-8 text-amber-600" aria-hidden="true" /><div><p className="text-xs text-slate-500">Consumo médio da frota</p><p className="text-xl font-bold text-slate-900">{average != null ? `${num(average)} km/l` : '—'}</p><p className="text-xs text-slate-500">média dos veículos com consumo medido</p></div></CardContent></Card>
       </div>
@@ -195,7 +195,7 @@ export default function FuelPage() {
                       <TableCell className="text-right whitespace-nowrap">{num(r.liters)}{r.fuelType ? <span className="block text-xs text-slate-500">{FUEL_LABEL[r.fuelType] ?? r.fuelType}{r.fullTank ? '' : ' · parcial'}</span> : !r.fullTank ? <span className="block text-xs text-slate-500">parcial</span> : null}</TableCell>
                       <TableCell className="text-right whitespace-nowrap">{money(r.totalCost)}{r.pricePerLiter != null ? <span className="block text-xs text-slate-500">{money(r.pricePerLiter)}/l</span> : null}</TableCell>
                       <TableCell className="text-right whitespace-nowrap">{r.kmPerLiter != null ? <>{num(r.kmPerLiter)}<span className="block text-xs text-slate-500">{r.kmDriven?.toLocaleString('pt-BR')} km</span></> : '—'}</TableCell>
-                      <TableCell>{r.photoUrl ? <a href={r.photoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-emerald-700 underline"><Camera className="h-4 w-4" aria-hidden="true" />Ver</a> : '—'}</TableCell>
+                      <TableCell>{r.photoUrl ? <a href={r.photoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-brand-700 underline"><Camera className="h-4 w-4" aria-hidden="true" />Ver</a> : '—'}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

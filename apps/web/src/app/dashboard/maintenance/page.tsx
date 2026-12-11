@@ -75,7 +75,7 @@ export default function MaintenancePage() {
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Manutenção</h1>
-          <p className="mt-1 text-sm text-slate-500">Revisões por km de cada veículo, com o km informado nas inspeções do aplicativo.</p>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">Revisões por km de cada veículo, com o km informado nas inspeções do aplicativo.</p>
         </div>
         <Button variant="outline" className="w-full shrink-0 sm:w-auto" onClick={() => setPlansOpen('list')}>
           <ClipboardList className="mr-2 h-4 w-4" aria-hidden="true" /> Planos de manutenção ({plans.length})
@@ -191,7 +191,7 @@ export default function MaintenancePage() {
                             </span>
                           </TableCell>
                           <TableCell className="hidden text-right tabular-nums text-slate-800 sm:table-cell">{v.mileage ? formatKm(v.mileage) : manager ? (
-                            <button type="button" className="text-xs font-medium text-emerald-700 underline-offset-2 hover:underline" onClick={() => setVehicleId(v.id)} aria-label={`Informar o km de ${v.plate}`}>Informar km</button>
+                            <button type="button" className="text-xs font-medium text-brand-700 underline-offset-2 hover:underline" onClick={() => setVehicleId(v.id)} aria-label={`Informar o km de ${v.plate}`}>Informar km</button>
                           ) : '—'}</TableCell>
                           <TableCell className="hidden whitespace-normal md:table-cell">
                             {next ? (

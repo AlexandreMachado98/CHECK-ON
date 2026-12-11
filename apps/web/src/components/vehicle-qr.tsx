@@ -36,13 +36,13 @@ export function VehicleQrDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-center rounded-xl border border-slate-200 bg-white p-4 text-center">
-          <p className="text-xs font-bold tracking-widest text-emerald-700">CHECK-ON</p>
+          <p className="text-xs font-bold tracking-widest text-brand-700">CHECK-ON</p>
           <p className="text-2xl font-black tracking-wider text-slate-900">{vehicle.plate}</p>
           {subtitle && <p className="text-xs text-slate-500">{subtitle}</p>}
           {url ? (
             <>
               <QRCodeSVG data-testid="vehicle-qr" value={url} size={200} level="M" includeMargin aria-label={`QR Code do veículo ${vehicle.plate}`} />
-              <a href={url} target="_blank" rel="noreferrer" className="break-all text-xs font-medium text-emerald-700 underline">{url}</a>
+              <a href={url} target="_blank" rel="noreferrer" className="break-all text-xs font-medium text-brand-700 underline">{url}</a>
             </>
           ) : (
             <div className="my-4 h-[200px] w-[200px] animate-pulse rounded-lg bg-slate-100" aria-label="Gerando o QR Code" />

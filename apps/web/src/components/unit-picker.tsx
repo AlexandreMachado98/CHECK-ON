@@ -106,7 +106,7 @@ export function UnitMultiPicker({
               type="checkbox"
               checked={all}
               onChange={(event) => onAllChange?.(event.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
+              className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
             />
             Todos os contratos
           </label>
@@ -124,7 +124,7 @@ export function UnitMultiPicker({
               disabled={allowAll && all}
               checked={(allowAll && all) || value.includes(unit.id)}
               onChange={(event) => toggle(unit.id, event.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
+              className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
             />
             {unitLabel(unit)}
           </label>

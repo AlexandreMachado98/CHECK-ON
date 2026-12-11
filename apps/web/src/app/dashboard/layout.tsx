@@ -37,12 +37,14 @@ import {
   Smartphone,
   Fuel,
   CalendarClock,
-  CalendarDays
+  CalendarDays,
+  ChevronDown,
 } from 'lucide-react';
 import { AppDownloadDialog } from '@/components/app-download';
 import { hardNavigate } from '@/lib/navigation';
 
-const MENU_GROUPS = [
+// Menu por tarefa: o uso diário em cima; os cadastros que se configuram uma vez ficam num grupo recolhido no fim.
+const MENU_GROUPS: { title: string; collapsible?: boolean; items: { name: string; path: string; icon: typeof Building2 }[] }[] = [
   {
     title: 'PLATAFORMA',
     items: [
@@ -50,44 +52,65 @@ const MENU_GROUPS = [
     ]
   },
   {
-    title: 'OPERAÇÃO',
+    title: 'INÍCIO',
     items: [
       { name: 'Painel do dia', path: '/dashboard', icon: LayoutDashboard },
-      { name: 'Modelos', path: '/dashboard/templates', icon: ClipboardCheck },
+    ]
+  },
+  {
+    title: 'CHECKLIST',
+    items: [
       { name: 'Inspeções', path: '/dashboard/executions', icon: ClipboardList },
-      { name: 'Não Conformidades', path: '/dashboard/ncs', icon: AlertOctagon },
-      { name: 'Como estou dirigindo', path: '/dashboard/driving', icon: Star },
-      { name: 'Sugestões de melhoria', path: '/dashboard/suggestions', icon: Lightbulb },
+      { name: 'Não conformidades', path: '/dashboard/ncs', icon: AlertOctagon },
+      { name: 'Modelos de checklist', path: '/dashboard/templates', icon: ClipboardCheck },
+    ]
+  },
+  {
+    title: 'OPERAÇÃO',
+    items: [
       { name: 'Escala', path: '/dashboard/escala', icon: CalendarDays },
-      { name: 'Km por rota', path: '/dashboard/routes', icon: Route },
+      { name: 'Rotas e km', path: '/dashboard/routes', icon: Route },
       { name: 'Abastecimentos', path: '/dashboard/fuel', icon: Fuel },
-      { name: 'Vencimentos', path: '/dashboard/vencimentos', icon: CalendarClock },
     ]
   },
   {
     title: 'FROTA',
     items: [
       { name: 'Veículos', path: '/dashboard/vehicles', icon: Truck },
-      { name: 'Frotas', path: '/dashboard/fleets', icon: FolderTree },
-      { name: 'Frentes de trabalho', path: '/dashboard/frentes', icon: Layers },
       { name: 'Manutenção', path: '/dashboard/maintenance', icon: Wrench },
-      { name: 'Contratos', path: '/dashboard/contratos', icon: Briefcase },
+      { name: 'Vencimentos', path: '/dashboard/vencimentos', icon: CalendarClock },
     ]
   },
   {
     title: 'PESSOAS',
     items: [
       { name: 'Colaboradores', path: '/dashboard/employees', icon: Users },
-      { name: 'Usuários', path: '/dashboard/users', icon: ShieldCheck },
+      { name: 'Usuários e acessos', path: '/dashboard/users', icon: ShieldCheck },
     ]
   },
   {
-    title: 'ANÁLISE & SISTEMA',
+    title: 'PASSAGEIROS',
+    items: [
+      { name: 'Como estou dirigindo', path: '/dashboard/driving', icon: Star },
+      { name: 'Sugestões', path: '/dashboard/suggestions', icon: Lightbulb },
+    ]
+  },
+  {
+    title: 'RELATÓRIOS',
     items: [
       { name: 'Relatórios', path: '/dashboard/reports', icon: BarChart3 },
+    ]
+  },
+  {
+    title: 'CADASTROS E CONFIGURAÇÕES',
+    collapsible: true,
+    items: [
+      { name: 'Contratos', path: '/dashboard/contratos', icon: Briefcase },
+      { name: 'Frotas', path: '/dashboard/fleets', icon: FolderTree },
+      { name: 'Frentes de trabalho', path: '/dashboard/frentes', icon: Layers },
       { name: 'Configurações', path: '/dashboard/settings', icon: Settings },
     ]
-  }
+  },
 ];
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
@@ -96,6 +119,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const user = useStoredUser();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [appOpen, setAppOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
 
   // Sem sessão (ou guardada corrompida): volta ao login. Lê direto do navegador, porque na
   // hidratação o useStoredUser ainda é null.
@@ -181,7 +205,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     return (
       <div className="min-h-screen w-full flex items-center justify-center bg-slate-900 p-6 text-white">
         <div className="max-w-sm text-center">
-          <ShieldCheck className="mx-auto mb-3 h-8 w-8 text-emerald-500" />
+          <ShieldCheck className="mx-auto mb-3 h-8 w-8 text-brand-500" />
           <h1 className="text-lg font-semibold">Seu acesso é pelo aplicativo</h1>
           <p className="mt-2 text-sm text-slate-400">
             O perfil {roleLabel(user.role)} usa o aplicativo CHECK-ON no celular. O portal é para supervisores e responsáveis pela empresa.
@@ -199,7 +223,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     return (
       <div className="min-h-screen w-full flex items-center justify-center bg-slate-900 text-white">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
+          <div className="h-8 w-8 rounded-full border-2 border-brand-500 border-t-transparent animate-spin" />
           <p className="text-sm text-slate-400">Carregando painel...</p>
         </div>
       </div>
@@ -236,12 +260,23 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto py-6 custom-scrollbar px-3">
-        {visibleGroups.map((group, idx) => (
+        {visibleGroups.map((group, idx) => {
+          // Grupo recolhido (cadastros): abre ao clicar ou quando a tela atual é dele.
+          const hasActive = group.items.some((i) => pathname === i.path || pathname.startsWith(`${i.path}/`));
+          const closed = group.collapsible && !hasActive && !setupOpen;
+          return (
           <div key={idx} className="mb-6">
-            <p className="px-4 text-[11px] font-semibold text-rail-400 uppercase tracking-wider mb-2">
-              {group.title}
-            </p>
-            <div className="space-y-1">
+            {group.collapsible ? (
+              <button type="button" onClick={() => setSetupOpen((o) => !o)} aria-expanded={!closed} className="mb-2 flex w-full items-center justify-between px-4 text-left text-[11px] font-semibold uppercase tracking-wider text-rail-400 hover:text-rail-50">
+                {group.title}
+                <ChevronDown aria-hidden="true" className={`h-3.5 w-3.5 transition-transform ${closed ? '-rotate-90' : ''}`} />
+              </button>
+            ) : (
+              <p className="px-4 text-[11px] font-semibold text-rail-400 uppercase tracking-wider mb-2">
+                {group.title}
+              </p>
+            )}
+            {!closed && <div className="space-y-1">
               {group.items.map((link) => {
                 const Icon = link.icon;
                 const isActive = pathname === link.path || (link.path !== '/dashboard' && pathname.startsWith(`${link.path}/`));
@@ -254,7 +289,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                     onClick={() => setMobileMenuOpen(false)}
                     className={`flex h-11 w-full items-center rounded-md px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rail-300 focus-visible:ring-offset-2 focus-visible:ring-offset-rail-950 ${
                       isActive
-                        ? 'bg-[#ffffff]/10 text-rail-50 hover:bg-[#ffffff]/15'
+                        ? 'bg-[#ffffff]/10 text-rail-50 shadow-[inset_3px_0_0_rgb(var(--c-brand-400))] hover:bg-[#ffffff]/15'
                         : 'text-rail-400 hover:bg-rail-900 hover:text-rail-50'
                     }`}
                   >
@@ -266,9 +301,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                   </Link>
                 );
               })}
-            </div>
+            </div>}
           </div>
-        ))}
+          );
+        })}
       </nav>
 
       {/* User Profile Footer */}

@@ -86,7 +86,7 @@ export default function LoginPage() {
               role="tab"
               aria-selected={mode === value}
               onClick={() => { setMode(value); setError(''); }}
-              className={`whitespace-nowrap rounded-md px-2 py-1.5 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 ${mode === value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+              className={`whitespace-nowrap rounded-md px-2 py-1.5 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 ${mode === value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
             >
               {label}
             </button>
@@ -142,7 +142,7 @@ export default function LoginPage() {
           <div className="flex items-center justify-between">
             <Label htmlFor="password" className="text-slate-700">Senha</Label>
             {mode === 'email' ? (
-              <Link href="/esqueci-senha" className="text-xs font-medium text-emerald-700 hover:text-emerald-800 hover:underline">Esqueci minha senha</Link>
+              <Link href="/esqueci-senha" className="text-xs font-medium text-brand-700 hover:text-brand-800 hover:underline">Esqueci minha senha</Link>
             ) : (
               <span className="text-xs text-slate-500">Esqueceu? Fale com a sua empresa</span>
             )}
@@ -171,7 +171,7 @@ export default function LoginPage() {
 
         <Button
           type="submit"
-          className="h-11 w-full bg-emerald-700 text-base font-semibold text-white hover:bg-emerald-800 disabled:opacity-70"
+          className="h-11 w-full bg-brand-700 text-base font-semibold text-white hover:bg-brand-800 disabled:opacity-70"
           disabled={loading}
           aria-busy={loading}
         >

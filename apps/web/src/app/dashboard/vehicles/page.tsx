@@ -164,8 +164,8 @@ function VehiclesContent() {
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Veículos</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Veículos</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Situação operacional de cada veículo, calculada pelas não conformidades ativas.
           </p>
         </div>
@@ -211,7 +211,7 @@ function VehiclesContent() {
               type="button"
               aria-pressed={active}
               onClick={() => setStatusFilter(active ? 'ALL' : status)}
-              className={`text-left rounded-xl border bg-white p-3 sm:p-4 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${active ? 'border-slate-900 ring-1 ring-slate-900' : 'border-slate-200 hover:border-slate-300'}`}
+              className={`text-left rounded-xl border bg-white p-3 sm:p-4 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${active ? 'border-slate-900 ring-1 ring-slate-900' : 'border-slate-200 hover:border-slate-300'}`}
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-slate-500">{VEHICLE_STATUS[status].label}</span>

@@ -83,7 +83,7 @@ function PrintSchedule() {
         <label className="mr-4 flex shrink-0 items-center gap-2 font-medium">
           <input type="checkbox" checked={fitPage} onChange={(e) => setFitPage(e.target.checked)} />Caber em uma folha
         </label>
-        <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-md bg-emerald-700 px-4 py-2 font-semibold text-white hover:bg-emerald-800">
+        <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-md bg-brand-700 px-4 py-2 font-semibold text-white hover:bg-brand-800">
           <Printer className="h-4 w-4" aria-hidden="true" />Imprimir
         </button>
       </div>

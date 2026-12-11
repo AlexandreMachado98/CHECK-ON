@@ -100,8 +100,8 @@ export function AutoDialog({ month, monthLabel, people, scales, onClose, onSaved
           <fieldset className="space-y-1.5">
             <legend className="text-xs font-medium text-slate-700">Motoristas ({picked.length})</legend>
             <div className="flex gap-3 text-xs">
-              <button type="button" className="font-semibold text-emerald-700 hover:underline" onClick={() => setPicked(drivers.map((d) => d.id))}>Todos</button>
-              <button type="button" className="font-semibold text-emerald-700 hover:underline" onClick={() => setPicked(drivers.filter((d) => !d.scheduled).map((d) => d.id))}>Só quem está sem escala</button>
+              <button type="button" className="font-semibold text-brand-700 hover:underline" onClick={() => setPicked(drivers.map((d) => d.id))}>Todos</button>
+              <button type="button" className="font-semibold text-brand-700 hover:underline" onClick={() => setPicked(drivers.filter((d) => !d.scheduled).map((d) => d.id))}>Só quem está sem escala</button>
               <button type="button" className="font-semibold text-slate-600 hover:underline" onClick={() => setPicked([])}>Nenhum</button>
             </div>
             <div className="max-h-64 space-y-1 overflow-y-auto rounded-lg border p-2">

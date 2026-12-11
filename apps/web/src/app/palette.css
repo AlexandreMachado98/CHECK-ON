@@ -1,5 +1,24 @@
 /* Paleta do portal em variáveis: claro (padrão) e escuro (html.dark, opção B). Gerado a partir das cores do Tailwind; no escuro os tons se invertem (50 <-> 950) e o cinza é neutro sobre preto puro (bom para tela OLED). O verde também vira branco e cinza no escuro (botões, links, áreas); só o 500 (pontos e barras de "ok") continua verde. */
 :root {
+  /* Cor da marca (Azul frota): botões, links, ícones e item ativo. O verde (emerald) fica só para situação "ok". */
+  --c-brand-50: 239 246 255;
+  --c-brand-100: 219 234 254;
+  --c-brand-200: 191 219 254;
+  --c-brand-300: 147 197 253;
+  --c-brand-400: 96 165 250;
+  --c-brand-500: 59 130 246;
+  --c-brand-600: 37 99 235;
+  --c-brand-700: 29 78 216;
+  --c-brand-800: 30 64 175;
+  --c-brand-900: 30 58 138;
+  --c-brand-950: 23 37 84;
+  --c-rail-50: 248 250 252;
+  --c-rail-300: 205 213 230;
+  --c-rail-400: 169 182 211;
+  --c-rail-700: 42 63 115;
+  --c-rail-800: 28 47 94;
+  --c-rail-900: 19 35 74;
+  --c-rail-950: 15 28 61;
   --c-white: 255 255 255;
   --c-slate-50: 248 250 252;
   --c-slate-100: 241 245 249;
@@ -158,6 +177,25 @@
 }
 
 html.dark {
+  /* No escuro a marca segue preto e branco (OLED), como antes; o menu lateral é preto. */
+  --c-brand-50: 15 15 15;
+  --c-brand-100: 26 26 26;
+  --c-brand-200: 46 46 46;
+  --c-brand-300: 90 90 90;
+  --c-brand-400: 163 163 163;
+  --c-brand-500: 52 211 153;
+  --c-brand-600: 245 245 245;
+  --c-brand-700: 250 250 250;
+  --c-brand-800: 212 212 212;
+  --c-brand-900: 229 229 229;
+  --c-brand-950: 245 245 245;
+  --c-rail-50: 250 250 250;
+  --c-rail-300: 212 212 212;
+  --c-rail-400: 163 163 163;
+  --c-rail-700: 46 46 46;
+  --c-rail-800: 31 31 31;
+  --c-rail-900: 10 10 10;
+  --c-rail-950: 0 0 0;
   --c-white: 10 10 10;
   --c-slate-50: 0 0 0;
   --c-slate-100: 15 15 15;

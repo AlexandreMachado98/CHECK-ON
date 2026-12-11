@@ -123,7 +123,7 @@ function SafetyPanel({ safety, onReport }: { safety: Safety; onReport: (message:
   return (
     <section aria-labelledby="safety-title" className={`mb-5 rounded-lg border p-4 ${blocked || !checklist ? 'border-rose-200 bg-rose-50/60' : 'border-emerald-200 bg-emerald-50/50'}`}>
       <h2 id="safety-title" className="flex items-center gap-2 text-base font-bold text-slate-900">
-        <ShieldCheck className="h-5 w-5 text-emerald-700" aria-hidden="true" /> Segurança deste veículo
+        <ShieldCheck className="h-5 w-5 text-brand-700" aria-hidden="true" /> Segurança deste veículo
       </h2>
       <ul className="mt-3 space-y-3">
         <SafetyLine
@@ -331,12 +331,12 @@ export default function PassengerPage({ token }: { token: string }) {
 
   return (
     <main className="min-h-dvh bg-slate-50 text-slate-900">
-      <header className="bg-emerald-700 px-4 pb-6 pt-5 text-white">
+      <header className="bg-brand-700 px-4 pb-6 pt-5 text-white">
         <div className="mx-auto max-w-md">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-100">CHECK-ON</p>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-100">CHECK-ON</p>
           <h1 className="mt-1 text-xl font-bold">{data?.companyName ?? 'Canal do passageiro'}</h1>
           {data && (
-            <p className="mt-1 flex items-center text-sm text-emerald-50">
+            <p className="mt-1 flex items-center text-sm text-brand-50">
               <Bus className="mr-1.5 h-4 w-4 shrink-0" aria-hidden="true" /> {vehicleLine(data.vehicle)}
             </p>
           )}
@@ -418,7 +418,7 @@ export default function PassengerPage({ token }: { token: string }) {
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   {CATEGORIES.map(([key, label]) => (
                     <label key={key} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-sm ${category === key ? 'border-emerald-600 bg-emerald-50 font-medium text-emerald-900' : 'border-slate-200'}`}>
-                      <input type="radio" name="category" value={key} className="h-4 w-4 accent-emerald-700" checked={category === key} onChange={() => setCategory(key)} />
+                      <input type="radio" name="category" value={key} className="h-4 w-4 accent-brand-700" checked={category === key} onChange={() => setCategory(key)} />
                       {label}
                     </label>
                   ))}
@@ -426,15 +426,15 @@ export default function PassengerPage({ token }: { token: string }) {
               </fieldset>
               <div className="mt-4">
                 <label htmlFor="suggestion" className="text-sm font-semibold">Sua sugestão</label>
-                <textarea id="suggestion" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={5} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+                <textarea id="suggestion" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={5} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30" />
                 <p className="mt-1 text-right text-xs text-slate-600">{text.length}/1000</p>
               </div>
               <div className="mt-2">
                 <label htmlFor="suggestion-contact" className="text-sm font-semibold">Seu contato <span className="font-normal text-slate-500">(opcional)</span></label>
-                <input id="suggestion-contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+                <input id="suggestion-contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30" />
               </div>
               {sendError && <p role="alert" className="mt-3 text-sm text-rose-700">{sendError}</p>}
-              <button type="submit" disabled={sending} className="mt-5 w-full rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">
+              <button type="submit" disabled={sending} className="mt-5 w-full rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
                 {sending ? 'Enviando...' : 'Enviar sugestão'}
               </button>
               <p className="mt-3 flex items-start gap-1.5 text-xs text-slate-600">
@@ -444,11 +444,11 @@ export default function PassengerPage({ token }: { token: string }) {
             </form>
           ) : step === 'suggested' && created ? (
             <div className="py-4 text-center">
-              <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" aria-hidden="true" />
+              <CheckCircle2 className="mx-auto h-12 w-12 text-brand-600" aria-hidden="true" />
               <h2 className="mt-3 text-lg font-bold">Sugestão enviada!</h2>
               <p className="mt-1 text-sm text-slate-600">Guarde o seu protocolo:</p>
               <p className="mt-2 font-mono text-2xl font-bold tracking-wider">{created.protocol}</p>
-              <Link href={`/s/${created.followToken}`} className="mt-4 inline-block w-full rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800">
+              <Link href={`/s/${created.followToken}`} className="mt-4 inline-block w-full rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800">
                 Acompanhar a sugestão
               </Link>
               <button type="button" onClick={goHome} className="mt-3 w-full rounded-lg border border-slate-300 px-4 py-3 font-semibold text-slate-800 hover:bg-slate-50">
@@ -464,11 +464,11 @@ export default function PassengerPage({ token }: { token: string }) {
                 <>
                   <p className="mt-1 text-sm text-slate-600">Pela inspeção de hoje, o motorista deste veículo é:</p>
                   <div className="mt-3 rounded-lg border-2 border-emerald-600 bg-emerald-50 p-4">
-                    <p className="flex items-center text-lg font-bold"><UserRound className="mr-2 h-5 w-5 text-emerald-700" aria-hidden="true" /> {data.current.driverName}</p>
+                    <p className="flex items-center text-lg font-bold"><UserRound className="mr-2 h-5 w-5 text-brand-700" aria-hidden="true" /> {data.current.driverName}</p>
                     <p className="mt-0.5 text-sm text-slate-700">{vehicleLine(data.current)}</p>
                     {data.current.completedAt && <p className="text-xs text-slate-600">Inspeção feita às {time(data.current.completedAt)}</p>}
                   </div>
-                  <button type="button" onClick={() => chooseDriver(data.current)} className="mt-3 w-full rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800">
+                  <button type="button" onClick={() => chooseDriver(data.current)} className="mt-3 w-full rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800">
                     É este motorista
                   </button>
                 </>
@@ -517,7 +517,7 @@ export default function PassengerPage({ token }: { token: string }) {
                         aria-checked={rating === value}
                         aria-label={`${value} ${value === 1 ? 'estrela' : 'estrelas'}: ${label}`}
                         onClick={() => setRating(value)}
-                        className="flex flex-1 flex-col items-center rounded-lg py-2 hover:bg-amber-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700"
+                        className="flex flex-1 flex-col items-center rounded-lg py-2 hover:bg-amber-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700"
                       >
                         <Star className={`h-9 w-9 ${on ? 'fill-amber-400 text-amber-500' : 'text-slate-300'}`} aria-hidden="true" />
                         <span className={`mt-1 text-xs ${rating === value ? 'font-bold text-slate-900' : 'text-slate-600'}`}>{label}</span>
@@ -531,7 +531,7 @@ export default function PassengerPage({ token }: { token: string }) {
                 const groups = data.tagGroups ?? { positive: [], attention: Object.keys(data.tags) };
                 const positive = (
                   <fieldset key="positive" className="mt-5">
-                    <legend className="flex items-center gap-1.5 text-sm font-semibold text-emerald-900">
+                    <legend className="flex items-center gap-1.5 text-sm font-semibold text-brand-900">
                       <ThumbsUp className="h-4 w-4" aria-hidden="true" /> O que foi bom? <span className="font-normal text-slate-500">(opcional)</span>
                     </legend>
                     <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -539,7 +539,7 @@ export default function PassengerPage({ token }: { token: string }) {
                         const checked = tags.includes(key);
                         return (
                           <label key={key} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-sm ${checked ? 'border-emerald-500 bg-emerald-50 font-medium text-emerald-900' : 'border-slate-200'}`}>
-                            <input type="checkbox" className="h-4 w-4 accent-emerald-700" checked={checked} onChange={() => setTags(toggleTag(tags, key))} />
+                            <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={checked} onChange={() => setTags(toggleTag(tags, key))} />
                             {data.tags[key] ?? key}
                           </label>
                         );
@@ -572,15 +572,15 @@ export default function PassengerPage({ token }: { token: string }) {
 
               <div className="mt-5">
                 <label htmlFor="comment" className="text-sm font-semibold">Comentário <span className="font-normal text-slate-500">(opcional)</span></label>
-                <textarea id="comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} rows={3} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+                <textarea id="comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} rows={3} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30" />
               </div>
               <div className="mt-3">
                 <label htmlFor="contact" className="text-sm font-semibold">Seu contato <span className="font-normal text-slate-500">(opcional, para retorno)</span></label>
-                <input id="contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+                <input id="contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30" />
               </div>
 
               {sendError && <p role="alert" className="mt-3 text-sm text-rose-700">{sendError}</p>}
-              <button type="submit" disabled={sending} className="mt-5 w-full rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">
+              <button type="submit" disabled={sending} className="mt-5 w-full rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
                 {sending ? 'Enviando...' : 'Enviar avaliação'}
               </button>
               <p className="mt-3 flex items-start gap-1.5 text-xs text-slate-600">
@@ -590,10 +590,10 @@ export default function PassengerPage({ token }: { token: string }) {
             </form>
           ) : (
             <div className="py-4 text-center">
-              <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" aria-hidden="true" />
+              <CheckCircle2 className="mx-auto h-12 w-12 text-brand-600" aria-hidden="true" />
               <h2 className="mt-3 text-lg font-bold">Obrigado pela avaliação!</h2>
               <p className="mt-1 text-sm text-slate-600">Ela foi enviada para a gestão da frota{serious ? ', que vai tratar o caso' : ''}.</p>
-              <button type="button" onClick={goHome} className="mt-4 w-full rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800">
+              <button type="button" onClick={goHome} className="mt-4 w-full rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800">
                 Voltar ao início
               </button>
             </div>

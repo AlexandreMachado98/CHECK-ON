@@ -81,8 +81,8 @@ export default function ExpirationsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><CalendarClock className="h-6 w-6 text-emerald-700" aria-hidden="true" />Vencimentos</h1>
-          <p className="text-sm text-slate-600">CNH, CRLV, seguro, tacógrafo, laudo eletromecânico, integrações e treinamentos: o que já venceu e o que vence no período.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Vencimentos</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">CNH, CRLV, seguro, tacógrafo, laudo eletromecânico, integrações e treinamentos: o que já venceu e o que vence no período.</p>
         </div>
         <Button variant="outline" onClick={exportCsv} disabled={!items.length}>
           <Download className="mr-2 h-4 w-4" aria-hidden="true" />Exportar CSV

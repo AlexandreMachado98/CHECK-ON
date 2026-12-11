@@ -74,14 +74,14 @@ export function KmDashboard() {
       <CardContent className="p-4 sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900"><RouteIcon className="h-5 w-5 text-emerald-700" aria-hidden="true" />Km rodados</h2>
+            <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900"><RouteIcon className="h-5 w-5 text-brand-700" aria-hidden="true" />Km rodados</h2>
             <p className="text-sm text-slate-500">Registrados pelos motoristas no aplicativo, por dia, frente de trabalho e van.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div role="tablist" aria-label="Visão do km" className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
               {([['charts', 'Gráficos', BarChart3], ['board', 'Quadro', Columns3]] as const).map(([key, label, Icon]) => (
                 <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${view === key ? 'bg-emerald-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${view === key ? 'bg-brand-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
                   <Icon className="h-3.5 w-3.5" aria-hidden="true" />{label}
                 </button>
               ))}
@@ -89,7 +89,7 @@ export function KmDashboard() {
             <div role="group" aria-label="Período" className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
               {PERIODS.map((p) => (
                 <button key={p.key} type="button" aria-pressed={period === p.key} onClick={() => changePeriod(p.key)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${period === p.key ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${period === p.key ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
                   {p.label}
                 </button>
               ))}
@@ -164,7 +164,7 @@ export function KmDashboard() {
                           <span className="truncate font-medium text-slate-800">{front.name}</span>
                           <span className="shrink-0 tabular-nums text-slate-600">{km(front.km)} km</span>
                         </div>
-                        <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${Math.max(2, (front.km / maxFront) * 100)}%` }} /></div>
+                        <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.max(2, (front.km / maxFront) * 100)}%` }} /></div>
                       </li>
                     ))}
                   </ul>
@@ -191,7 +191,7 @@ export function KmDashboard() {
                 {data.byFront.map((front) => (
                   <section key={front.id ?? 'sem'} className="w-72 shrink-0 rounded-xl border border-slate-200 bg-slate-50/70">
                     <header className="border-b border-slate-200 p-3">
-                      <h3 className="flex items-center gap-1.5 truncate text-sm font-semibold text-slate-900"><Layers className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />{front.name}</h3>
+                      <h3 className="flex items-center gap-1.5 truncate text-sm font-semibold text-slate-900"><Layers className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />{front.name}</h3>
                       <p className="mt-0.5 text-xs text-slate-500"><strong className="tabular-nums text-slate-800">{km(front.km)} km</strong> · {front.trips} {front.trips === 1 ? 'viagem' : 'viagens'} · {front.vehicles.length} {front.vehicles.length === 1 ? 'van' : 'vans'}</p>
                     </header>
                     <ul className="space-y-2 p-2.5">
@@ -215,7 +215,7 @@ export function KmDashboard() {
             )}
 
             <div className="mt-4 text-right">
-              <Link href="/dashboard/routes" className="inline-flex items-center gap-1 text-sm font-medium text-emerald-700 hover:underline">
+              <Link href="/dashboard/routes" className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">
                 Ver o relatório completo e baixar em PDF ou CSV<ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>

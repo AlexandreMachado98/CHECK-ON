@@ -27,8 +27,8 @@ export default function AccountPage() {
   return (
     <>
       <div className="mb-6">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Minha conta</h1>
-        <p className="text-muted-foreground mt-1 text-sm">Seus dados de acesso e a sua senha.</p>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Minha conta</h1>
+        <p className="mt-1 max-w-3xl text-sm text-slate-500">Seus dados de acesso e a sua senha.</p>
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="border-slate-200 shadow-sm">

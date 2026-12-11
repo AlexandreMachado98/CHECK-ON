@@ -113,8 +113,8 @@ export default function WorkFrontsPage() {
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Frentes de trabalho</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Cadastre as frentes de trabalho de cada contrato. No aplicativo, o motorista escolhe uma ao iniciar a rota, e ela aparece no relatório Km por rota.
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
+            Cadastre as frentes de trabalho de cada contrato. No aplicativo, o motorista escolhe uma ao iniciar a rota, e ela aparece no relatório Rotas e km.
           </p>
         </div>
         {manager && (
@@ -190,7 +190,7 @@ export default function WorkFrontsPage() {
                             <Edit2 className="h-4 w-4 text-slate-500" />
                           </Button>
                           <Button variant="ghost" size="icon" title={front.isActive ? 'Desativar' : 'Reativar'} aria-label={`${front.isActive ? 'Desativar' : 'Reativar'} ${front.name}`} onClick={() => toggleActive(front)}>
-                            <Power className={`h-4 w-4 ${front.isActive ? 'text-amber-600' : 'text-emerald-600'}`} />
+                            <Power className={`h-4 w-4 ${front.isActive ? 'text-amber-600' : 'text-brand-600'}`} />
                           </Button>
                         </div>
                       </TableCell>

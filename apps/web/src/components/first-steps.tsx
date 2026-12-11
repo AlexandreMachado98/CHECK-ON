@@ -47,27 +47,27 @@ export function FirstSteps({ summary }: { summary: DashboardSummary }) {
           <p className="text-sm text-slate-600">{doneCount} de {steps.length} concluídos</p>
         </div>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-emerald-100" aria-hidden="true">
-          <div className="h-full rounded-full bg-emerald-600" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
+          <div className="h-full rounded-full bg-brand-600" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
         </div>
         <ol className="mt-4 space-y-3">
           {steps.map((step, i) => (
             <li key={step.title} className={`flex items-start gap-3 ${step.extra && !steps[i - 1]?.extra ? 'border-t border-emerald-100 pt-3' : ''}`}>
               {step.done ? (
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-label="Concluído" />
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" aria-label="Concluído" />
               ) : step.href ? (
-                <Circle className={`mt-0.5 h-5 w-5 shrink-0 ${i === next ? 'text-emerald-700' : 'text-slate-400'}`} aria-label="A fazer" />
+                <Circle className={`mt-0.5 h-5 w-5 shrink-0 ${i === next ? 'text-brand-700' : 'text-slate-400'}`} aria-label="A fazer" />
               ) : (
-                <Smartphone className={`mt-0.5 h-5 w-5 shrink-0 ${i === next ? 'text-emerald-700' : 'text-slate-400'}`} aria-label="A fazer" />
+                <Smartphone className={`mt-0.5 h-5 w-5 shrink-0 ${i === next ? 'text-brand-700' : 'text-slate-400'}`} aria-label="A fazer" />
               )}
               <div className="min-w-0 flex-1">
-                {step.extra && !steps[i - 1]?.extra && <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-emerald-800">Para ativar os canais e a manutenção</p>}
+                {step.extra && !steps[i - 1]?.extra && <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-brand-800">Para ativar os canais e a manutenção</p>}
                 <p className={`text-sm font-medium ${step.done ? 'text-slate-500 line-through' : 'text-slate-900'}`}>{step.title}</p>
                 {!step.done && <p className="text-xs text-slate-600">{step.hint}</p>}
               </div>
               {!step.done && i === next && step.href && (
                 <Link
                   href={step.href}
-                  className="inline-flex shrink-0 items-center rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                  className="inline-flex shrink-0 items-center rounded-md bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800"
                 >
                   {step.action}
                   <ArrowRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" />

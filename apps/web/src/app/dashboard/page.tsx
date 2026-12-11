@@ -76,8 +76,8 @@ export default function DashboardPage() {
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Painel do dia</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Painel do dia</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
             O que está acontecendo agora, o que precisa da sua ação e, mais abaixo, o resumo da frota e das inspeções.
           </p>
         </div>
@@ -171,7 +171,7 @@ export default function DashboardPage() {
           <Card className="border-slate-200 shadow-sm">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-semibold text-slate-600">Veículos na Frota</CardTitle>
-              <Truck className="h-4 w-4 text-emerald-600" />
+              <Truck className="h-4 w-4 text-brand-600" />
             </CardHeader>
             <CardContent>
               {loading ? (
@@ -186,7 +186,7 @@ export default function DashboardPage() {
           <Card className="border-slate-200 shadow-sm">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-semibold text-slate-600">Frotas (Grupos)</CardTitle>
-              <FolderOpen className="h-4 w-4 text-emerald-600" />
+              <FolderOpen className="h-4 w-4 text-brand-600" />
             </CardHeader>
             <CardContent>
               {loading ? (
@@ -328,7 +328,7 @@ export default function DashboardPage() {
           <div className="mt-4 bg-white border rounded-lg p-8 text-center">
             <div className="flex justify-center mb-3">
               <div className="h-12 w-12 rounded-full bg-emerald-50 border border-emerald-100 flex items-center justify-center">
-                <ShieldCheck className="h-6 w-6 text-emerald-600" />
+                <ShieldCheck className="h-6 w-6 text-brand-600" />
               </div>
             </div>
             {/* Sem nenhuma inspeção ainda, "100% conforme" seria falso: não houve o que conferir. */}

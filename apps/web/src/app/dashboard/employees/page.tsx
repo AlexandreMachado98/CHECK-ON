@@ -168,7 +168,7 @@ function EmployeeForm({
             )}
           </div>
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
-            <Camera className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            <Camera className="h-4 w-4 text-brand-700" aria-hidden="true" />
             {form.photoFile || form.photoUrl ? 'Trocar foto' : 'Adicionar foto'}
             <input
               type="file"
@@ -312,7 +312,7 @@ function EmployeeForm({
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <GraduationCap className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            <GraduationCap className="h-4 w-4 text-brand-700" aria-hidden="true" />
             <div>
               <h3 className="text-sm font-semibold text-slate-900">Treinamentos</h3>
               <p className="text-xs text-slate-500">Inclua certificados e validade quando houver.</p>
@@ -446,7 +446,7 @@ function BadgeDialog({
         </DialogHeader>
 
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="relative overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 px-5 py-5 text-white sm:px-7">
+          <div className="relative overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-brand-950 px-5 py-5 text-white sm:px-7">
             <div className="absolute -right-10 -top-16 h-44 w-44 rounded-full border border-white/10" />
             <div className="absolute -right-4 -top-10 h-32 w-32 rounded-full border border-white/10" />
             <div className="relative flex items-center justify-between gap-3">
@@ -456,7 +456,7 @@ function BadgeDialog({
                 </span>
                 <div>
                   <p className="text-sm font-extrabold tracking-wide">CHECK-ON</p>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-200">Identificação operacional</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-200">Identificação operacional</p>
                 </div>
               </div>
               <span className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${employee.isActive ? 'border-emerald-300/30 bg-emerald-300/10 text-emerald-200' : 'border-rose-300/30 bg-rose-300/10 text-rose-200'}`}>
@@ -464,7 +464,7 @@ function BadgeDialog({
               </span>
             </div>
             <div className="relative mt-5 h-1 w-full rounded-full bg-white/10">
-              <div className="h-full w-1/3 rounded-full bg-emerald-400" />
+              <div className="h-full w-1/3 rounded-full bg-brand-400" />
             </div>
           </div>
 
@@ -479,7 +479,7 @@ function BadgeDialog({
               </div>
               <div className="min-w-0">
                 <p className="break-words text-lg font-bold leading-tight text-slate-950 sm:text-xl">{employee.name}</p>
-                <p className="mt-1 break-words text-sm font-medium text-emerald-700">{employee.jobTitle || 'Função não informada'}</p>
+                <p className="mt-1 break-words text-sm font-medium text-brand-700">{employee.jobTitle || 'Função não informada'}</p>
                 <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Matrícula</p>
                 <p className="font-mono text-sm font-semibold text-slate-800">{employee.matricula || 'Não informada'}</p>
               </div>
@@ -508,7 +508,7 @@ function BadgeDialog({
 
         <section className="rounded-xl border border-slate-200 p-4">
           <div className="mb-3 flex items-center gap-2">
-            <Building2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            <Building2 className="h-4 w-4 text-brand-700" aria-hidden="true" />
             <h3 className="text-sm font-semibold text-slate-900">Integrações</h3>
           </div>
           <IntegrationLine title="Integração da empresa" doneAt={employee.companyIntegrationDate} expiresAt={employee.companyIntegrationExpiresAt} />
@@ -517,7 +517,7 @@ function BadgeDialog({
 
         <section className="rounded-xl border border-slate-200 p-4">
           <div className="mb-3 flex items-center gap-2">
-            <GraduationCap className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            <GraduationCap className="h-4 w-4 text-brand-700" aria-hidden="true" />
             <h3 className="text-sm font-semibold text-slate-900">Treinamentos</h3>
           </div>
           {!employee.trainings?.length ? (
@@ -792,7 +792,7 @@ export default function EmployeesPage() {
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Colaboradores</h1>
-          <p className="mt-1 text-sm text-slate-500">Cadastros, treinamentos e crachás digitais com validade conferível por QR.</p>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">Cadastros, treinamentos e crachás digitais com validade conferível por QR.</p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
         {manager && (
@@ -889,11 +889,11 @@ export default function EmployeesPage() {
         <CardContent className="p-0">
           {loading ? (
             <div className="flex flex-col items-center p-10 text-center text-sm text-slate-500">
-              <Activity className="mb-2 h-6 w-6 animate-pulse text-emerald-600" aria-hidden="true" /> Carregando colaboradores…
+              <Activity className="mb-2 h-6 w-6 animate-pulse text-brand-600" aria-hidden="true" /> Carregando colaboradores…
             </div>
           ) : filteredEmployees.length === 0 ? (
             <div className="flex flex-col items-center bg-slate-50/50 px-6 py-14 text-center">
-              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-white text-emerald-700 shadow-sm">
+              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-white text-brand-700 shadow-sm">
                 <Users className="h-7 w-7" aria-hidden="true" />
               </div>
               <h2 className="text-base font-semibold text-slate-900">{employees.length ? 'Nenhum resultado para esta busca' : 'Comece cadastrando sua equipe'}</h2>
@@ -950,7 +950,7 @@ export default function EmployeesPage() {
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  className={`h-7 px-2 text-xs ${employee.user.isActive ? 'text-rose-700' : 'text-emerald-700'}`}
+                                  className={`h-7 px-2 text-xs ${employee.user.isActive ? 'text-rose-700' : 'text-brand-700'}`}
                                   onClick={async () => { if (await toggleAccess(employee.user!, employee.name)) void fetchEmployees(); }}
                                 >
                                   {employee.user.isActive ? 'Bloquear' : 'Liberar'}
