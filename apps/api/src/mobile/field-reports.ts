@@ -1,3 +1,4 @@
+import { raiseMileageWhere } from '../common/mileage';
 import {
   BadRequestException,
   Body,
@@ -299,7 +300,8 @@ export class FieldReportsService {
             filledAt,
           },
         });
-        await tx.vehicle.updateMany({ where: { id: vehicle.id, mileage: { lt: dto.odometerKm } }, data: { mileage: dto.odometerKm } });
+        // Km com salto absurdo (um zero a mais) fica no abastecimento, mas não vira o km do veículo.
+        await tx.vehicle.updateMany({ where: raiseMileageWhere(vehicle.id, dto.odometerKm), data: { mileage: dto.odometerKm } });
         return created;
       }, TRANSACTION);
       return { status: 'CREATED' as const, clientId: dto.clientId, id: record.id };

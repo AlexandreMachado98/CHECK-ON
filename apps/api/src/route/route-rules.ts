@@ -1,3 +1,4 @@
+import { MAX_LEG_KM } from '../common/mileage';
 /** Regras da rota (trechos de ida e volta com km). Funções puras, sem banco. */
 
 export const ROUTE_KINDS = ['IDA', 'VOLTA'] as const;
@@ -32,6 +33,7 @@ export function legProblem(leg: LegInput, now: Date): string | null {
   const hasEndedAt = leg.endedAt != null;
   if (hasEndKm !== hasEndedAt) return 'Para encerrar o destino, informe o km de chegada e o horário juntos.';
   if (hasEndKm && leg.endKm! < leg.startKm) return 'O km de chegada não pode ser menor que o km inicial.';
+  if (hasEndKm && leg.endKm! - leg.startKm > MAX_LEG_KM) return `Mais de ${MAX_LEG_KM.toLocaleString('pt-BR')} km num trecho: confira o km de chegada (parece um número a mais).`;
   if (hasEndedAt && leg.endedAt!.getTime() < leg.startedAt.getTime()) return 'O horário de chegada é anterior ao de saída.';
   return null;
 }

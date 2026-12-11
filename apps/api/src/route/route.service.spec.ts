@@ -1,3 +1,4 @@
+import { raiseMileageWhere } from '../common/mileage';
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -42,7 +43,7 @@ describe('Rota — gravar trecho', () => {
     const res = await service.save(idaDto(), user);
     expect(res).toEqual({ status: 'CREATED', clientId: ids.client, legId: 'leg1', kmDriven: null });
     expect(prisma.routeLeg.create.mock.calls[0][0].data).toMatchObject({ tenantId: 't1', driverId: 'e1', vehicleId: ids.vehicle, destinationName: 'Pátio Sul', originName: null, startKm: 1000, endKm: null });
-    expect(prisma.vehicle.updateMany).toHaveBeenCalledWith({ where: { id: ids.vehicle, mileage: { lt: 1000 } }, data: { mileage: 1000 } });
+    expect(prisma.vehicle.updateMany).toHaveBeenCalledWith({ where: raiseMileageWhere(ids.vehicle, 1000), data: { mileage: 1000 } });
   });
 
   it('grava a frente de trabalho escolhida, que precisa ser do contrato do veículo (e pode estar desativada)', async () => {

@@ -80,6 +80,8 @@ object RouteRules {
     fun endKmProblem(startKm: Int, endKm: Int?): String? = when {
         endKm == null -> "Informe o km de chegada."
         endKm < startKm -> "O km de chegada não pode ser menor que o km inicial (${Rules.formatKm(startKm)})."
+        // Igual à API: trecho com mais que isso é número digitado errado (o servidor recusaria).
+        endKm - startKm > Rules.MAX_KM_JUMP -> "Mais de ${Rules.formatKm(Rules.MAX_KM_JUMP)} num trecho: confira o km de chegada."
         else -> null
     }
 
@@ -237,6 +239,7 @@ object RouteRules {
         startKm == null -> "Informe o km de saída."
         leg.endKm != null && endKm == null -> "Informe o km de chegada."
         endKm != null && endKm < startKm -> "O km de chegada não pode ser menor que o km de saída (${Rules.formatKm(startKm)})."
+        endKm != null && endKm - startKm > Rules.MAX_KM_JUMP -> "Mais de ${Rules.formatKm(Rules.MAX_KM_JUMP)} num trecho: confira o km de chegada."
         else -> null
     }
 

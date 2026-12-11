@@ -1,3 +1,4 @@
+import { raiseMileageWhere } from '../common/mileage';
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { FieldReportsService, checkDeviceDate, fuelConsumption, type DamageReportDto, type FuelRecordDto, type FuelRow } from './field-reports';
@@ -102,7 +103,7 @@ describe('Abastecimento pelo app', () => {
     const { service, prisma } = build();
     expect(await service.saveFuel(fuel({ station: '  Posto   Central ' }), user)).toEqual({ status: 'CREATED', clientId: ids.client, id: 'f1' });
     expect(prisma.fuelRecord.create.mock.calls[0][0].data).toMatchObject({ liters: 45.46, totalCost: 280.4, station: 'Posto Central', fullTank: true, driverId: 'e1' });
-    expect(prisma.vehicle.updateMany).toHaveBeenCalledWith({ where: { id: ids.vehicle, mileage: { lt: 12_500 } }, data: { mileage: 12_500 } });
+    expect(prisma.vehicle.updateMany).toHaveBeenCalledWith({ where: raiseMileageWhere(ids.vehicle, 12_500), data: { mileage: 12_500 } });
   });
 
   it('reenvio não duplica; foto de fora da plataforma é recusada', async () => {
