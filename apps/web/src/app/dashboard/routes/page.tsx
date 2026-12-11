@@ -7,7 +7,8 @@ import api from '@/lib/api';
 import { downloadCsv } from '@/lib/csv';
 import { dayBr, localIsoToday } from '@/lib/electromechanical';
 import { matchesSearch } from '@/lib/search';
-import { buildTimeline, driverExportRows, driverTotals, groupTrips, routeExportRows, summarizeRoutes, type RouteReport, type RouteTrip, type TimelineItem } from '@/lib/routes';
+import { LegEditDialog } from './leg-edit';
+import { buildTimeline, driverExportRows, driverTotals, groupTrips, routeExportRows, summarizeRoutes, type RouteReport, type RouteRow, type RouteTrip, type TimelineItem } from '@/lib/routes';
 import { apiErrorMessage } from '@/lib/types';
 import { frontExportRows, frontTotals } from '@/lib/routes-front';
 import { downloadFrontPdf, frontFileName } from '@/lib/routes-pdf';
@@ -60,6 +61,7 @@ export default function RoutesPage() {
   const [status, setStatus] = useState<TripStatus>(ALL);
   const [view, setView] = useState<View>('trips');
   const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const [editingLeg, setEditingLeg] = useState<RouteRow | null>(null);
 
   const datesOk = period !== 'custom' || (!!from && !!to && from <= to);
 
@@ -331,7 +333,7 @@ export default function RoutesPage() {
             ) : (
               <ul className="divide-y divide-slate-100">
                 {trips.map((trip) => (
-                  <TripItem key={trip.tripId} trip={trip} open={!!opened[trip.tripId]} onToggle={() => setOpened((o) => ({ ...o, [trip.tripId]: !o[trip.tripId] }))} onDelete={manager ? () => removeTrip(trip) : undefined} />
+                  <TripItem key={trip.tripId} trip={trip} open={!!opened[trip.tripId]} onToggle={() => setOpened((o) => ({ ...o, [trip.tripId]: !o[trip.tripId] }))} onDelete={manager ? () => removeTrip(trip) : undefined} onEditLeg={manager ? setEditingLeg : undefined} />
                 ))}
               </ul>
             )}
@@ -374,6 +376,7 @@ export default function RoutesPage() {
           </Card>
         )}
       </div>
+      {editingLeg && <LegEditDialog leg={editingLeg} onClose={() => setEditingLeg(null)} onSaved={() => { setEditingLeg(null); void load(); }} />}
     </div>
   );
 }
@@ -403,7 +406,7 @@ function Chip({ icon: Icon, children, cls }: { icon: React.ElementType; children
 }
 
 /** Uma viagem na lista: o total e os dados do destino. Abre na linha do tempo dos trechos. */
-function TripItem({ trip, open, onToggle, onDelete }: { trip: RouteTrip; open: boolean; onToggle: () => void; onDelete?: () => void }) {
+function TripItem({ trip, open, onToggle, onDelete, onEditLeg }: { trip: RouteTrip; open: boolean; onToggle: () => void; onDelete?: () => void; onEditLeg?: (leg: RouteRow) => void }) {
   const tile = dayTile(trip.day);
   const status = STATUS_BADGE[trip.status];
   const panelId = `trip-${trip.tripId}`;
@@ -460,6 +463,21 @@ function TripItem({ trip, open, onToggle, onDelete }: { trip: RouteTrip; open: b
             <div className="lg:col-span-3">
               <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Percurso</p>
               <Timeline items={buildTimeline(trip)} />
+              {onEditLeg && (
+                <div className="mt-4 space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Trechos</p>
+                  {trip.legs.map((l) => (
+                    <div key={l.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-sm">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-slate-900">{l.kind === 'IDA' ? 'Ida' : 'Volta'} · {l.routeLabel}</p>
+                        <p className="text-xs tabular-nums text-slate-500">{l.vehicle.plate} · {formatKm(l.startKm)} → {l.endKm == null ? 'em aberto' : formatKm(l.endKm)}</p>
+                        {l.editedByName && <p className="text-xs text-slate-500">Corrigido por {l.editedByName}{l.editNote ? `: ${l.editNote}` : ''}</p>}
+                      </div>
+                      <Button type="button" size="sm" variant="outline" onClick={() => onEditLeg(l)}>{l.endKm == null ? 'Encerrar ou corrigir' : 'Corrigir'}</Button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="lg:col-span-2">
               <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Motorista e veículo</p>

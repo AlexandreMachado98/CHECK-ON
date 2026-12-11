@@ -97,3 +97,49 @@ export class RouteReportQueryDto extends ReportQueryDto {
   @MaxLength(MAX_PLACE_LENGTH)
   place?: string;
 }
+
+/**
+ * Correção de um trecho pelo gestor no portal: veículo, frente, lugares, km e horários. Também encerra uma rota
+ * esquecida (chegada e km de chegada). A justificativa é obrigatória e fica registrada com quem corrigiu.
+ */
+export class ManagerEditLegDto {
+  @IsOptional()
+  @IsUUID('all', { message: 'Veículo inválido.' })
+  vehicleId?: string;
+
+  @IsOptional()
+  @IsUUID('all', { message: 'Frente de trabalho inválida.' })
+  workFrontId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_PLACE_LENGTH)
+  originName?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_PLACE_LENGTH)
+  destinationName?: string | null;
+
+  @IsInt({ message: 'Km de saída inválido.' })
+  @Min(0)
+  @Max(MAX_KM)
+  startKm: number;
+
+  @IsOptional()
+  @IsInt({ message: 'Km de chegada inválido.' })
+  @Min(0)
+  @Max(MAX_KM)
+  endKm?: number | null;
+
+  @IsDateString({}, { message: 'Hora de saída inválida.' })
+  startedAt: string;
+
+  @IsOptional()
+  @IsDateString({}, { message: 'Hora de chegada inválida.' })
+  endedAt?: string | null;
+
+  @IsString()
+  @MaxLength(300)
+  note: string;
+}

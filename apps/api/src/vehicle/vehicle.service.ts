@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACTIVE_NC_STATUSES, escalateVehicleStatus, vehicleStatusFromActiveNcs } from '../checklist/checklist-rules';
 import { effectiveVehicleStatus, emStatus, todayIso } from '../electromechanical/em-rules';
@@ -7,6 +7,7 @@ import { CreateVehicleDto } from './dto/create-vehicle.dto';
 import { ImportVehiclesDto } from './dto/import-vehicles.dto';
 import { PLATE_PATTERN, normalizePlate } from './plate';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
+import { CorrectMileageDto } from './dto/correct-mileage.dto';
 
 const DOCUMENT_DATES = ['crlvExpiresAt', 'insuranceExpiresAt', 'tachographExpiresAt'] as const;
 
@@ -112,6 +113,24 @@ export class VehicleService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Corrige o km do veículo (o único jeito de baixar: inspeção, rota e abastecimento só sobem). Fica registrado quem
+   * corrigiu, quando, o km anterior e o motivo.
+   */
+  async correctMileage(id: string, dto: CorrectMileageDto, userId: string) {
+    const note = dto.note?.replace(/\s+/g, ' ').trim() ?? '';
+    if (note.length < 5) throw new BadRequestException('Escreva o motivo da correção (pelo menos 5 letras).');
+    const vehicle = await this.prisma.vehicle.findFirst({ where: { id }, select: { id: true, mileage: true } });
+    if (!vehicle) throw new NotFoundException('Veículo não encontrado.');
+    const actor = (await this.prisma.user.findFirst({ where: { id: userId }, select: { name: true } }))?.name ?? null;
+    const updated = await this.prisma.vehicle.update({
+      where: { id: vehicle.id },
+      data: { mileage: dto.km, mileageEditedBy: actor, mileageEditedAt: new Date(), mileageNote: `${note} (antes: ${vehicle.mileage} km)`.slice(0, 400) },
+      select: { id: true, mileage: true, mileageEditedBy: true, mileageEditedAt: true, mileageNote: true },
+    });
+    return updated;
   }
 
   async findAll() {

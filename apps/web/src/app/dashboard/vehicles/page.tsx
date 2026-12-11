@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { matchesSearch } from '@/lib/search';
 import { canManage } from '@/lib/roles';
+import { MileageDialog } from './mileage-dialog';
 import { getStoredUser } from '@/lib/session';
 import api from '@/lib/api';
 import { apiErrorMessage, type EmState, type Vehicle, type VehicleStatus } from '@/lib/types';
@@ -61,6 +62,7 @@ function VehiclesContent() {
   const emFilter: EmState | 'ALL' = emChoice ?? (emFromUrl && emFromUrl in EM_STATE ? (emFromUrl as EmState) : 'ALL');
   const [emVehicleId, setEmVehicleId] = useState<string | null>(null);
   const [editVehicle, setEditVehicle] = useState<Vehicle | null>(null);
+  const [mileageVehicle, setMileageVehicle] = useState<Vehicle | null>(null);
   const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
 
@@ -297,7 +299,9 @@ function VehiclesContent() {
                         </TableCell>
                         <TableCell className="text-sm text-slate-700 hidden md:table-cell">
                           {[v.brand, v.model].filter(Boolean).join(' ') || '—'}{v.year ? ` (${v.year})` : ''}
-                          {!!v.mileage && <span className="block text-xs tabular-nums text-slate-500">{formatKm(v.mileage)}</span>}
+                          {manager ? (
+                            <button type="button" onClick={() => setMileageVehicle(v)} title="Corrigir o km" className="block text-xs tabular-nums text-slate-500 underline decoration-dotted underline-offset-2 hover:text-slate-800">{v.mileage ? formatKm(v.mileage) : 'Sem km'} · corrigir</button>
+                          ) : !!v.mileage && <span className="block text-xs tabular-nums text-slate-500">{formatKm(v.mileage)}</span>}
                           {!v.isActive && <span className="block text-xs text-slate-500">Inativo</span>}
                         </TableCell>
                         <TableCell className="text-sm text-slate-700 hidden lg:table-cell">{v.fleet?.name ?? '—'}</TableCell>
@@ -381,6 +385,7 @@ function VehiclesContent() {
       <VehicleImportDialog open={importOpen} onClose={() => setImportOpen(false)} onImported={fetchVehicles} exampleFleet={vehicles.find((v) => v.fleet?.name)?.fleet?.name} />
       {passengerBatch && <PassengerLabelsPrint labels={passengerBatch.labels} company={getStoredUser()?.tenantName || ''} win={passengerBatch.win} onDone={() => setPassengerBatch(null)} />}
       {editVehicle && <VehicleEditDialog vehicle={editVehicle} onClose={() => setEditVehicle(null)} onSaved={fetchVehicles} />}
+      {mileageVehicle && <MileageDialog vehicle={mileageVehicle} onClose={() => setMileageVehicle(null)} onSaved={() => { setMileageVehicle(null); void fetchVehicles(); }} />}
       {emVehicleId && <ElectromechanicalDialog vehicleId={emVehicleId} manager={manager} onClose={() => setEmVehicleId(null)} onChanged={fetchVehicles} />}
     </>
   );
