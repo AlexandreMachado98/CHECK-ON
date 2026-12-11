@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -31,4 +31,14 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 /** Lista vazia ou sem resultado para a busca. */
 export function EmptyText({ children }: { children: React.ReactNode }) {
   return <p className="px-6 py-10 text-center text-sm text-slate-500">{children}</p>;
+}
+
+/** "Limpar filtros": sempre ao lado da busca, só aparece quando algum filtro está ativo. */
+export function ClearFilters({ active, onClear }: { active: boolean; onClear: () => void }) {
+  if (!active) return null;
+  return (
+    <Button type="button" variant="ghost" size="sm" className="h-9 text-slate-600" onClick={onClear}>
+      <X className="mr-1 h-4 w-4" aria-hidden="true" />Limpar filtros
+    </Button>
+  );
 }

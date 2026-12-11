@@ -1,6 +1,6 @@
 'use client';
 
-import { ErrorState } from '@/components/page-states';
+import { ErrorState, ClearFilters } from '@/components/page-states';
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { Pagination } from '@/components/pagination';
@@ -123,6 +123,7 @@ export default function NCsPage() {
                 className="pl-9 h-9 text-sm bg-slate-50"
               />
             </div>
+            <ClearFilters active={!!search.trim() || statusFilter !== 'ACTIVE' || severityFilter !== 'ALL'} onClear={() => { setSearch(''); setStatusFilter('ACTIVE'); setSeverityFilter('ALL'); }} />
             <Select value={statusFilter} onValueChange={(val) => setStatusFilter(val || 'ACTIVE')}>
               <SelectTrigger aria-label="Filtrar por situação da NC" className="h-9 w-56 text-xs bg-slate-50">
                 <SelectValue placeholder="Status" />
