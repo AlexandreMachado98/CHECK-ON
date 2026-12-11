@@ -4,7 +4,7 @@ import { AssignmentService, clean, dayDate, daysInRange, monthDays, realization 
 
 const ids = { driver: '11111111-1111-4111-8111-111111111111', vehicle: '33333333-3333-4333-8333-333333333333', front: '66666666-6666-4666-8666-666666666666' };
 
-function build(opts: { driver?: unknown; vehicle?: unknown; front?: unknown; source?: unknown[]; existing?: unknown[]; account?: unknown; row?: unknown } = {}) {
+function build(opts: { busy?: unknown[]; driver?: unknown; vehicle?: unknown; front?: unknown; source?: unknown[]; existing?: unknown[]; account?: unknown; row?: unknown } = {}) {
   const prisma = {
     employee: { findFirst: vi.fn().mockResolvedValue('driver' in opts ? opts.driver : { id: ids.driver }), findMany: vi.fn().mockResolvedValue([]) },
     vehicle: { findFirst: vi.fn().mockResolvedValue('vehicle' in opts ? opts.vehicle : { fleet: { unitId: 'u1' } }) },
@@ -13,7 +13,10 @@ function build(opts: { driver?: unknown; vehicle?: unknown; front?: unknown; sou
     assignment: {
       upsert: vi.fn(({ create }) => Promise.resolve({ id: 'a1', ...create })),
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
-      findMany: vi.fn().mockResolvedValue([]).mockResolvedValueOnce(opts.source ?? []).mockResolvedValueOnce(opts.existing ?? []),
+      // Veículo já usado no dia (busca com o nome do motorista) responde à parte; o resto segue a fila.
+      findMany: ((queue) => vi.fn((args?: { select?: { driver?: unknown } }) => (args?.select?.driver ? Promise.resolve(opts.busy ?? []) : queue())))(
+        vi.fn().mockResolvedValue([]).mockResolvedValueOnce(opts.source ?? []).mockResolvedValueOnce(opts.existing ?? []),
+      ),
       findFirst: vi.fn().mockResolvedValue(opts.row ?? null),
       createMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
@@ -119,6 +122,29 @@ describe('Escala do dia', () => {
     const res = await accepted.service.save({ ...day, acceptRisk: true, riskNote: 'Cobertura de férias, folga compensada dia 09' }, 'u1');
     expect(accepted.prisma.assignment.upsert.mock.calls[0][0].create).toMatchObject({ riskNote: 'Cobertura de férias, folga compensada dia 09', riskAcceptedBy: 'Gestor Ana', shiftStart: '07:00' });
     expect(res.riskAccepted.map((i: { code: string }) => i.code)).toContain('SEM_FOLGA_7_DIAS');
+  });
+});
+
+describe('veículo com dois motoristas', () => {
+  const day = { day: '2026-12-07', driverId: ids.driver, vehicleId: ids.vehicle, shiftStart: '07:00', shiftEnd: '16:00' };
+
+  it('recusa o veículo que já está com outro motorista no mesmo horário', async () => {
+    const { service, prisma } = build({ busy: [{ shiftStart: '06:00', shiftEnd: '15:00', driver: { name: 'Beto' } }] });
+    await expect(service.save(day, 'u1')).rejects.toThrow('já está com Beto nesse dia das 06:00 às 15:00');
+    expect(prisma.assignment.upsert).not.toHaveBeenCalled();
+  });
+
+  it('dia e noite no mesmo veículo pode', async () => {
+    const { service, prisma } = build({ busy: [{ shiftStart: '16:00', shiftEnd: '04:00', driver: { name: 'Beto' } }] });
+    await service.save(day, 'u1');
+    expect(prisma.assignment.upsert).toHaveBeenCalled();
+  });
+
+  it('cruzamento de turnos', async () => {
+    const { shiftsOverlap } = await import('./assignment');
+    expect(shiftsOverlap({ start: '07:00', end: '19:00' }, { start: '19:00', end: '07:00' })).toBe(false);
+    expect(shiftsOverlap({ start: '07:00', end: '16:00' }, { start: null, end: null })).toBe(true);
+    expect(shiftsOverlap({ start: '22:00', end: '06:00' }, { start: '23:00', end: '05:00' })).toBe(true);
   });
 });
 

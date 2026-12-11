@@ -123,7 +123,8 @@ function ConfirmDialog({ item, options, onClose, onDone }: { item: ExtraShift; o
   const [start, setStart] = useState('07:00');
   const [end, setEnd] = useState('16:00');
   const [vehicleId, setVehicleId] = useState('');
-  const [workFrontId, setWorkFrontId] = useState(item.workFront?.id ?? '');
+  // A frente do aviso só vem marcada se ainda estiver ativa (senão a confirmação daria "frente não encontrada").
+  const [workFrontId, setWorkFrontId] = useState(options.fronts.some((f) => f.id === item.workFront?.id) ? item.workFront!.id : '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const legal = useLegalRisk();

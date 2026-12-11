@@ -153,6 +153,8 @@ fun InspectionScreen(
     val prefs = remember { context.getSharedPreferences("checkon.settings", Context.MODE_PRIVATE) }
     var cards by remember { mutableStateOf(prefs.getBoolean("inspection_cards", true)) }
     var cardIndex by rememberSaveable { mutableStateOf(-1) }
+    // Saiu dos cartões pelo resumo do fim: a lista abre já no km e na assinatura.
+    var jumpToEnd by remember { mutableStateOf(false) }
     var collapsed by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver<Set<String>, String>({ it.toList() }, { it.toSet() })) {
         mutableStateOf(emptySet<String>())
     }
@@ -319,6 +321,14 @@ fun InspectionScreen(
         }
     }
 
+    // A lista só existe depois de sair dos cartões: rola quando ela já está na tela.
+    LaunchedEffect(cards, jumpToEnd) {
+        if (!cards && jumpToEnd) {
+            listState.scrollToItem(rows.size + 2)
+            jumpToEnd = false
+        }
+    }
+
     // Cartões: começa no primeiro item sem resposta (uma vez; depois o índice só muda pelo motorista).
     LaunchedEffect(current.clientId) {
         if (cardIndex < 0) cardIndex = CardRules.firstIndex(items, current.answers)
@@ -397,7 +407,7 @@ fun InspectionScreen(
                 onFinish = {
                     // Km, assinatura e "Concluir" ficam no fim da lista.
                     cards = false
-                    scope.launch { listState.scrollToItem(rows.size + 2) }
+                    jumpToEnd = true
                 },
             )
         } else LazyColumn(state = listState, modifier = Modifier.weight(1f), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
