@@ -175,8 +175,8 @@ export default function TenantsPage() {
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Empresas</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Empresas</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Clientes da plataforma. Cada empresa vê apenas os próprios veículos, inspeções e usuários.
           </p>
         </div>
@@ -209,7 +209,7 @@ export default function TenantsPage() {
             <strong>{created.tenant}</strong> foi cadastrada. O administrador já pode entrar no painel com o e-mail{' '}
             <strong>{created.email}</strong> e a senha definida no cadastro.
           </p>
-          <button type="button" className="text-emerald-700 hover:underline shrink-0" onClick={() => setCreated(null)}>
+          <button type="button" className="text-brand-700 hover:underline shrink-0" onClick={() => setCreated(null)}>
             Fechar
           </button>
         </div>
@@ -263,7 +263,7 @@ export default function TenantsPage() {
                       <TableCell className="whitespace-normal">
                         <p className="font-medium text-slate-900">
                           {t.name}
-                          {t.isPlatform && <span className="ml-2 text-[11px] font-semibold text-emerald-700">plataforma</span>}
+                          {t.isPlatform && <span className="ml-2 text-[11px] font-semibold text-brand-700">plataforma</span>}
                         </p>
                         <p className="text-xs text-slate-500">
                           {t.code ? <>Código <span className="font-mono font-semibold text-slate-700">{t.code}</span> · </> : null}CNPJ {formatCnpj(t.cnpj)} · desde {format(new Date(t.createdAt), 'dd/MM/yyyy')}

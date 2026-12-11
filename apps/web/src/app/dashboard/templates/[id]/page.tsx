@@ -112,7 +112,7 @@ function ItemDialog({ open, onClose, onSave, initial, title }: ItemDialogProps) 
               id="req" 
               checked={isRequired} 
               onChange={e => setRequired(e.target.checked)} 
-              className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600" 
+              className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600" 
             />
             <Label htmlFor="req" className="font-normal text-slate-700 cursor-pointer">Resposta obrigatória para finalizar o checklist</Label>
           </div>
@@ -136,7 +136,7 @@ function ItemDialog({ open, onClose, onSave, initial, title }: ItemDialogProps) 
                       value={option.value}
                       checked={photoRequirement === option.value}
                       onChange={() => setPhotoRequirement(option.value)}
-                      className="mt-0.5 h-4 w-4 text-emerald-600 focus:ring-emerald-600"
+                      className="mt-0.5 h-4 w-4 text-brand-600 focus:ring-brand-600"
                     />
                     <span>
                       <span className="font-medium text-slate-800">{option.label}</span>
@@ -476,7 +476,7 @@ export default function TemplateBuilderPage() {
       <label className={`mb-4 flex items-start gap-3 rounded-xl border bg-white p-4 shadow-sm lg:mb-6 ${readOnly ? 'opacity-80' : 'cursor-pointer'}`}>
         <input
           type="checkbox"
-          className="mt-1 h-4 w-4 shrink-0 accent-emerald-700"
+          className="mt-1 h-4 w-4 shrink-0 accent-brand-700"
           checked={template.askOdometer !== false}
           disabled={readOnly}
           onChange={async (e) => {

@@ -83,13 +83,13 @@ export default function FrentesPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Contratos</h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Contratos</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Separe a operação por contrato. Cada frota pertence a um contrato, e gestores, supervisores e
             motoristas só veem os contratos em que estão vinculados.
           </p>
         </div>
-        <Button className="shrink-0 bg-emerald-700 text-white hover:bg-emerald-800" onClick={startCreate}>
+        <Button className="shrink-0 bg-brand-700 text-white hover:bg-brand-800" onClick={startCreate}>
           <Plus className="mr-2 h-4 w-4" /> Novo contrato
         </Button>
       </div>
@@ -153,7 +153,7 @@ export default function FrentesPage() {
                           aria-label={`${unit.isActive ? 'Desativar' : 'Reativar'} ${unit.name}`}
                           onClick={() => toggleActive(unit)}
                         >
-                          <Power className={`h-4 w-4 ${unit.isActive ? 'text-amber-600' : 'text-emerald-600'}`} />
+                          <Power className={`h-4 w-4 ${unit.isActive ? 'text-amber-600' : 'text-brand-600'}`} />
                         </Button>
                         {(unit._count?.fleets ?? 0) === 0 && (
                           <Button variant="ghost" size="icon" title="Excluir" aria-label={`Excluir ${unit.name}`} onClick={() => remove(unit)}>

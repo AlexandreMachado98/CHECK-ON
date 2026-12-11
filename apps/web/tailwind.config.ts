@@ -1,7 +1,7 @@
 import type { Config } from 'tailwindcss';
 
 // Cores do portal em variáveis (src/app/palette.css): o mesmo nome de classe vale no claro e no escuro.
-const HUES = ['slate', 'emerald', 'rose', 'amber', 'sky', 'blue', 'orange', 'violet', 'purple', 'teal', 'red', 'green', 'yellow', 'indigo'];
+const HUES = ['brand', 'slate', 'emerald', 'rose', 'amber', 'sky', 'blue', 'orange', 'violet', 'purple', 'teal', 'red', 'green', 'yellow', 'indigo'];
 const SHADES = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'];
 const themed = Object.fromEntries(
   HUES.map((hue) => [hue, Object.fromEntries(SHADES.map((s) => [s, `rgb(var(--c-${hue}-${s}) / <alpha-value>)`]))]),
@@ -28,8 +28,8 @@ const config: Config = {
       colors: {
         ...themed,
         white: 'rgb(var(--c-white) / <alpha-value>)',
-        // Menu lateral: sempre preto (não inverte no modo claro).
-        rail: { 50: '#FAFAFA', 950: '#000000', 900: '#0A0A0A', 800: '#1F1F1F', 700: '#2E2E2E', 400: '#A3A3A3', 300: '#D4D4D4' },
+        // Menu lateral: azul-noite no claro e preto no escuro (palette.css). Não inverte como as outras cores.
+        rail: Object.fromEntries(['50', '300', '400', '700', '800', '900', '950'].map((s) => [s, `rgb(var(--c-rail-${s}) / <alpha-value>)`])),
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',

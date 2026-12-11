@@ -176,8 +176,8 @@ export default function RoutesPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Km por rota</h1>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Rotas e km</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Km rodados em cada viagem, informados pelos motoristas no aplicativo. Veja por viagem, por frente de trabalho (com as vans usadas em cada uma) ou por motorista, e baixe em PDF ou CSV.
           </p>
         </div>
@@ -308,7 +308,7 @@ export default function RoutesPage() {
               role="tab"
               aria-selected={view === key}
               onClick={() => setView(key)}
-              className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${view === key ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}`}
+              className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${view === key ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}`}
             >
               {label}
             </button>
@@ -417,7 +417,7 @@ function TripItem({ trip, open, onToggle, onDelete, onEditLeg }: { trip: RouteTr
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={panelId}
-        className={`flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500 sm:gap-4 sm:px-5 ${open ? 'bg-slate-50' : ''}`}
+        className={`flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 sm:gap-4 sm:px-5 ${open ? 'bg-slate-50' : ''}`}
       >
         <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-lg border border-slate-200 bg-white leading-none shadow-sm" aria-hidden="true">
           <span className="text-base font-bold tabular-nums text-slate-900">{tile.d}</span>
@@ -427,7 +427,7 @@ function TripItem({ trip, open, onToggle, onDelete, onEditLeg }: { trip: RouteTr
         <span className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
          <span className="block min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
-            <MapPin className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+            <MapPin className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />
             <span className="truncate font-semibold text-slate-900">{trip.title}</span>
           </span>
           <span className="mt-0.5 block truncate text-sm text-slate-600">
@@ -528,10 +528,10 @@ function Row({ label, value, strong }: { label: string; value: string | null | u
 }
 
 const DOT: Record<Extract<TimelineItem, { type: 'stop' }>['tone'], string> = {
-  start: 'bg-emerald-600',
+  start: 'bg-brand-600',
   arrive: 'bg-sky-600',
   depart: 'bg-amber-500',
-  end: 'bg-emerald-800',
+  end: 'bg-brand-800',
   open: 'bg-sky-500 animate-pulse',
 };
 

@@ -143,7 +143,7 @@ export function CopyTemplateDialog({
               value={name}
               maxLength={200}
               onChange={(event) => setName(event.target.value)}
-              className="flex h-9 w-full rounded-md border border-slate-200 bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-600"
+              className="flex h-9 w-full rounded-md border border-slate-200 bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-600"
             />
           </div>
           {pickUnits && (

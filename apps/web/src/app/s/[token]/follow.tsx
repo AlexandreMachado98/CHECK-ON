@@ -73,11 +73,11 @@ export default function FollowSuggestion({ token }: { token: string }) {
 
   return (
     <main className="min-h-dvh bg-slate-50 text-slate-900">
-      <header className="bg-emerald-700 px-4 pb-6 pt-5 text-white">
+      <header className="bg-brand-700 px-4 pb-6 pt-5 text-white">
         <div className="mx-auto max-w-md">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-100">CHECK-ON</p>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-100">CHECK-ON</p>
           <h1 className="mt-1 text-xl font-bold">{data?.companyName ?? 'Sugestão de melhoria'}</h1>
-          {data && <p className="mt-1 text-sm text-emerald-50">Protocolo <span className="font-mono font-bold">{data.protocol}</span></p>}
+          {data && <p className="mt-1 text-sm text-brand-50">Protocolo <span className="font-mono font-bold">{data.protocol}</span></p>}
         </div>
       </header>
       <div className="mx-auto -mt-3 max-w-md px-4 pb-10">
@@ -113,7 +113,7 @@ export default function FollowSuggestion({ token }: { token: string }) {
                     const done = i <= reached;
                     return (
                       <li key={s.status} className="flex items-start gap-3" aria-current={i === reached ? 'step' : undefined}>
-                        {done ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" /> : <Circle className="mt-0.5 h-5 w-5 shrink-0 text-slate-300" aria-hidden="true" />}
+                        {done ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" aria-hidden="true" /> : <Circle className="mt-0.5 h-5 w-5 shrink-0 text-slate-300" aria-hidden="true" />}
                         <div>
                           <p className={`text-sm font-semibold ${done ? 'text-slate-900' : 'text-slate-500'}`}>
                             {s.label}
@@ -130,8 +130,8 @@ export default function FollowSuggestion({ token }: { token: string }) {
 
               {data.status === 'RESOLVIDA' && data.response && (
                 <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm">
-                  <p className="font-semibold text-emerald-900">Resposta da empresa</p>
-                  <p className="mt-1 whitespace-pre-line text-emerald-950">{data.response}</p>
+                  <p className="font-semibold text-brand-900">Resposta da empresa</p>
+                  <p className="mt-1 whitespace-pre-line text-brand-950">{data.response}</p>
                 </div>
               )}
 
@@ -142,7 +142,7 @@ export default function FollowSuggestion({ token }: { token: string }) {
                     {RATINGS.map((label, i) => {
                       const value = i + 1;
                       return (
-                        <button key={label} type="button" role="radio" aria-checked={rating === value} aria-label={`${value} ${value === 1 ? 'estrela' : 'estrelas'}: ${label}`} onClick={() => setRating(value)} className="flex flex-1 flex-col items-center rounded-lg py-2 hover:bg-amber-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700">
+                        <button key={label} type="button" role="radio" aria-checked={rating === value} aria-label={`${value} ${value === 1 ? 'estrela' : 'estrelas'}: ${label}`} onClick={() => setRating(value)} className="flex flex-1 flex-col items-center rounded-lg py-2 hover:bg-amber-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700">
                           <Star className={`h-9 w-9 ${value <= rating ? 'fill-amber-400 text-amber-500' : 'text-slate-300'}`} aria-hidden="true" />
                           <span className={`mt-1 text-xs ${rating === value ? 'font-bold text-slate-900' : 'text-slate-600'}`}>{label}</span>
                         </button>
@@ -150,9 +150,9 @@ export default function FollowSuggestion({ token }: { token: string }) {
                     })}
                   </div>
                   <label htmlFor="rating-comment" className="mt-3 block text-sm font-semibold">Comentário <span className="font-normal text-slate-500">(opcional)</span></label>
-                  <textarea id="rating-comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500} rows={3} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+                  <textarea id="rating-comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500} rows={3} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30" />
                   {sendError && <p role="alert" className="mt-2 text-sm text-rose-700">{sendError}</p>}
-                  <button type="submit" disabled={sending} className="mt-3 w-full rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">
+                  <button type="submit" disabled={sending} className="mt-3 w-full rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
                     {sending ? 'Enviando...' : 'Enviar nota'}
                   </button>
                 </form>

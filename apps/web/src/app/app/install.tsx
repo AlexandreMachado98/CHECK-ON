@@ -34,7 +34,7 @@ export default function InstallPage() {
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
       <div className="w-full max-w-md space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-700 text-white">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-700 text-white">
             <Smartphone className="h-6 w-6" aria-hidden="true" />
           </div>
           <div>
@@ -55,7 +55,7 @@ export default function InstallPage() {
           <>
             <a
               href={latest.url}
-              className="flex w-full items-center justify-center rounded-lg bg-emerald-700 px-4 py-3 text-base font-semibold text-white hover:bg-emerald-800"
+              className="flex w-full items-center justify-center rounded-lg bg-brand-700 px-4 py-3 text-base font-semibold text-white hover:bg-brand-800"
             >
               <Download className="mr-2 h-5 w-5" aria-hidden="true" />Baixar o app (versão {latest.versionName})
             </a>

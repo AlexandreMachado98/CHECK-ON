@@ -101,8 +101,8 @@ export default function TemplatesPage() {
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Modelos de Checklist</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Modelos de checklist</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Configure os formulários e inspeções que serão respondidos em campo.
           </p>
         </div>

@@ -32,7 +32,7 @@ function Thumb({ src, alt, onRemove }: { src: string; alt: string; onRemove?: ()
         </div>
       ) : (
         <a href={src} target="_blank" rel="noreferrer" title="Abrir foto em tamanho real">
-          <img src={photoAtWidth(src, 320)} alt={alt} loading="lazy" decoding="async" onError={() => setBroken(true)} className="h-24 w-24 rounded-lg border border-slate-200 object-cover transition hover:opacity-90 hover:ring-2 hover:ring-emerald-600/40" />
+          <img src={photoAtWidth(src, 320)} alt={alt} loading="lazy" decoding="async" onError={() => setBroken(true)} className="h-24 w-24 rounded-lg border border-slate-200 object-cover transition hover:opacity-90 hover:ring-2 hover:ring-brand-600/40" />
         </a>
       )}
       {onRemove && (
@@ -63,7 +63,7 @@ function Fact({ icon: Icon, label, children }: { icon: LucideIcon; label: string
 
 /** Quadro de fotos (antes ou depois), com a faixa de cor no topo. */
 function PhotoPanel({ title, subtitle, tone, photos, empty, alt }: { title: string; subtitle: string; tone: 'rose' | 'emerald'; photos: string[]; empty: string; alt: string }) {
-  const bar = tone === 'rose' ? 'bg-rose-500' : 'bg-emerald-600';
+  const bar = tone === 'rose' ? 'bg-rose-500' : 'bg-brand-600';
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
       <div className={`h-1 ${bar}`} aria-hidden="true" />
@@ -215,7 +215,7 @@ export function NcTreatmentDialog({ nc, onClose, onSaved }: { nc: NC | null; onC
 
         {(story || openedBy) && (
           <figure className="relative rounded-xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white p-4 pl-5">
-            <span className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-emerald-600/70" aria-hidden="true" />
+            <span className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-brand-600/70" aria-hidden="true" />
             {story ? (
               <blockquote className="text-[15px] leading-relaxed text-slate-800">{story}</blockquote>
             ) : (
@@ -246,7 +246,7 @@ export function NcTreatmentDialog({ nc, onClose, onSaved }: { nc: NC | null; onC
               {detail.actions.map((a, index) => (
                 <li key={a.id} className="relative flex gap-3 text-sm">
                   <div className="flex flex-col items-center">
-                    <span className="mt-1 h-2.5 w-2.5 rounded-full bg-emerald-600 ring-4 ring-emerald-50" />
+                    <span className="mt-1 h-2.5 w-2.5 rounded-full bg-brand-600 ring-4 ring-brand-50" />
                     {index < detail.actions!.length - 1 && <span className="mt-1 w-px flex-1 bg-slate-200" />}
                   </div>
                   <div className="min-w-0 flex-1 pb-1">

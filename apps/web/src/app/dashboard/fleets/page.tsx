@@ -174,8 +174,8 @@ export default function FleetsPage() {
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Frotas & Veículos</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Frotas</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Gerencie os agrupamentos da sua operação e cadastre os veículos vinculados a cada frota.
           </p>
         </div>
@@ -195,7 +195,7 @@ export default function FleetsPage() {
           </Button>
 
           <Button 
-            className="shrink-0 shadow-sm bg-emerald-700 hover:bg-emerald-800 text-white" 
+            className="shrink-0 shadow-sm bg-brand-700 hover:bg-brand-800 text-white" 
             onClick={() => {
               if (activeFleets.length === 0) {
                 notify('Cadastre (ou reative) uma frota primeiro para associar seu veículo.', 'info');
@@ -257,7 +257,7 @@ export default function FleetsPage() {
 
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-          <CardTitle className="text-base font-semibold text-slate-700">Relação de Frotas & Veículos</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-700">Relação de Frotas</CardTitle>
           <div className="relative w-64 hidden sm:block">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
             <Input 

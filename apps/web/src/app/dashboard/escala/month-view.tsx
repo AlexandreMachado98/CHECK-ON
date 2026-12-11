@@ -201,7 +201,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
       <Card>
         <CardContent className="p-0">
           <button type="button" onClick={toggleLaws} className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold text-slate-800">
-            <Scale className="h-4 w-4 text-emerald-700" aria-hidden="true" />Leis que a escala segue
+            <Scale className="h-4 w-4 text-brand-700" aria-hidden="true" />Leis que a escala segue
             <ChevronDown className={`ml-auto h-4 w-4 transition ${showLaws ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
           {showLaws && laws && (
@@ -464,7 +464,7 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
                   type="button"
                   aria-pressed={on}
                   onClick={() => setWeekdays((all) => (on ? all.filter((d) => d !== wd) : [...all, wd].sort()))}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold ${on ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold ${on ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
                 >
                   {label}
                 </button>

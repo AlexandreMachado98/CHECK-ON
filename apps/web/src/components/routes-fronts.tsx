@@ -43,7 +43,7 @@ export function RoutesByFront({ blocks, loading }: { blocks: FrontBlock[]; loadi
               aria-expanded={open}
               aria-controls={panelId}
               onClick={() => setOpened((o) => ({ ...o, [block.key]: !open }))}
-              className="flex w-full items-center gap-4 p-4 text-left transition-colors hover:bg-slate-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500 sm:p-5"
+              className="flex w-full items-center gap-4 p-4 text-left transition-colors hover:bg-slate-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 sm:p-5"
             >
               <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${none ? 'bg-slate-100 text-slate-500' : 'bg-emerald-50 text-emerald-700'}`}>
                 <Layers className="h-5 w-5" aria-hidden="true" />
@@ -54,7 +54,7 @@ export function RoutesByFront({ blocks, loading }: { blocks: FrontBlock[]; loadi
                   {[block.contract && `Contrato ${block.contract}`, `${block.vehicles.length} ${block.vehicles.length === 1 ? 'veículo' : 'veículos'}`, `${block.drivers} ${block.drivers === 1 ? 'motorista' : 'motoristas'}`, `${block.trips} ${block.trips === 1 ? 'viagem' : 'viagens'}`].filter(Boolean).join(' · ')}
                 </span>
                 <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-                  <span className="block h-full rounded-full bg-emerald-600" style={{ width: `${Math.max(2, (block.km / max) * 100)}%` }} />
+                  <span className="block h-full rounded-full bg-brand-600" style={{ width: `${Math.max(2, (block.km / max) * 100)}%` }} />
                 </span>
               </span>
               <span className="shrink-0 text-right">

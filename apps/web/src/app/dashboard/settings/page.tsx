@@ -143,8 +143,8 @@ export default function SettingsPage() {
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Configurações</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Configurações</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Dados da sua empresa, regras de operação, plano e segurança dos acessos.
           </p>
         </div>
@@ -163,7 +163,7 @@ export default function SettingsPage() {
 
       {loading ? (
         <div className="p-16 text-center text-sm text-slate-500 flex flex-col items-center">
-          <Activity className="h-8 w-8 animate-pulse text-emerald-600 mb-2" />
+          <Activity className="h-8 w-8 animate-pulse text-brand-600 mb-2" />
           Carregando configurações...
         </div>
       ) : loadError || !company ? (
@@ -299,7 +299,7 @@ export default function SettingsPage() {
                 </CardHeader>
                 <CardContent className="pt-6 space-y-6">
                   <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Plano atual</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">Plano atual</p>
                     <p className="text-2xl font-bold text-slate-900 mt-1">{PLAN_LABELS[company.plan] ?? company.plan}</p>
                     <p className="text-xs text-slate-600 mt-2">Para mudar de plano ou tirar dúvidas sobre cobrança, fale com o suporte do CHECK-ON.</p>
                   </div>

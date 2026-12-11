@@ -114,7 +114,7 @@ export function DayPanel() {
             <p className={`text-xs ${ck.tone}`}>{ck.text}</p>
           </div>
           <div>
-            <p className="text-5xl font-bold leading-none tabular-nums text-emerald-600">{today.inRoute.now}</p>
+            <p className="text-5xl font-bold leading-none tabular-nums text-brand-600">{today.inRoute.now}</p>
             <p className="mt-2 text-sm text-slate-700">em rota</p>
             <p className={`text-xs ${rt.tone}`}>{rt.text}</p>
           </div>
@@ -143,7 +143,7 @@ export function DayPanel() {
       <section className={card}>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-slate-900">Para resolver</h2>
-          <span className={`text-2xl font-bold tabular-nums ${pendingTotal ? 'text-amber-600' : 'text-emerald-600'}`}>{pendingTotal}</span>
+          <span className={`text-2xl font-bold tabular-nums ${pendingTotal ? 'text-amber-600' : 'text-brand-600'}`}>{pendingTotal}</span>
         </div>
         {!pending.length ? (
           <p className="mt-4 text-sm text-slate-600">Nada pendente agora.</p>
@@ -162,7 +162,7 @@ export function DayPanel() {
 
       {today.schedule && (
         <section className={card}>
-          <div className="flex items-center justify-between"><h2 className="text-lg font-bold text-slate-900">Escala de hoje</h2><Link href="/dashboard/escala" className="text-sm font-semibold text-emerald-700 hover:underline">Abrir escala</Link></div>
+          <div className="flex items-center justify-between"><h2 className="text-lg font-bold text-slate-900">Escala de hoje</h2><Link href="/dashboard/escala" className="text-sm font-semibold text-brand-700 hover:underline">Abrir escala</Link></div>
           <p className="mt-3 text-4xl font-bold tabular-nums text-slate-900">{today.schedule.started}<span className="text-lg text-slate-500">/{today.schedule.scheduled} começaram</span></p>
           <ul className="mt-3 space-y-2">
             {today.schedule.fronts.slice(0, 4).map((f) => {
@@ -185,7 +185,7 @@ export function DayPanel() {
       )}
 
       <section className={`${card} ${today.schedule ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
-        <div className="flex items-center justify-between"><h2 className="text-lg font-bold text-slate-900">Frota</h2><Link href="/dashboard/vehicles" className="text-sm font-semibold text-emerald-700 hover:underline">Ver os {today.fleet.total} veículos</Link></div>
+        <div className="flex items-center justify-between"><h2 className="text-lg font-bold text-slate-900">Frota</h2><Link href="/dashboard/vehicles" className="text-sm font-semibold text-brand-700 hover:underline">Ver os {today.fleet.total} veículos</Link></div>
         <div className="mt-3 grid grid-cols-3 gap-2">
           <div className="rounded-2xl bg-emerald-50 p-3"><p className="text-2xl font-bold tabular-nums text-emerald-700">{today.fleet.released}</p><p className="text-xs text-slate-600">liberados</p></div>
           <div className="rounded-2xl bg-amber-50 p-3"><p className="text-2xl font-bold tabular-nums text-amber-700">{today.fleet.attention}</p><p className="text-xs text-slate-600">com atenção</p></div>

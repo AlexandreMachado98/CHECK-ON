@@ -95,8 +95,8 @@ export default function NCsPage() {
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Não Conformidades (NC)</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Não conformidades</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Falhas apontadas nas inspeções. Resolver as NCs de um veículo recalcula o status dele.
           </p>
         </div>
@@ -158,7 +158,7 @@ export default function NCsPage() {
           ) : !hasAny ? (
             <div className="py-20 px-6 text-center flex flex-col items-center bg-slate-50/30">
               <div className="h-16 w-16 bg-white rounded-full flex items-center justify-center mb-4 border border-slate-200 shadow-sm">
-                <AlertOctagon className="h-8 w-8 text-emerald-400" />
+                <AlertOctagon className="h-8 w-8 text-brand-400" />
               </div>
               <h3 className="text-lg font-medium text-slate-900 mb-1">Nenhuma não conformidade</h3>
               <p className="text-sm text-slate-500 max-w-sm">

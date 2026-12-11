@@ -56,7 +56,7 @@ export function AppDownloadDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 pr-8"><Smartphone className="h-5 w-5 text-emerald-700" aria-hidden="true" />Instalar o app no celular do motorista</DialogTitle>
+          <DialogTitle className="flex items-center gap-2 pr-8"><Smartphone className="h-5 w-5 text-brand-700" aria-hidden="true" />Instalar o app no celular do motorista</DialogTitle>
           <DialogDescription>Aponte a câmera do celular (Android) para o QR Code e baixe o aplicativo.</DialogDescription>
         </DialogHeader>
 
@@ -97,7 +97,7 @@ export function AppDownloadDialog({ onClose }: { onClose: () => void }) {
               <div className="rounded-lg border border-slate-200 p-3 text-sm">
                 <p className="text-slate-600">Link fixo para mandar aos motoristas (sempre a versão mais nova):</p>
                 <div className="mt-1 flex items-center gap-2">
-                  <a href={fixedLink} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate font-medium text-emerald-700 underline">{fixedLink}</a>
+                  <a href={fixedLink} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate font-medium text-brand-700 underline">{fixedLink}</a>
                   <Button variant="outline" size="sm" onClick={() => copyLink(fixedLink)} aria-label="Copiar o link fixo">
                     <Copy className="h-4 w-4" aria-hidden="true" />
                   </Button>
@@ -111,7 +111,7 @@ export function AppDownloadDialog({ onClose }: { onClose: () => void }) {
               </Button>
               <a
                 href={latest.url}
-                className="inline-flex flex-1 items-center justify-center rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+                className="inline-flex flex-1 items-center justify-center rounded-md bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800"
               >
                 <Download className="mr-2 h-4 w-4" aria-hidden="true" />Baixar o APK
               </a>
