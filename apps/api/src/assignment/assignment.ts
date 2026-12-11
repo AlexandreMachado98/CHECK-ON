@@ -104,6 +104,21 @@ export class ContinueMonthDto {
   riskNote?: string | null;
 }
 
+/** Minutos de um turno no dia (o que vira a meia-noite vai até 24h). Sem horário: o dia todo. */
+function shiftWindow(start: string | null, end: string | null): [number, number] {
+  if (!start || !end) return [0, 24 * 60];
+  const s = Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5));
+  const e = Number(end.slice(0, 2)) * 60 + Number(end.slice(3, 5));
+  return [s, e <= s ? 24 * 60 : e];
+}
+
+/** Dois turnos no mesmo dia se cruzam? (07–19 e 19–07 não se cruzam: o veículo troca de motorista.) */
+export function shiftsOverlap(a: { start: string | null; end: string | null }, b: { start: string | null; end: string | null }): boolean {
+  const [as, ae] = shiftWindow(a.start, a.end);
+  const [bs, be] = shiftWindow(b.start, b.end);
+  return as < be && bs < ae;
+}
+
 /** Ciclo de cada escala em dias (5X1 = 5 de trabalho + 1 de folga = 6). 5X2, 4X3 e 6X1 seguem a semana. */
 export const SCALE_PERIOD: Record<string, number> = { '5X2': 7, '4X3': 7, '6X1': 7, '4X2': 6, '5X1': 6, '6X2': 8, '12X36': 2, '1X1': 2 };
 
@@ -613,6 +628,18 @@ export class AssignmentService {
       const front = await this.prisma.workFront.findFirst({ where: { id: dto.workFrontId, isActive: true }, select: { unitId: true } });
       if (!front) throw new NotFoundException('Frente de trabalho não encontrada.');
       if (unitId && front.unitId !== unitId) throw new BadRequestException('A frente de trabalho é de outro contrato. Escolha uma frente do contrato do veículo.');
+    }
+    if (dto.vehicleId) {
+      // O mesmo veículo não pode estar com dois motoristas ao mesmo tempo (dia e noite no mesmo veículo pode).
+      const others = await this.prisma.assignment.findMany({
+        where: { day: date, vehicleId: dto.vehicleId, driverId: { not: driver.id } },
+        select: { shiftStart: true, shiftEnd: true, driver: { select: { name: true } } },
+      });
+      const clash = others.find((o) => shiftsOverlap({ start: o.shiftStart, end: o.shiftEnd }, { start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null }));
+      if (clash) {
+        const when = clash.shiftStart && clash.shiftEnd ? ` das ${clash.shiftStart} às ${clash.shiftEnd}` : '';
+        throw new ConflictException(`Este veículo já está com ${clash.driver.name} nesse dia${when}. Escolha outro veículo ou outro horário.`);
+      }
     }
     const legal = await this.legalGate(driver.id, new Map([[dto.day, { day: dto.day, start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null }]]), dto);
     const actor = await this.actorName(userId);
