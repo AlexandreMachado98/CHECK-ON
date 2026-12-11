@@ -81,6 +81,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.checkon.app.data.Answer
+import com.checkon.app.data.CardRules
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.delay
 import com.checkon.app.data.Draft
 import com.checkon.app.data.QueuedInspection
 import com.checkon.app.data.Rules
@@ -140,6 +149,10 @@ fun InspectionScreen(
     var photoPath by rememberSaveable { mutableStateOf<String?>(null) }
     var processingPhoto by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
+    // Modo cartões (um item por vez, arrastar para responder) ou lista. A escolha fica guardada no celular.
+    val prefs = remember { context.getSharedPreferences("checkon.settings", Context.MODE_PRIVATE) }
+    var cards by remember { mutableStateOf(prefs.getBoolean("inspection_cards", true)) }
+    var cardIndex by rememberSaveable { mutableStateOf(-1) }
     var collapsed by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver<Set<String>, String>({ it.toList() }, { it.toSet() })) {
         mutableStateOf(emptySet<String>())
     }
@@ -306,6 +319,11 @@ fun InspectionScreen(
         }
     }
 
+    // Cartões: começa no primeiro item sem resposta (uma vez; depois o índice só muda pelo motorista).
+    LaunchedEffect(current.clientId) {
+        if (cardIndex < 0) cardIndex = CardRules.firstIndex(items, current.answers)
+    }
+
     // Tela acesa durante a inspeção: o motorista anda em volta do veículo com o celular na mão.
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -337,9 +355,14 @@ fun InspectionScreen(
                     "$answered de ${items.size} respondidos" + (if (nonCompliant.isNotEmpty()) " · ${Rules.plural(nonCompliant.size, "não conforme", "não conformes")}" else "") + " · salvo no celular",
                     Modifier.weight(1f),
                 )
+                TextButton(onClick = {
+                    cards = !cards
+                    prefs.edit().putBoolean("inspection_cards", cards).apply()
+                    if (cards) cardIndex = CardRules.firstIndex(items, current.answers)
+                }) { Text(if (cards) "Ver lista" else "Cartões", color = Palette.Primary, fontWeight = FontWeight.SemiBold) }
                 // Checklist longo: leva direto ao próximo item que falta responder.
                 val next = Rules.nextToAnswer(template, current.answers)
-                if (next != null) {
+                if (next != null && !cards) {
                     TextButton(onClick = {
                         scrollToItem(next)
                     }) {
@@ -349,7 +372,35 @@ fun InspectionScreen(
                 }
             }
         }
-        LazyColumn(state = listState, modifier = Modifier.weight(1f), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (cards) {
+            InspectionCards(
+                modifier = Modifier.weight(1f),
+                items = items,
+                sections = remember(template.id) { CardRules.sectionOf(template) },
+                answers = current.answers,
+                index = if (cardIndex < 0) CardRules.firstIndex(items, current.answers) else cardIndex,
+                onIndex = { cardIndex = it.coerceIn(0, items.size) },
+                ncItemIds = ncItemIds,
+                highlight = highlight,
+                processingPhoto = processingPhoto,
+                warnings = {
+                    if (draftNotSaved) Banner("Celular sem espaço", "As últimas respostas não foram guardadas no celular. Libere espaço para não perder a inspeção se o app fechar.", Tone.Danger)
+                    if (vehicle.status == "BLOQUEADO") Banner("Veículo bloqueado", "Registre a inspeção, mas o veículo não deve circular até ser liberado.", Tone.Danger)
+                },
+                onChange = { id, change -> update(id, change) },
+                answerOf = { id -> draft?.answers?.get(id) },
+                onPhoto = ::takePhoto,
+                onRemovePhoto = { id ->
+                    repository.photos.delete(current.answers[id]?.localPhoto)
+                    update(id) { it.copy(localPhoto = null, photoUrl = null) }
+                },
+                onFinish = {
+                    // Km, assinatura e "Concluir" ficam no fim da lista.
+                    cards = false
+                    scope.launch { listState.scrollToItem(rows.size + 2) }
+                },
+            )
+        } else LazyColumn(state = listState, modifier = Modifier.weight(1f), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 if (draftNotSaved) {
                     Banner(
@@ -550,6 +601,146 @@ fun InspectionScreen(
             },
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Cancelar") } },
         )
+    }
+}
+
+/**
+ * Checklist em cartões: um item por vez. Arrastar para a direita marca conforme e passa para o próximo; para a
+ * esquerda marca problema e fica no cartão para a foto e a descrição. Os botões do cartão continuam valendo.
+ */
+@Composable
+private fun InspectionCards(
+    modifier: Modifier,
+    items: List<TemplateItem>,
+    sections: Map<String, String>,
+    answers: Map<String, Answer>,
+    index: Int,
+    onIndex: (Int) -> Unit,
+    ncItemIds: Set<String>,
+    highlight: Set<String>,
+    processingPhoto: String?,
+    warnings: @Composable () -> Unit,
+    onChange: (String, (Answer) -> Answer) -> Unit,
+    answerOf: (String) -> Answer?,
+    onPhoto: (String) -> Unit,
+    onRemovePhoto: (String) -> Unit,
+    onFinish: () -> Unit,
+) {
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val item = items.getOrNull(index)
+    // Resposta que fecha o item (conforme, N/A): passa para o próximo cartão depois de um instante.
+    val currentIndex by androidx.compose.runtime.rememberUpdatedState(index)
+    fun answer(target: TemplateItem, change: (Answer) -> Answer) {
+        val before = answerOf(target.id)
+        onChange(target.id, change)
+        val after = answerOf(target.id)
+        val decided = before?.isCompliant != after?.isCompliant || before?.notApplicable != after?.notApplicable
+        val at = items.indexOf(target)
+        if (decided && CardRules.advancesAfter(target, after)) scope.launch {
+            delay(220)
+            // Só avança se o motorista ainda está nesse cartão (não voltou nem pulou no meio tempo).
+            if (currentIndex == at) onIndex(at + 1)
+        }
+    }
+
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(ScreenPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        warnings()
+        if (item == null) {
+            val missing = items.count { !Rules.isAnswered(it, answers[it.id]) && it.isRequired }
+            val problems = items.count { it.type == "PASS_FAIL" && answers[it.id]?.isCompliant == false }
+            AppCard {
+                Text(if (missing == 0) "Todos os itens vistos" else "Faltam ${Rules.plural(missing, "item", "itens")}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Palette.Text)
+                Muted(if (problems > 0) "${Rules.plural(problems, "problema marcado", "problemas marcados")}. Agora informe o km e assine." else "Agora informe o km e assine para concluir.")
+                if (missing > 0) SecondaryButton("Ir ao primeiro que falta", onClick = { onIndex(CardRules.firstIndex(items, answers)) })
+                PrimaryButton("Km, assinatura e concluir", onClick = onFinish)
+                if (items.isNotEmpty()) TextButton(onClick = { onIndex(items.size - 1) }) { Text("Voltar ao último item", color = Palette.Primary) }
+            }
+            return@Column
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Item ${index + 1} de ${items.size}", fontWeight = FontWeight.Bold, color = Palette.Text)
+                sections[item.id]?.let { Muted(it) }
+            }
+        }
+        if (CardRules.canSwipe(item)) Muted("Arraste para a direita se está conforme, ou para a esquerda se tem problema.")
+
+        SwipeCard(
+            key = item.id,
+            enabled = CardRules.canSwipe(item),
+            onSwipe = { swipe ->
+                if (swipe == CardRules.Swipe.CONFORME) {
+                    view.answerHaptic(AnswerFeel.Confirm)
+                    answer(item) { it.copy(isCompliant = true, notApplicable = null) }
+                } else {
+                    view.answerHaptic(AnswerFeel.Reject)
+                    answer(item) { it.copy(isCompliant = false, notApplicable = null) }
+                }
+            },
+        ) {
+            ItemCard(
+                item = item,
+                answer = answers[item.id],
+                hasOpenNc = item.id in ncItemIds,
+                highlighted = item.id in highlight,
+                processingPhoto = processingPhoto == item.id,
+                onChange = { change -> answer(item, change) },
+                onPhoto = { onPhoto(item.id) },
+                onRemovePhoto = { onRemovePhoto(item.id) },
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryButton("Anterior", onClick = { onIndex(index - 1) }, enabled = index > 0, modifier = Modifier.weight(1f))
+            val done = Rules.isAnswered(item, answers[item.id])
+            PrimaryButton(if (done || !item.isRequired) "Próximo" else "Pular", onClick = { onIndex(index + 1) }, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/** Cartão que se arrasta para os lados; ao soltar depois do limite, vale como resposta e volta ao centro. */
+@Composable
+private fun SwipeCard(key: String, enabled: Boolean, onSwipe: (CardRules.Swipe) -> Unit, content: @Composable () -> Unit) {
+    val offset = remember(key) { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    var width by remember { mutableStateOf(0f) }
+    Box(Modifier.fillMaxWidth().onSizeChanged { width = it.width.toFloat() }) {
+        val o = offset.value
+        if (o != 0f) {
+            // Atrás do cartão: o que vai acontecer ao soltar.
+            val right = o > 0
+            Box(
+                Modifier.matchParentSize().clip(RoundedCornerShape(20.dp)).background(if (right) Palette.PrimarySoft else Palette.DangerSoft).padding(horizontal = 20.dp),
+                contentAlignment = if (right) Alignment.CenterStart else Alignment.CenterEnd,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(if (right) Icons.Filled.CheckCircle else Icons.Filled.Cancel, contentDescription = null, tint = if (right) Palette.PrimaryDark else Palette.Danger)
+                    Text(if (right) "Conforme" else "Problema", fontWeight = FontWeight.Bold, color = if (right) Palette.PrimaryDark else Palette.Danger)
+                }
+            }
+        }
+        Box(
+            Modifier
+                .graphicsLayer { translationX = offset.value; rotationZ = offset.value / 80f }
+                .draggable(
+                    enabled = enabled,
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta -> scope.launch { offset.snapTo(offset.value + delta) } },
+                    onDragStopped = { velocity ->
+                        // Um movimento rápido também vale, mesmo curto.
+                        when (val swipe = CardRules.swipeOf(offset.value + velocity * 0.15f, width)) {
+                            null -> offset.animateTo(0f)
+                            else -> {
+                                offset.animateTo(if (swipe == CardRules.Swipe.CONFORME) width else -width)
+                                onSwipe(swipe)
+                                offset.snapTo(0f)
+                            }
+                        }
+                    },
+                ),
+        ) { content() }
     }
 }
 
