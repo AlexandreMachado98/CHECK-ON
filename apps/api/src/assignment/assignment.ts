@@ -748,6 +748,21 @@ export class AssignmentService {
     const existing = await this.prisma.assignment.findMany({ where: { driverId, day: { in: days.map(dayDate) } }, select: { day: true } });
     const taken = new Set(existing.map((row) => row.day.toISOString().slice(0, 10)));
     const target = dto.overwrite ? days : days.filter((day) => !taken.has(day));
+    if (dto.vehicleId && target.length) {
+      // Mesmo veículo com outro motorista no mesmo horário em algum dos dias: recusa e diz quais dias e com quem.
+      const others = await this.prisma.assignment.findMany({
+        where: { day: { in: target.map(dayDate) }, vehicleId: dto.vehicleId, driverId: { not: driverId } },
+        select: { day: true, shiftStart: true, shiftEnd: true, driver: { select: { name: true } } },
+        orderBy: { day: 'asc' },
+      });
+      const mine = { start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null };
+      const clashes = others.filter((o) => shiftsOverlap({ start: o.shiftStart, end: o.shiftEnd }, mine));
+      if (clashes.length) {
+        const list = clashes.slice(0, 5).map((c) => `${c.day.toISOString().slice(8, 10)}/${c.day.toISOString().slice(5, 7)} com ${c.driver.name}${c.shiftStart && c.shiftEnd ? ` (${c.shiftStart}–${c.shiftEnd})` : ''}`);
+        const more = clashes.length > 5 ? ` e mais ${clashes.length - 5}` : '';
+        throw new ConflictException(`Este veículo já está com outro motorista no mesmo horário: ${list.join('; ')}${more}. Escolha outro veículo ou ajuste esses dias.`);
+      }
+    }
     const legal = target.length
       ? await this.legalGate(driverId, new Map(target.map((day) => [day, { day, start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null }])), dto)
       : { errors: [], alerts: [], riskNote: null };
