@@ -277,8 +277,11 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
   const c = edit.cell;
   const [start, setStart] = useState(c?.start ?? '07:00');
   const [end, setEnd] = useState(c?.end ?? '16:00');
-  const [vehicleId, setVehicleId] = useState(c?.vehicleId ?? '');
-  const [workFrontId, setWorkFrontId] = useState(c?.workFrontId ?? '');
+  // Veículo ou frente desativados depois de escalados não aparecem nas listas: o dia abre sem eles (senão a lista
+  // mostraria "sem veículo" e o salvar falharia com "não encontrado").
+  const [vehicleId, setVehicleId] = useState(options.vehicles.some((v) => v.id === c?.vehicleId) ? c!.vehicleId! : '');
+  const [workFrontId, setWorkFrontId] = useState(options.fronts.some((f) => f.id === c?.workFrontId) ? c!.workFrontId! : '');
+  const gone = [c?.vehicleId && !options.vehicles.some((v) => v.id === c.vehicleId) ? `o veículo ${c.vehicle ?? ''}`.trim() : null, c?.workFrontId && !options.fronts.some((f) => f.id === c.workFrontId) ? `a frente ${c.front ?? ''}`.trim() : null].filter(Boolean);
   const [destinationName, setDestinationName] = useState(c?.destination ?? '');
   const [notes, setNotes] = useState(c?.notes ?? '');
   const [saving, setSaving] = useState(false);
@@ -324,6 +327,7 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
           <DialogDescription>{dayTitle(edit.day)}{edit.prefill ? ' · cobrindo falta ou reforço (pode ser de outra frente)' : c ? '' : ' · hoje está de folga'}</DialogDescription>
         </DialogHeader>
         {c?.risk && <p className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-800">Gravado fora da lei com risco assumido — {c.risk}</p>}
+        {gone.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">Este dia tinha {gone.join(' e ')}, que foi desativado. Escolha outro e salve.</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="day-start" className="text-xs">Início do turno</Label>
