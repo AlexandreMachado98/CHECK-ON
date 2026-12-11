@@ -119,7 +119,19 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const user = useStoredUser();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [appOpen, setAppOpen] = useState(false);
-  const [setupOpen, setSetupOpen] = useState(false);
+  // Cadastros e configurações: aberto por padrão (o menu ocupa a altura toda); quem recolher, fica recolhido.
+  // O menu só aparece depois de ler a sessão no navegador, então ler a escolha aqui não muda o HTML do servidor.
+  const [setupOpen, setSetupOpen] = useState(() => {
+    try {
+      return typeof window === 'undefined' || localStorage.getItem('menu.setupOpen') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const toggleSetup = () => setSetupOpen((open) => {
+    try { localStorage.setItem('menu.setupOpen', open ? '0' : '1'); } catch {}
+    return !open;
+  });
 
   // Sem sessão (ou guardada corrompida): volta ao login. Lê direto do navegador, porque na
   // hidratação o useStoredUser ainda é null.
@@ -267,7 +279,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           return (
           <div key={idx} className="mb-6">
             {group.collapsible ? (
-              <button type="button" onClick={() => setSetupOpen((o) => !o)} aria-expanded={!closed} className="mb-2 flex w-full items-center justify-between px-4 text-left text-[11px] font-semibold uppercase tracking-wider text-rail-400 hover:text-rail-50">
+              <button type="button" onClick={toggleSetup} aria-expanded={!closed} className="mb-2 flex w-full items-center justify-between px-4 text-left text-[11px] font-semibold uppercase tracking-wider text-rail-400 hover:text-rail-50">
                 {group.title}
                 <ChevronDown aria-hidden="true" className={`h-3.5 w-3.5 transition-transform ${closed ? '-rotate-90' : ''}`} />
               </button>
@@ -347,10 +359,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-screen w-full bg-slate-50 overflow-x-hidden">
+    <div className="flex min-h-screen w-full bg-slate-50 overflow-x-clip">
       
       {/* Menu lateral fixo só a partir de 1024 px: no tablet ele tirava 256 px das tabelas. */}
-      <aside className="hidden lg:flex w-64 flex-col border-r border-rail-800 shrink-0">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-rail-800 lg:flex">
         {sidebarContent}
       </aside>
 
