@@ -102,6 +102,29 @@ describe('AuthService', () => {
         await expect(authService.appLogin({ companyCode: 'VISTECSSQV', matricula: 'm-1' })).rejects.toThrow('bloqueado');
       }
     });
+    it('perfil de gestão sem senha: pede a senha do portal', async () => {
+      mockPrisma.tenant.findFirst.mockResolvedValue({ id: 't1' });
+      mockPrisma.user.findMany.mockResolvedValue([{ ...activeUser, role: { name: 'TST', permissions: [] }, employee: { isActive: true } }]);
+      await expect(authService.appLogin({ companyCode: 'EMPA', matricula: 'm-1' })).rejects.toThrow('senha do portal');
+    });
+    it('perfil de gestão com a senha errada: recusa e conta a tentativa', async () => {
+      mockPrisma.tenant.findFirst.mockResolvedValue({ id: 't1' });
+      mockPrisma.user.findMany.mockResolvedValue([{ ...activeUser, role: { name: 'SUPERVISOR', permissions: [] }, employee: { isActive: true } }]);
+      compareMock.mockResolvedValue(false);
+      await expect(authService.appLogin({ companyCode: 'EMPA', matricula: 'm-1', password: 'x' })).rejects.toThrow('Senha incorreta');
+      expect(mockPrisma.user.update).toHaveBeenCalled();
+    });
+    it('perfil de gestão com a senha certa: sessão "app-pw"', async () => {
+      mockPrisma.tenant.findFirst.mockResolvedValue({ id: 't1' });
+      mockPrisma.user.findMany.mockResolvedValue([{ ...activeUser, role: { name: 'GESTOR', permissions: [] }, employee: { isActive: true } }]);
+      compareMock.mockResolvedValue(true);
+      await authService.appLogin({ companyCode: 'EMPA', matricula: 'm-1', password: 'certa' });
+      expect(mockJwt.signAsync.mock.calls.at(-1)[0]).toMatchObject({ channel: 'app-pw' });
+    });
+    it('sessão antiga do app (sem senha) de um gestor não renova: entra de novo com a senha', async () => {
+      mockPrisma.refreshToken.findUnique.mockResolvedValue({ ...storedToken({ user: { ...activeUser, role: { name: 'GESTOR', permissions: [] } } }), channel: 'app' });
+      await expect(authService.refresh('old-token')).rejects.toThrow('senha do portal');
+    });
     it('renovação de uma sessão do app continua sendo só do app', async () => {
       mockPrisma.refreshToken.findUnique.mockResolvedValue({ ...storedToken(), channel: 'app' });
       await authService.refresh('old-token');

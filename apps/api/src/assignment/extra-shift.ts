@@ -20,7 +20,7 @@ import { weeklyLimit, workedHours } from './labor-rules';
 
 export const EXTRA_REASONS = { COBRIR_FALTA: 'Cobrir falta', TROCA_FOLGA: 'Troca de folga', HORA_EXTRA: 'Hora extra' } as const;
 /** Quem pode liberar o trabalho fora da escala. */
-const AUTHORIZER_ROLES = ['ADMIN_EMPRESA', 'GESTOR', 'SUPERVISOR'];
+const AUTHORIZER_ROLES = ['ADMIN_EMPRESA', 'GESTOR', 'SUPERVISOR', 'TST'];
 const DRIVER_ROLES = ['ADMIN_EMPRESA', 'GESTOR', 'SUPERVISOR', 'MOTORISTA'];
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 

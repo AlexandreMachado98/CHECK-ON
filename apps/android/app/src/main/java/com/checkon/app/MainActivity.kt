@@ -55,6 +55,9 @@ import com.checkon.app.ui.HomeScreen
 import com.checkon.app.ui.InspectionScreen
 import com.checkon.app.ui.RouteScreen
 import com.checkon.app.ui.TeamScreen
+import com.checkon.app.ui.ManagerScreen
+import com.checkon.app.ui.MANAGER_TAB
+import com.checkon.app.data.ManagerRules
 import com.checkon.app.ui.LoginScreen
 import com.checkon.app.ui.Palette
 import com.checkon.app.ui.QueueScreen
@@ -107,6 +110,7 @@ private val TITLES = mapOf(
     "damage" to "Relatar avaria",
     "fuel" to "Abastecimento",
     "team" to "Equipe de hoje",
+    "gestao" to "Gestão",
     "schedule" to "Minha escala",
 )
 
@@ -126,6 +130,9 @@ private fun AppNavigation(vm: AppViewModel) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val canGoBack = route != null && route != "home" && !route.startsWith("done")
+    val session by vm.session.collectAsState()
+    // Supervisor, gestor, administrador e TST: aba Gestão na barra de baixo.
+    val tabs = if (ManagerRules.isManager(session?.user?.role)) BOTTOM_TABS + MANAGER_TAB else BOTTOM_TABS
 
     Scaffold(
         topBar = {
@@ -145,8 +152,8 @@ private fun AppNavigation(vm: AppViewModel) {
         },
         // Barra de baixo nas telas principais (opção B): Início, Rota, Escala e Histórico.
         bottomBar = {
-            if (BOTTOM_TABS.any { it.first == route }) {
-                BottomTabs(route) { target ->
+            if (tabs.any { it.first == route }) {
+                BottomTabs(route, tabs) { target ->
                     nav.navigate(target) {
                         popUpTo("home") { saveState = true }
                         launchSingleTop = true
@@ -175,6 +182,7 @@ private fun AppNavigation(vm: AppViewModel) {
                     )
                 }
                 composable("team") { TeamScreen(vm) }
+                composable("gestao") { ManagerScreen(vm, onTeam = { nav.navigate("team") }) }
                 composable("schedule") { ScheduleScreen(vm) }
                 composable("damage") {
                     val context = androidx.compose.ui.platform.LocalContext.current

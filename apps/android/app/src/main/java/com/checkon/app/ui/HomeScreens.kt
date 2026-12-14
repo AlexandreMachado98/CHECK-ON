@@ -82,6 +82,9 @@ fun LoginScreen(vm: AppViewModel) {
     val sessionMessage by vm.sessionMessage.collectAsState()
     var companyCode by rememberSaveable { mutableStateOf(vm.repository.sessions.lastCompanyCode) }
     var matricula by rememberSaveable { mutableStateOf("") }
+    // Perfil de gestão (supervisor, gestor, administrador, TST): a API pede também a senha do portal.
+    var password by remember { mutableStateOf("") }
+    var needPassword by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -94,12 +97,18 @@ fun LoginScreen(vm: AppViewModel) {
             error = if (code.isEmpty()) "Informe o código da empresa." else "Informe a sua matrícula."
             return
         }
+        if (needPassword && password.isEmpty()) {
+            error = "Informe a senha do portal."
+            return
+        }
         error = null
         loading = true
         scope.launch {
             try {
-                vm.login(code, mat)
+                vm.login(code, mat, password.takeIf { needPassword })
+                password = ""
             } catch (e: ApiException) {
+                if (e.errorCode == "PASSWORD_REQUIRED") needPassword = true
                 error = e.message
             } finally {
                 loading = false
@@ -163,6 +172,23 @@ fun LoginScreen(vm: AppViewModel) {
             keyboardActions = KeyboardActions(onGo = { submit() }),
             modifier = Modifier.fillMaxWidth().focusRequester(matriculaFocus),
         )
+        if (needPassword) {
+            var showPassword by remember { mutableStateOf(false) }
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it.take(200) },
+                label = { Text("Senha do portal") },
+                supportingText = { Text("Seu perfil é de gestão: use a mesma senha do portal.") },
+                singleLine = true,
+                visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                trailingIcon = {
+                    TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Ocultar" else "Mostrar") }
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { submit() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (error != null) Banner("Não foi possível entrar", error, Tone.Danger)
         PrimaryButton("Entrar", onClick = ::submit, loading = loading)
         Muted(

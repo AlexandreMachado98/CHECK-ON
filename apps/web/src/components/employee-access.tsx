@@ -14,7 +14,7 @@ import { UnitBadges, UnitMultiPicker, UnitScopeHint, defaultUnitIds, useUnits } 
 import { notify, confirmAction } from '@/components/feedback';
 
 /** Perfis que só veem os contratos marcados no login. */
-const UNIT_SCOPED_ROLES = ['GESTOR', 'SUPERVISOR'];
+const UNIT_SCOPED_ROLES = ['GESTOR', 'SUPERVISOR', 'TST'];
 
 /** Onde cada perfil entra: motorista só no aplicativo; os demais no portal e no aplicativo. */
 export function accessChannel(roleName?: string | null): 'APP' | 'PORTAL' {
@@ -126,9 +126,10 @@ export function CredentialsDialog({ name, credentials, onClose }: { name: string
 
 const ROLE_HINT: Record<string, string> = {
   MOTORISTA: 'Só aplicativo: entra com o código da empresa + a matrícula e faz as inspeções no celular.',
-  SUPERVISOR: 'Portal e aplicativo: acompanha a operação, trata NCs, libera e bloqueia veículos.',
-  GESTOR: 'Portal e aplicativo: cadastra frota, colaboradores e acessos.',
-  ADMIN_EMPRESA: 'Portal e aplicativo: tudo, inclusive Configurações da empresa.',
+  SUPERVISOR: 'Portal e aplicativo (com a senha): acompanha a operação, trata NCs, libera e bloqueia veículos.',
+  TST: 'Técnico de segurança, com o mesmo poder do supervisor no portal e no aplicativo (com a senha).',
+  GESTOR: 'Portal e aplicativo (com a senha): cadastra frota, colaboradores e acessos.',
+  ADMIN_EMPRESA: 'Portal e aplicativo (com a senha): tudo, inclusive Configurações da empresa.',
 };
 
 /** "Criar acesso" para um colaborador: escolhe o perfil (onde ele entra) e, opcionalmente, um e-mail. */

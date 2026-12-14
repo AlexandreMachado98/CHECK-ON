@@ -222,8 +222,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    suspend fun login(companyCode: String, matricula: String) {
-        repository.login(companyCode, matricula)
+    suspend fun login(companyCode: String, matricula: String, password: String? = null) {
+        repository.login(companyCode, matricula, password)
         _sessionMessage.value = null
     }
 

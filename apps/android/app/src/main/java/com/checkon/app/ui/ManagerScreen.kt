@@ -1,0 +1,206 @@
+package com.checkon.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.checkon.app.data.ApiException
+import com.checkon.app.data.ManagerPanel
+import com.checkon.app.data.ManagerRules
+import com.checkon.app.data.TeamRules
+import kotlinx.coroutines.launch
+
+/** Guarda o último painel enquanto o app está aberto (voltar para a aba não pisca vazio). */
+private var lastPanel: ManagerPanel? = null
+
+/** Aba Gestão: supervisor, gestor, administrador e TST acompanham a operação do dia, como no Painel do dia do portal. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var panel by remember { mutableStateOf(lastPanel) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var showAllExpirations by rememberSaveable { mutableStateOf(false) }
+
+    suspend fun refresh() {
+        loading = true
+        try {
+            panel = vm.repository.managerPanel().also { lastPanel = it }
+            error = null
+        } catch (e: ApiException) {
+            error = if (e.offline) "Sem internet: mostrando a última consulta." else e.message
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    PullToRefreshBox(isRefreshing = loading, onRefresh = { scope.launch { refresh() } }, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            error?.let { item { Banner("Gestão", it, Tone.Warning, onDismiss = { error = null }) } }
+            val p = panel
+            if (p == null) {
+                if (!loading) item { Muted("Não foi possível carregar os indicadores. Puxe a tela para baixo para tentar de novo.") }
+                return@LazyColumn
+            }
+            item { Muted("Hoje · atualizado às ${TeamRules.clock(p.downloadedAt)} · puxe para atualizar") }
+
+            // Placar do dia: o que pede atenção primeiro.
+            item {
+                val pct = ManagerRules.percent(p.checklists.done, p.checklists.expected)
+                StatRow(
+                    Stat("Checklists", "${p.checklists.done}/${p.checklists.expected}", pct?.let { "$it% · ontem ${p.checklists.yesterday}" } ?: "ontem ${p.checklists.yesterday}", if (pct != null && pct < 70) Tone.Warning else Tone.Success),
+                    Stat("Em rota agora", "${p.inRoute}", "motoristas rodando", Tone.Info),
+                )
+            }
+            item {
+                StatRow(
+                    Stat("Não começaram", "${p.notStarted.count}", if (p.notStarted.late > 0) "${p.notStarted.late} atrasado${if (p.notStarted.late == 1) "" else "s"}" else "no horário", if (p.notStarted.late > 0) Tone.Danger else Tone.Muted),
+                    Stat("NCs abertas", "${p.ncs.total}", (p.ncs.bySeverity["CRITICAL"] ?: 0).let { if (it > 0) "$it crítica${if (it == 1) "" else "s"}" else "nenhuma crítica" }, if ((p.ncs.bySeverity["CRITICAL"] ?: 0) > 0) Tone.Danger else Tone.Muted),
+                )
+            }
+            item {
+                StatRow(
+                    Stat("Frota", "${p.fleet.released}/${p.fleet.total}", if (p.fleet.blocked > 0) "${p.fleet.blocked} bloqueado${if (p.fleet.blocked == 1) "" else "s"}" else "liberados", if (p.fleet.blocked > 0) Tone.Danger else Tone.Success),
+                    Stat("Vencimentos", "${p.expirations.counts.expired + p.expirations.counts.soon}", "${p.expirations.counts.expired} vencido${if (p.expirations.counts.expired == 1) "" else "s"} · 30 dias", if (p.expirations.counts.expired > 0) Tone.Danger else if (p.expirations.counts.soon > 0) Tone.Warning else Tone.Muted),
+                )
+            }
+
+            item {
+                AppCard(accent = Palette.Primary, onClick = onTeam) {
+                    IconRow(Icons.Filled.Groups, Palette.Primary) {
+                        Column {
+                            Text("Equipe de hoje", fontWeight = FontWeight.Bold, color = Palette.Text)
+                            Muted("Quem está trabalhando, de folga, em rota e quem não começou.")
+                        }
+                    }
+                }
+            }
+
+            // Alertas que pedem ação (no portal: Painel do dia e o sino).
+            val alerts = p.alerts
+            if (alerts.pendingExtraShifts > 0 || alerts.forgottenRoutes.isNotEmpty() || alerts.submissionIssues.isNotEmpty()) {
+                item { SectionTitle("Alertas") }
+                if (alerts.pendingExtraShifts > 0) {
+                    item { Banner("Trabalho fora da escala", "${alerts.pendingExtraShifts} aviso${if (alerts.pendingExtraShifts == 1) "" else "s"} de motorista esperando confirmação.", Tone.Warning) }
+                }
+                items(alerts.forgottenRoutes, key = { "r" + it.id }) { r ->
+                    AppCard(accent = Palette.Warning) {
+                        Text("Rota aberta há muito tempo", fontWeight = FontWeight.Bold, color = Palette.Text)
+                        Muted("${r.driver} · ${r.plate} · ${r.place} · desde ${TeamRules.dayBr(r.startedAt)}")
+                    }
+                }
+                items(alerts.submissionIssues, key = { "i" + it.id }) { i ->
+                    AppCard {
+                        Text(ManagerRules.issueLabel(i.kind), fontWeight = FontWeight.Bold, color = Palette.Text)
+                        Muted(listOfNotNull(i.userName, i.vehicleLabel, i.reason).joinToString(" · "))
+                    }
+                }
+            }
+
+            if (p.ncs.total > 0) {
+                item { SectionTitle("NCs abertas por gravidade") }
+                item {
+                    AppCard {
+                        listOf("CRITICAL", "HIGH", "MEDIUM", "LOW").forEach { s ->
+                            val n = p.ncs.bySeverity[s] ?: 0
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(ManagerRules.severityLabel(s), color = Palette.Text)
+                                Text("$n", fontWeight = FontWeight.Bold, color = if (s == "CRITICAL" && n > 0) Palette.Danger else Palette.Text)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (p.fleet.list.isNotEmpty()) {
+                item { SectionTitle("Veículos com atenção") }
+                items(p.fleet.list, key = { "v" + it.id }) { v ->
+                    AppCard(accent = if (v.status == "BLOQUEADO") Palette.Danger else Palette.Warning) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(v.plate, fontWeight = FontWeight.Bold, color = Palette.Text, modifier = Modifier.weight(1f))
+                            Tag(if (v.status == "BLOQUEADO") "Bloqueado" else "Atenção", if (v.status == "BLOQUEADO") Tone.Danger else Tone.Warning)
+                        }
+                        v.reason?.let { Muted(it) }
+                    }
+                }
+            }
+
+            if (p.expirations.items.isNotEmpty()) {
+                item { SectionTitle("Vencimentos (próximos 30 dias)") }
+                val shown = if (showAllExpirations) p.expirations.items else p.expirations.items.take(5)
+                items(shown, key = { "e" + it.subject.name + it.label + it.expiresAt }) { e ->
+                    AppCard(accent = if (e.daysLeft < 0) Palette.Danger else null) {
+                        Text("${e.label} · ${e.subject.name}", fontWeight = FontWeight.Bold, color = Palette.Text)
+                        Muted(ManagerRules.expirationLine(e))
+                    }
+                }
+                if (p.expirations.items.size > 5) {
+                    item {
+                        androidx.compose.material3.TextButton(onClick = { showAllExpirations = !showAllExpirations }) {
+                            Text(if (showAllExpirations) "Mostrar menos" else "Ver todos (${p.expirations.items.size})")
+                        }
+                    }
+                }
+            }
+
+            item { SectionTitle("Últimos 7 dias") }
+            item {
+                val w = p.week
+                StatRow(
+                    Stat("Km rodados", ManagerRules.formatKm(w.kmDriven), "${w.trips} trecho${if (w.trips == 1) "" else "s"} de rota", Tone.Info),
+                    Stat("Checklists", "${w.checklists}", "feitos na semana", Tone.Muted),
+                )
+            }
+            item {
+                val w = p.week
+                StatRow(
+                    Stat("Combustível", "${"%.1f".format(w.fuelLiters).replace('.', ',')} L", w.fuelCost?.let { "R$ ${"%.2f".format(it).replace('.', ',')}" } ?: "sem valor informado", Tone.Muted),
+                    null,
+                )
+            }
+        }
+    }
+}
+
+private data class Stat(val label: String, val value: String, val hint: String, val tone: Tone)
+
+@Composable
+private fun StatRow(left: Stat, right: Stat?) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StatCard(left, Modifier.weight(1f))
+        if (right != null) StatCard(right, Modifier.weight(1f)) else androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun StatCard(stat: Stat, modifier: Modifier) {
+    AppCard(modifier) {
+        Text(stat.label, fontSize = 12.sp, color = Palette.Muted)
+        Text(stat.value, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = if (stat.tone == Tone.Muted) Palette.Text else stat.tone.fg)
+        Text(stat.hint, fontSize = 12.sp, color = Palette.Muted, lineHeight = 16.sp)
+    }
+}
+

@@ -31,6 +31,7 @@ object WorkStatusRules {
     fun roleLabel(role: String): String = when (role) {
         "GESTOR" -> "Gestor"
         "SUPERVISOR" -> "Supervisor"
+        "TST" -> "Técnico de segurança"
         "ADMIN_EMPRESA" -> "Administrador"
         else -> role
     }

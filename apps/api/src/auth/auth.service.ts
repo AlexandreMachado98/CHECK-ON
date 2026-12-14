@@ -7,6 +7,7 @@ import { AppLoginDto } from './dto/app-login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { IP_MAX_FAILURES, IP_WINDOW_MS, LOCK_MINUTES, MAX_FAILED_LOGINS } from './password';
 import { RateLimiter } from '../common/rate-limit';
+import { APP_MANAGER_ROLES } from '../role/role-definitions';
 import { SessionGuardCache } from './session-guard.cache';
 import { refreshTokenTtlDays } from '../config/env';
 import * as bcrypt from 'bcrypt';
@@ -17,6 +18,9 @@ import { SUBSCRIPTION_EXPIRED_MESSAGE, subscriptionExpired, subscriptionInfo } f
  * Cobre o caso do celular que enviou o refresh, mas perdeu a resposta por falha de rede.
  */
 export const REFRESH_REUSE_WINDOW_MS = 60 * 1000;
+
+/** "app": app sem senha (motorista); "app-pw": app com a senha do portal (gestão); null: portal. */
+type AppChannel = 'app' | 'app-pw' | null;
 
 const INVALID_SESSION = 'Sessão expirada. Faça login novamente.';
 
@@ -123,7 +127,34 @@ export class AuthService {
     if (!user.isActive || user.employee?.isActive === false) {
       throw new UnauthorizedException('Seu acesso está bloqueado. Procure o administrador da sua empresa.');
     }
+    if (APP_MANAGER_ROLES.includes(user.role.name)) return this.appManagerLogin(user, dto.password, ip);
     return this.issueTokens(user, randomUUID(), 'app');
+  }
+
+  /**
+   * Supervisor, gestor, administrador e TST mexem na operação pelo app (aba Gestão): além da matrícula,
+   * entram com a senha do portal, com o mesmo bloqueio por tentativas erradas do portal.
+   */
+  private async appManagerLogin(user: UserWithAccess & { passwordHash: string; failedLoginCount: number; lockedUntil: Date | null }, password: string | undefined, ip?: string) {
+    if (!password) {
+      throw new UnauthorizedException({ statusCode: 401, message: 'Seu perfil é de gestão: informe também a senha do portal.', code: 'PASSWORD_REQUIRED' });
+    }
+    if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+      const minutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);
+      throw new HttpException(`Muitas tentativas com senha errada. Tente de novo em ${minutes} minuto${minutes === 1 ? '' : 's'}.`, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (!(await bcrypt.compare(password, user.passwordHash))) {
+      await this.registerIpFailure(ip);
+      await this.registerFailedLogin(user.id, user.failedLoginCount);
+      throw new UnauthorizedException({ statusCode: 401, message: 'Senha incorreta.', code: 'PASSWORD_REQUIRED' });
+    }
+    if (user.mustChangePassword) {
+      throw new UnauthorizedException('Sua senha é provisória. Defina uma senha nova no portal e depois entre no app.');
+    }
+    if (user.failedLoginCount > 0 || user.lockedUntil) {
+      await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
+    }
+    return this.issueTokens(user, randomUUID(), 'app-pw');
   }
 
   /**
@@ -233,7 +264,12 @@ export class AuthService {
     }
 
     // A renovação mantém o tipo de sessão: o login sem senha do app nunca vira acesso ao portal.
-    return this.issueTokens(user, record.familyId, record.channel === 'app' ? 'app' : null);
+    // Perfil de gestão com sessão antiga do app (sem senha): precisa entrar de novo, agora com a senha.
+    if (record.channel === 'app' && APP_MANAGER_ROLES.includes(user.role.name)) {
+      await this.revokeFamily(record.familyId);
+      throw new UnauthorizedException({ statusCode: 401, message: 'Seu perfil é de gestão: entre de novo com a senha do portal.', code: 'PASSWORD_REQUIRED' });
+    }
+    return this.issueTokens(user, record.familyId, record.channel === 'app' || record.channel === 'app-pw' ? record.channel : null);
   }
 
   /** Encerra a sessão do aparelho. Não falha se o token já estiver inválido. */
@@ -275,7 +311,7 @@ export class AuthService {
     return { avatar };
   }
 
-  private async issueTokens(user: UserWithAccess, familyId: string, channel: 'app' | null = null) {
+  private async issueTokens(user: UserWithAccess, familyId: string, channel: AppChannel = null) {
     const payload = {
       sub: user.id,
       email: user.email,
@@ -307,7 +343,7 @@ export class AuthService {
     };
   }
 
-  private toUserResponse(user: UserWithAccess, channel: 'app' | null = null) {
+  private toUserResponse(user: UserWithAccess, channel: AppChannel = null) {
     return {
       id: user.id,
       name: user.name,
@@ -318,7 +354,7 @@ export class AuthService {
       role: user.role.name,
       employeeId: user.employeeId ?? null,
       avatar: user.avatar ?? null,
-      mustChangePassword: channel === 'app' ? false : user.mustChangePassword ?? false,
+      mustChangePassword: channel ? false : user.mustChangePassword ?? false,
     };
   }
 

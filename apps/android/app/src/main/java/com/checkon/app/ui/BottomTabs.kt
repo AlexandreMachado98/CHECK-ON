@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Icon
@@ -37,9 +38,12 @@ val BOTTOM_TABS: List<Triple<String, String, ImageVector>> = listOf(
     Triple("history", "Histórico", Icons.Filled.History),
 )
 
+/** Aba extra de supervisor, gestor, administrador e TST. */
+val MANAGER_TAB: Triple<String, String, ImageVector> = Triple("gestao", "Gestão", Icons.Filled.Insights)
+
 /** Barra de navegação flutuante (opção B), com o nome embaixo de cada ícone. */
 @Composable
-fun BottomTabs(current: String?, onSelect: (String) -> Unit) {
+fun BottomTabs(current: String?, tabs: List<Triple<String, String, ImageVector>> = BOTTOM_TABS, onSelect: (String) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -51,7 +55,7 @@ fun BottomTabs(current: String?, onSelect: (String) -> Unit) {
             .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        BOTTOM_TABS.forEach { (route, label, icon) ->
+        tabs.forEach { (route, label, icon) ->
             val selected = route == current
             Column(
                 Modifier

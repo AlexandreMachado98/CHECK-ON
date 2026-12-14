@@ -3,7 +3,7 @@ import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { GESTOR, MOTORISTA, ROLE_LABELS, SUPERVISOR, assignableRoleNames } from '../role/role-definitions';
+import { GESTOR, MOTORISTA, ROLE_LABELS, SUPERVISOR, TST, assignableRoleNames } from '../role/role-definitions';
 import { resolveUnitAssignment, visibleUnitsInclude } from '../unit/unit-assignment';
 import { SessionGuardCache } from '../auth/session-guard.cache';
 import { generateTemporaryPassword } from '../auth/password';
@@ -13,7 +13,7 @@ import { CreateAccessDto } from './dto/create-access.dto';
 export type Requester = { id: string; role: string };
 
 /** Perfis cujo acesso depende dos contratos vinculados ao login. */
-const UNIT_SCOPED_PANEL_ROLES = [GESTOR, SUPERVISOR];
+const UNIT_SCOPED_PANEL_ROLES = [GESTOR, SUPERVISOR, TST];
 
 const USER_SELECT_BASE = {
   id: true,

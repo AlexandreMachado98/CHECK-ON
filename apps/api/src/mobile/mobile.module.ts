@@ -8,10 +8,13 @@ import { AppVersionController, AppVersionService } from './app-version';
 import { MyInspectionsController, MyInspectionsService } from './my-inspections';
 import { FieldReportsController, FieldReportsService, FuelRecordsController } from './field-reports';
 import { TeamController, TeamService } from './team';
+import { ManagerPanelController, ManagerPanelService } from './manager-panel';
+import { TodayService } from '../dashboard/today';
+import { ExpirationService } from '../expiration/expiration';
 
 @Module({
   imports: [MaintenanceModule, AssignmentModule, ExtraShiftModule],
-  controllers: [MobileController, AppVersionController, MyInspectionsController, FieldReportsController, FuelRecordsController, TeamController],
-  providers: [MobileService, MyInspectionsService, FieldReportsService, TeamService, { provide: AppVersionService, useFactory: () => new AppVersionService() }],
+  controllers: [MobileController, AppVersionController, MyInspectionsController, FieldReportsController, FuelRecordsController, TeamController, ManagerPanelController],
+  providers: [MobileService, MyInspectionsService, FieldReportsService, TeamService, ManagerPanelService, TodayService, ExpirationService, { provide: AppVersionService, useFactory: () => new AppVersionService() }],
 })
 export class MobileModule {}

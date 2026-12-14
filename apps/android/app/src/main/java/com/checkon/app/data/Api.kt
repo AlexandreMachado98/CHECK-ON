@@ -43,11 +43,11 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         .build()
 
     /** Login do aplicativo: código da empresa + matrícula. */
-    suspend fun appLogin(companyCode: String, matricula: String): Session {
-        val body = AppJson.encodeToString(
-            JsonObject.serializer(),
-            JsonObject(mapOf("companyCode" to JsonPrimitive(companyCode), "matricula" to JsonPrimitive(matricula))),
-        )
+    suspend fun appLogin(companyCode: String, matricula: String, password: String? = null): Session {
+        val fields = mutableMapOf<String, kotlinx.serialization.json.JsonElement>("companyCode" to JsonPrimitive(companyCode), "matricula" to JsonPrimitive(matricula))
+        // Perfis de gestão (supervisor, gestor, administrador, TST) entram também com a senha do portal.
+        if (!password.isNullOrEmpty()) fields["password"] = JsonPrimitive(password)
+        val body = AppJson.encodeToString(JsonObject.serializer(), JsonObject(fields))
         val (code, text) = call(Request.Builder().url("$baseUrl/auth/app-login").post(body.toRequestBody(json)).build())
         if (code !in 200..299) throw errorFrom(code, text)
         val session = parse(TokenResponse.serializer(), text).toSession()
@@ -95,6 +95,9 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
     /** Equipe do dia (supervisor, gestor e administrador). */
     suspend fun myWeek(start: String?): WeekSchedule =
         parse(WeekSchedule.serializer(), authorized { it.url("$baseUrl/mobile/my-week" + (start?.let { s -> "?start=$s" } ?: "")).get() })
+
+    /** Indicadores da aba Gestão (supervisor, gestor, administrador e TST). */
+    suspend fun managerPanel(): ManagerPanel = parse(ManagerPanel.serializer(), authorized { it.url("$baseUrl/mobile/gestao/painel").get() })
 
     suspend fun team(): TeamDay = parse(TeamDay.serializer(), authorized { it.url("$baseUrl/mobile/team").get() })
 
@@ -212,7 +215,7 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         // Servidor com problema: trata como "sem conexão" para a inspeção ficar na fila e ser reenviada.
         code >= 500 -> ApiException("O servidor está com instabilidade. Tente de novo em instantes.", code, offline = true)
         code == 429 -> ApiException(messageFrom(text, "Muitas tentativas. Aguarde alguns minutos."), code)
-        else -> ApiException(messageFrom(text, "Erro $code."), code)
+        else -> ApiException(messageFrom(text, "Erro $code."), code, errorCode = codeFrom(text))
     }
 
     companion object {
@@ -235,6 +238,13 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         }
 
         /** Mensagem de erro da API (NestJS devolve texto ou lista em "message"). */
+        /** Código do erro da API ({ "code": "PASSWORD_REQUIRED" }), quando houver. */
+        fun codeFrom(text: String): String? = try {
+            ((AppJson.parseToJsonElement(text) as? JsonObject)?.get("code") as? JsonPrimitive)?.contentOrNull
+        } catch (_: Exception) {
+            null
+        }
+
         fun messageFrom(text: String, fallback: String): String = try {
             when (val message = (AppJson.parseToJsonElement(text) as? JsonObject)?.get("message")) {
                 is JsonArray -> message.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank) }
