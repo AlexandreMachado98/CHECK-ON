@@ -61,14 +61,22 @@ export function DayPanel() {
           }
           // Envio do app recusado (não entrou no sistema) ou aceito com aviso.
           for (const i of day.value.data.submissionIssues ?? []) {
-            const what = i.kind === 'ROTA' ? 'rota' : 'checklist';
+            // Alteração feita pelo motorista no app (km da inspeção, rota corrigida ou descartada) ou envio com problema.
+            const what: Record<string, string> = {
+              KM_INSPECAO: 'corrigiu o km da inspeção',
+              ROTA_EDITADA: 'corrigiu a rota',
+              ROTA_DESCARTADA: 'descartou uma rota',
+              ROTA: i.accepted ? 'rota gravada com aviso' : 'rota recusada',
+              CHECKLIST: i.accepted ? 'checklist gravado com aviso' : 'checklist recusado',
+            };
+            const route = i.kind.startsWith('ROTA');
             list.push({
               key: `s${i.id}`,
               tone: i.accepted ? 'warn' : 'bad',
-              title: `${i.userName ?? 'Motorista'}: ${what} ${i.accepted ? 'gravado com aviso' : 'recusado'}${i.vehicleLabel ? ` · ${i.vehicleLabel}` : ''}`,
+              title: `${i.userName ?? 'Motorista'}: ${what[i.kind] ?? 'alteração'}${i.vehicleLabel ? ` · ${i.vehicleLabel}` : ''}`,
               sub: i.reason,
               action: 'Ver',
-              href: i.kind === 'ROTA' ? '/dashboard/routes' : '/dashboard/executions',
+              href: route ? '/dashboard/routes' : '/dashboard/executions',
             });
           }
         }

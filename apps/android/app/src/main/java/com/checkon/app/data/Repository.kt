@@ -132,6 +132,8 @@ class Repository(
 
     suspend fun myInspection(id: String): MyInspectionDetail = api.myInspection(id)
 
+    suspend fun editInspectionKm(id: String, km: Int, note: String?) = api.editInspectionKm(id, InspectionKmPayload(km, note?.trim()?.takeIf { it.isNotEmpty() }))
+
     /**
      * Passa a inspeção em andamento para outro veículo (respostas e observações ficam; fotos, km e assinatura saem)
      * e apaga as fotos do veículo anterior. Devolve false se o celular está sem espaço (nada muda).

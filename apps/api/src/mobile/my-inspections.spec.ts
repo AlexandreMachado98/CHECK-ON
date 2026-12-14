@@ -6,9 +6,12 @@ function build(rows: unknown[] = [], detail: unknown = null, account: unknown = 
   const prisma = {
     user: { findFirst: vi.fn().mockResolvedValue(account) },
     employee: { findFirst: vi.fn().mockResolvedValue({ id: 'e1' }) },
-    checklist: { findMany: vi.fn().mockResolvedValue(rows), findFirst: vi.fn().mockResolvedValue(detail) },
+    checklist: { findMany: vi.fn().mockResolvedValue(rows), findFirst: vi.fn().mockResolvedValue(detail), update: vi.fn().mockResolvedValue({}) },
+    vehicle: { updateMany: vi.fn().mockResolvedValue({ count: 1 }), findFirst: vi.fn().mockResolvedValue({ plate: 'ABC1D23', prefix: null }) },
+    submissionIssue: { create: vi.fn().mockResolvedValue({}) },
+    $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
   };
-  return { service: new MyInspectionsService(prisma as never), prisma };
+  return { service: new MyInspectionsService(prisma as never, { get: () => 't1' } as never), prisma };
 }
 
 const row = (id: string, answers: { isCompliant: boolean; notApplicable: boolean; nonConformity: { id: string } | null }[] = []) => ({
@@ -68,5 +71,34 @@ describe('Histórico de inspeções do motorista (app)', () => {
 
   it('usuário sem colaborador vinculado: 400', async () => {
     await expect(build([], null, { employeeId: null }).service.list('u1')).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('motorista corrige o km da inspeção no histórico', () => {
+  const recent = { id: 'c1', clientId: 'k1', completedAt: new Date(Date.now() - 3 * 3600_000), odometerKm: 105000, vehicleId: 'v1' };
+
+  it('grava o km novo, sobe o km do veículo (se plausível) e avisa o gestor com o antes e o depois', async () => {
+    const { service, prisma } = build([], recent);
+    const res = await service.editKm('u1', 'c1', { odometerKm: 10500, note: 'digitei um zero a mais' });
+    expect(res).toEqual({ id: 'c1', odometerKm: 10500, changed: true });
+    expect(prisma.checklist.update).toHaveBeenCalledWith({ where: { id: 'c1' }, data: { odometerKm: 10500 } });
+    const issue = prisma.submissionIssue.create.mock.calls[0][0].data;
+    expect(issue).toMatchObject({ kind: 'KM_INSPECAO', accepted: true, vehicleLabel: 'ABC1D23' });
+    expect(issue.reason).toContain('105.000 km → 10.500 km');
+    expect(issue.reason).toContain('digitei um zero a mais');
+  });
+
+  it('informa o km que ficou em branco; mesmo km não muda nada', async () => {
+    const empty = build([], { ...recent, odometerKm: null });
+    await empty.service.editKm('u1', 'c1', { odometerKm: 10500 });
+    expect(empty.prisma.submissionIssue.create.mock.calls[0][0].data.reason).toContain('sem km → 10.500 km');
+    const same = build([], recent);
+    expect(await same.service.editKm('u1', 'c1', { odometerKm: 105000 })).toMatchObject({ changed: false });
+    expect(same.prisma.checklist.update).not.toHaveBeenCalled();
+  });
+
+  it('depois de 48 h, só o gestor', async () => {
+    const old = build([], { ...recent, completedAt: new Date(Date.now() - 49 * 3600_000) });
+    await expect(old.service.editKm('u1', 'c1', { odometerKm: 10500 })).rejects.toThrow('só podem ser corrigidas pelo gestor');
   });
 });

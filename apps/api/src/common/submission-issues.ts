@@ -20,7 +20,7 @@ export function issueMessage(error: unknown): string {
 export async function recordSubmissionIssue(
   prisma: PrismaService,
   tenantId: string,
-  issue: { kind: 'CHECKLIST' | 'ROTA'; clientId: string; userId?: string; vehicleId?: string | null; reason: string; accepted: boolean },
+  issue: { kind: 'CHECKLIST' | 'ROTA' | 'KM_INSPECAO' | 'ROTA_EDITADA' | 'ROTA_DESCARTADA'; clientId: string; userId?: string; vehicleId?: string | null; reason: string; accepted: boolean },
 ) {
   try {
     const [user, vehicle] = await Promise.all([

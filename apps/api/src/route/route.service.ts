@@ -59,7 +59,7 @@ export class RouteService {
     const driverId = await this.ownDriverId(user);
 
     const existing = await this.prisma.routeLeg.findFirst({ where: { tenantId, clientId: dto.clientId } });
-    if (existing && dto.edited) return this.editExisting(existing, dto, driverId, endedAt);
+    if (existing && dto.edited) return this.editExisting(existing, dto, driverId, endedAt, user.id);
     if (existing) return this.closeExisting(existing, dto, driverId, endedAt);
 
     if (input.endKm == null) await this.checkForgottenRoute(driverId, dto.clientId, startedAt);
@@ -164,10 +164,11 @@ export class RouteService {
    * saída não mudam). Fecha o destino se a chegada veio junto. O km do veículo só sobe, como nos outros registros.
    */
   private async editExisting(
-    existing: { id: string; driverId: string; vehicleId: string; startedAt: Date; endKm: number | null; endedAt: Date | null },
+    existing: { id: string; clientId: string; kind: string; driverId: string; vehicleId: string; startedAt: Date; startKm: number; endKm: number | null; endedAt: Date | null; originName: string | null; destinationName: string | null },
     dto: RouteLegDto,
     driverId: string,
     endedAt: Date | null,
+    userId: string,
   ): Promise<SaveLegResult> {
     this.checkDriverCanChange(existing, driverId);
     // Placa errada: o motorista pode trocar o veículo do destino (o novo precisa estar ativo).
@@ -198,6 +199,17 @@ export class RouteService {
       await this.raiseMileage(tx, vehicle.id, Math.max(dto.startKm, endKm ?? 0));
       return updated;
     }, TRANSACTION);
+    // O gestor fica sabendo de toda correção do motorista (Painel do dia), com o que mudou.
+    const changes = [
+      vehicle.id !== existing.vehicleId ? 'veículo trocado' : null,
+      leg.startKm !== existing.startKm ? `km de saída ${existing.startKm.toLocaleString('pt-BR')} → ${leg.startKm.toLocaleString('pt-BR')}` : null,
+      leg.endKm !== existing.endKm ? `km de chegada ${existing.endKm == null ? 'vazio' : existing.endKm.toLocaleString('pt-BR')} → ${leg.endKm == null ? 'vazio' : leg.endKm.toLocaleString('pt-BR')}` : null,
+      (existing.kind === 'IDA' ? leg.destinationName !== existing.destinationName : leg.originName !== existing.originName) ? 'lugar' : null,
+    ].filter(Boolean);
+    const tenantId = this.cls.get<string>('tenantId');
+    if (changes.length && tenantId) {
+      await recordSubmissionIssue(this.prisma, tenantId, { kind: 'ROTA_EDITADA', clientId: existing.clientId, userId, vehicleId: vehicle.id, reason: `${routeLabel(leg)}: ${changes.join('; ')}`, accepted: true });
+    }
     return { status: 'UPDATED', clientId: dto.clientId, legId: leg.id, kmDriven: kmDriven(leg) };
   }
 
@@ -209,6 +221,8 @@ export class RouteService {
     if (!existing) return { status: 'DELETED', clientId: dto.clientId, legId: '', kmDriven: null };
     this.checkDriverCanChange(existing, driverId);
     await this.prisma.routeLeg.delete({ where: { id: existing.id } });
+    const km = existing.endKm != null ? `, ${existing.startKm.toLocaleString('pt-BR')} → ${existing.endKm.toLocaleString('pt-BR')} km` : `, saída ${existing.startKm.toLocaleString('pt-BR')} km`;
+    await recordSubmissionIssue(this.prisma, this.requireTenant(), { kind: 'ROTA_DESCARTADA', clientId: existing.clientId, userId: user.id, vehicleId: existing.vehicleId, reason: `${routeLabel(existing)} descartado pelo motorista${km}`, accepted: true });
     return { status: 'DELETED', clientId: dto.clientId, legId: existing.id, kmDriven: null };
   }
 
