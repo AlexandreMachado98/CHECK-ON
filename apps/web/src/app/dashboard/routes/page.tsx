@@ -102,15 +102,13 @@ export default function RoutesPage() {
     return groupTrips(rows).filter((t) => status === ALL || (status === 'OPEN' ? t.status === 'OPEN' : t.status !== 'OPEN'));
   }, [all, driverId, vehicleId, frontId, search, status]);
   const legs = useMemo(() => trips.flatMap((t) => t.legs), [trips]);
-  // Possível duplicada: o mesmo motorista com outra viagem no mesmo dia para o mesmo destino, ou duas abertas ao mesmo tempo.
+  // Possível duplicada: o mesmo motorista com mais de uma viagem aberta (sem finalizar).
   const duplicates = useMemo(() => {
     const out = new Set<string>();
     for (const a of trips) {
       for (const b of trips) {
         if (a.tripId >= b.tripId || a.driver.id !== b.driver.id) continue;
-        const sameDay = a.day === b.day && a.title === b.title;
-        const bothOpen = a.status === 'OPEN' && b.status === 'OPEN';
-        if (sameDay || bothOpen) { out.add(a.tripId); out.add(b.tripId); }
+        if (a.status === 'OPEN' && b.status === 'OPEN') { out.add(a.tripId); out.add(b.tripId); }
       }
     }
     return out;
@@ -491,7 +489,7 @@ function TripItem({ trip, open, onToggle, onDelete, onEditLeg, duplicate, picked
           ) : null}
           <span className="flex flex-wrap justify-end gap-1">
             <span className={`rounded-md border px-1.5 py-0.5 text-xs font-semibold ${status.cls}`}>{status.label}</span>
-            {duplicate && <span className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-900" title="O mesmo motorista tem outra viagem igual ou aberta ao mesmo tempo. Marque as duas e use Unificar.">Possível duplicada</span>}
+            {duplicate && <span className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-900" title="O mesmo motorista tem outra viagem aberta sem finalizar. Marque as duas e use Unificar.">Possível duplicada</span>}
             <span className={`rounded-md border px-1.5 py-0.5 text-xs font-semibold ${trip.checklist.done ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
               {trip.checklist.done ? 'Checklist feito' : 'Sem checklist'}
             </span>
