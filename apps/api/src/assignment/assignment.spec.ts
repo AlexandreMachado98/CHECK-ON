@@ -206,10 +206,12 @@ describe('escala automática', () => {
 
   it('5x2 espalhado: cada motorista folga em dias diferentes', async () => {
     const { autoWorkDays } = await import('./assignment');
-    const a = new Set(dec.filter((d) => !autoWorkDays(dec, '5X2', 0, true).includes(d)).map(wd));
-    const b = new Set(dec.filter((d) => !autoWorkDays(dec, '5X2', 1, true).includes(d)).map(wd));
-    expect(a.size).toBe(2);
-    expect([...a].join()).not.toBe([...b].join());
+    // Mesma semana (07 a 13/12): duas folgas para cada um, em dias diferentes (a folga gira de semana para semana).
+    const week = dec.slice(6, 13);
+    const a = week.filter((d) => !autoWorkDays(dec, '5X2', 0, true).includes(d)).map(wd);
+    const b = week.filter((d) => !autoWorkDays(dec, '5X2', 1, true).includes(d)).map(wd);
+    expect(a.length).toBe(2);
+    expect(a.join()).not.toBe(b.join());
   });
 
   it('1x1 alterna e a dupla se completa', async () => {

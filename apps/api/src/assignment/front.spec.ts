@@ -180,3 +180,34 @@ describe('escala automática: refaz o mês no padrão e continua a sequência', 
     expect(removedDays.every((w: number) => w === 0 || w === 6)).toBe(true);
   });
 });
+
+describe('folga que gira (todos pegam domingo)', () => {
+  const days = Array.from({ length: 120 }, (_, k) => new Date(Date.UTC(2027, 0, 1 + k)).toISOString().slice(0, 10));
+  const longestRun = (work: Set<string>) => {
+    let best = 0;
+    let run = 0;
+    for (const d of days) {
+      run = work.has(d) ? run + 1 : 0;
+      best = Math.max(best, run);
+    }
+    return best;
+  };
+  it('5x2 e 4x3 espalhados: domingo de folga em até 7 semanas, nunca mais de 6 dias seguidos e as folgas certas por semana', async () => {
+    const { autoWorkDays } = await import('./assignment');
+    for (const [scale, off] of [['5X2', 2], ['4X3', 3]] as const) {
+      for (let index = 0; index < 7; index++) {
+        const work = new Set(autoWorkDays(days, scale, index, true));
+        const sundaysOff = days.filter((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 0 && !work.has(d));
+        expect(sundaysOff.length).toBeGreaterThanOrEqual(2);
+        expect(longestRun(work)).toBeLessThanOrEqual(6);
+        // Semana de 04/01/2027 (segunda) a 10/01: exatamente as folgas da escala.
+        const week = days.slice(3, 10);
+        expect(week.filter((d) => !work.has(d)).length).toBe(off);
+      }
+    }
+  });
+  it('6x1 não gira: nunca 7 dias seguidos', async () => {
+    const { autoWorkDays } = await import('./assignment');
+    for (let index = 0; index < 7; index++) expect(longestRun(new Set(autoWorkDays(days, '6X1', index, true)))).toBeLessThanOrEqual(6);
+  });
+});

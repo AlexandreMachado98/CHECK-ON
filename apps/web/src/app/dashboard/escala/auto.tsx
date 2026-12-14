@@ -214,7 +214,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
             </div>
             <fieldset className="space-y-1.5">
               <legend className="text-xs font-medium text-slate-700">Folgas</legend>
-              <label className="flex items-start gap-2 text-sm text-slate-800"><input type="radio" name="spread" checked={spread} onChange={() => setSpread(true)} className="mt-1" /><span>Espalhadas na semana<span className="block text-xs text-slate-500">Operação todos os dias: cada motorista folga num dia diferente.</span></span></label>
+              <label className="flex items-start gap-2 text-sm text-slate-800"><input type="radio" name="spread" checked={spread} onChange={() => setSpread(true)} className="mt-1" /><span>Espalhadas e girando<span className="block text-xs text-slate-500">Operação todos os dias: cada um folga em dias diferentes e a folga anda um dia por semana (5x2 e 4x3), para todos pegarem domingo. No 6x1 a folga não gira.</span></span></label>
               <label className="flex items-start gap-2 text-sm text-slate-800"><input type="radio" name="spread" checked={!spread} onChange={() => setSpread(false)} className="mt-1" /><span>No fim de semana<span className="block text-xs text-slate-500">Escalas semanais (5x2, 4x3, 6x1) folgam no sábado e domingo.</span></span></label>
             </fieldset>
             <label className="flex items-start gap-2 text-sm text-slate-800">

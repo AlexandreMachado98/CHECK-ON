@@ -264,13 +264,21 @@ export function autoWorkDays(days: string[], scale: string, index: number, sprea
   return days.filter((d) => isAutoWorkDay(d, scale, index, spread));
 }
 
+/** Semana corrida desde 1970, começando na segunda (o rodízio da folga continua de um mês para o outro). */
+function isoWeekNumber(day: string): number {
+  return Math.floor((Math.round(Date.parse(`${day}T00:00:00Z`) / DAY_MS) + 3) / 7);
+}
+
 /** O dia é de trabalho no padrão da escala (mesma regra de [autoWorkDays], dia a dia). */
 export function isAutoWorkDay(day: string, scale: string, index: number, spread: boolean): boolean {
   const c = CYCLES[scale] ?? CYCLES['5X2'];
   if (c.weekly) {
     // Dias da semana contados a partir da segunda (segunda = 0 ... domingo = 6). Folgas seguidas: no fim de
-    // semana ou, espalhadas, começando num dia diferente para cada motorista.
-    const offStart = spread ? index % 7 : 7 - c.off;
+    // semana ou, espalhadas, começando num dia diferente para cada motorista. Espalhadas com 2 ou mais folgas
+    // (5x2, 4x3), a folga anda um dia por semana: todos passam pelo domingo e nunca mais de 6 dias seguidos de
+    // trabalho. No 6x1 não gira (com uma folga só, andar um dia daria 7 dias seguidos).
+    const rotate = spread && c.off >= 2 ? isoWeekNumber(day) : 0;
+    const offStart = spread ? (index + rotate) % 7 : 7 - c.off;
     const weekday = (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7;
     return !Array.from({ length: c.off }, (_, k) => (offStart + k) % 7).includes(weekday);
   }
