@@ -31,7 +31,7 @@ import com.checkon.app.data.initials
 fun AvatarBadge(emoji: String?, name: String?, size: Dp = 44.dp, onClick: (() -> Unit)? = null) {
     val base = Modifier.size(size).background(Palette.PrimarySoft, CircleShape).border(1.dp, Palette.Border, CircleShape)
     Box(
-        (if (onClick != null) base.clickable(onClick = onClick) else base).semantics { contentDescription = "Seu emoji de perfil. Toque para trocar." },
+        if (onClick != null) base.clickable(onClick = onClick).semantics { contentDescription = "Seu emoji de perfil. Toque para trocar." } else base,
         contentAlignment = Alignment.Center,
     ) {
         if (emoji != null) Text(emoji, fontSize = (size.value * 0.55f).sp)

@@ -69,6 +69,56 @@ data class PanelSubject(val type: String, val name: String)
 @Serializable
 data class PanelWeek(val kmDriven: Int = 0, val trips: Int = 0, val checklists: Int = 0, val fuelLiters: Double = 0.0, val fuelCost: Double? = null)
 
+/** Ficha do motorista (GET /mobile/team/driver/{id}). */
+@Serializable
+data class TeamDriverDetail(
+    val day: String = "",
+    val driver: TeamDriverInfo,
+    val week: List<TeamWeekDay> = emptyList(),
+    val legs: List<TeamDriverLeg> = emptyList(),
+    val inspections: List<TeamDriverInspection> = emptyList(),
+)
+
+@Serializable
+data class TeamDriverInfo(
+    val id: String,
+    val name: String,
+    val matricula: String? = null,
+    val avatar: String? = null,
+    val phone: String? = null,
+    val jobTitle: String? = null,
+    val workScale: String? = null,
+    val cnhExpiresAt: String? = null,
+)
+
+@Serializable
+data class TeamWeekDay(
+    val day: String,
+    val weekday: String,
+    val off: Boolean,
+    val shift: String? = null,
+    val vehicle: String? = null,
+    val front: String? = null,
+    val destination: String? = null,
+)
+
+@Serializable
+data class TeamDriverLeg(
+    val id: String,
+    val open: Boolean,
+    val text: String,
+    val vehicle: String,
+    val startedAt: String,
+    val startedDay: String = "",
+    val endedAt: String? = null,
+    val startKm: Int,
+    val endKm: Int? = null,
+    val kmDriven: Int? = null,
+)
+
+@Serializable
+data class TeamDriverInspection(val id: String, val day: String? = null, val at: String? = null, val vehicle: String, val template: String? = null, val problems: Int = 0)
+
 /** Textos da aba Gestão (sem Android: testável na JVM). */
 object ManagerRules {
     val MANAGER_ROLES = setOf("ADMIN_EMPRESA", "GESTOR", "SUPERVISOR", "TST")
@@ -102,4 +152,24 @@ object ManagerRules {
     }
 
     fun formatKm(km: Int): String = "%,d km".format(km).replace(',', '.')
+
+    /** Número para o WhatsApp (wa.me): com DDD vira 55 + DDD + número; já com 55 fica como está. Null se inválido. */
+    fun whatsAppNumber(phone: String?): String? {
+        val digits = phone.orEmpty().filter { it.isDigit() }
+        return when (digits.length) {
+            10, 11 -> "55$digits"
+            12, 13 -> digits.takeIf { it.startsWith("55") }
+            else -> null
+        }
+    }
+
+    /** Telefone para mostrar: (67) 99999-9999. */
+    fun formatPhone(phone: String?): String? {
+        val d = phone.orEmpty().filter { it.isDigit() }.let { if (it.length >= 12 && it.startsWith("55")) it.drop(2) else it }
+        return when (d.length) {
+            11 -> "(${d.take(2)}) ${d.substring(2, 7)}-${d.takeLast(4)}"
+            10 -> "(${d.take(2)}) ${d.substring(2, 6)}-${d.takeLast(4)}"
+            else -> phone?.takeIf { it.isNotBlank() }
+        }
+    }
 }

@@ -63,6 +63,7 @@ interface EmployeeFormData {
   jobTitle: string;
   admissionDate: string;
   departmentName: string;
+  phone: string;
   supervisorId: string;
   companyIntegrationDate: string;
   companyIntegrationExpiresAt: string;
@@ -83,6 +84,7 @@ const EMPTY_FORM: EmployeeFormData = {
   jobTitle: 'MOTORISTA',
   admissionDate: today(),
   departmentName: '',
+  phone: '',
   supervisorId: '',
   companyIntegrationDate: '',
   companyIntegrationExpiresAt: '',
@@ -196,6 +198,11 @@ function EmployeeForm({
           <div className="space-y-2">
             <Label htmlFor="employee-department">Setor</Label>
             <Input id="employee-department" value={form.departmentName} onChange={setText('departmentName')} maxLength={100} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="employee-phone">Telefone (opcional)</Label>
+            <Input id="employee-phone" type="tel" inputMode="tel" placeholder="(67) 99999-9999" value={form.phone} onChange={setText('phone')} maxLength={20} />
+            <p className="text-xs text-slate-500">Com DDD. O supervisor liga ou chama no WhatsApp pelo app.</p>
           </div>
           <div className="space-y-2 sm:col-span-2">
             <Label htmlFor="employee-supervisor">Supervisor responsável</Label>
@@ -577,6 +584,7 @@ function buildPayload(data: EmployeeFormData, withUnits: boolean) {
     jobTitle: data.jobTitle,
     admissionDate: data.admissionDate,
     departmentName: data.departmentName.trim() || null,
+    phone: data.phone.replace(/\D/g, '') || null,
     supervisorId: data.supervisorId || null,
     companyIntegrationDate: data.companyIntegrationDate || null,
     companyIntegrationExpiresAt: data.companyIntegrationExpiresAt || null,
@@ -754,6 +762,7 @@ export default function EmployeesPage() {
     jobTitle: employee.jobTitle || 'MOTORISTA',
     admissionDate: dateInput(employee.admissionDate) || today(),
     departmentName: employee.departmentName || '',
+    phone: employee.phone || '',
     supervisorId: employee.supervisorId || '',
     unitIds: unitIdsOf(employee.units),
     companyIntegrationDate: dateInput(employee.companyIntegrationDate),

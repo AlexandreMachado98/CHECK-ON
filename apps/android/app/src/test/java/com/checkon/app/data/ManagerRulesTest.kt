@@ -42,4 +42,15 @@ class ManagerRulesTest {
         assertEquals("PASSWORD_REQUIRED", Api.codeFrom("""{"statusCode":401,"message":"x","code":"PASSWORD_REQUIRED"}"""))
         assertNull(Api.codeFrom("<html>"))
     }
+
+    @Test
+    fun `telefone para WhatsApp e para mostrar`() {
+        assertEquals("5567999998888", ManagerRules.whatsAppNumber("(67) 99999-8888"))
+        assertEquals("556733334444", ManagerRules.whatsAppNumber("6733334444"))
+        assertEquals("5567999998888", ManagerRules.whatsAppNumber("5567999998888"))
+        assertNull(ManagerRules.whatsAppNumber("12345"))
+        assertNull(ManagerRules.whatsAppNumber(null))
+        assertEquals("(67) 99999-8888", ManagerRules.formatPhone("67999998888"))
+        assertEquals("(67) 3333-4444", ManagerRules.formatPhone("556733334444"))
+    }
 }

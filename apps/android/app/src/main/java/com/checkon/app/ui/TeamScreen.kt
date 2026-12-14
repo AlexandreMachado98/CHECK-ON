@@ -35,13 +35,14 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TeamScreen(vm: AppViewModel) {
+fun TeamScreen(vm: AppViewModel, onDriver: (String) -> Unit = {}) {
     val repository = vm.repository
     val scope = rememberCoroutineScope()
     var team by remember { mutableStateOf<TeamDay?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var filter by remember { mutableStateOf<String?>(null) }
+    var search by remember { mutableStateOf("") }
 
     suspend fun refresh() {
         loading = true
@@ -87,9 +88,24 @@ fun TeamScreen(vm: AppViewModel) {
             if (current.summary.damageToday > 0) {
                 item { Banner("Avarias hoje", TeamRules.plural(current.summary.damageToday, "avaria relatada", "avarias relatadas") + " pelos motoristas. Veja nas NCs abaixo.", Tone.Warning) }
             }
-            val shown = current.drivers.filter { filter == null || it.state == filter }
+            if (current.drivers.size > 6) {
+                item {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it.take(40) },
+                        label = { Text("Buscar pelo nome ou matrícula") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            val query = search.trim().lowercase()
+            val shown = current.drivers.filter {
+                (filter == null || it.state == filter) &&
+                    (query.isEmpty() || it.driver.name.lowercase().contains(query) || it.driver.matricula.orEmpty().lowercase().contains(query))
+            }
             if (shown.isEmpty()) item { Muted(if (current.drivers.isEmpty()) "Nenhum motorista na equipe." else "Ninguém nesta situação agora.") }
-            items(shown, key = { it.driver.id }) { DriverRow(it) }
+            items(shown, key = { it.driver.id }) { DriverRow(it) { onDriver(it.driver.id) } }
             if (current.ncs.isNotEmpty()) {
                 item { SectionTitle("NCs abertas (${current.summary.openNcs})") }
                 items(current.ncs, key = { it.id }) { nc ->
@@ -120,11 +136,12 @@ private fun toneOf(tone: TeamRules.Tone): Tone = when (tone) {
 }
 
 @Composable
-private fun DriverRow(row: TeamDriver) {
+private fun DriverRow(row: TeamDriver, onClick: () -> Unit) {
     val (label, teamTone) = TeamRules.stateLabelOf(row.state)
     val tone = toneOf(teamTone)
-    AppCard(accent = when (row.state) { "NAO_INICIOU" -> Palette.Danger; "EM_ROTA" -> Palette.Primary; else -> null }) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    AppCard(accent = when (row.state) { "NAO_INICIOU" -> Palette.Danger; "EM_ROTA" -> Palette.Primary; else -> null }, onClick = onClick) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            AvatarBadge(row.driver.avatar, row.driver.name, size = 36.dp)
             Column(Modifier.weight(1f)) {
                 Text(row.driver.name, fontWeight = FontWeight.Bold, color = Palette.Text)
                 row.driver.matricula?.let { Muted(it) }

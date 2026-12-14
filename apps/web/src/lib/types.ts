@@ -123,6 +123,7 @@ export interface Employee {
   supervisor?: Pick<Employee, 'id' | 'name' | 'jobTitle'> | null;
   tenant?: { name: string };
   avatar?: string | null;
+  phone?: string | null;
   badgeToken?: string | null;
   companyIntegrationDate?: string | null;
   companyIntegrationExpiresAt?: string | null;

@@ -1,5 +1,6 @@
 import {
   ArrayMaxSize,
+  Matches,
   IsIn,
   MaxLength,
   IsArray,
@@ -10,7 +11,7 @@ import {
   IsUUID,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { EmployeeTrainingDto } from './employee-training.dto';
 import { CNH_CATEGORIES } from '../cnh';
 import { AVATARS } from '../../common/avatars';
@@ -68,6 +69,12 @@ export class CreateEmployeeDto {
   @IsString()
   @MaxLength(20, { message: 'Número da CNH muito longo.' })
   cnhNumber?: string | null;
+
+  /** Telefone com DDD (só números, 10 a 13 dígitos); vazio apaga. */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.replace(/\D/g, '') || null : value))
+  @Matches(/^\d{10,13}$/, { message: 'Telefone inválido: use DDD + número (ex.: 67 99999-9999).' })
+  phone?: string | null;
 
   /** Emoji no lugar da foto de perfil. */
   @IsOptional()

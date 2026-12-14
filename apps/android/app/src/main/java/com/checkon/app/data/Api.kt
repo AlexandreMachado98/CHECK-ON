@@ -99,6 +99,9 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
     /** Indicadores da aba Gestão (supervisor, gestor, administrador e TST). */
     suspend fun managerPanel(): ManagerPanel = parse(ManagerPanel.serializer(), authorized { it.url("$baseUrl/mobile/gestao/painel").get() })
 
+    /** Ficha de um motorista da equipe. */
+    suspend fun teamDriver(id: String): TeamDriverDetail = parse(TeamDriverDetail.serializer(), authorized { it.url("$baseUrl/mobile/team/driver/$id").get() })
+
     suspend fun team(): TeamDay = parse(TeamDay.serializer(), authorized { it.url("$baseUrl/mobile/team").get() })
 
     /** Destinos recentes e inspeções de hoje do motorista (para retomar a rota em outro celular). */

@@ -1,4 +1,4 @@
-import { Controller, Get, Injectable, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Injectable, NotFoundException, Param, ParseUUIDPipe, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -48,7 +48,7 @@ export class TeamService {
     const account = await this.prisma.user.findFirst({ where: { id: userId }, select: { employeeId: true } });
     const me = account?.employeeId ?? null;
 
-    const driverSelect = { id: true, name: true, matricula: true } as const;
+    const driverSelect = { id: true, name: true, matricula: true, avatar: true, phone: true } as const;
     let drivers = me ? await this.prisma.employee.findMany({ where: { isActive: true, supervisorId: me }, orderBy: { name: 'asc' }, select: driverSelect }) : [];
     const scope = drivers.length ? ('MINHA_EQUIPE' as const) : ('CONTRATOS' as const);
     if (!drivers.length) {
@@ -149,6 +149,95 @@ export class TeamService {
   }
 }
 
+/** Dia da semana curto (seg, ter...) de um AAAA-MM-DD. */
+const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+export function weekdayOf(day: string): string {
+  return WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()];
+}
+
+/** Os 7 dias a partir de [day] (a ficha mostra hoje e a semana que vem). */
+export function nextDays(day: string, count = 7): string[] {
+  const base = Date.parse(`${day}T00:00:00Z`);
+  return Array.from({ length: count }, (_, k) => new Date(base + k * 86_400_000).toISOString().slice(0, 10));
+}
+
+@Injectable()
+export class TeamDriverService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Ficha do motorista para o supervisor no app: contato, escala dos próximos 7 dias, rota aberta e trechos de hoje
+   * (com km) e as últimas inspeções (com itens fora do padrão).
+   */
+  async detail(employeeId: string, now = new Date()) {
+    const timeZone = dashboardTimeZone();
+    const day = localDay(now, timeZone);
+    const start = startOfDayInTimeZone(now, timeZone);
+    const driver = await this.prisma.employee.findFirst({
+      where: { id: employeeId, isActive: true },
+      select: { id: true, name: true, matricula: true, avatar: true, phone: true, jobTitle: true, workScale: true, cnhExpiresAt: true },
+    });
+    if (!driver) throw new NotFoundException('Colaborador não encontrado.');
+    const days = nextDays(day);
+    const vehicleSel = { select: { plate: true, prefix: true } } as const;
+    const [assignments, legs, checklists] = await Promise.all([
+      this.prisma.assignment.findMany({
+        where: { driverId: driver.id, day: { gte: new Date(`${days[0]}T00:00:00Z`), lte: new Date(`${days[6]}T00:00:00Z`) } },
+        select: { day: true, shiftStart: true, shiftEnd: true, destinationName: true, vehicle: vehicleSel, workFront: { select: { name: true } } },
+      }),
+      this.prisma.routeLeg.findMany({
+        where: { driverId: driver.id, OR: [{ endedAt: null }, { startedAt: { gte: start } }] },
+        orderBy: { startedAt: 'asc' },
+        take: 20,
+        select: { id: true, kind: true, originName: true, destinationName: true, startKm: true, endKm: true, startedAt: true, endedAt: true, vehicle: vehicleSel },
+      }),
+      this.prisma.checklist.findMany({
+        where: { driverId: driver.id, completedAt: { not: null } },
+        orderBy: { completedAt: 'desc' },
+        take: 5,
+        select: { id: true, completedAt: true, templateName: true, vehicle: vehicleSel, _count: { select: { answers: { where: { isCompliant: false } } } } },
+      }),
+    ]);
+    const byDay = new Map(assignments.map((a) => [a.day.toISOString().slice(0, 10), a]));
+    return {
+      day,
+      driver: { ...driver, cnhExpiresAt: driver.cnhExpiresAt?.toISOString().slice(0, 10) ?? null },
+      week: days.map((d) => {
+        const a = byDay.get(d);
+        return {
+          day: d,
+          weekday: weekdayOf(d),
+          off: !a,
+          shift: a?.shiftStart && a.shiftEnd ? `${a.shiftStart}–${a.shiftEnd}` : null,
+          vehicle: a?.vehicle ? label(a.vehicle) : null,
+          front: a?.workFront?.name ?? null,
+          destination: a?.destinationName ?? null,
+        };
+      }),
+      legs: legs.map((l) => ({
+        id: l.id,
+        open: !l.endedAt,
+        text: l.kind === 'IDA' ? `Para ${l.destinationName ?? 'destino'}` : `Volta de ${l.originName ?? 'destino'}`,
+        vehicle: label(l.vehicle),
+        startedAt: hhmm(l.startedAt, timeZone),
+        startedDay: localDay(l.startedAt, timeZone),
+        endedAt: l.endedAt ? hhmm(l.endedAt, timeZone) : null,
+        startKm: l.startKm,
+        endKm: l.endKm,
+        kmDriven: l.endKm != null && l.endKm >= l.startKm ? l.endKm - l.startKm : null,
+      })),
+      inspections: checklists.map((c) => ({
+        id: c.id,
+        day: c.completedAt ? localDay(c.completedAt, timeZone) : null,
+        at: c.completedAt ? hhmm(c.completedAt, timeZone) : null,
+        vehicle: label(c.vehicle),
+        template: c.templateName,
+        problems: c._count.answers,
+      })),
+    };
+  }
+}
+
 /** Equipe do dia no app (supervisor, gestor e administrador). */
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('mobile/team')
@@ -159,5 +248,18 @@ export class TeamController {
   @Roles(...TEAM_ROLES)
   today(@Req() req: Request) {
     return this.service.today((req.user as { id: string }).id);
+  }
+}
+
+/** Ficha de um motorista da equipe (supervisor, gestor, administrador e TST). */
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Controller('mobile/team')
+export class TeamDriverController {
+  constructor(private readonly service: TeamDriverService) {}
+
+  @Get('driver/:id')
+  @Roles(...TEAM_ROLES)
+  detail(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.detail(id);
   }
 }
