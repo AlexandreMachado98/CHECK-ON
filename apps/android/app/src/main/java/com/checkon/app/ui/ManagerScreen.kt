@@ -36,7 +36,7 @@ private var lastPanel: ManagerPanel? = null
 /** Aba Gestão: supervisor, gestor, administrador e TST acompanham a operação do dia, como no Painel do dia do portal. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}) {
+fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}, onSchedule: () -> Unit = {}, onMyWork: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var panel by remember { mutableStateOf(lastPanel) }
     var loading by remember { mutableStateOf(true) }
@@ -67,12 +67,20 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
             }
             item { Muted("Hoje · atualizado às ${TeamRules.clock(p.downloadedAt)} · puxe para atualizar") }
 
+            // Hoje: quem está trabalhando e quanto a frota já rodou.
+            item {
+                StatRow(
+                    Stat("Em atividade hoje", "${p.today.activeDrivers}", "motoristas com checklist ou rota", Tone.Info),
+                    Stat("Km hoje", ManagerRules.formatKm(p.today.kmDriven), "${p.today.trips} trecho${if (p.today.trips == 1) "" else "s"} · ${p.inRoute} em rota agora", Tone.Info),
+                )
+            }
+
             // Placar do dia: o que pede atenção primeiro.
             item {
                 val pct = ManagerRules.percent(p.checklists.done, p.checklists.expected)
                 StatRow(
                     Stat("Checklists", "${p.checklists.done}/${p.checklists.expected}", pct?.let { "$it% · ontem ${p.checklists.yesterday}" } ?: "ontem ${p.checklists.yesterday}", if (pct != null && pct < 70) Tone.Warning else Tone.Success),
-                    Stat("Em rota agora", "${p.inRoute}", "motoristas rodando", Tone.Info),
+                    Stat("Em rota agora", "${p.inRoute}", "motoristas rodando", Tone.Muted),
                 )
             }
             item {
@@ -96,6 +104,13 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
                             Muted("Quem está trabalhando, de folga, em rota e quem não começou.")
                         }
                     }
+                }
+            }
+
+            item {
+                AppCard(onClick = onSchedule) {
+                    Text("Escala da equipe", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Muted("Ver a semana e mudar turno, veículo, frente ou dar folga, com a conferência da lei.")
                 }
             }
 
@@ -176,6 +191,13 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
                             Text(if (showAllExpirations) "Mostrar menos" else "Ver todos (${p.expirations.items.size})")
                         }
                     }
+                }
+            }
+
+            item {
+                AppCard(onClick = onMyWork) {
+                    Text("Minhas inspeções e rotas", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Muted("Quando você mesmo dirige: checklist, rota, abastecimento e avarias.")
                 }
             }
 

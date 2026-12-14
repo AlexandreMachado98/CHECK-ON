@@ -111,6 +111,15 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
     /** Indicadores da aba Gestão (supervisor, gestor, administrador e TST). */
     suspend fun managerPanel(): ManagerPanel = parse(ManagerPanel.serializer(), authorized { it.url("$baseUrl/mobile/gestao/painel").get() })
 
+    /** Semana da equipe para editar a escala. */
+    suspend fun scheduleWeek(start: String?): ScheduleWeek =
+        parse(ScheduleWeek.serializer(), authorized { it.url("$baseUrl/mobile/gestao/escala" + (start?.let { s -> "?start=$s" } ?: "")).get() })
+
+    suspend fun saveScheduleDay(payload: ScheduleSave) {
+        val body = AppJson.encodeToString(ScheduleSave.serializer(), payload)
+        authorized { it.url("$baseUrl/mobile/gestao/escala").put(body.toRequestBody(json)) }
+    }
+
     /** NCs para tratar (ACTIVE ou RESOLVED). */
     suspend fun managerNcs(status: String): ManagerNcList =
         parse(ManagerNcList.serializer(), authorized { it.url("$baseUrl/mobile/gestao/ncs?status=$status").get() })

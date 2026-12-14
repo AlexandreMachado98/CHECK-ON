@@ -122,11 +122,14 @@ export class ExtraShiftService {
    * usa escala para ele), o aviso de trabalho fora da escala de hoje e quem pode liberar.
    */
   async workStatusFor(userId: string, now = new Date()) {
-    const account = await this.prisma.user.findFirst({ where: { id: userId }, select: { employeeId: true } });
+    const account = await this.prisma.user.findFirst({ where: { id: userId }, select: { employeeId: true, employee: { select: { supervisorId: true } } } });
     if (!account?.employeeId) return null;
     const day = localDay(now, dashboardTimeZone());
     const date = dayDate(day);
     const from = new Date(date.getTime() - 31 * 86_400_000);
+    // Quem já vem marcado em "Quem liberou?": o login do supervisor responsável pelo colaborador, se tiver.
+    const supervisorId = account.employee?.supervisorId ?? null;
+    const supervisorLogin = supervisorId ? await this.prisma.user.findFirst({ where: { employeeId: supervisorId, isActive: true, role: { name: { in: AUTHORIZER_ROLES } } }, select: { id: true } }) : null;
     const to = new Date(date.getTime() + 31 * 86_400_000);
     const [today, any, extra, authorizers] = await Promise.all([
       this.prisma.assignment.count({ where: { driverId: account.employeeId, day: date } }),
@@ -147,6 +150,7 @@ export class ExtraShiftService {
           }
         : null,
       authorizers: authorizers.map((u) => ({ id: u.id, name: u.name, role: u.role.name })),
+      suggestedAuthorizerId: supervisorLogin?.id ?? (authorizers.length === 1 ? authorizers[0].id : null),
     };
   }
 

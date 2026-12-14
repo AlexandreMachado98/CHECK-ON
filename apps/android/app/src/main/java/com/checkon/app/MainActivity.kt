@@ -60,7 +60,8 @@ import com.checkon.app.ui.ManagerScreen
 import com.checkon.app.ui.ManagerNcListScreen
 import com.checkon.app.ui.ManagerNcScreen
 import com.checkon.app.ui.ManagerExtraShiftsScreen
-import com.checkon.app.ui.MANAGER_TAB
+import com.checkon.app.ui.ManagerScheduleScreen
+import com.checkon.app.ui.MANAGER_TABS
 import com.checkon.app.data.ManagerRules
 import com.checkon.app.ui.LoginScreen
 import com.checkon.app.ui.ChangePasswordScreen
@@ -121,10 +122,11 @@ private val TITLES = mapOf(
     "fuel" to "Abastecimento",
     "team" to "Equipe de hoje",
     "team/{id}" to "Motorista",
-    "gestao" to "Gestão",
+    "gestao" to "Painel de gerência",
     "gestao/ncs" to "Não conformidades",
     "gestao/nc/{id}" to "Não conformidade",
     "gestao/extras" to "Trabalho fora da escala",
+    "gestao/escala" to "Escala da equipe",
     "schedule" to "Minha escala",
 )
 
@@ -143,17 +145,19 @@ private fun AppNavigation(vm: AppViewModel) {
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val canGoBack = route != null && route != "home" && !route.startsWith("done")
-    val session by vm.session.collectAsState()
-    // Supervisor, gestor, administrador e TST: aba Gestão na barra de baixo.
-    val tabs = if (ManagerRules.isManager(session?.user?.role)) BOTTOM_TABS + MANAGER_TAB else BOTTOM_TABS
+    val sessionNow by vm.session.collectAsState()
+    // Supervisor, gestor, administrador e TST abrem no painel de gerência; o motorista, na tela inicial de sempre.
+    val manager = ManagerRules.isManager(sessionNow?.user?.role)
+    val root = if (manager) "gestao" else "home"
+    val canGoBack = route != null && route != root && !route.startsWith("done")
+    val tabs = if (manager) MANAGER_TABS else BOTTOM_TABS
 
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text(TITLES[route] ?: "CHECK-ON", fontWeight = FontWeight.Bold) },
                 actions = {
-                    if (route == "home") ThemeButton(vm.themeSettings)
+                    if (route == root) ThemeButton(vm.themeSettings)
                 },
                 navigationIcon = {
                     if (canGoBack) {
@@ -169,7 +173,7 @@ private fun AppNavigation(vm: AppViewModel) {
             if (tabs.any { it.first == route }) {
                 BottomTabs(route, tabs) { target ->
                     nav.navigate(target) {
-                        popUpTo("home") { saveState = true }
+                        popUpTo(root) { saveState = true }
                         launchSingleTop = true
                         restoreState = true
                     }
@@ -180,7 +184,7 @@ private fun AppNavigation(vm: AppViewModel) {
     ) { padding ->
         // consumeWindowInsets: o imePadding das telas não soma de novo a barra de navegação.
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            NavHost(nav, startDestination = "home") {
+            NavHost(nav, startDestination = root) {
                 composable("home") {
                     HomeScreen(
                         vm,
@@ -198,11 +202,12 @@ private fun AppNavigation(vm: AppViewModel) {
                 composable("team") { TeamScreen(vm, onDriver = { nav.navigate("team/$it") }) }
                 composable("team/{id}") { back -> TeamDriverScreen(vm, back.arguments?.getString("id") ?: "") }
                 composable("gestao") {
-                    ManagerScreen(vm, onTeam = { nav.navigate("team") }, onNcs = { nav.navigate("gestao/ncs") }, onExtras = { nav.navigate("gestao/extras") })
+                    ManagerScreen(vm, onTeam = { nav.navigate("team") }, onNcs = { nav.navigate("gestao/ncs") }, onExtras = { nav.navigate("gestao/extras") }, onSchedule = { nav.navigate("gestao/escala") }, onMyWork = { nav.navigate("home") })
                 }
                 composable("gestao/ncs") { ManagerNcListScreen(vm, onOpen = { nav.navigate("gestao/nc/$it") }) }
                 composable("gestao/nc/{id}") { back -> ManagerNcScreen(vm, back.arguments?.getString("id") ?: "") }
                 composable("gestao/extras") { ManagerExtraShiftsScreen(vm) }
+                composable("gestao/escala") { ManagerScheduleScreen(vm) }
                 composable("schedule") { ScheduleScreen(vm) }
                 composable("damage") {
                     val context = androidx.compose.ui.platform.LocalContext.current

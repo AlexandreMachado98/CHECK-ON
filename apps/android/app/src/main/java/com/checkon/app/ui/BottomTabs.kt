@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Icon
@@ -38,8 +40,16 @@ val BOTTOM_TABS: List<Triple<String, String, ImageVector>> = listOf(
     Triple("history", "Histórico", Icons.Filled.History),
 )
 
-/** Aba extra de supervisor, gestor, administrador e TST. */
-val MANAGER_TAB: Triple<String, String, ImageVector> = Triple("gestao", "Gestão", Icons.Filled.Insights)
+/**
+ * Abas de supervisor, gestor, administrador e TST: o app abre no painel de gerência (não na tela de checklist do
+ * motorista). As inspeções e rotas dele continuam num atalho do painel.
+ */
+val MANAGER_TABS: List<Triple<String, String, ImageVector>> = listOf(
+    Triple("gestao", "Painel", Icons.Filled.Insights),
+    Triple("team", "Equipe", Icons.Filled.Groups),
+    Triple("gestao/escala", "Escala", Icons.Filled.CalendarMonth),
+    Triple("gestao/ncs", "NCs", Icons.Filled.ReportProblem),
+)
 
 /** Barra de navegação flutuante (opção B), com o nome embaixo de cada ícone. */
 @Composable

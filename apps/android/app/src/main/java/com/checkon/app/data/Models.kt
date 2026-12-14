@@ -476,6 +476,8 @@ data class WorkStatus(
     val status: String,
     val extraShift: ExtraShiftInfo? = null,
     val authorizers: List<Authorizer> = emptyList(),
+    /** Já marcado em "Quem liberou?" (o supervisor responsável, ou o único da lista). */
+    val suggestedAuthorizerId: String? = null,
 )
 
 @Serializable
