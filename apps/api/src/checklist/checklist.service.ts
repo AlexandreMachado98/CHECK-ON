@@ -106,7 +106,16 @@ export class ChecklistService {
       }
     });
     if (!record) throw new NotFoundException('Registro não encontrado');
-    return { ...record, answers: record.answers.map(withAnsweredItem) };
+    // Correções do motorista (km) e avisos do envio: aparecem no detalhe, com quem e quando.
+    const notices = record.clientId
+      ? await this.prisma.submissionIssue.findMany({
+          where: { clientId: record.clientId, kind: { in: ['KM_INSPECAO', 'CHECKLIST'] } },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: { kind: true, userName: true, reason: true, createdAt: true },
+        })
+      : [];
+    return { ...record, answers: record.answers.map(withAnsweredItem), notices };
   }
 
   /**
