@@ -47,9 +47,9 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
   const roleName = roles.find((role) => role.id === form.roleId)?.name ?? '';
   const pickUnits = units.length > 0 && UNIT_SCOPED_ROLES.includes(roleName);
 
-  // Login novo: já marca os contratos do colaborador vinculado (ou o único contrato da empresa).
-  // Ajuste na própria renderização (sem efeito): só enquanto nenhum contrato foi marcado.
-  if (mode === 'create' && pickUnits && form.unitIds.length === 0) {
+  // Login novo, ou perfil trocado para supervisor/TST/gestor: já marca os contratos do colaborador vinculado
+  // (ou o único contrato da empresa). Ajuste na própria renderização (sem efeito): só enquanto nenhum foi marcado.
+  if (pickUnits && form.unitIds.length === 0) {
     const employee = employees.find((item) => item.id === form.employeeId);
     const suggested = defaultUnitIds(units, employee?.units);
     if (suggested.length) setForm((prev) => ({ ...prev, unitIds: suggested }));
@@ -62,7 +62,7 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
 
   // Sem e-mail, entra com o código da empresa + a matrícula do colaborador vinculado.
   const linkedEmployee = employees.find((item) => item.id === form.employeeId);
-  const hasLogin = !!form.email.trim() || !!linkedEmployee?.matricula;
+  const hasLogin = !!(form.email ?? '').trim() || !!linkedEmployee?.matricula;
   // Editar (trocar perfil, contratos, senha) não pede e-mail: o login já existe.
   const canSubmit = form.name && (mode === 'edit' || hasLogin) && form.roleId && (mode === 'edit' ? !form.password || form.password.length >= 8 : !!form.password && form.password.length >= 8)
     && (!pickUnits || form.unitIds.length > 0);
@@ -76,7 +76,7 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
 
       <div className="space-y-2">
         <Label htmlFor="u-email">E-mail (opcional)</Label>
-        <Input id="u-email" type="email" value={form.email} onChange={set('email')} disabled={mode === 'edit'} autoCapitalize="none" />
+        <Input id="u-email" type="email" value={form.email ?? ''} onChange={set('email')} disabled={mode === 'edit'} autoCapitalize="none" />
         {mode === 'create' && <p className="text-xs text-slate-500">Sem e-mail, a pessoa entra no portal e no app com o código da empresa + a matrícula do colaborador vinculado abaixo, e a senha.</p>}
         {mode === 'create' && !hasLogin && <p className="text-xs text-amber-700">Informe o e-mail ou vincule um colaborador com matrícula.</p>}
       </div>
@@ -454,7 +454,7 @@ export default function UsersPage() {
               employees={employees}
               units={units}
               unitsError={unitsError}
-              initial={{ name: editTarget.name, email: editTarget.email, roleId: editTarget.roleId, employeeId: editTarget.employeeId ?? NO_EMPLOYEE, unitIds: unitIdsOf(editTarget.units) }}
+              initial={{ name: editTarget.name, email: editTarget.email ?? '', roleId: editTarget.roleId, employeeId: editTarget.employeeId ?? NO_EMPLOYEE, unitIds: unitIdsOf(editTarget.units) }}
               submitting={editSub}
               error={formError}
               onSubmit={handleEdit}
