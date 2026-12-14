@@ -165,6 +165,8 @@ fun HistoryDetailScreen(vm: AppViewModel, id: String) {
     var detail by remember(id) { mutableStateOf<MyInspectionDetail?>(null) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     var onlyProblems by remember(id) { mutableStateOf(false) }
+    var editingKm by remember(id) { mutableStateOf(false) }
+    var kmSaved by remember(id) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     suspend fun load() {
@@ -198,6 +200,11 @@ fun HistoryDetailScreen(vm: AppViewModel, id: String) {
                             Rules.deviceModel(current.deviceInfo)?.let { "Aparelho $it" },
                         )
                         if (details.isNotEmpty()) Muted(details.joinToString(" · "))
+                        if (current.kmEditable) {
+                            // Km errado ou esquecido: o motorista corrige até 48 h depois; o gestor é avisado no portal.
+                            SecondaryButton(if (current.odometerKm == null) "Informar km" else "Corrigir km", onClick = { editingKm = true })
+                        }
+                        kmSaved?.let { Muted(it) }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Tag(Rules.plural(current.items.size, "item", "itens"), Tone.Muted)
                             if (problems > 0) Tag(Rules.plural(problems, "não conforme", "não conformes"), Tone.Danger) else Tag("Tudo conforme", Tone.Success)
@@ -216,6 +223,19 @@ fun HistoryDetailScreen(vm: AppViewModel, id: String) {
                     item { SectionTitle(category) }
                     items(list) { answer -> AnswerRow(answer) }
                 }
+            }
+            if (editingKm) {
+                KmEditDialog(
+                    current = current.odometerKm,
+                    lastKm = current.vehicleMileage,
+                    onDismiss = { editingKm = false },
+                    onSave = { km, note ->
+                        vm.repository.editInspectionKm(current.id, km, note)
+                        editingKm = false
+                        kmSaved = "Km atualizado. O gestor foi avisado da correção."
+                        load()
+                    },
+                )
             }
         }
     }
@@ -237,4 +257,67 @@ private fun AnswerRow(item: MyInspectionItem) {
         item.value?.takeIf { it.isNotBlank() }?.let { Muted("Valor: $it") }
         item.observations?.takeIf { it.isNotBlank() }?.let { Muted("Observação: $it") }
     }
+}
+
+/** Corrigir ou informar o km de uma inspeção do histórico. Avisa km fora do esperado (mesma regra da inspeção). */
+@Composable
+private fun KmEditDialog(current: Int?, lastKm: Int, onDismiss: () -> Unit, onSave: suspend (km: Int, note: String) -> Unit) {
+    var kmText by remember { mutableStateOf(current?.toString() ?: "") }
+    var note by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val km = Rules.parseKm(kmText)
+    val warning = Rules.kmWarning(km, lastKm)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(if (current == null) "Informar o km" else "Corrigir o km") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Muted("O gestor recebe um aviso no portal com o km anterior e o novo.")
+                androidx.compose.material3.OutlinedTextField(
+                    value = kmText,
+                    onValueChange = { typed -> kmText = typed.filter { it.isDigit() || it == '.' }.take(9) },
+                    label = { Text("Km do painel") },
+                    suffix = { Text("km") },
+                    singleLine = true,
+                    supportingText = {
+                        when {
+                            warning != null -> Text("Atenção: $warning", color = Palette.Text)
+                            lastKm > 0 -> Text("Último registro do veículo: ${Rules.formatKm(lastKm)}.")
+                        }
+                    },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(300) },
+                    label = { Text("Motivo (opcional)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp) }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                enabled = km != null && !busy,
+                onClick = {
+                    val value = km ?: return@TextButton
+                    busy = true
+                    error = null
+                    scope.launch {
+                        try {
+                            onSave(value, note)
+                        } catch (e: Exception) {
+                            error = e.message ?: "Não foi possível salvar. Confira a internet e tente de novo."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+            ) { Text(if (busy) "Salvando…" else "Salvar") }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancelar") } },
+    )
 }

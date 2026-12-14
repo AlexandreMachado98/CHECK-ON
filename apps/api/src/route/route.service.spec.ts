@@ -30,6 +30,7 @@ function build(opts: { existing?: unknown; account?: unknown; employee?: unknown
       delete: vi.fn().mockResolvedValue({}),
     },
     checklist: { findMany: vi.fn().mockResolvedValue(opts.checklists ?? []) },
+    submissionIssue: { create: vi.fn().mockResolvedValue({}) },
     workFront: { findFirst: vi.fn().mockResolvedValue('front' in opts ? opts.front : { id: ids.front }) },
     $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
   };
@@ -151,6 +152,9 @@ describe('Rota — o motorista corrige ou descarta o destino no app', () => {
       data: { vehicleId: ids.vehicle, workFrontId: ids.front, originName: null, destinationName: 'Pátio Norte', startKm: 1010, endKm: null, endedAt: null },
     });
     expect(prisma.vehicle.updateMany.mock.calls[0][0].data).toEqual({ mileage: 1010 });
+    // O gestor é avisado no Painel do dia com o que mudou.
+    expect(prisma.submissionIssue.create.mock.calls[0][0].data).toMatchObject({ kind: 'ROTA_EDITADA', accepted: true });
+    expect(prisma.submissionIssue.create.mock.calls[0][0].data.reason).toContain('km de saída 1.000 → 1.010');
   });
 
   it('edição com placa errada troca o veículo (o novo precisa estar ativo) e sobe o km do novo', async () => {

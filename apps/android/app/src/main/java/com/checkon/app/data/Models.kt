@@ -376,8 +376,15 @@ data class MyInspectionDetail(
     val templateName: String,
     val odometerKm: Int? = null,
     val deviceInfo: String? = null,
+    /** O motorista ainda pode corrigir (ou informar) o km desta inspeção: até 48 h depois. */
+    val kmEditable: Boolean = false,
+    /** Último km do veículo, para avisar um km fora do esperado. */
+    val vehicleMileage: Int = 0,
     val items: List<MyInspectionItem> = emptyList(),
 )
+
+@Serializable
+data class InspectionKmPayload(val odometerKm: Int, val note: String? = null)
 
 
 /**

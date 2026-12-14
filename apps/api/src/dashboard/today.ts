@@ -75,11 +75,11 @@ export class TodayService {
         take: 20,
         select: { id: true, startedAt: true, kind: true, originName: true, destinationName: true, driver: { select: { name: true } }, vehicle: { select: { plate: true } } },
       }),
-      // Envios do app com problema nos últimos 3 dias (recusados ou aceitos com aviso).
+      // Envios do app com problema e alterações feitas pelo motorista (km, rota) nos últimos 7 dias.
       this.prisma.submissionIssue.findMany({
-        where: { createdAt: { gte: new Date(now.getTime() - 3 * DAY_MS) } },
+        where: { createdAt: { gte: new Date(now.getTime() - 7 * DAY_MS) } },
         orderBy: { createdAt: 'desc' },
-        take: 20,
+        take: 30,
         select: { id: true, kind: true, userName: true, vehicleLabel: true, reason: true, accepted: true, createdAt: true },
       }),
     ]);

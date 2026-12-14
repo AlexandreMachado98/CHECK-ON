@@ -80,6 +80,12 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
     suspend fun myInspection(id: String): MyInspectionDetail =
         parse(MyInspectionDetail.serializer(), authorized { it.url("$baseUrl/mobile/my-inspections/$id").get() })
 
+    /** Corrige ou informa o km de uma inspeção do histórico (o gestor é avisado no portal). */
+    suspend fun editInspectionKm(id: String, payload: InspectionKmPayload) {
+        val body = AppJson.encodeToString(InspectionKmPayload.serializer(), payload)
+        authorized { it.url("$baseUrl/mobile/my-inspections/$id/km").put(body.toRequestBody(json)) }
+    }
+
     /** Equipe do dia (supervisor, gestor e administrador). */
     suspend fun myWeek(start: String?): WeekSchedule =
         parse(WeekSchedule.serializer(), authorized { it.url("$baseUrl/mobile/my-week" + (start?.let { s -> "?start=$s" } ?: "")).get() })
