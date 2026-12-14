@@ -22,12 +22,16 @@ export interface SheetData {
   /** Escalas que o gestor pode escolher e o limite legal de horas do mês. */
   scales?: WorkScale[];
   monthLimit?: number;
+  /** Legenda editada pela empresa (sigla -> descrição); o que não está aqui usa o texto padrão. */
+  legend?: { code: string; label: string }[];
 }
 
 const WEEKDAYS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
 const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const NO_UNIT = 'Sem contrato';
+/** Siglas padrão da legenda (a empresa pode trocar a descrição delas). */
+export const BASE_CODES = ['F', 'T', 'D', 'N', 'DN'];
 
 /** Horas do turno sem o intervalo (1 h acima de 6 h; 15 min entre 4 e 6 h), como na conferência da API. */
 export function hoursOf(cell: Pick<SheetCell, 'start' | 'end'>): number {
@@ -94,7 +98,7 @@ function scaleOf(days: string[], worked: Set<string>): string {
 }
 
 /** Sigla de cada horário de turno: D (diurno), N (noturno), DN (misto); numerada quando há mais de um do mesmo tipo. */
-function shiftCodes(rows: SheetRow[], days: string[]) {
+export function shiftCodes(rows: SheetRow[], days: string[]) {
   const times = new Map<string, 'D' | 'N' | 'DN'>();
   for (const r of rows) for (const d of days) {
     const c = r.days[d];
@@ -154,6 +158,10 @@ export function ScheduleSheet({
   driverExtra,
   onScale,
   onRoute,
+  onPlate,
+  onPeriod,
+  hidePlate = false,
+  onEditLegend,
 }: {
   data: SheetData;
   company?: string | null;
@@ -163,6 +171,14 @@ export function ScheduleSheet({
   showEmpty?: boolean;
   /** Mostra também estes colaboradores sem escala no mês (incluídos um a um pelo gestor). */
   include?: Set<string>;
+  /** Clique na FROTA PLACA: escolher o veículo dos colaboradores daquela linha. */
+  onPlate?: (rows: SheetRow[], plate: string) => void;
+  /** Clique no TURNO: escolher o horário (diurno, noturno...) dos colaboradores daquela linha. */
+  onPeriod?: (rows: SheetRow[], period: string) => void;
+  /** Esconde a coluna FROTA PLACA (tela e impressão). */
+  hidePlate?: boolean;
+  /** Botão "Editar legenda" abaixo da legenda. */
+  onEditLegend?: () => void;
   onCell?: (row: SheetRow, day: string, cell: SheetCell | null) => void;
   onDriver?: (row: SheetRow) => void;
   driverExtra?: (row: SheetRow) => ReactNode;
@@ -232,7 +248,9 @@ export function ScheduleSheet({
     ? { text: 'text-[8px] leading-tight', day: 'h-[17px] overflow-hidden', info: 'px-0.5 break-words', name: '', title: 'text-[14px] py-1', section: 'text-[9px] pt-1.5' }
     : { text: 'text-[11px]', day: 'w-[34px] min-w-[34px] h-8', info: 'px-1.5', name: 'min-w-[150px]', title: 'text-lg py-2', section: 'text-xs pt-4' };
   const dark = 'bg-[#3a3d42] text-[#ffffff]';
-  const cols = 5 + days.length + 2;
+  const info = hidePlate ? 4 : 5;
+  const cols = info + days.length + 2;
+  const legendMap = new Map((data.legend ?? []).map((i) => [i.code, i.label]));
 
   return (
     <div className={`schedule-sheet ${s.text} text-slate-900`} style={{ printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
@@ -240,7 +258,7 @@ export function ScheduleSheet({
         {compact && (
           // Impressão: a grade sempre ocupa a largura da folha; os dias dividem o espaço que sobra.
           <colgroup>
-            {[7.5, 6, 4, 7, 10].map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}
+            {(hidePlate ? [9, 5, 7.5, 12] : [7.5, 6, 4, 7, 10]).map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}
             {days.map((d) => <col key={d} style={{ width: `${57.5 / days.length}%` }} />)}
             <col style={{ width: '3.5%' }} />
             <col style={{ width: '4.5%' }} />
@@ -248,13 +266,13 @@ export function ScheduleSheet({
         )}
         <thead>
           <tr>
-            <th colSpan={5 + days.length} className={`${dark} ${s.title} rounded-sm text-center font-extrabold tracking-wide`}>
+            <th colSpan={info + days.length} className={`${dark} ${s.title} rounded-sm text-center font-extrabold tracking-wide`}>
               ESCALAS DE TRABALHO — {monthName}{company ? ` — ${company.toUpperCase()}` : ''}
             </th>
             <th colSpan={2} className={`${dark} rounded-sm text-center text-[0.85em] font-bold italic leading-tight`}>HOMEM HORA<br />TRABALHADA</th>
           </tr>
           <tr>
-            {['ROTA', 'FROTA PLACA', 'ESCALA', 'TURNO', 'NOME'].map((h, i) => (
+            {['ROTA', 'FROTA PLACA', 'ESCALA', 'TURNO', 'NOME'].filter((h) => !hidePlate || h !== 'FROTA PLACA').map((h, i) => (
               <th key={h} rowSpan={2} className={`${i === 0 ? 'bg-[#b91c1c] text-[#ffffff]' : dark} ${s.info} rounded-sm text-center font-bold`}>{h}</th>
             ))}
             {days.map((d) => {
@@ -289,7 +307,16 @@ export function ScheduleSheet({
                           </button>
                         ) : l.route}
                       </td>
-                      <td rowSpan={routeSpan[i]} className={`${s.info} ${dark} rounded-sm text-center font-semibold`}>{l.plate}</td>
+                      {!hidePlate && (
+                        <td rowSpan={routeSpan[i]} className={`${s.info} ${dark} rounded-sm text-center font-semibold ${onPlate && l.route !== 'FOLGUISTA' ? 'p-0' : ''}`}>
+                          {onPlate && l.route !== 'FOLGUISTA' ? (
+                            <button type="button" onClick={() => onPlate(section.items.slice(i, i + routeSpan[i]).map((x) => x.row), l.plate)} title="Escolher o veículo (frota e placa)" className="flex h-full min-h-[44px] w-full flex-col items-center justify-center gap-0.5 px-1 font-semibold hover:bg-[#ffffff]/10">
+                              {l.plate}
+                              <span className="text-[10px] font-semibold opacity-80">{l.plate === '—' ? 'escolher' : 'editar'}</span>
+                            </button>
+                          ) : l.plate}
+                        </td>
+                      )}
                     </>
                   )}
                   {i === 0 && (
@@ -302,7 +329,16 @@ export function ScheduleSheet({
                       ) : l.scale}
                     </td>
                   )}
-                  {periodSpan[i] > 0 && <td rowSpan={periodSpan[i]} className={`${s.info} ${dark} rounded-sm text-center`}>{l.period}</td>}
+                  {periodSpan[i] > 0 && (
+                    <td rowSpan={periodSpan[i]} className={`${s.info} ${dark} rounded-sm text-center ${onPeriod && l.route !== 'FOLGUISTA' ? 'p-0' : ''}`}>
+                      {onPeriod && l.route !== 'FOLGUISTA' ? (
+                        <button type="button" onClick={() => onPeriod(section.items.slice(i, i + periodSpan[i]).map((x) => x.row), l.period)} title="Escolher o turno (diurno, noturno...)" className="flex h-full min-h-[44px] w-full flex-col items-center justify-center gap-0.5 px-1 hover:bg-[#ffffff]/10">
+                          {l.period}
+                          <span className="text-[10px] font-semibold opacity-80">{l.period === '—' ? 'escolher' : 'editar'}</span>
+                        </button>
+                      ) : l.period}
+                    </td>
+                  )}
                   <td className={`${s.info} ${s.name} rounded-sm bg-gradient-to-r from-[#16346b] via-[#2563a8] to-[#16346b] text-center font-bold uppercase text-[#ffffff]`}>
                     {onDriver ? (
                       <button type="button" title="Definir a escala no mês" onClick={() => onDriver(l.row)} className="w-full py-1 font-bold uppercase hover:underline">{l.row.driver.name}</button>
@@ -370,7 +406,7 @@ export function ScheduleSheet({
             return (
               <p key={key} className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">
                 <span className="inline-block min-w-[2.6em] rounded-sm px-1 text-center font-bold" style={{ backgroundColor: color.bg, color: color.fg }}>{code}</span>
-                {start} às {end}{pause ? ` com ${fmtDuration(pause)} de refeição` : ''} · {fmtDuration(hoursOf({ start, end }))} trabalhadas
+                {legendMap.get(code) ? `${legendMap.get(code)} · ` : ''}{start} às {end}{pause ? ` com ${fmtDuration(pause)} de refeição` : ''} · {fmtDuration(hoursOf({ start, end }))} trabalhadas
               </p>
             );
           }) : <p className="px-2 py-1 text-slate-500">Nenhum turno com horário no mês.</p>}
@@ -385,12 +421,20 @@ export function ScheduleSheet({
             ['DN', 'Turno diurno/noturno (vira a meia-noite)'],
           ].map(([code, label]) => (
             <p key={code} className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">
-              <span className="inline-block min-w-[2.6em] rounded-sm px-1 text-center font-bold" style={{ backgroundColor: colorOf(code).bg, color: colorOf(code).fg }}>{code}</span>{label}
+              <span className="inline-block min-w-[2.6em] rounded-sm px-1 text-center font-bold" style={{ backgroundColor: colorOf(code).bg, color: colorOf(code).fg }}>{code}</span>{legendMap.get(code) ?? label}
+            </p>
+          ))}
+          {(data.legend ?? []).filter((i) => !BASE_CODES.includes(i.code) && ![...codes.values()].includes(i.code)).map((i) => (
+            <p key={i.code} className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">
+              <span className="inline-block min-w-[2.6em] rounded-sm bg-slate-200 px-1 text-center font-bold text-slate-900">{i.code}</span>{i.label}
             </p>
           ))}
           <p className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">
             <span className="inline-block min-w-[2.6em] rounded-sm bg-white px-1 text-center font-bold" style={{ boxShadow: 'inset 0 0 0 2px #dc2626' }}>!</span>Gravado fora da lei, com risco assumido
           </p>
+          {onEditLegend && (
+            <button type="button" onClick={onEditLegend} className="w-full border-t border-slate-200 px-2 py-1 text-center font-semibold text-[#1d4ed8] hover:bg-slate-50 print:hidden">Editar legenda</button>
+          )}
         </div>
       </div>
     </div>

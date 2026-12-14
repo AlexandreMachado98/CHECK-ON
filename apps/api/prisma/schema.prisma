@@ -17,6 +17,8 @@ datasource db {
 model Tenant {
   id                  String    @id @default(uuid())
   name                String
+  // Legenda da escala editada pela empresa: sigla -> descrição (ex.: {"F": "Folga", "D1": "Turno da manhã"}).
+  scheduleLegend      Json?
   // Código da empresa no login por matrícula (ex.: "GAMA"): empresa + matrícula + senha
   code                String?   @unique
   cnpj                String?   @unique

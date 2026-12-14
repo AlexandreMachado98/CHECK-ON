@@ -11,7 +11,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { ScheduleSheet, type WorkScale } from './sheet';
+import { ScheduleSheet, shiftCodes, type WorkScale } from './sheet';
+import { LegendDialog, ShiftDialog, VehicleDialog } from './grid-edits';
 import { FrontDialog } from './front';
 import { CoverDialog, ExtraShiftsPanel } from './extra-shifts';
 import { ReliefDialog } from './relief';
@@ -21,7 +22,7 @@ import { useStoredUser } from '@/lib/use-stored-user';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
 
 interface Cell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
-interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null; workScale?: string | null; isRelief?: boolean }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[]; scales: WorkScale[]; monthLimit: number }
+interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null; workScale?: string | null; isRelief?: boolean }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[]; scales: WorkScale[]; monthLimit: number; legend?: { code: string; label: string }[] }
 /** Dia de um colaborador na grade. [prefill]: vindo de "Cobrir falta" (o dia ainda não foi gravado). */
 interface CellEdit { driver: { id: string; name: string }; day: string; cell: Cell | null; prefill?: boolean }
 interface Options { vehicles: { id: string; label: string; unitId: string }[]; fronts: { id: string; name: string; unitId: string }[] }
@@ -52,6 +53,20 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
   // até ele ganhar dias na escala).
   const [addedStore, setAddedStore] = useState<Record<string, string[]>>({});
   const [adding, setAdding] = useState(false);
+  // Edição pela grade: FROTA PLACA, TURNO e legenda. A coluna FROTA PLACA pode ficar escondida (guardado no navegador).
+  type LinePeople = { id: string; name: string; scheduled: boolean }[];
+  const [plateEdit, setPlateEdit] = useState<LinePeople | null>(null);
+  const [periodEdit, setPeriodEdit] = useState<LinePeople | null>(null);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const [hidePlate, setHidePlate] = useState(() => {
+    try { return localStorage.getItem('escala.semPlaca') === '1'; } catch { return false; }
+  });
+  const toggleHidePlate = () => setHidePlate((h) => {
+    try { localStorage.setItem('escala.semPlaca', h ? '0' : '1'); } catch {}
+    return !h;
+  });
+  const linePeople = (rows: { driver: { id: string; name: string; isRelief?: boolean }; days: Record<string, unknown> }[]): LinePeople =>
+    rows.filter((r) => !r.driver.isRelief).map((r) => ({ id: r.driver.id, name: r.driver.name, scheduled: Object.keys(r.days).length > 0 }));
   const added = useMemo(() => new Set(addedStore[month] ?? readAdded(month)), [addedStore, month]);
   const saveAdded = (next: Set<string>) => {
     setAddedStore((all) => ({ ...all, [month]: [...next] }));
@@ -156,6 +171,9 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         <Button variant="outline" size="sm" onClick={() => setCovering(true)} disabled={!data}>
           <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Cobrir falta
         </Button>
+        <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={!hidePlate} onChange={toggleHidePlate} />Mostrar frota e placa
+        </label>
         <div className="relative w-full sm:ml-auto sm:w-56">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
           <Input className="pl-8" aria-label="Motorista ou matrícula" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -178,6 +196,10 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
                 data={{ ...data, rows }}
                 company={company}
                 include={added}
+                hidePlate={hidePlate}
+                onPlate={(rows) => setPlateEdit(linePeople(rows))}
+                onPeriod={(rows) => setPeriodEdit(linePeople(rows))}
+                onEditLegend={() => setLegendOpen(true)}
                 onDriver={(row) => setEditing(row.driver)}
                 onRoute={(rows, route) => setRouteEdit({ drivers: rows.filter((r) => !r.driver.isRelief).map((r) => ({ ...r.driver, scheduled: Object.keys(r.days).length > 0 })), route })}
                 onScale={(rows, current) => setScaleEdit({ drivers: rows.map((r) => r.driver), current })}
@@ -245,6 +267,15 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         </CardContent>
       </Card>
 
+      {plateEdit && data && (
+        <VehicleDialog people={plateEdit} vehicles={data.vehicles} days={data.days} month={month} onClose={() => setPlateEdit(null)} onSaved={() => { setPlateEdit(null); void load(); }} />
+      )}
+      {periodEdit && data && (
+        <ShiftDialog people={periodEdit} days={data.days} month={month} onClose={() => setPeriodEdit(null)} onSaved={() => { setPeriodEdit(null); void load(); }} />
+      )}
+      {legendOpen && data && (
+        <LegendDialog legend={data.legend ?? []} monthCodes={[...new Set(shiftCodes(data.rows, data.days).values())]} onClose={() => setLegendOpen(false)} onSaved={() => { setLegendOpen(false); void load(); }} />
+      )}
       {adding && data && (
         <AddPersonDialog
           people={data.rows.filter((r) => !Object.keys(r.days).length && !added.has(r.driver.id)).map((r) => r.driver)}

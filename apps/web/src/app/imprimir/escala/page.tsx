@@ -15,6 +15,10 @@ interface Laws { rules: Rule[]; notes: { title: string; text: string }[] }
 
 function PrintSchedule() {
   const params = useSearchParams();
+  // Mesma escolha da tela da escala: mostrar ou não a coluna FROTA PLACA.
+  const [hidePlate] = useState(() => {
+    try { return localStorage.getItem('escala.semPlaca') === '1'; } catch { return false; }
+  });
   const month = params.get('month') ?? new Date().toISOString().slice(0, 7);
   const company = useStoredUser()?.tenantName;
   const [data, setData] = useState<MonthData | null>(null);
@@ -92,7 +96,7 @@ function PrintSchedule() {
         <p className="py-8 text-center text-sm text-slate-500">Nenhuma escala neste mês.</p>
       ) : (
         <div ref={sheetRef} className="sheet-page">
-          <ScheduleSheet data={data} company={company} compact />
+          <ScheduleSheet data={data} company={company} compact hidePlate={hidePlate} />
           <p className="mt-1 text-right text-[8px] text-slate-500">Emitida em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>
         </div>
       )}
