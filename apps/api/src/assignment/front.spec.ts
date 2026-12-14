@@ -105,3 +105,35 @@ describe('turno, veículo e legenda pela grade', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });
+
+describe('escala automática por frente de trabalho', () => {
+  const other = '22222222-2222-4222-8222-222222222222';
+  function auto(last: unknown) {
+    const prisma = {
+      workFront: { findFirst: vi.fn().mockResolvedValue({ id: front, unitId: 'u2' }), findMany: vi.fn().mockResolvedValue([{ id: front }]) },
+      vehicle: { findMany: vi.fn().mockResolvedValue([{ id: 'v1' }]) },
+      employee: { findMany: vi.fn().mockResolvedValue([{ id: driver, name: 'Ana', workScale: '5X2' }, { id: other, name: 'Bia', workScale: '5X2' }]) },
+      user: { findFirst: vi.fn().mockResolvedValue({ name: 'Gestor Ana' }) },
+      assignment: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findFirst: vi.fn().mockResolvedValue(last),
+        createMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    return { service: new AssignmentService(prisma as never, { get: () => 't1' } as never), prisma };
+  }
+
+  it('usa a frente escolhida e a jornada de cada colaborador; veículo de outro contrato sai', async () => {
+    const { service, prisma } = auto({ shiftStart: '22:00', shiftEnd: '06:00', vehicleId: 'v1', workFrontId: 'old', destinationName: 'Usina', vehicle: { fleet: { unitId: 'u1' } } });
+    await service.autoSchedule({ month: '2027-03', driverIds: [driver, other], workFrontId: front, shifts: [{ driverId: driver, start: '06:00', end: '14:00' }, { driverId: other, start: '14:00', end: '22:00' }] }, 'u');
+    const [ana, bia] = prisma.assignment.createMany.mock.calls.map((c) => c[0].data);
+    expect(ana[0]).toMatchObject({ driverId: driver, shiftStart: '06:00', shiftEnd: '14:00', workFrontId: front, vehicleId: null, destinationName: null });
+    expect(bia[0]).toMatchObject({ driverId: other, shiftStart: '14:00', shiftEnd: '22:00', workFrontId: front });
+  });
+
+  it('frente inexistente é recusada', async () => {
+    const { service, prisma } = auto(null);
+    prisma.workFront.findFirst.mockResolvedValue(null);
+    await expect(service.autoSchedule({ month: '2027-03', driverIds: [driver], workFrontId: front }, 'u')).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
