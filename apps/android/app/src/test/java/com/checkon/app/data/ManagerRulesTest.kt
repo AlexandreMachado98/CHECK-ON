@@ -53,4 +53,13 @@ class ManagerRulesTest {
         assertEquals("(67) 99999-8888", ManagerRules.formatPhone("67999998888"))
         assertEquals("(67) 3333-4444", ManagerRules.formatPhone("556733334444"))
     }
+
+    @Test
+    fun `regras da senha definitiva`() {
+        assertEquals("Informe a senha provisória que você recebeu.", PasswordRules.problem("", "12345678", "12345678"))
+        assertEquals("A nova senha precisa ter pelo menos 8 caracteres.", PasswordRules.problem("prov", "123", "123"))
+        assertEquals("As duas senhas novas não são iguais.", PasswordRules.problem("prov", "12345678", "12345679"))
+        assertEquals("A nova senha precisa ser diferente da provisória.", PasswordRules.problem("12345678", "12345678", "12345678"))
+        assertNull(PasswordRules.problem("prov", "12345678", "12345678"))
+    }
 }

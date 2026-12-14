@@ -76,11 +76,11 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
   changePassword(@Body() dto: ChangePasswordDto, @Req() req: Request) {
-    const user = req.user as { id: string; impersonatedBy?: string | null };
+    const user = req.user as { id: string; impersonatedBy?: string | null; channel?: string | null };
     if (user.impersonatedBy) {
       throw new BadRequestException('Volte à plataforma para alterar a sua senha.');
     }
-    return this.authService.changePassword(user.id, dto);
+    return this.authService.changePassword(user.id, dto, user.channel === 'app-pw' ? 'app-pw' : null);
   }
 
   /** Troca o refresh token por um novo par de tokens. O token enviado deixa de valer. */

@@ -52,6 +52,13 @@ export class SessionGuardCache {
       throw new UnauthorizedException({ statusCode: 401, message: 'Seu perfil é de gestão: entre de novo no app com a senha do portal.', code: 'PASSWORD_REQUIRED' });
     }
     if (payload.channel === 'app' || payload.channel === 'app-pw') {
+      // App com senha (gestão): pode trocar a própria senha e, com a senha provisória, só isso até trocar.
+      if (payload.channel === 'app-pw') {
+        if (user.mustChangePassword && !ALLOWED_WITH_TEMPORARY_PASSWORD.includes(route)) {
+          throw new ForbiddenException({ statusCode: 403, message: 'Defina uma nova senha para continuar.', code: 'PASSWORD_CHANGE_REQUIRED' });
+        }
+        if (route === '/auth/change-password') return;
+      }
       if (!APP_ROUTE_PREFIXES.some((prefix) => route === prefix || route.startsWith(prefix))) {
         throw new ForbiddenException({ statusCode: 403, message: 'Este acesso é só para o aplicativo. No portal, entre com a sua senha.', code: 'APP_ONLY_SESSION' });
       }

@@ -60,6 +60,7 @@ import com.checkon.app.ui.ManagerScreen
 import com.checkon.app.ui.MANAGER_TAB
 import com.checkon.app.data.ManagerRules
 import com.checkon.app.ui.LoginScreen
+import com.checkon.app.ui.ChangePasswordScreen
 import com.checkon.app.ui.Palette
 import com.checkon.app.ui.QueueScreen
 import com.checkon.app.ui.ThemeButton
@@ -89,7 +90,12 @@ class MainActivity : ComponentActivity() {
             CheckOnTheme(dark = dark) {
                 SystemBars(dark)
                 val session by vm.session.collectAsState()
-                if (session == null) LoginScreen(vm) else AppNavigation(vm)
+                when {
+                    session == null -> LoginScreen(vm)
+                    // Senha provisória (supervisor, gestor, TST): define a senha definitiva antes de usar o app.
+                    session?.user?.mustChangePassword == true -> ChangePasswordScreen(vm)
+                    else -> AppNavigation(vm)
+                }
             }
         }
     }

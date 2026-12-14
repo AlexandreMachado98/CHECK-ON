@@ -55,6 +55,18 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         return session
     }
 
+    /** Troca a própria senha (provisória -> definitiva). A sessão antiga cai: guarda a nova que a API devolve. */
+    suspend fun changePassword(currentPassword: String, newPassword: String): Session {
+        val body = AppJson.encodeToString(
+            JsonObject.serializer(),
+            JsonObject(mapOf("currentPassword" to JsonPrimitive(currentPassword), "newPassword" to JsonPrimitive(newPassword))),
+        )
+        val text = authorized { it.url("$baseUrl/auth/change-password").post(body.toRequestBody(json)) }
+        val session = parse(TokenResponse.serializer(), text).toSession()
+        sessions.save(session)
+        return session
+    }
+
     /** Sai do aplicativo. Avisar o servidor é melhor esforço: sem internet, o token só expira sozinho. */
     suspend fun logout() {
         val current = sessions.current() ?: return

@@ -173,3 +173,14 @@ object ManagerRules {
         }
     }
 }
+
+/** Regras da troca da senha provisória no app (as mesmas da API). */
+object PasswordRules {
+    fun problem(current: String, next: String, confirm: String): String? = when {
+        current.isEmpty() -> "Informe a senha provisória que você recebeu."
+        next.length < 8 -> "A nova senha precisa ter pelo menos 8 caracteres."
+        next != confirm -> "As duas senhas novas não são iguais."
+        next == current -> "A nova senha precisa ser diferente da provisória."
+        else -> null
+    }
+}
