@@ -163,6 +163,25 @@ export function sourceDay(day: string, last: string, period: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) - back * DAY_MS).toISOString().slice(0, 10);
 }
 
+export class FrontMembersQuery {
+  @IsUUID('all', { message: 'Frente de trabalho inválida.' })
+  workFrontId: string;
+
+  @Matches(MONTH_PATTERN, { message: 'Mês inválido. Use AAAA-MM.' })
+  month: string;
+}
+
+export class AutoShiftDto {
+  @IsUUID('all', { message: 'Colaborador inválido.' })
+  driverId: string;
+
+  @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
+  start: string;
+
+  @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
+  end: string;
+}
+
 export class AutoScheduleDto {
   @Matches(MONTH_PATTERN, { message: 'Mês inválido. Use AAAA-MM.' })
   month: string;
@@ -192,6 +211,19 @@ export class AutoScheduleDto {
   @IsOptional()
   @IsBoolean()
   spread?: boolean;
+
+  /** Frente de trabalho de todos os dias gerados (sem ela, cada um fica na frente do último dia na escala). */
+  @IsOptional()
+  @IsUUID('all', { message: 'Frente de trabalho inválida.' })
+  workFrontId?: string;
+
+  /** Jornada de cada colaborador (sem ela: o turno do último dia na escala, ou o turno padrão). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(300)
+  @ValidateNested({ each: true })
+  @Type(() => AutoShiftDto)
+  shifts?: AutoShiftDto[];
 
   @IsOptional()
   @IsBoolean()
@@ -1028,6 +1060,9 @@ export class AssignmentService {
     const taken = new Set(existing.map((r) => `${r.driverId}|${r.day.toISOString().slice(0, 10)}`));
     const refs = await this.usableRefs(days);
     const actor = await this.actorName(userId);
+    const front = dto.workFrontId ? await this.prisma.workFront.findFirst({ where: { id: dto.workFrontId, isActive: true }, select: { id: true, unitId: true } }) : null;
+    if (dto.workFrontId && !front) throw new NotFoundException('Frente de trabalho não encontrada.');
+    const shiftOf = new Map((dto.shifts ?? []).map((s) => [s.driverId, s]));
     const position = new Map<string, number>();
     let filled = 0;
     const done: string[] = [];
@@ -1040,10 +1075,15 @@ export class AssignmentService {
       const last = await this.prisma.assignment.findFirst({
         where: { driverId: p.id, day: { lt: first } },
         orderBy: { day: 'desc' },
-        select: { shiftStart: true, shiftEnd: true, vehicleId: true, workFrontId: true, destinationName: true },
+        select: { shiftStart: true, shiftEnd: true, vehicleId: true, workFrontId: true, destinationName: true, vehicle: { select: { fleet: { select: { unitId: true } } } } },
       });
-      const start = last?.shiftStart ?? dto.shiftStart ?? '07:00';
-      const end = last?.shiftEnd ?? dto.shiftEnd ?? '16:00';
+      const own = shiftOf.get(p.id);
+      const start = own?.start ?? last?.shiftStart ?? dto.shiftStart ?? '07:00';
+      const end = own?.end ?? last?.shiftEnd ?? dto.shiftEnd ?? '16:00';
+      // Frente escolhida: vale para todos; o veículo do último dia só fica se for do mesmo contrato da frente.
+      const frontId = front ? front.id : last?.workFrontId ?? null;
+      const vehicleId = front && last?.vehicle?.fleet?.unitId !== front.unitId ? null : last?.vehicleId ?? null;
+      const sameFront = !front || last?.workFrontId === front.id;
       const target = autoWorkDays(days, scale, index, dto.spread ?? true).filter((d) => !taken.has(`${p.id}|${d}`));
       if (!target.length) continue;
       const { errors } = newIssues(await this.scheduleOf(p.id, shiftDay(days[0], -7), days[days.length - 1]), new Map(target.map((d) => [d, { day: d, start, end }])));
@@ -1053,13 +1093,28 @@ export class AssignmentService {
       }
       const risk = errors.length ? { riskAcceptedBy: actor, riskAcceptedAt: new Date(), riskNote: note } : {};
       await this.prisma.assignment.createMany({
-        data: target.map((d) => ({ tenantId, driverId: p.id, day: dayDate(d), shiftStart: start, shiftEnd: end, ...refs.take(d, last?.vehicleId ?? null, last?.workFrontId ?? null), destinationName: last?.destinationName ?? null, updatedByName: actor, ...risk })),
+        data: target.map((d) => ({ tenantId, driverId: p.id, day: dayDate(d), shiftStart: start, shiftEnd: end, ...refs.take(d, vehicleId, frontId), destinationName: sameFront ? last?.destinationName ?? null : null, updatedByName: actor, ...risk })),
         skipDuplicates: true,
       });
       filled += target.length;
       done.push(p.name);
     }
     return { month: dto.month, drivers: done.length, days: filled, blocked, rules: rulesFor(blocked.flatMap((b) => b.issues)) };
+  }
+
+  /**
+   * Quem trabalha na frente: colaboradores com dia na escala dela nos 60 dias antes do mês ou no próprio mês
+   * (a escala automática marca estes ao escolher a frente).
+   */
+  async frontMembers(workFrontId: string, month: string) {
+    const days = monthDays(month);
+    const from = dayDate(shiftDay(days[0], -60));
+    const rows = await this.prisma.assignment.findMany({
+      where: { workFrontId, day: { gte: from, lte: dayDate(days[days.length - 1]) }, driver: { isActive: true } },
+      distinct: ['driverId'],
+      select: { driverId: true },
+    });
+    return { driverIds: rows.map((r) => r.driverId) };
   }
 
   /** Escala de trabalho de um ou mais colaboradores (5X2, 12X36...); vazio volta para "reconhecida pelo mês". */
@@ -1253,6 +1308,11 @@ export class AssignmentController {
   @Get('candidates')
   candidates(@Query() query: AssignmentCandidatesQuery) {
     return this.service.candidates(query.day, query.start, query.end);
+  }
+
+  @Get('front-members')
+  frontMembers(@Query() query: FrontMembersQuery) {
+    return this.service.frontMembers(query.workFrontId, query.month);
   }
 
   @Post('auto')

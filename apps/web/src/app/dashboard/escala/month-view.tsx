@@ -300,6 +300,8 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
           month={month}
           monthLabel={monthTitle(month).toLowerCase()}
           scales={data.scales}
+          fronts={data.fronts}
+          units={data.units}
           people={data.rows.map((r) => ({ ...r.driver, scheduled: Object.keys(r.days).length > 0 }))}
           onClose={() => setAutoOpen(false)}
           onSaved={() => { setAutoOpen(false); void load(); }}
