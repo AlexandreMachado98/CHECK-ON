@@ -217,6 +217,14 @@ export class AutoScheduleDto {
   @IsUUID('all', { message: 'Frente de trabalho inválida.' })
   workFrontId?: string;
 
+  /**
+   * true (padrão no portal): refaz o mês de quem já tem dias, a partir de hoje (dias passados não mudam), para a
+   * escala ficar no padrão escolhido com as folgas certas. false: só preenche os dias vazios.
+   */
+  @IsOptional()
+  @IsBoolean()
+  replace?: boolean;
+
   /** Jornada de cada colaborador (sem ela: o turno do último dia na escala, ou o turno padrão). */
   @IsOptional()
   @IsArray()
@@ -253,19 +261,47 @@ const CYCLES: Record<string, { on: number; off: number; weekly: boolean }> = {
  * no 5X2; sexta a domingo no 4X3; domingo no 6X1).
  */
 export function autoWorkDays(days: string[], scale: string, index: number, spread: boolean): string[] {
+  return days.filter((d) => isAutoWorkDay(d, scale, index, spread));
+}
+
+/** O dia é de trabalho no padrão da escala (mesma regra de [autoWorkDays], dia a dia). */
+export function isAutoWorkDay(day: string, scale: string, index: number, spread: boolean): boolean {
   const c = CYCLES[scale] ?? CYCLES['5X2'];
   if (c.weekly) {
     // Dias da semana contados a partir da segunda (segunda = 0 ... domingo = 6). Folgas seguidas: no fim de
     // semana ou, espalhadas, começando num dia diferente para cada motorista.
     const offStart = spread ? index % 7 : 7 - c.off;
-    const offs = new Set(Array.from({ length: c.off }, (_, k) => (offStart + k) % 7));
-    return days.filter((d) => !offs.has((new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7));
+    const weekday = (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7;
+    return !Array.from({ length: c.off }, (_, k) => (offStart + k) % 7).includes(weekday);
   }
   // Contado a partir de uma data fixa: o ciclo continua de um mês para o outro (o 1x1 que trabalhou no dia 31 folga
   // no dia 1), em vez de recomeçar todo mês.
   const period = c.on + c.off;
-  const base = Math.round(Date.parse(`${days[0]}T00:00:00Z`) / DAY_MS);
-  return days.filter((_, i) => (base + i + index) % period < c.on);
+  return (Math.round(Date.parse(`${day}T00:00:00Z`) / DAY_MS) + index) % period < c.on;
+}
+
+/**
+ * Posição do ciclo que continua o que a pessoa já vinha fazendo: compara os últimos dias antes do mês ([history],
+ * dias trabalhados) com cada posição possível e fica com a que mais combina. Sem histórico, usa [preferred]
+ * (a ordem na lista, para espalhar as folgas). Assim a escala gerada emenda com o mês anterior sem estourar
+ * a sequência de dias seguidos de trabalho.
+ */
+export function continuingIndex(scale: string, spread: boolean, window: string[], history: Set<string>, preferred: number): number {
+  const c = CYCLES[scale] ?? CYCLES['5X2'];
+  if (c.weekly && !spread) return preferred;
+  if (!window.some((d) => history.has(d))) return preferred;
+  const size = c.weekly ? 7 : c.on + c.off;
+  let best = preferred % size;
+  let bestScore = -1;
+  for (let k = 0; k < size; k++) {
+    const index = (preferred + k) % size;
+    const score = window.filter((d) => isAutoWorkDay(d, scale, index, spread) === history.has(d)).length;
+    if (score > bestScore) {
+      best = index;
+      bestScore = score;
+    }
+  }
+  return best;
 }
 
 export class WorkScaleDto {
@@ -678,6 +714,10 @@ export class AssignmentService {
         if (free) busy.add(`${day}|${vehicleId}`);
         return { vehicleId: free ? vehicleId : null, workFrontId: workFrontId && activeFronts.has(workFrontId) ? workFrontId : null };
       },
+      /** Libera o veículo do dia (a escala daquele dia vai ser regravada). */
+      release(day: string, vehicleId: string) {
+        busy.delete(`${day}|${vehicleId}`);
+      },
     };
   }
 
@@ -1041,9 +1081,11 @@ export class AssignmentService {
   }
 
   /**
-   * Gera a escala do mês automaticamente para os motoristas escolhidos, pela escala de cada um (ou a padrão),
-   * espalhando as folgas. Turno, veículo e frente vêm do último dia que cada um teve na escala (ou do turno padrão).
-   * Só preenche os dias vazios; quem ficaria fora da lei fica de fora, a menos que o risco seja assumido.
+   * Gera a escala do mês automaticamente para os motoristas escolhidos, pela escala de cada um (ou a padrão).
+   * As folgas seguem o padrão da escala e continuam a sequência do mês anterior. Com [replace], refaz o mês de quem
+   * já tem dias (de hoje em diante: dias passados não mudam), apagando o que não é do padrão; sem ele, só preenche os
+   * dias vazios. Turno, veículo e frente: os escolhidos, senão os do dia que já estava na escala ou do último dia antes.
+   * Quem ficaria fora da lei fica de fora (nada muda para ele), a menos que o risco seja assumido.
    */
   async autoSchedule(dto: AutoScheduleDto, userId: string) {
     const tenantId = this.requireTenant();
@@ -1051,55 +1093,97 @@ export class AssignmentService {
     if (dto.acceptRisk && (!note || note.length < 10)) throw new BadRequestException('Para gravar fora da lei, escreva a justificativa (pelo menos 10 letras).');
     const fallback = (dto.defaultScale ?? '5X2').toUpperCase();
     if (!CYCLES[fallback]) throw new BadRequestException('Escala padrão desconhecida.');
+    const spread = dto.spread ?? true;
     const days = monthDays(dto.month);
-    const first = dayDate(days[0]);
+    const lastDay = days[days.length - 1];
+    // Refazer começa hoje (no mês atual) ou no dia 1 (mês futuro). Mês que já passou não é refeito.
+    const today = localDay(new Date(), dashboardTimeZone());
+    const from = dto.replace ? (today > days[0] ? today : days[0]) : days[0];
+    if (dto.replace && from > lastDay) throw new BadRequestException('Este mês já passou: a escala dele não é refeita.');
+    const range = days.filter((d) => d >= from);
     const [people, existing] = await Promise.all([
       this.prisma.employee.findMany({ where: { id: { in: dto.driverIds }, isActive: true, isRelief: false }, orderBy: { name: 'asc' }, select: { id: true, name: true, workScale: true } }),
-      this.prisma.assignment.findMany({ where: { driverId: { in: dto.driverIds }, day: { gte: first, lte: dayDate(days[days.length - 1]) } }, select: { driverId: true, day: true } }),
+      this.prisma.assignment.findMany({
+        where: { driverId: { in: dto.driverIds }, day: { gte: dayDate(days[0]), lte: dayDate(lastDay) } },
+        select: { driverId: true, day: true, vehicleId: true, workFrontId: true, destinationName: true, shiftStart: true, shiftEnd: true },
+      }),
     ]);
-    const taken = new Set(existing.map((r) => `${r.driverId}|${r.day.toISOString().slice(0, 10)}`));
+    const mine = new Map<string, Map<string, (typeof existing)[number]>>();
+    for (const row of existing) {
+      const map = mine.get(row.driverId) ?? new Map();
+      map.set(row.day.toISOString().slice(0, 10), row);
+      mine.set(row.driverId, map);
+    }
     const refs = await this.usableRefs(days);
     const actor = await this.actorName(userId);
     const front = dto.workFrontId ? await this.prisma.workFront.findFirst({ where: { id: dto.workFrontId, isActive: true }, select: { id: true, unitId: true } }) : null;
     if (dto.workFrontId && !front) throw new NotFoundException('Frente de trabalho não encontrada.');
+    const frontVehicles = front ? new Set((await this.prisma.vehicle.findMany({ where: { fleet: { unitId: front.unitId } }, select: { id: true } })).map((v) => v.id)) : null;
     const shiftOf = new Map((dto.shifts ?? []).map((s) => [s.driverId, s]));
+    // Últimos 14 dias antes do início: para a escala nova continuar a sequência de cada um.
+    const window = Array.from({ length: 14 }, (_, k) => shiftDay(from, -14 + k));
     const position = new Map<string, number>();
     let filled = 0;
+    let removed = 0;
     const done: string[] = [];
     const blocked: { id: string; name: string; issues: Issue[] }[] = [];
     for (const p of people) {
       const scale = p.workScale && CYCLES[p.workScale] ? p.workScale : fallback;
-      const index = position.get(scale) ?? 0;
-      position.set(scale, index + 1);
-      // Posto: o do último dia na escala antes do mês (turno, veículo, frente, destino).
+      const preferred = position.get(scale) ?? 0;
+      position.set(scale, preferred + 1);
+      const current = await this.scheduleOf(p.id, shiftDay(from, -14), lastDay);
+      const history = new Set(window.filter((d) => current.has(d)));
+      const index = continuingIndex(scale, spread, window, history, preferred);
+      // Posto: o do último dia na escala antes do início (turno, veículo, frente, destino).
       const last = await this.prisma.assignment.findFirst({
-        where: { driverId: p.id, day: { lt: first } },
+        where: { driverId: p.id, day: { lt: dayDate(from) } },
         orderBy: { day: 'desc' },
-        select: { shiftStart: true, shiftEnd: true, vehicleId: true, workFrontId: true, destinationName: true, vehicle: { select: { fleet: { select: { unitId: true } } } } },
+        select: { shiftStart: true, shiftEnd: true, vehicleId: true, workFrontId: true, destinationName: true },
       });
       const own = shiftOf.get(p.id);
-      const start = own?.start ?? last?.shiftStart ?? dto.shiftStart ?? '07:00';
-      const end = own?.end ?? last?.shiftEnd ?? dto.shiftEnd ?? '16:00';
-      // Frente escolhida: vale para todos; o veículo do último dia só fica se for do mesmo contrato da frente.
-      const frontId = front ? front.id : last?.workFrontId ?? null;
-      const vehicleId = front && last?.vehicle?.fleet?.unitId !== front.unitId ? null : last?.vehicleId ?? null;
-      const sameFront = !front || last?.workFrontId === front.id;
-      const target = autoWorkDays(days, scale, index, dto.spread ?? true).filter((d) => !taken.has(`${p.id}|${d}`));
-      if (!target.length) continue;
-      const { errors } = newIssues(await this.scheduleOf(p.id, shiftDay(days[0], -7), days[days.length - 1]), new Map(target.map((d) => [d, { day: d, start, end }])));
+      const days0 = mine.get(p.id) ?? new Map();
+      const pattern = range.filter((d) => isAutoWorkDay(d, scale, index, spread));
+      const target = dto.replace ? pattern : pattern.filter((d) => !days0.has(d));
+      const drop = dto.replace ? range.filter((d) => days0.has(d) && !pattern.includes(d)) : [];
+      const shiftFor = (d: string) => ({
+        start: own?.start ?? days0.get(d)?.shiftStart ?? last?.shiftStart ?? dto.shiftStart ?? '07:00',
+        end: own?.end ?? days0.get(d)?.shiftEnd ?? last?.shiftEnd ?? dto.shiftEnd ?? '16:00',
+      });
+      // Nada a mudar: o mês já está no padrão.
+      const unchanged = (d: string) => {
+        const was = days0.get(d);
+        const h = shiftFor(d);
+        return !!was && was.shiftStart === h.start && was.shiftEnd === h.end && (!front || was.workFrontId === front.id);
+      };
+      const write = target.filter((d) => !unchanged(d));
+      if (!write.length && !drop.length) continue;
+      const changes = new Map<string, ScheduleDay | null>([...write.map((d) => [d, { day: d, ...shiftFor(d) }] as const), ...drop.map((d) => [d, null] as const)]);
+      const { errors } = newIssues(current, changes);
       if (errors.length && !dto.acceptRisk) {
         blocked.push({ id: p.id, name: p.name, issues: errors });
         continue;
       }
       const risk = errors.length ? { riskAcceptedBy: actor, riskAcceptedAt: new Date(), riskNote: note } : {};
-      await this.prisma.assignment.createMany({
-        data: target.map((d) => ({ tenantId, driverId: p.id, day: dayDate(d), shiftStart: start, shiftEnd: end, ...refs.take(d, vehicleId, frontId), destinationName: sameFront ? last?.destinationName ?? null : null, updatedByName: actor, ...risk })),
-        skipDuplicates: true,
+      const data = write.map((d) => {
+        const was = days0.get(d);
+        if (was?.vehicleId) refs.release(d, was.vehicleId);
+        const wanted = was?.vehicleId ?? last?.vehicleId ?? null;
+        // Frente escolhida vale para todos; o veículo só fica se for do mesmo contrato da frente.
+        const vehicleId = frontVehicles && wanted && !frontVehicles.has(wanted) ? null : wanted;
+        const frontId = front ? front.id : was?.workFrontId ?? last?.workFrontId ?? null;
+        const destination = was ? was.destinationName : !front || last?.workFrontId === front.id ? last?.destinationName ?? null : null;
+        return { tenantId, driverId: p.id, day: dayDate(d), shiftStart: shiftFor(d).start, shiftEnd: shiftFor(d).end, ...refs.take(d, vehicleId, frontId), destinationName: destination, updatedByName: actor, ...risk };
       });
-      filled += target.length;
+      const rewrite = [...drop, ...write.filter((d) => days0.has(d))];
+      await this.prisma.$transaction([
+        this.prisma.assignment.deleteMany({ where: { driverId: p.id, day: { in: rewrite.map(dayDate) } } }),
+        this.prisma.assignment.createMany({ data, skipDuplicates: true }),
+      ]);
+      filled += write.length;
+      removed += drop.length;
       done.push(p.name);
     }
-    return { month: dto.month, drivers: done.length, days: filled, blocked, rules: rulesFor(blocked.flatMap((b) => b.issues)) };
+    return { month: dto.month, drivers: done.length, days: filled, removed, blocked, rules: rulesFor(blocked.flatMap((b) => b.issues)) };
   }
 
   /**
