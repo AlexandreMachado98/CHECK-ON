@@ -15,10 +15,11 @@ export class CreateUserDto {
   @MaxLength(120)
   name: string;
 
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
-  @IsNotEmpty()
+  /** Opcional: sem e-mail, a pessoa entra com o código da empresa + matrícula do colaborador vinculado. */
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() || undefined : value))
+  @IsOptional()
   @IsEmail({}, { message: 'Informe um e-mail válido.' })
-  email: string;
+  email?: string;
 
   @IsNotEmpty()
   @IsString()

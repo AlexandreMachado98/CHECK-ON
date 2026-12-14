@@ -50,11 +50,17 @@ export class UserService {
     const roleName = await this.assertAssignableRole(dto.roleId, requester);
     const units = await this.unitsForNewLogin(roleName, dto.unitIds);
 
-    // O e-mail é único em toda a plataforma, não só na empresa.
-    const existing = await this.prisma.$queryRaw<{ id: string }[]>`SELECT id FROM "User" WHERE lower(email) = lower(${dto.email}) LIMIT 1`;
-    if (existing.length > 0) throw new ConflictException('Este e-mail já está em uso.');
+    // O e-mail é opcional; quando vem, é único em toda a plataforma, não só na empresa.
+    if (dto.email) {
+      const existing = await this.prisma.$queryRaw<{ id: string }[]>`SELECT id FROM "User" WHERE lower(email) = lower(${dto.email}) LIMIT 1`;
+      if (existing.length > 0) throw new ConflictException('Este e-mail já está em uso.');
+    }
 
-    if (dto.employeeId) await this.assertEmployeeAvailable(dto.employeeId);
+    const employee = dto.employeeId ? await this.assertEmployeeAvailable(dto.employeeId) : null;
+    // Sem e-mail, o login é código da empresa + matrícula: precisa de um colaborador com matrícula.
+    if (!dto.email && !employee?.matricula) {
+      throw new BadRequestException('Informe o e-mail ou vincule um colaborador com matrícula (ele entra com o código da empresa + a matrícula).');
+    }
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
     const user = await this.prisma.user.create({
@@ -62,7 +68,7 @@ export class UserService {
       // A senha definida por outra pessoa é provisória: troca obrigatória no primeiro login.
       data: {
         name: dto.name.trim(),
-        email: dto.email,
+        email: dto.email ?? null,
         passwordHash,
         roleId: dto.roleId,
         employeeId: dto.employeeId || null,
@@ -213,13 +219,14 @@ export class UserService {
   /** O colaborador precisa ser da mesma empresa e não ter outro login vinculado. */
   private async assertEmployeeAvailable(employeeId: string, exceptUserId?: string) {
     // A extensão do Prisma restringe as buscas à empresa de quem está logado.
-    const employee = await this.prisma.employee.findFirst({ where: { id: employeeId }, select: { id: true, name: true } });
+    const employee = await this.prisma.employee.findFirst({ where: { id: employeeId }, select: { id: true, name: true, matricula: true } });
     if (!employee) throw new BadRequestException('Colaborador não encontrado.');
     const linked = await this.prisma.user.findFirst({
       where: { employeeId, ...(exceptUserId ? { NOT: { id: exceptUserId } } : {}) },
       select: { name: true },
     });
     if (linked) throw new ConflictException(`${employee.name} já está vinculado ao login de ${linked.name}.`);
+    return employee;
   }
 
   /**
