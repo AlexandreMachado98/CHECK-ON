@@ -121,6 +121,14 @@ describe('AuthService', () => {
       await authService.appLogin({ companyCode: 'EMPA', matricula: 'm-1', password: 'certa' });
       expect(mockJwt.signAsync.mock.calls.at(-1)[0]).toMatchObject({ channel: 'app-pw' });
     });
+    it('perfil de gestão com senha provisória: entra no app e o app pede a senha definitiva', async () => {
+      mockPrisma.tenant.findFirst.mockResolvedValue({ id: 't1' });
+      mockPrisma.user.findMany.mockResolvedValue([{ ...activeUser, mustChangePassword: true, role: { name: 'TST', permissions: [] }, employee: { isActive: true } }]);
+      compareMock.mockResolvedValue(true);
+      const result = await authService.appLogin({ companyCode: 'EMPA', matricula: 'm-1', password: 'provisoria' });
+      expect(mockJwt.signAsync.mock.calls.at(-1)[0]).toMatchObject({ channel: 'app-pw' });
+      expect(result.user.mustChangePassword).toBe(true);
+    });
     it('sessão antiga do app (sem senha) de um gestor não renova: entra de novo com a senha', async () => {
       mockPrisma.refreshToken.findUnique.mockResolvedValue({ ...storedToken({ user: { ...activeUser, role: { name: 'GESTOR', permissions: [] } } }), channel: 'app' });
       await expect(authService.refresh('old-token')).rejects.toThrow('senha do portal');

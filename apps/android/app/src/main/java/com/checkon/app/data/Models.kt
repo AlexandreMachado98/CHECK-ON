@@ -12,6 +12,8 @@ data class SessionUser(
     val tenantName: String = "",
     val tenantCode: String? = null,
     val role: String = "",
+    /** Senha provisória (perfis de gestão): o app pede a senha definitiva antes de abrir. */
+    val mustChangePassword: Boolean = false,
 )
 
 @Serializable

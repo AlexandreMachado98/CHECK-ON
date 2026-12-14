@@ -148,9 +148,7 @@ export class AuthService {
       await this.registerFailedLogin(user.id, user.failedLoginCount);
       throw new UnauthorizedException({ statusCode: 401, message: 'Senha incorreta.', code: 'PASSWORD_REQUIRED' });
     }
-    if (user.mustChangePassword) {
-      throw new UnauthorizedException('Sua senha é provisória. Defina uma senha nova no portal e depois entre no app.');
-    }
+    // Senha provisória: entra, mas o app pede a senha definitiva antes de qualquer outra tela (SessionGuardCache).
     if (user.failedLoginCount > 0 || user.lockedUntil) {
       await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
     }
@@ -195,7 +193,7 @@ export class AuthService {
    * O próprio usuário troca a senha (inclusive a provisória). Encerra os outros logins dele,
    * no painel e no aplicativo, e devolve tokens novos para este aparelho continuar conectado.
    */
-  async changePassword(userId: string, dto: ChangePasswordDto) {
+  async changePassword(userId: string, dto: ChangePasswordDto, channel: AppChannel = null) {
     // Sem filtro de tenant: o usuário é o do token. Inclui o caso do super admin dentro de outra empresa.
     const [user] = await this.prisma.$queryRaw<{ id: string; passwordHash: string }[]>`
       SELECT id, "passwordHash" FROM "User" WHERE id = ${userId}`;
@@ -218,7 +216,8 @@ export class AuthService {
     // O token novo precisa ser de um segundo depois da troca (o "iat" do JWT é em segundos).
     await new Promise((resolve) => setTimeout(resolve, Math.max(0, 1000 - (Date.now() % 1000))));
     const fresh = await this.prisma.user.findFirstOrThrow({ where: { id: userId }, include: { tenant: true, role: true } });
-    return this.issueTokens(fresh, randomUUID());
+    // No app, a sessão nova continua sendo do app (com senha).
+    return this.issueTokens(fresh, randomUUID(), channel === 'app-pw' ? 'app-pw' : null);
   }
 
   /**
@@ -354,7 +353,8 @@ export class AuthService {
       role: user.role.name,
       employeeId: user.employeeId ?? null,
       avatar: user.avatar ?? null,
-      mustChangePassword: channel ? false : user.mustChangePassword ?? false,
+      // Só o app sem senha (motorista) não troca senha; no app com senha a provisória também precisa ser trocada.
+      mustChangePassword: channel === 'app' ? false : user.mustChangePassword ?? false,
     };
   }
 

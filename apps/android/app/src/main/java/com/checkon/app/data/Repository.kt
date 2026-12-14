@@ -45,6 +45,8 @@ class Repository(
         if (userId() == id) this.value = value
     }
 
+    suspend fun changePassword(currentPassword: String, newPassword: String): Session = api.changePassword(currentPassword, newPassword)
+
     suspend fun login(companyCode: String, matricula: String, password: String? = null): Session {
         val session = api.appLogin(companyCode, matricula, password)
         sessions.lastCompanyCode = companyCode

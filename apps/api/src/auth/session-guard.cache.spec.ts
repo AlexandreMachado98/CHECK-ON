@@ -31,6 +31,21 @@ describe('SessionGuardCache', () => {
   });
 });
 
+describe('App com senha (gestão)', () => {
+  const app = { sub: 'u', tenantId: 't', iat: now, channel: 'app-pw', role: 'TST' };
+  it('senha provisória: só deixa trocar a senha no app', async () => {
+    const g = guard({ ...active, mustChangePassword: true });
+    await expect(g.assertValid(app, '/api/mobile/gestao/painel')).rejects.toThrow('Defina uma nova senha');
+    await expect(g.assertValid(app, '/api/auth/change-password')).resolves.toBeUndefined();
+  });
+  it('senha definitiva: rotas do app e troca de senha, mas não o portal', async () => {
+    const g = guard(active);
+    await expect(g.assertValid(app, '/api/mobile/gestao/painel')).resolves.toBeUndefined();
+    await expect(g.assertValid(app, '/api/auth/change-password')).resolves.toBeUndefined();
+    await expect(g.assertValid(app, '/api/vehicles')).rejects.toThrow('só para o aplicativo');
+  });
+});
+
 describe('senha provisória', () => {
   it('tem 10 caracteres, sem os que se confundem (0, O, 1, l, I)', () => {
     for (let i = 0; i < 200; i++) {
