@@ -277,6 +277,10 @@ export interface Checklist {
   signedName?: string | null;
   /** Km do veículo (hodômetro) informado na inspeção. */
   odometerKm?: number | null;
+  /** Aviso gravado no envio (veículo mudou de contrato, km com salto absurdo...). */
+  syncWarning?: string | null;
+  /** Correções do motorista no app (km) e avisos do envio, mais recentes primeiro. */
+  notices?: { kind: string; userName: string | null; reason: string; createdAt: string }[];
   /** Aparelho que enviou a inspeção (auditoria do login sem senha do aplicativo). */
   deviceInfo?: string | null;
 }

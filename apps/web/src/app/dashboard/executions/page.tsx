@@ -349,6 +349,15 @@ export default function ExecutionsPage() {
                     <span className="font-semibold text-slate-800 tabular-nums">{formatKm(selectedChecklist.odometerKm)}</span>
                   </div>
                 )}
+                {(selectedChecklist.syncWarning || (selectedChecklist.notices?.length ?? 0) > 0) && (
+                  // Km corrigido pelo motorista no app e avisos do envio (veículo mudou de contrato etc.).
+                  <div className="col-span-full rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    {selectedChecklist.syncWarning && <p>{selectedChecklist.syncWarning}</p>}
+                    {selectedChecklist.notices?.filter((n) => n.kind === 'KM_INSPECAO').map((n, i) => (
+                      <p key={i}>{n.userName ?? 'Motorista'} corrigiu no app em {new Date(n.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}: {n.reason}</p>
+                    ))}
+                  </div>
+                )}
                 {selectedChecklist.vehicle?.fleet && (
                   <div>
                     <span className="text-xs text-slate-500 block">Frota / contrato</span>
