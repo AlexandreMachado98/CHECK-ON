@@ -53,6 +53,8 @@ interface TrainingFormData {
   name: string;
   completedAt: string;
   expiresAt: string;
+  /** Validade indeterminada (a lei não exige renovação). */
+  noExpiry: boolean;
 }
 
 interface EmployeeFormData {
@@ -142,7 +144,7 @@ function EmployeeForm({
       setForm((current) => ({ ...current, [field]: event.target.value }));
   }
 
-  function setTraining(index: number, field: keyof TrainingFormData, value: string) {
+  function setTraining<K extends keyof TrainingFormData>(index: number, field: K, value: TrainingFormData[K]) {
     setForm((current) => ({
       ...current,
       trainings: current.trainings.map((training, itemIndex) =>
@@ -308,7 +310,7 @@ function EmployeeForm({
             size="sm"
             onClick={() => setForm((current) => ({
               ...current,
-              trainings: [...current.trainings, { name: '', completedAt: today(), expiresAt: '' }],
+              trainings: [...current.trainings, { name: '', completedAt: today(), expiresAt: '', noExpiry: false }],
             }))}
           >
             <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> Adicionar treinamento
@@ -332,7 +334,11 @@ function EmployeeForm({
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor={`training-expiry-${index}`} className="text-xs">Válido até</Label>
-                  <Input id={`training-expiry-${index}`} type="date" value={training.expiresAt} onChange={(event) => setTraining(index, 'expiresAt', event.target.value)} />
+                  <Input id={`training-expiry-${index}`} type="date" value={training.noExpiry ? '' : training.expiresAt} disabled={training.noExpiry} onChange={(event) => setTraining(index, 'expiresAt', event.target.value)} />
+                  <label className="flex items-center gap-2 text-xs text-slate-600">
+                    <input type="checkbox" checked={training.noExpiry} onChange={(event) => setTraining(index, 'noExpiry', event.target.checked)} className="h-3.5 w-3.5 accent-brand-600" />
+                    Validade indeterminada
+                  </label>
                 </div>
                 <Button type="button" variant="ghost" size="icon" aria-label={`Remover treinamento ${training.name || index + 1}`} onClick={() => setForm((current) => ({ ...current, trainings: current.trainings.filter((_, itemIndex) => itemIndex !== index) }))}>
                   <Trash2 className="h-4 w-4 text-rose-600" aria-hidden="true" />
@@ -353,7 +359,8 @@ function EmployeeForm({
   );
 }
 
-function integrationStatus(expiry?: string | null) {
+function integrationStatus(expiry?: string | null, noExpiry = false) {
+  if (noExpiry) return { label: 'Sem vencimento', className: 'bg-emerald-100 text-emerald-700' };
   if (!expiry) return { label: 'Validade não informada', className: 'bg-slate-100 text-slate-600' };
   const expiryDate = expiry.slice(0, 10);
   const now = today();
@@ -503,12 +510,12 @@ function BadgeDialog({
           ) : (
             <div className="space-y-2">
               {employee.trainings.map((training) => {
-                const status = integrationStatus(training.expiresAt);
+                const status = integrationStatus(training.expiresAt, training.noExpiry);
                 return (
                   <div key={training.id || `${training.name}-${training.completedAt}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2.5">
                     <div className="min-w-0">
                       <p className="break-words text-xs font-semibold text-slate-800">{training.name}</p>
-                      <p className="mt-0.5 text-[11px] text-slate-500">Realizado em {displayDate(training.completedAt)} · Válido até {displayDate(training.expiresAt)}</p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">Realizado em {displayDate(training.completedAt)} · {training.noExpiry ? 'Validade indeterminada' : `Válido até ${displayDate(training.expiresAt)}`}</p>
                     </div>
                     <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${status.className}`}>{status.label}</span>
                   </div>
@@ -578,7 +585,8 @@ function buildPayload(data: EmployeeFormData, withUnits: boolean) {
       .map((training) => ({
         name: training.name.trim(),
         completedAt: training.completedAt,
-        expiresAt: training.expiresAt || null,
+        noExpiry: training.noExpiry,
+        expiresAt: training.noExpiry ? null : training.expiresAt || null,
       })),
   };
 }
@@ -753,6 +761,7 @@ export default function EmployeesPage() {
       name: training.name,
       completedAt: dateInput(training.completedAt),
       expiresAt: dateInput(training.expiresAt),
+      noExpiry: training.noExpiry ?? false,
     })),
     avatar: employee.avatar ?? null,
   });
@@ -868,7 +877,7 @@ export default function EmployeesPage() {
               </div>
               <h2 className="text-base font-semibold text-slate-900">{employees.length ? 'Nenhum resultado para esta busca' : 'Comece cadastrando sua equipe'}</h2>
               <p className="mt-1 max-w-md text-sm leading-6 text-slate-500">
-                {employees.length ? 'Ajuste os filtros para localizar um colaborador.' : 'Adicione foto, função, setor, responsável, treinamentos e validade das integrações.'}
+                {employees.length ? 'Ajuste os filtros para localizar um colaborador.' : 'Adicione função, setor, responsável, treinamentos e validade das integrações.'}
               </p>
               {!employees.length && <Button className="mt-4" onClick={() => setCreateOpen(true)}><Plus className="mr-2 h-4 w-4" /> Cadastrar colaborador</Button>}
             </div>

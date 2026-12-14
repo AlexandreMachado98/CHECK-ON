@@ -12,6 +12,7 @@ interface PublicTraining {
   name: string;
   completedAt: string;
   expiresAt?: string | null;
+  noExpiry?: boolean;
 }
 
 interface PublicBadge {
@@ -38,7 +39,8 @@ function formatDate(value?: string | null): string | null {
   return new Intl.DateTimeFormat('pt-BR').format(new Date(year, month - 1, day));
 }
 
-function validity(expiresAt?: string | null) {
+function validity(expiresAt?: string | null, noExpiry = false) {
+  if (noExpiry) return { label: 'Sem vencimento', theme: 'valid' as const };
   if (!expiresAt) return { label: 'Validade não informada', theme: 'neutral' as const };
   const expiry = expiresAt.slice(0, 10);
   const now = new Date().toISOString().slice(0, 10);
@@ -48,8 +50,8 @@ function validity(expiresAt?: string | null) {
   return { label: 'Em dia', theme: 'valid' as const };
 }
 
-function ValidityPill({ expiresAt }: { expiresAt?: string | null }) {
-  const status = validity(expiresAt);
+function ValidityPill({ expiresAt, noExpiry }: { expiresAt?: string | null; noExpiry?: boolean }) {
+  const status = validity(expiresAt, noExpiry);
   const colors = {
     valid: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
     soon: 'bg-amber-50 text-amber-800 ring-amber-200',
@@ -212,9 +214,9 @@ export default function BadgeVerification({ token }: { token: string }) {
                       <div className="min-w-0">
                         <p className="break-words text-sm font-semibold text-slate-800">{training.name}</p>
                         <p className="mt-1 text-xs text-slate-500">Realizado em {formatDate(training.completedAt) ?? 'data não informada'}</p>
-                        <p className="mt-0.5 text-xs text-slate-500">{formatDate(training.expiresAt) ? `Válido até ${formatDate(training.expiresAt)}` : 'Sem validade'}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">{training.noExpiry ? 'Validade indeterminada' : formatDate(training.expiresAt) ? `Válido até ${formatDate(training.expiresAt)}` : 'Validade não informada'}</p>
                       </div>
-                      <ValidityPill expiresAt={training.expiresAt} />
+                      <ValidityPill expiresAt={training.expiresAt} noExpiry={training.noExpiry} />
                     </div>
                   ))}
                 </div>
