@@ -108,6 +108,15 @@ class Repository(
         return team
     }
 
+    // Tratativas da gestão (precisam de internet).
+    suspend fun managerNcs(status: String) = api.managerNcs(status)
+    suspend fun managerNc(id: String) = api.managerNc(id)
+    suspend fun managerNcPhoto(path: String) = api.managerNcPhoto(java.io.File(path))
+    suspend fun managerNcAction(id: String, payload: NcActionPayload) = api.managerNcAction(id, payload)
+    suspend fun vehicleStatus(id: String, status: String) = api.vehicleStatus(id, status)
+    suspend fun pendingExtraShifts() = api.pendingExtraShifts()
+    suspend fun decideExtraShift(id: String, confirm: Boolean, decision: ExtraShiftDecision) = api.decideExtraShift(id, confirm, decision)
+
     /** Ficha de um motorista (precisa de internet). */
     suspend fun teamDriver(id: String): TeamDriverDetail = api.teamDriver(id)
 

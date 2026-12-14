@@ -111,6 +111,42 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
     /** Indicadores da aba Gestão (supervisor, gestor, administrador e TST). */
     suspend fun managerPanel(): ManagerPanel = parse(ManagerPanel.serializer(), authorized { it.url("$baseUrl/mobile/gestao/painel").get() })
 
+    /** NCs para tratar (ACTIVE ou RESOLVED). */
+    suspend fun managerNcs(status: String): ManagerNcList =
+        parse(ManagerNcList.serializer(), authorized { it.url("$baseUrl/mobile/gestao/ncs?status=$status").get() })
+
+    suspend fun managerNc(id: String): ManagerNcDetail =
+        parse(ManagerNcDetail.serializer(), authorized { it.url("$baseUrl/mobile/gestao/ncs/$id").get() })
+
+    /** Foto da tratativa (JPEG reduzido no celular). Devolve o endereço para o registro. */
+    suspend fun managerNcPhoto(file: File): String {
+        val text = authorized {
+            val body: RequestBody = MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("file", "foto.jpg", file.asRequestBody("image/jpeg".toMediaType()))
+                .build()
+            it.url("$baseUrl/mobile/gestao/ncs/photos").post(body)
+        }
+        return parse(PhotoResponse.serializer(), text).photoUrl
+    }
+
+    suspend fun managerNcAction(id: String, payload: NcActionPayload): ManagerNcDetail {
+        val body = AppJson.encodeToString(NcActionPayload.serializer(), payload)
+        return parse(ManagerNcDetail.serializer(), authorized { it.url("$baseUrl/mobile/gestao/ncs/$id/actions").post(body.toRequestBody(json)) })
+    }
+
+    suspend fun vehicleStatus(id: String, status: String): VehicleStatusResult {
+        val body = AppJson.encodeToString(VehicleStatusPayload.serializer(), VehicleStatusPayload(status))
+        return parse(VehicleStatusResult.serializer(), authorized { it.url("$baseUrl/mobile/gestao/vehicles/$id/status").post(body.toRequestBody(json)) })
+    }
+
+    suspend fun pendingExtraShifts(): List<PendingExtraShift> =
+        parse(kotlinx.serialization.builtins.ListSerializer(PendingExtraShift.serializer()), authorized { it.url("$baseUrl/mobile/gestao/extra-shifts").get() })
+
+    suspend fun decideExtraShift(id: String, confirm: Boolean, decision: ExtraShiftDecision) {
+        val body = AppJson.encodeToString(ExtraShiftDecision.serializer(), decision)
+        authorized { it.url("$baseUrl/mobile/gestao/extra-shifts/$id/${if (confirm) "confirm" else "reject"}").post(body.toRequestBody(json)) }
+    }
+
     /** Ficha de um motorista da equipe. */
     suspend fun teamDriver(id: String): TeamDriverDetail = parse(TeamDriverDetail.serializer(), authorized { it.url("$baseUrl/mobile/team/driver/$id").get() })
 

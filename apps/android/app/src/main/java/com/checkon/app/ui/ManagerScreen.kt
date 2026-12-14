@@ -36,7 +36,7 @@ private var lastPanel: ManagerPanel? = null
 /** Aba Gestão: supervisor, gestor, administrador e TST acompanham a operação do dia, como no Painel do dia do portal. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit) {
+fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var panel by remember { mutableStateOf(lastPanel) }
     var loading by remember { mutableStateOf(true) }
@@ -99,13 +99,26 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit) {
                 }
             }
 
+            // Tratativas pelo app: NCs (com liberar/bloquear o veículo) e avisos de trabalho fora da escala.
+            item {
+                AppCard(accent = if ((p.ncs.bySeverity["CRITICAL"] ?: 0) > 0) Palette.Danger else null, onClick = onNcs) {
+                    Text("Tratar não conformidades (${p.ncs.total})", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Muted("Ver o relato e as fotos, registrar o que foi feito e liberar ou bloquear o veículo.")
+                }
+            }
+            if (p.alerts.pendingExtraShifts > 0) {
+                item {
+                    AppCard(accent = Palette.Warning, onClick = onExtras) {
+                        Text("Trabalho fora da escala (${p.alerts.pendingExtraShifts})", fontWeight = FontWeight.Bold, color = Palette.Text)
+                        Muted("Confirmar ou recusar os avisos dos motoristas.")
+                    }
+                }
+            }
+
             // Alertas que pedem ação (no portal: Painel do dia e o sino).
             val alerts = p.alerts
-            if (alerts.pendingExtraShifts > 0 || alerts.forgottenRoutes.isNotEmpty() || alerts.submissionIssues.isNotEmpty()) {
+            if (alerts.forgottenRoutes.isNotEmpty() || alerts.submissionIssues.isNotEmpty()) {
                 item { SectionTitle("Alertas") }
-                if (alerts.pendingExtraShifts > 0) {
-                    item { Banner("Trabalho fora da escala", "${alerts.pendingExtraShifts} aviso${if (alerts.pendingExtraShifts == 1) "" else "s"} de motorista esperando confirmação.", Tone.Warning) }
-                }
                 items(alerts.forgottenRoutes, key = { "r" + it.id }) { r ->
                     AppCard(accent = Palette.Warning) {
                         Text("Rota aberta há muito tempo", fontWeight = FontWeight.Bold, color = Palette.Text)

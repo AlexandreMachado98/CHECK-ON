@@ -60,7 +60,7 @@ private const val NO_SPACE_FIELD = "O celular está sem espaço para guardar. Li
  * ao Android fechar o app enquanto a câmera está aberta.
  */
 @Composable
-private fun rememberPhotoTaker(vm: AppViewModel, onAdded: (String) -> Unit, onFailed: (String) -> Unit): () -> Unit {
+internal fun rememberPhotoTaker(vm: AppViewModel, onAdded: (String) -> Unit, onFailed: (String) -> Unit): () -> Unit {
     val scope = rememberCoroutineScope()
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
