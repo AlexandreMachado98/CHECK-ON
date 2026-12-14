@@ -114,7 +114,7 @@ export default function ExecutionsPage() {
   function getStatusBadge(status: string) {
     switch (status) {
       case 'IN_PROGRESS':
-        return <Badge className="bg-amber-50 text-amber-700 hover:bg-amber-100 border-amber-200">Em Andamento</Badge>;
+        return <Badge className="bg-amber-50 text-amber-700 hover:bg-amber-100 border-amber-200">Em andamento</Badge>;
       case 'COMPLETED':
       case 'SYNCED':
         return <Badge className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200">Finalizado</Badge>;
@@ -153,7 +153,7 @@ export default function ExecutionsPage() {
 
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <CardTitle className="text-base font-semibold text-slate-700">Histórico de Execuções</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-700">Histórico de execuções</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-60">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
@@ -172,7 +172,7 @@ export default function ExecutionsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">Todos os status</SelectItem>
-                <SelectItem value="IN_PROGRESS">Em Andamento</SelectItem>
+                <SelectItem value="IN_PROGRESS">Em andamento</SelectItem>
                 <SelectItem value="COMPLETED">Finalizado</SelectItem>
               </SelectContent>
             </Select>
@@ -282,7 +282,7 @@ export default function ExecutionsPage() {
                         className="text-primary hover:text-primary hover:bg-primary/10"
                         onClick={(event) => { event.stopPropagation(); openDetails(c); }}
                       >
-                        <span className="hidden xl:inline">Ver Detalhes</span>
+                        <span className="hidden xl:inline">Ver detalhes</span>
                         <span className="sr-only xl:hidden">Ver detalhes</span>
                         <ArrowRight className="h-4 w-4 ml-1" />
                       </Button>
@@ -302,9 +302,9 @@ export default function ExecutionsPage() {
       <Dialog open={!!selectedChecklist} onOpenChange={(open) => !open && setSelectedChecklist(null)}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto custom-scrollbar">
           <DialogHeader>
-            <DialogTitle>Detalhes da Inspeção</DialogTitle>
+            <DialogTitle>Detalhes da inspeção</DialogTitle>
             <DialogDescription>
-              {selectedChecklist?.template?.name || 'Inspeção Operacional'} realizada em {selectedChecklist?.startedAt ? format(new Date(selectedChecklist.startedAt), "dd/MM/yyyy 'às' HH:mm") : '—'}
+              {selectedChecklist?.template?.name || 'Inspeção operacional'} realizada em {selectedChecklist?.startedAt ? format(new Date(selectedChecklist.startedAt), "dd/MM/yyyy 'às' HH:mm") : '—'}
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">
@@ -408,7 +408,7 @@ export default function ExecutionsPage() {
               </div>
 
               <div>
-                <h4 className="text-sm font-semibold text-slate-800 mb-2">Itens Inspecionados</h4>
+                <h4 className="text-sm font-semibold text-slate-800 mb-2">Itens inspecionados</h4>
                 {detailLoading ? (
                   <p className="text-sm text-slate-500 py-4 text-center">Carregando itens da inspeção...</p>
                 ) : detailError ? (

@@ -191,7 +191,7 @@ export default function FleetsPage() {
             onClick={() => setIsDialogOpen(true)}
           >
             <FolderOpen className="mr-2 h-4 w-4 text-slate-500" />
-            Nova Frota
+            Nova frota
           </Button>
 
           <Button 
@@ -206,21 +206,21 @@ export default function FleetsPage() {
             }}
           >
             <Truck className="mr-2 h-4 w-4" />
-            Cadastrar Veículo
+            Cadastrar veículo
           </Button>
         </div>}
 
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Nova Frota</DialogTitle>
+              <DialogTitle>Nova frota</DialogTitle>
               <DialogDescription>
                 Crie um novo grupo para organizar seus veículos (ex: Base Norte, Vans de Entrega, Carretas).
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleCreate} className="space-y-4 pt-2">
               <div className="space-y-2">
-                <Label htmlFor="name">Nome da Frota *</Label>
+                <Label htmlFor="name">Nome da frota *</Label>
                 <Input
                   id="name"
                   value={name}
@@ -247,7 +247,7 @@ export default function FleetsPage() {
                   Cancelar
                 </Button>
                 <Button type="submit" disabled={submitting || !name || (chooseUnit && !unitId)}>
-                  {submitting ? 'Salvando...' : 'Salvar Frota'}
+                  {submitting ? 'Salvando...' : 'Salvar frota'}
                 </Button>
               </DialogFooter>
             </form>
@@ -257,7 +257,7 @@ export default function FleetsPage() {
 
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-          <CardTitle className="text-base font-semibold text-slate-700">Relação de Frotas</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-700">Relação de frotas</CardTitle>
           <div className="relative w-64 hidden sm:block">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
             <Input 
@@ -285,7 +285,7 @@ export default function FleetsPage() {
                 Organize seus veículos criando grupos. Cadastre sua primeira frota para continuar.
               </p>
               <Button variant="outline" onClick={() => setIsDialogOpen(true)}>
-                <Plus className="mr-2 h-4 w-4" /> Cadastrar Frota
+                <Plus className="mr-2 h-4 w-4" /> Cadastrar frota
               </Button>
             </div>
           ) : filteredFleets.length === 0 ? (
@@ -296,7 +296,7 @@ export default function FleetsPage() {
             <Table>
               <TableHeader className="bg-slate-50/50">
                 <TableRow>
-                  <TableHead className="w-[28%]">Nome do Grupo</TableHead>
+                  <TableHead className="w-[28%]">Nome do grupo</TableHead>
                   <TableHead className="w-[20%]">Veículos<span className="hidden sm:inline"> Vinculados</span></TableHead>
                   {chooseUnit && <TableHead className="hidden md:table-cell">Contrato</TableHead>}
                   <TableHead className="hidden xl:table-cell">Descrição</TableHead>
@@ -334,7 +334,7 @@ export default function FleetsPage() {
                             title={`Cadastrar veículo diretamente em ${fleet.name}`}
                           >
                             <Plus className="h-3 w-3 xl:mr-1" />
-                            <span className="hidden xl:inline">Novo Veículo</span>
+                            <span className="hidden xl:inline">Novo veículo</span>
                             <span className="sr-only xl:hidden">Novo veículo</span>
                           </Button>}
                         </div>
@@ -357,7 +357,7 @@ export default function FleetsPage() {
                           }`}
                         >
                           <span className={`mr-1.5 h-1.5 w-1.5 rounded-full inline-block ${fleet.isActive ? 'bg-emerald-500' : 'bg-slate-400'}`}></span>
-                          {fleet.isActive ? 'Em Operação' : 'Inativo'}
+                          {fleet.isActive ? 'Em operação' : 'Inativo'}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">
@@ -391,13 +391,13 @@ export default function FleetsPage() {
         </CardContent>
       </Card>
 
-      {/* Dialog: Cadastrar Veículo Dentro da Frota */}
+      {/* Dialog: Cadastrar veículo Dentro da Frota */}
       <Dialog open={!!addVehicleFleet} onOpenChange={(open) => !open && setAddVehicleFleet(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Truck className="h-5 w-5 text-primary" />
-              Cadastrar Veículo na Frota
+              Cadastrar veículo na Frota
             </DialogTitle>
             <DialogDescription>
               Adicionando novo veículo ao grupo <strong>{addVehicleFleet?.name}</strong>.
@@ -405,7 +405,7 @@ export default function FleetsPage() {
           </DialogHeader>
           <form onSubmit={handleAddVehicleToFleet} className="space-y-4 pt-2">
             <div className="space-y-2">
-              <Label htmlFor="v-fleet">Frota de Destino *</Label>
+              <Label htmlFor="v-fleet">Frota de destino *</Label>
               <select
                 id="v-fleet"
                 className="w-full h-10 px-3 rounded-md border border-slate-200 bg-slate-50 text-slate-800 text-sm focus:bg-white"
@@ -423,7 +423,7 @@ export default function FleetsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label htmlFor="v-plate">Placa do Veículo *</Label>
+                <Label htmlFor="v-plate">Placa do veículo *</Label>
                 <Input
                   id="v-plate"
                   value={vehicleForm.plate}
@@ -461,7 +461,7 @@ export default function FleetsPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="v-year">Ano de Fabricação</Label>
+              <Label htmlFor="v-year">Ano de fabricação</Label>
               <Input
                 id="v-year"
                 type="number"
@@ -475,20 +475,20 @@ export default function FleetsPage() {
                 Cancelar
               </Button>
               <Button type="submit" disabled={vehicleSubmitting || !vehicleForm.plate.trim()}>
-                {vehicleSubmitting ? 'Cadastrando...' : 'Cadastrar Veículo na Frota'}
+                {vehicleSubmitting ? 'Cadastrando...' : 'Cadastrar veículo na Frota'}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* Dialog: Ver Veículos da Frota */}
+      {/* Dialog: Ver Veículos da frota */}
       <Dialog open={!!viewVehiclesFleet} onOpenChange={(open) => !open && setViewVehiclesFleet(null)}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Truck className="h-5 w-5 text-primary" />
-              Veículos da Frota: {viewVehiclesFleet?.name}
+              Veículos da frota: {viewVehiclesFleet?.name}
             </DialogTitle>
             <DialogDescription>
               Lista de veículos atualmente vinculados a este grupo operacional.
@@ -508,7 +508,7 @@ export default function FleetsPage() {
                   }}
                 >
                   <Plus className="h-4 w-4 mr-1" />
-                  Cadastrar Primeiro Veículo
+                  Cadastrar primeiro veículo
                 </Button>
               </div>
             ) : (
@@ -549,7 +549,7 @@ export default function FleetsPage() {
               }}
             >
               <Plus className="h-4 w-4 mr-1" />
-              Adicionar Mais Veículos
+              Adicionar mais veículos
             </Button>
             <Button type="button" variant="outline" onClick={() => setViewVehiclesFleet(null)}>
               Fechar
@@ -562,14 +562,14 @@ export default function FleetsPage() {
       <Dialog open={!!editTarget} onOpenChange={(open) => !open && setEditTarget(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Editar Grupo de Frota</DialogTitle>
+            <DialogTitle>Editar grupo de frota</DialogTitle>
             <DialogDescription>
               Atualize o nome, o contrato e as observações desta frota.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleEdit} className="space-y-4 pt-2">
             <div className="space-y-2">
-              <Label htmlFor="edit-name">Nome da Frota *</Label>
+              <Label htmlFor="edit-name">Nome da frota *</Label>
               <Input
                 id="edit-name"
                 value={editName}
@@ -596,7 +596,7 @@ export default function FleetsPage() {
                 Cancelar
               </Button>
               <Button type="submit" disabled={editSubmitting || !editName.trim()}>
-                {editSubmitting ? 'Salvando...' : 'Salvar Alterações'}
+                {editSubmitting ? 'Salvando...' : 'Salvar alterações'}
               </Button>
             </DialogFooter>
           </form>

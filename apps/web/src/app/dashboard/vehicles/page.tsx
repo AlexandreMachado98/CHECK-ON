@@ -197,7 +197,7 @@ function VehiclesContent() {
             </Button>
           )}
           {manager && <Link href="/dashboard/fleets">
-            <Button variant="outline"><Truck className="h-4 w-4 mr-2" />Cadastrar em Frotas</Button>
+            <Button variant="outline"><Truck className="h-4 w-4 mr-2" />Cadastrar em frotas</Button>
           </Link>}
         </div>
       </div>

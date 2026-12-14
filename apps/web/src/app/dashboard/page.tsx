@@ -90,7 +90,7 @@ export default function DashboardPage() {
           ) : (
             <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 py-1.5 px-3">
               <span className="h-2 w-2 rounded-full bg-emerald-500 mr-2 animate-pulse" />
-              Operação em Tempo Real
+              Operação em tempo real
             </Badge>
           )}
         </div>
@@ -215,7 +215,7 @@ export default function DashboardPage() {
 
           <Card className="border-slate-200 shadow-sm">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-semibold text-slate-600">Acessos Administrativos</CardTitle>
+              <CardTitle className="text-sm font-semibold text-slate-600">Acessos administrativos</CardTitle>
               <ShieldCheck className="h-4 w-4 text-slate-500" />
             </CardHeader>
             <CardContent>
@@ -302,7 +302,7 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between border-b pb-3">
           <h2 className="text-lg font-bold tracking-tight text-slate-900 flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-amber-500" />
-            Ocorrências & Não Conformidades
+            Ocorrências & não conformidades
           </h2>
           {openNcs.length > 0 && (
             <Link href="/dashboard/ncs">

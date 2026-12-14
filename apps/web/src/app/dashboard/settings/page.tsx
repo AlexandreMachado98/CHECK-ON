@@ -35,9 +35,9 @@ type CompanyForm = { name: string; code: string; cnpj: string; address: string; 
 
 const PLAN_LABELS: Record<string, string> = { STARTER: 'Starter', PRO: 'Pro', ENTERPRISE: 'Enterprise' };
 const TABS = [
-  { id: 'company', label: 'Dados da Empresa', icon: Building2 },
+  { id: 'company', label: 'Dados da empresa', icon: Building2 },
   { id: 'preferences', label: 'Preferências', icon: Settings2 },
-  { id: 'plan', label: 'Plano e Uso', icon: CreditCard },
+  { id: 'plan', label: 'Plano e uso', icon: CreditCard },
   { id: 'security', label: 'Segurança', icon: Shield },
 ] as const;
 
@@ -203,7 +203,7 @@ export default function SettingsPage() {
               <Card className="border-slate-200 shadow-sm">
                 <form onSubmit={handleSaveCompany}>
                   <CardHeader className="border-b border-slate-100 pb-4">
-                    <CardTitle className="text-lg text-slate-800">Dados da Empresa</CardTitle>
+                    <CardTitle className="text-lg text-slate-800">Dados da empresa</CardTitle>
                     <CardDescription>Nome e contatos da empresa no CHECK-ON.</CardDescription>
                   </CardHeader>
                   <CardContent className="pt-6 space-y-4">
@@ -256,7 +256,7 @@ export default function SettingsPage() {
             {activeTab === 'preferences' && (
               <Card className="border-slate-200 shadow-sm">
                 <CardHeader className="border-b border-slate-100 pb-4">
-                  <CardTitle className="text-lg text-slate-800">Regras de Operação</CardTitle>
+                  <CardTitle className="text-lg text-slate-800">Regras de operação</CardTitle>
                   <CardDescription>Como o sistema reage às não conformidades apontadas nas inspeções.</CardDescription>
                 </CardHeader>
                 <CardContent className="pt-6">
@@ -292,7 +292,7 @@ export default function SettingsPage() {
             {activeTab === 'plan' && (
               <Card className="border-slate-200 shadow-sm">
                 <CardHeader className="border-b border-slate-100 pb-4">
-                  <CardTitle className="text-lg text-slate-800">Plano e Uso</CardTitle>
+                  <CardTitle className="text-lg text-slate-800">Plano e uso</CardTitle>
                   <CardDescription>Cliente desde {format(new Date(company.createdAt), 'dd/MM/yyyy')}.</CardDescription>
                 </CardHeader>
                 <CardContent className="pt-6 space-y-6">

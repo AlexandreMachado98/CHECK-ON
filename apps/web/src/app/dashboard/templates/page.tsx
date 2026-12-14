@@ -62,7 +62,7 @@ export default function TemplatesPage() {
       setDescription('');
       setAllUnits(true);
       setUnitIds([]);
-      // O botão diz "Iniciar Construção": leva direto ao construtor, como o Copiar já faz.
+      // O botão diz "Iniciar construção": leva direto ao construtor, como o Copiar já faz.
       if (res.data?.id) router.push(`/dashboard/templates/${res.data.id}`);
       else fetchTemplates();
     } catch (error) {
@@ -115,7 +115,7 @@ export default function TemplatesPage() {
             </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Novo Modelo de Checklist</DialogTitle>
+              <DialogTitle>Novo modelo de checklist</DialogTitle>
               <DialogDescription>
                 Defina o objetivo principal desta inspeção antes de adicionar as perguntas.
               </DialogDescription>
@@ -154,7 +154,7 @@ export default function TemplatesPage() {
               <DialogFooter className="mt-6">
                 <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Cancelar</Button>
                 <Button type="submit" disabled={saving || !name || (chooseUnit && !(admin && allUnits) && unitIds.length === 0)}>
-                  {saving ? 'Criando...' : 'Iniciar Construção'}
+                  {saving ? 'Criando...' : 'Iniciar construção'}
                 </Button>
               </DialogFooter>
             </form>
@@ -164,7 +164,7 @@ export default function TemplatesPage() {
 
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <CardTitle className="text-base font-semibold text-slate-700">Modelos Cadastrados</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-700">Modelos cadastrados</CardTitle>
           <div className="flex w-full gap-2 sm:w-auto">
             <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
@@ -205,7 +205,7 @@ export default function TemplatesPage() {
             <Table>
               <TableHeader className="bg-slate-50/50">
                 <TableRow>
-                  <TableHead className="w-[35%]">Título do Modelo</TableHead>
+                  <TableHead className="w-[35%]">Título do modelo</TableHead>
                   <TableHead className="w-[30%] hidden sm:table-cell">Descrição</TableHead>
                   <TableHead className="w-[15%] hidden sm:table-cell">Situação</TableHead>
                   <TableHead className="text-right w-[20%]"><span className="hidden sm:inline">Configuração</span><span className="sr-only sm:hidden">Ações</span></TableHead>
