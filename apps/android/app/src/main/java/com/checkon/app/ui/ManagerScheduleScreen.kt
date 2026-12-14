@@ -1,0 +1,258 @@
+package com.checkon.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.checkon.app.data.ApiException
+import com.checkon.app.data.ScheduleCell
+import com.checkon.app.data.ScheduleRules
+import com.checkon.app.data.ScheduleSave
+import com.checkon.app.data.ScheduleWeek
+import com.checkon.app.data.TeamPerson
+import com.checkon.app.data.TeamRules
+import kotlinx.coroutines.launch
+
+/** Escala da equipe pelo app: semana a semana, toque num dia para mudar turno, veículo, frente ou dar folga. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ManagerScheduleScreen(vm: AppViewModel) {
+    val scope = rememberCoroutineScope()
+    var start by rememberSaveable { mutableStateOf<String?>(null) }
+    var week by remember { mutableStateOf<ScheduleWeek?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var done by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<Pair<TeamPerson, ScheduleCell>?>(null) }
+    var search by remember { mutableStateOf("") }
+
+    suspend fun refresh() {
+        loading = true
+        try {
+            week = vm.repository.scheduleWeek(start)
+            if (start == null) start = week?.days?.firstOrNull()?.day
+            error = null
+        } catch (e: ApiException) {
+            error = if (e.offline) "Sem internet. Puxe a tela para tentar de novo." else e.message
+        } finally {
+            loading = false
+        }
+    }
+    LaunchedEffect(start) { refresh() }
+
+    PullToRefreshBox(isRefreshing = loading, onRefresh = { scope.launch { refresh() } }, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            error?.let { item { Banner("Escala", it, Tone.Warning, onDismiss = { error = null }) } }
+            done?.let { item { Banner("Pronto", it, Tone.Success, onDismiss = { done = null }) } }
+            val w = week ?: return@LazyColumn
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { start = start?.let { ScheduleRules.shiftWeek(it, -1) } }) { Text("‹ Anterior") }
+                    Text(
+                        w.days.firstOrNull()?.let { "${TeamRules.dayBr(it.day)} a ${TeamRules.dayBr(w.days.last().day)}" } ?: "",
+                        fontWeight = FontWeight.Bold,
+                        color = Palette.Text,
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    TextButton(onClick = { start = start?.let { ScheduleRules.shiftWeek(it, 1) } }) { Text("Próxima ›") }
+                }
+            }
+            item { Muted("Toque num dia para mudar. D 07–16 · N 22–06 · D12 07–19 · N12 19–07 · T outro horário · F folga") }
+            if (w.drivers.size > 6) {
+                item {
+                    OutlinedTextField(value = search, onValueChange = { search = it.take(40) }, label = { Text("Buscar pelo nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            val q = search.trim().lowercase()
+            items(w.drivers.filter { q.isEmpty() || it.driver.name.lowercase().contains(q) }, key = { it.driver.id }) { row ->
+                AppCard {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AvatarBadge(row.driver.avatar, row.driver.name, size = 28.dp)
+                        Text(row.driver.name, fontWeight = FontWeight.Bold, color = Palette.Text)
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        row.days.forEachIndexed { i, cell ->
+                            val wd = w.days.getOrNull(i)?.weekday.orEmpty()
+                            DayChip(wd, cell) { editing = row.driver to cell }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editing?.let { (driver, cell) ->
+        DayEditDialog(
+            vm = vm,
+            driver = driver,
+            cell = cell,
+            week = week ?: return@let,
+            onDismiss = { editing = null },
+            onSaved = { message ->
+                editing = null
+                done = message
+                scope.launch { refresh() }
+            },
+        )
+    }
+}
+
+@Composable
+private fun DayChip(weekday: String, cell: ScheduleCell, onClick: () -> Unit) {
+    val code = ScheduleRules.code(cell)
+    val bg = if (cell.off) Palette.Border else Palette.PrimarySoft
+    Column(
+        Modifier
+            .size(width = 46.dp, height = 58.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .border(if (cell.risk) 2.dp else 0.dp, if (cell.risk) Palette.Danger else bg, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(weekday, fontSize = 10.sp, color = Palette.Muted)
+        Text(TeamRules.dayBr(cell.day).take(2), fontSize = 11.sp, color = Palette.Muted)
+        Text(code, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (cell.off) Palette.Muted else Palette.PrimaryDark)
+    }
+}
+
+/** Mudar um dia: trabalha (turno, veículo, frente) ou folga. Fora da lei, pede a justificativa de quem assume o risco. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DayEditDialog(vm: AppViewModel, driver: TeamPerson, cell: ScheduleCell, week: ScheduleWeek, onDismiss: () -> Unit, onSaved: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var off by remember { mutableStateOf(cell.off) }
+    var startTime by remember { mutableStateOf(cell.start ?: "07:00") }
+    var endTime by remember { mutableStateOf(cell.end ?: "16:00") }
+    var vehicleId by remember { mutableStateOf(cell.vehicleId) }
+    var frontId by remember { mutableStateOf(cell.workFrontId) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var riskMessage by remember { mutableStateOf<String?>(null) }
+    var riskNote by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    val unit = week.vehicles.firstOrNull { it.id == vehicleId }?.unitId
+    val fronts = week.fronts.filter { unit == null || it.unitId == unit }
+
+    fun save(acceptRisk: Boolean) {
+        if (!off && (!ScheduleRules.validTime(startTime) || !ScheduleRules.validTime(endTime))) {
+            error = "Horário inválido. Use HH:MM (ex.: 07:00)."
+            return
+        }
+        saving = true
+        scope.launch {
+            try {
+                vm.repository.saveScheduleDay(
+                    if (off) ScheduleSave(driver.id, cell.day)
+                    else ScheduleSave(
+                        driverId = driver.id,
+                        day = cell.day,
+                        shiftStart = startTime,
+                        shiftEnd = endTime,
+                        vehicleId = vehicleId,
+                        workFrontId = frontId?.takeIf { id -> fronts.any { it.id == id } },
+                        destinationName = cell.destination,
+                        acceptRisk = if (acceptRisk) true else null,
+                        riskNote = if (acceptRisk) riskNote.trim() else null,
+                    ),
+                )
+                onSaved(if (off) "${driver.name}: folga em ${TeamRules.dayBr(cell.day)}." else "${driver.name}: ${TeamRules.dayBr(cell.day)} salvo ($startTime–$endTime).")
+            } catch (e: ApiException) {
+                if (e.errorCode == "LEGAL_RISK") riskMessage = e.message else error = e.message
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text("${driver.name.substringBefore(' ')} · ${TeamRules.dayBr(cell.day)}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !off, onClick = { off = false }, label = { Text("Trabalha") })
+                    FilterChip(selected = off, onClick = { off = true }, label = { Text("Folga") })
+                }
+                if (!off) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ScheduleRules.PRESETS.forEach { (code, times) ->
+                            FilterChip(selected = startTime == times.first && endTime == times.second, onClick = { startTime = times.first; endTime = times.second }, label = { Text(code) })
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = startTime, onValueChange = { startTime = it.take(5) }, label = { Text("Início") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = endTime, onValueChange = { endTime = it.take(5) }, label = { Text("Fim") }, singleLine = true, modifier = Modifier.weight(1f))
+                    }
+                    Picker("Veículo", week.vehicles.firstOrNull { it.id == vehicleId }?.label ?: "Sem veículo", listOf<Pair<String?, String>>(null to "Sem veículo") + week.vehicles.map { it.id to it.label }) {
+                        vehicleId = it
+                        val u = week.vehicles.firstOrNull { v -> v.id == it }?.unitId
+                        if (u != null && week.fronts.firstOrNull { f -> f.id == frontId }?.unitId != u) frontId = null
+                    }
+                    Picker("Frente", fronts.firstOrNull { it.id == frontId }?.name ?: "Sem frente", listOf<Pair<String?, String>>(null to "Sem frente") + fronts.map { it.id to it.name }) { frontId = it }
+                }
+                error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp) }
+                riskMessage?.let {
+                    Text(it, color = Palette.Danger, fontSize = 13.sp)
+                    OutlinedTextField(value = riskNote, onValueChange = { v -> riskNote = v.take(500) }, label = { Text("Justificativa (assumo o risco)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        },
+        confirmButton = {
+            if (riskMessage != null) TextButton(enabled = !saving && riskNote.trim().length >= 10, onClick = { save(true) }) { Text("Salvar mesmo assim") }
+            else TextButton(enabled = !saving, onClick = { save(false) }) { Text(if (saving) "Salvando..." else "Salvar") }
+        },
+        dismissButton = { TextButton(enabled = !saving, onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+/** Escolha simples numa lista (veículo ou frente). */
+@Composable
+private fun Picker(label: String, current: String, options: List<Pair<String?, String>>, onPick: (String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("$label: $current") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { (id, text) ->
+                DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onPick(id) })
+            }
+        }
+    }
+}

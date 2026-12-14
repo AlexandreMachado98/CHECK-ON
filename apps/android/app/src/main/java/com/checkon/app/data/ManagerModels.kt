@@ -9,6 +9,7 @@ data class ManagerPanel(
     val updatedAt: String = "",
     val checklists: PanelChecklists = PanelChecklists(),
     val inRoute: Int = 0,
+    val today: PanelToday = PanelToday(),
     val notStarted: PanelNotStarted = PanelNotStarted(),
     val fleet: PanelFleet = PanelFleet(),
     val ncs: PanelNcs = PanelNcs(),
@@ -21,6 +22,10 @@ data class ManagerPanel(
 
 @Serializable
 data class PanelChecklists(val done: Int = 0, val expected: Int = 0, val yesterday: Int = 0)
+
+/** Hoje: motoristas em atividade (checklist ou rota), km rodados e trechos (abertos e no total). */
+@Serializable
+data class PanelToday(val activeDrivers: Int = 0, val kmDriven: Int = 0, val trips: Int = 0, val openTrips: Int = 0)
 
 @Serializable
 data class PanelNotStarted(val count: Int = 0, val late: Int = 0, val usesSchedule: Boolean = false)
@@ -196,6 +201,75 @@ data class WorkFrontRef(val id: String, val name: String)
 
 @Serializable
 data class ExtraShiftDecision(val acceptRisk: Boolean? = null, val riskNote: String? = null, val note: String? = null)
+
+/** Semana da equipe para editar pelo app (GET /mobile/gestao/escala). */
+@Serializable
+data class ScheduleWeek(
+    val scope: String = "CONTRATOS",
+    val days: List<ScheduleWeekDay> = emptyList(),
+    val drivers: List<ScheduleRow> = emptyList(),
+    val vehicles: List<ScheduleVehicle> = emptyList(),
+    val fronts: List<ScheduleFront> = emptyList(),
+)
+
+@Serializable
+data class ScheduleWeekDay(val day: String, val weekday: String)
+
+@Serializable
+data class ScheduleRow(val driver: TeamPerson, val days: List<ScheduleCell> = emptyList())
+
+@Serializable
+data class ScheduleCell(
+    val day: String,
+    val off: Boolean = true,
+    val start: String? = null,
+    val end: String? = null,
+    val vehicleId: String? = null,
+    val vehicle: String? = null,
+    val workFrontId: String? = null,
+    val front: String? = null,
+    val destination: String? = null,
+    val risk: Boolean = false,
+)
+
+@Serializable
+data class ScheduleVehicle(val id: String, val label: String, val unitId: String)
+
+@Serializable
+data class ScheduleFront(val id: String, val name: String, val unitId: String)
+
+/** Gravar um dia (PUT /mobile/gestao/escala). Sem turno, veículo, frente nem destino, vira folga. */
+@Serializable
+data class ScheduleSave(
+    val driverId: String,
+    val day: String,
+    val shiftStart: String? = null,
+    val shiftEnd: String? = null,
+    val vehicleId: String? = null,
+    val workFrontId: String? = null,
+    val destinationName: String? = null,
+    val acceptRisk: Boolean? = null,
+    val riskNote: String? = null,
+)
+
+/** Regras da escala no app. */
+object ScheduleRules {
+    /** Os mesmos turnos prontos do portal. */
+    val PRESETS = listOf("D" to ("07:00" to "16:00"), "N" to ("22:00" to "06:00"), "D12" to ("07:00" to "19:00"), "N12" to ("19:00" to "07:00"))
+
+    private val TIME = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
+
+    fun validTime(value: String): Boolean = TIME.matches(value)
+
+    /** Sigla da célula: o turno pronto (D, N, D12, N12), T para outro horário, F para folga. */
+    fun code(cell: ScheduleCell): String = when {
+        cell.off -> "F"
+        else -> PRESETS.firstOrNull { it.second.first == cell.start && it.second.second == cell.end }?.first ?: "T"
+    }
+
+    /** Primeiro dia de 7 dias antes ou depois (AAAA-MM-DD). */
+    fun shiftWeek(day: String, weeks: Int): String = java.time.LocalDate.parse(day).plusDays(7L * weeks).toString()
+}
 
 /** Textos da aba Gestão (sem Android: testável na JVM). */
 object ManagerRules {

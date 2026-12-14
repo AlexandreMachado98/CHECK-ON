@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TodayService } from '../dashboard/today';
 import { ExpirationService } from '../expiration/expiration';
 import { ACTIVE_NC_STATUSES } from '../checklist/checklist-rules';
+import { dashboardTimeZone, startOfDayInTimeZone } from '../dashboard/time-zone';
 
 /** Quem vê a aba Gestão do app (o TST chega aqui como SUPERVISOR). */
 const MANAGER_ROLES = ['ADMIN_EMPRESA', 'GESTOR', 'SUPERVISOR'];
@@ -33,7 +34,8 @@ export class ManagerPanelService {
   /** Indicadores da aba Gestão: o Painel do dia do portal, NCs por gravidade, vencimentos e a última semana. */
   async panel(now = new Date()) {
     const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
-    const [day, expirations, ncs, pendingExtra, legs, checklists, fuel] = await Promise.all([
+    const startToday = startOfDayInTimeZone(now, dashboardTimeZone());
+    const [day, expirations, ncs, pendingExtra, legs, checklists, fuel, legsToday, checkedToday] = await Promise.all([
       this.today.today(now),
       this.expirations.list(30, now),
       this.prisma.nonConformity.groupBy({ by: ['severity'], where: { status: { in: ACTIVE_NC_STATUSES }, vehicle: { isActive: true } }, _count: { _all: true } }),
@@ -41,13 +43,18 @@ export class ManagerPanelService {
       this.prisma.routeLeg.findMany({ where: { endedAt: { gte: weekAgo } }, select: { startKm: true, endKm: true } }),
       this.prisma.checklist.count({ where: { completedAt: { gte: weekAgo } } }),
       this.prisma.fuelRecord.aggregate({ where: { createdAt: { gte: weekAgo } }, _sum: { liters: true, totalCost: true } }),
+      this.prisma.routeLeg.findMany({ where: { startedAt: { gte: startToday } }, select: { driverId: true, startKm: true, endKm: true, endedAt: true } }),
+      this.prisma.checklist.findMany({ where: { completedAt: { gte: startToday } }, select: { driverId: true }, distinct: ['driverId'] }),
     ]);
+    // Motoristas em atividade hoje: fizeram checklist ou saíram em rota.
+    const activeToday = new Set([...legsToday.map((l) => l.driverId), ...checkedToday.map((c) => c.driverId)]).size;
     const bySeverity = Object.fromEntries(SEVERITIES.map((s) => [s, ncs.find((n) => n.severity === s)?._count._all ?? 0]));
     return {
       day: day.day,
       updatedAt: day.updatedAt,
       checklists: day.checklists,
       inRoute: day.inRoute.now,
+      today: { activeDrivers: activeToday, kmDriven: kmDriven(legsToday), trips: legsToday.length, openTrips: legsToday.filter((l) => !l.endedAt).length },
       notStarted: day.notStarted,
       fleet: { total: day.fleet.total, released: day.fleet.released, attention: day.fleet.attention, blocked: day.fleet.blocked, list: day.fleet.list.slice(0, 10) },
       ncs: { total: Object.values(bySeverity).reduce((a, b) => a + b, 0), bySeverity },

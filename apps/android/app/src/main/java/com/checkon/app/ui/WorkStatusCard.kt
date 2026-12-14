@@ -76,7 +76,8 @@ fun WorkStatusCard(vm: AppViewModel, bootstrap: Bootstrap?) {
 @Composable
 private fun ExtraShiftDialog(vm: AppViewModel, bootstrap: Bootstrap, onDone: () -> Unit) {
     val authorizers = bootstrap.workStatus?.authorizers.orEmpty()
-    var authorizerId by remember { mutableStateOf<String?>(null) }
+    // Já vem marcado o supervisor responsável (ou o único da lista); antes, o botão ficava apagado sem explicar.
+    var authorizerId by remember { mutableStateOf(bootstrap.workStatus?.suggestedAuthorizerId?.takeIf { id -> authorizers.any { it.id == id } }) }
     var reason by remember { mutableStateOf("COBRIR_FALTA") }
     var frontId by remember { mutableStateOf(bootstrap.assignment?.workFrontId) }
     var note by remember { mutableStateOf("") }
@@ -106,9 +107,13 @@ private fun ExtraShiftDialog(vm: AppViewModel, bootstrap: Bootstrap, onDone: () 
         },
         confirmButton = {
             TextButton(
-                enabled = authorizerId != null && !sending,
+                enabled = !sending,
                 onClick = {
-                    val who = authorizerId ?: return@TextButton
+                    val who = authorizerId
+                    if (who == null) {
+                        error = "Escolha quem liberou (o gestor ou supervisor que chamou você)."
+                        return@TextButton
+                    }
                     sending = true
                     error = null
                     scope.launch {

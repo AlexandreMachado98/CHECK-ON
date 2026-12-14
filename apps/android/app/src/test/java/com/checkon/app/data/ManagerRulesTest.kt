@@ -80,4 +80,24 @@ class ManagerRulesTest {
         assertEquals(1, nc.photos.size)
         assertEquals("Em tratativa", ManagerRules.ncStatusLabel(nc.actions[0].toStatus!!))
     }
+
+    @Test
+    fun `escala no app - siglas, horário e semana`() {
+        assertEquals("F", ScheduleRules.code(ScheduleCell("2027-03-01")))
+        assertEquals("D", ScheduleRules.code(ScheduleCell("2027-03-01", off = false, start = "07:00", end = "16:00")))
+        assertEquals("N12", ScheduleRules.code(ScheduleCell("2027-03-01", off = false, start = "19:00", end = "07:00")))
+        assertEquals("T", ScheduleRules.code(ScheduleCell("2027-03-01", off = false, start = "06:00", end = "14:00")))
+        assertTrue(ScheduleRules.validTime("23:59"))
+        assertFalse(ScheduleRules.validTime("24:00"))
+        assertFalse(ScheduleRules.validTime("7:00"))
+        assertEquals("2027-03-08", ScheduleRules.shiftWeek("2027-03-01", 1))
+        assertEquals("2027-02-22", ScheduleRules.shiftWeek("2027-03-01", -1))
+    }
+
+    @Test
+    fun `painel traz motoristas em atividade e km de hoje`() {
+        val panel = Api.parse(ManagerPanel.serializer(), """{"today":{"activeDrivers":7,"kmDriven":1240,"trips":15,"openTrips":3}}""")
+        assertEquals(7, panel.today.activeDrivers)
+        assertEquals("1.240 km", ManagerRules.formatKm(panel.today.kmDriven))
+    }
 }
