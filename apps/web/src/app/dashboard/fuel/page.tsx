@@ -194,7 +194,12 @@ export default function FuelPage() {
                       <TableCell>{r.driver.name}{r.station ? <span className="block text-xs text-slate-500">{r.station}</span> : null}</TableCell>
                       <TableCell className="text-right">{r.odometerKm.toLocaleString('pt-BR')}</TableCell>
                       <TableCell className="text-right whitespace-nowrap">{num(r.liters)}{r.fuelType ? <span className="block text-xs text-slate-500">{FUEL_LABEL[r.fuelType] ?? r.fuelType}{r.fullTank ? '' : ' · parcial'}</span> : !r.fullTank ? <span className="block text-xs text-slate-500">parcial</span> : null}</TableCell>
-                      <TableCell className="text-right whitespace-nowrap">{money(r.totalCost)}{r.pricePerLiter != null ? <span className="block text-xs text-slate-500">{money(r.pricePerLiter)}/l</span> : null}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap">{money(r.totalCost)}{r.pricePerLiter != null ? (
+                        // Fora de R$ 2 a R$ 15 por litro: provável valor ou litros digitados errado.
+                        r.pricePerLiter < 2 || r.pricePerLiter > 15
+                          ? <span className="block text-xs font-semibold text-amber-700" title="Preço por litro fora do normal: confira o valor e os litros">{money(r.pricePerLiter)}/l · confira</span>
+                          : <span className="block text-xs text-slate-500">{money(r.pricePerLiter)}/l</span>
+                      ) : null}</TableCell>
                       <TableCell className="text-right whitespace-nowrap">{r.kmPerLiter != null ? <>{num(r.kmPerLiter)}<span className="block text-xs text-slate-500">{r.kmDriven?.toLocaleString('pt-BR')} km</span></> : '—'}</TableCell>
                       <TableCell>{r.photoUrl ? <a href={r.photoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-brand-700 underline"><Camera className="h-4 w-4" aria-hidden="true" />Ver</a> : '—'}</TableCell>
                     </TableRow>
