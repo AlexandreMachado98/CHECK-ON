@@ -462,7 +462,7 @@ data class VehicleMaintenance(val state: String = "SEM_PLANO", val items: List<M
 
 /** CNH do motorista logado, como vem no pacote do app ("2027-03-10"). */
 @Serializable
-data class DriverInfo(val cnhCategory: String? = null, val cnhExpiresAt: String? = null)
+data class DriverInfo(val cnhCategory: String? = null, val cnhExpiresAt: String? = null, val avatar: String? = null)
 
 /**
  * Situação de hoje na escala: ESCALADO, FOLGA (tem escala no mês, mas não hoje) ou SEM_ESCALA. [extraShift]: aviso de

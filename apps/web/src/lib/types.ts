@@ -122,7 +122,7 @@ export interface Employee {
   supervisorId?: string | null;
   supervisor?: Pick<Employee, 'id' | 'name' | 'jobTitle'> | null;
   tenant?: { name: string };
-  photoUrl?: string | null;
+  avatar?: string | null;
   badgeToken?: string | null;
   companyIntegrationDate?: string | null;
   companyIntegrationExpiresAt?: string | null;
@@ -156,6 +156,8 @@ export interface AuthUser {
   impersonating?: boolean;
   /** Código da empresa (login por matrícula). */
   tenantCode?: string | null;
+  /** Emoji de perfil (no lugar da foto). */
+  avatar?: string | null;
   /** Senha provisória: precisa trocar antes de usar o portal. */
   mustChangePassword?: boolean;
 }

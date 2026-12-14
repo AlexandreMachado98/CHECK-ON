@@ -27,6 +27,7 @@ type UserWithAccess = {
   isActive: boolean;
   tenantId: string;
   employeeId?: string | null;
+  avatar?: string | null;
   mustChangePassword?: boolean;
   tenant: { name: string; isActive: boolean; code?: string | null };
   role: { name: string; permissions: unknown };
@@ -251,7 +252,7 @@ export class AuthService {
         tenant: true,
         role: true,
         employee: {
-          select: { id: true, name: true, matricula: true, jobTitle: true, photoUrl: true, isActive: true },
+          select: { id: true, name: true, matricula: true, jobTitle: true, avatar: true, isActive: true },
         },
       },
     });
@@ -263,7 +264,15 @@ export class AuthService {
       subscription: subscriptionInfo(user.tenant),
       permissions: user.role.permissions,
       employee: user.employee && user.employee.isActive ? user.employee : null,
+      avatar: user.avatar ?? user.employee?.avatar ?? null,
     };
+  }
+
+  /** Emoji de perfil de quem está logado (vale também para o colaborador vinculado, que aparece no app e no crachá). */
+  async setAvatar(userId: string, avatar: string | null) {
+    const user = await this.prisma.user.update({ where: { id: userId }, data: { avatar }, select: { employeeId: true } });
+    if (user.employeeId) await this.prisma.employee.update({ where: { id: user.employeeId }, data: { avatar } });
+    return { avatar };
   }
 
   private async issueTokens(user: UserWithAccess, familyId: string, channel: 'app' | null = null) {
@@ -308,6 +317,7 @@ export class AuthService {
       tenantCode: user.tenant.code ?? null,
       role: user.role.name,
       employeeId: user.employeeId ?? null,
+      avatar: user.avatar ?? null,
       mustChangePassword: channel === 'app' ? false : user.mustChangePassword ?? false,
     };
   }

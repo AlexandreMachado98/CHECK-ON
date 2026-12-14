@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, UnauthorizedException } from '@nestjs/common';
 import { cnhNumberValue } from './cnh';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
@@ -38,18 +38,29 @@ const trainingData = (items: CreateEmployeeDto['trainings'] = []) =>
     expiresAt: dateValue(training.expiresAt),
   }));
 
-export interface PhotoUploadFile {
-  buffer: Buffer;
-  originalname: string;
-  mimetype: string;
-}
-
 @Injectable()
-export class EmployeeService {
+export class EmployeeService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(EmployeeService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
   ) {}
+
+  /** A foto de perfil saiu do sistema (agora é emoji): apaga as fotos que ainda estiverem guardadas. */
+  async onApplicationBootstrap() {
+    await this.purgeProfilePhotos().catch((error: Error) => this.logger.warn(`Limpeza das fotos de perfil: ${error.message}`));
+  }
+
+  async purgeProfilePhotos() {
+    const rows = await this.prisma.employee.findMany({ where: { photoUrl: { not: null } }, select: { id: true, photoUrl: true }, take: 500 });
+    for (const row of rows) {
+      await this.storage.deleteFile(row.photoUrl as string).catch(() => undefined);
+      await this.prisma.employee.updateMany({ where: { id: row.id }, data: { photoUrl: null } });
+    }
+    if (rows.length) this.logger.log(`${rows.length} foto(s) de perfil apagada(s).`);
+    return rows.length;
+  }
 
   async create(createDto: CreateEmployeeDto) {
     await this.assertSupervisor(createDto.supervisorId);
@@ -247,26 +258,6 @@ export class EmployeeService {
     return rows?.units.map((row) => row.unitId) ?? [];
   }
 
-  async uploadPhoto(id: string, file: PhotoUploadFile) {
-    const employee = await this.findOne(id);
-    const photoUrl = await this.storage.uploadFile(file.buffer, file.originalname, file.mimetype);
-    let updated;
-    try {
-      updated = await this.prisma.employee.update({ where: { id }, data: { photoUrl } });
-    } catch (error) {
-      await this.storage.deleteFile(photoUrl);
-      throw error;
-    }
-    if (employee.photoUrl) {
-      try {
-        await this.storage.deleteFile(employee.photoUrl);
-      } catch {
-        // The saved photo remains valid; a later storage cleanup can remove the orphaned file.
-      }
-    }
-    return updated;
-  }
-
   async rotateBadgeToken(id: string) {
     await this.findOne(id);
     return this.prisma.employee.update({
@@ -290,7 +281,7 @@ export class EmployeeService {
 
     return {
       name: employee.name,
-      photoUrl: employee.photoUrl,
+      avatar: employee.avatar,
       jobTitle: employee.jobTitle,
       departmentName: employee.departmentName,
       admissionDate: employee.admissionDate,

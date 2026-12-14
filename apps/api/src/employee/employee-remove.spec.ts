@@ -45,3 +45,20 @@ describe('Excluir colaborador', () => {
     expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { employeeId: null } });
   });
 });
+
+describe('Fotos de perfil (trocadas por emoji)', () => {
+  it('apaga as fotos guardadas e limpa o campo', async () => {
+    const prisma = {
+      employee: {
+        findMany: vi.fn().mockResolvedValue([{ id: 'e1', photoUrl: 'a.jpg' }, { id: 'e2', photoUrl: 'b.jpg' }]),
+        updateMany: vi.fn(),
+      },
+    };
+    const storage = { deleteFile: vi.fn().mockRejectedValueOnce(new Error('sumiu')).mockResolvedValue(undefined) };
+    const service = new EmployeeService(prisma as never, storage as never);
+    await expect(service.purgeProfilePhotos()).resolves.toBe(2);
+    expect(storage.deleteFile).toHaveBeenCalledWith('b.jpg');
+    expect(prisma.employee.updateMany).toHaveBeenCalledWith({ where: { id: 'e1' }, data: { photoUrl: null } });
+    expect(prisma.employee.updateMany).toHaveBeenCalledTimes(2);
+  });
+});

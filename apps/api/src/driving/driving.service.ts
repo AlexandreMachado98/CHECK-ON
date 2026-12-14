@@ -260,11 +260,11 @@ export class DrivingService {
     const employee = driverId
       ? await this.prisma.employee.findFirst({
           where: { id: driverId, tenantId: vehicle.tenantId, isActive: true },
-          select: { name: true, photoUrl: true, jobTitle: true, badgeToken: true },
+          select: { name: true, avatar: true, jobTitle: true, badgeToken: true },
         })
       : null;
     const driver = employee
-      ? { name: shortName(employee.name), photoUrl: employee.photoUrl, jobTitle: jobTitleLabel(employee.jobTitle), badgeToken: employee.badgeToken }
+      ? { name: shortName(employee.name), avatar: employee.avatar, jobTitle: jobTitleLabel(employee.jobTitle), badgeToken: employee.badgeToken }
       : null;
     return { route, driver };
   }

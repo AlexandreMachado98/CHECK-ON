@@ -132,6 +132,8 @@ class Repository(
 
     suspend fun myInspection(id: String): MyInspectionDetail = api.myInspection(id)
 
+    suspend fun setAvatar(avatar: String?) = api.setAvatar(avatar)
+
     suspend fun editInspectionKm(id: String, km: Int, note: String?) = api.editInspectionKm(id, InspectionKmPayload(km, note?.trim()?.takeIf { it.isNotEmpty() }))
 
     /**

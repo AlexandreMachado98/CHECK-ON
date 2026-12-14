@@ -213,7 +213,31 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val hour = java.time.LocalTime.now().hour
-            Text("${Rules.greeting(hour)}, ${user?.name?.substringBefore(' ') ?: ""}", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Text)
+            var pickAvatar by remember { mutableStateOf(false) }
+            var avatarBusy by remember { mutableStateOf(false) }
+            var avatarError by remember { mutableStateOf<String?>(null) }
+            val avatarScope = rememberCoroutineScope()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AvatarBadge(bootstrap?.driver?.avatar, user?.name, onClick = { avatarError = null; pickAvatar = true })
+                Text("${Rules.greeting(hour)}, ${user?.name?.substringBefore(' ') ?: ""}", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Text)
+            }
+            if (pickAvatar) {
+                AvatarPickerDialog(
+                    current = bootstrap?.driver?.avatar,
+                    name = user?.name,
+                    busy = avatarBusy,
+                    error = avatarError,
+                    onPick = { emoji ->
+                        avatarScope.launch {
+                            avatarBusy = true
+                            avatarError = vm.setAvatar(emoji)
+                            avatarBusy = false
+                            if (avatarError == null) pickAvatar = false
+                        }
+                    },
+                    onDismiss = { pickAvatar = false },
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusDot(if (!online) Palette.Warning else if (pending > 0) Palette.Info else Palette.Primary)
                 Muted(

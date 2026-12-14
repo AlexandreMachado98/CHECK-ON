@@ -170,10 +170,10 @@ export class MobileService {
   }
 
   private async driverInfo(userId: string) {
-    const account = await this.prisma.user.findFirst({ where: { id: userId }, select: { employee: { select: { cnhCategory: true, cnhExpiresAt: true } } } });
+    const account = await this.prisma.user.findFirst({ where: { id: userId }, select: { avatar: true, employee: { select: { cnhCategory: true, cnhExpiresAt: true, avatar: true } } } });
     const employee = account?.employee;
     if (!employee) return null;
-    return { cnhCategory: employee.cnhCategory, cnhExpiresAt: employee.cnhExpiresAt?.toISOString().slice(0, 10) ?? null };
+    return { avatar: account.avatar ?? employee.avatar, cnhCategory: employee.cnhCategory, cnhExpiresAt: employee.cnhExpiresAt?.toISOString().slice(0, 10) ?? null };
   }
 
   /**

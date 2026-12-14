@@ -17,16 +17,16 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { photoAtWidth } from '@/lib/photo-url';
+import { Avatar, AvatarPicker } from '@/components/avatar';
 import { notify, confirmAction } from '@/components/feedback';
 import { JobFunctionsDialog, useJobFunctions } from '@/components/job-functions';
 import { AppDownloadDialog } from '@/components/app-download';
 import { BadgesPrint, openBadgesWindow, type BadgeCard } from '@/components/badge-print';
 import { EmployeeImportDialog } from '@/components/employee-import';
 import {
-  Activity, AlertTriangle, BriefcaseBusiness, Building2, CalendarDays, Camera, Check, CheckCircle2,
+  Activity, AlertTriangle, BriefcaseBusiness, Building2, CalendarDays, Check, CheckCircle2,
   Briefcase, Clock3, Copy, Edit2, ExternalLink, GraduationCap, Hash, KeyRound, Plus, QrCode, RotateCcw, Search,
-  ShieldCheck, ShieldOff, Smartphone, Trash2, User, Users,
+  ShieldCheck, ShieldOff, Smartphone, Trash2, Users,
   Printer, FileUp,
 } from 'lucide-react';
 import { useAppOrigin, useStoredUser } from '@/lib/use-stored-user';
@@ -70,8 +70,7 @@ interface EmployeeFormData {
   cnhCategory: string;
   cnhExpiresAt: string;
   trainings: TrainingFormData[];
-  photoFile: File | null;
-  photoUrl: string;
+  avatar: string | null;
   /** Contratos (o motorista vê os veículos deles no aplicativo). */
   unitIds: string[];
 }
@@ -91,8 +90,7 @@ const EMPTY_FORM: EmployeeFormData = {
   cnhCategory: '',
   cnhExpiresAt: '',
   trainings: [],
-  photoFile: null,
-  photoUrl: '',
+  avatar: null,
   unitIds: [],
 };
 
@@ -123,6 +121,7 @@ function EmployeeForm({
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [form, setForm] = useState<EmployeeFormData>(initial);
+  const [pickEmoji, setPickEmoji] = useState(false);
 
   // Cadastro novo numa empresa com um contrato só: ele já vem marcado (ajuste na própria
   // renderização, quando os contratos chegam; não precisa de efeito).
@@ -132,14 +131,11 @@ function EmployeeForm({
 
   // Mudou alguma coisa em relação ao que abriu? Cadastro com um contrato só já vem com ele marcado: isso não conta.
   const ignoreUnits = mode === 'create' && units.length === 1;
-  const snapshot = (data: EmployeeFormData) => JSON.stringify({ ...data, photoFile: data.photoFile?.name ?? null, unitIds: ignoreUnits ? [] : data.unitIds });
+  const snapshot = (data: EmployeeFormData) => JSON.stringify({ ...data, unitIds: ignoreUnits ? [] : data.unitIds });
   const dirty = snapshot(form) !== snapshot(initial);
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
   // Prévia da foto escolhida; o endereço temporário é liberado quando a foto muda ou a tela fecha.
-  const objectUrl = useMemo(() => (form.photoFile ? URL.createObjectURL(form.photoFile) : null), [form.photoFile]);
-  useEffect(() => () => { if (objectUrl) URL.revokeObjectURL(objectUrl); }, [objectUrl]);
-  const photoPreview = objectUrl ?? form.photoUrl;
 
   function setText(field: keyof EmployeeFormData) {
     return (event: ChangeEvent<HTMLInputElement>) =>
@@ -159,29 +155,17 @@ function EmployeeForm({
     <form onSubmit={async (event) => { event.preventDefault(); await onSubmit(form); }} className="space-y-6 pt-2">
       <section className="grid gap-5 sm:grid-cols-[128px_minmax(0,1fr)]">
         <div className="flex flex-col items-center gap-3">
-          <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 text-slate-500">
-            {photoPreview ? (
-              // The photo is served by the API's local or configured object storage.
-              <img src={photoPreview} alt="Prévia da foto do colaborador" className="h-full w-full object-cover" />
-            ) : (
-              <User className="h-10 w-10" aria-hidden="true" />
-            )}
-          </div>
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
-            <Camera className="h-4 w-4 text-brand-700" aria-hidden="true" />
-            {form.photoFile || form.photoUrl ? 'Trocar foto' : 'Adicionar foto'}
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="sr-only"
-              onChange={(event) => setForm((current) => ({
-                ...current,
-                photoFile: event.target.files?.[0] ?? null,
-              }))}
-            />
-          </label>
-          <span className="text-center text-[11px] leading-4 text-slate-500">JPEG, PNG ou WebP · até 4 MB</span>
+          <Avatar emoji={form.avatar} name={form.name} className="h-28 w-28 rounded-2xl text-6xl" />
+          <button type="button" onClick={() => setPickEmoji((open) => !open)} aria-expanded={pickEmoji} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
+            {form.avatar ? 'Trocar emoji' : 'Escolher emoji'}
+          </button>
+          <span className="text-center text-[11px] leading-4 text-slate-500">O motorista também pode trocar no app</span>
         </div>
+        {pickEmoji && (
+          <div className="sm:col-span-2 sm:order-last">
+            <AvatarPicker value={form.avatar} name={form.name} onChange={(avatar) => { setForm((current) => ({ ...current, avatar })); setPickEmoji(false); }} />
+          </div>
+        )}
 
         <div className="grid content-start gap-4 sm:grid-cols-2">
           <div className="space-y-2 sm:col-span-2">
@@ -470,13 +454,7 @@ function BadgeDialog({
 
           <div className="grid gap-5 p-5 sm:grid-cols-[minmax(0,1fr)_168px] sm:p-7">
             <div className="flex min-w-0 gap-4">
-              <div className="flex h-28 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 text-slate-500 sm:h-32 sm:w-28">
-                {employee.photoUrl ? (
-                  <img src={photoAtWidth(employee.photoUrl, 320)} alt={`Foto de ${employee.name}`} className="h-full w-full object-cover" />
-                ) : (
-                  <User className="h-10 w-10" aria-hidden="true" />
-                )}
-              </div>
+              <Avatar emoji={employee.avatar} name={employee.name} className="h-28 w-24 border border-slate-200 text-5xl sm:h-32 sm:w-28" />
               <div className="min-w-0">
                 <p className="break-words text-lg font-bold leading-tight text-slate-950 sm:text-xl">{employee.name}</p>
                 <p className="mt-1 break-words text-sm font-medium text-brand-700">{employee.jobTitle || 'Função não informada'}</p>
@@ -593,6 +571,7 @@ function buildPayload(data: EmployeeFormData, withUnits: boolean) {
     clientIntegrationExpiresAt: data.clientIntegrationExpiresAt || null,
     cnhNumber: data.cnhNumber.replace(/\D/g, '') || null,
     cnhCategory: data.cnhCategory || null,
+    avatar: data.avatar,
     cnhExpiresAt: data.cnhExpiresAt || null,
     trainings: data.trainings
       .filter((training) => training.name.trim())
@@ -602,12 +581,6 @@ function buildPayload(data: EmployeeFormData, withUnits: boolean) {
         expiresAt: training.expiresAt || null,
       })),
   };
-}
-
-async function uploadEmployeePhoto(employeeId: string, file: File) {
-  const body = new FormData();
-  body.append('file', file);
-  await api.post(`/employees/${employeeId}/photo`, body);
 }
 
 export default function EmployeesPage() {
@@ -679,7 +652,6 @@ export default function EmployeesPage() {
       setCreateSubmitting(true);
       const response = await api.post<Employee>('/employees', buildPayload(data, chooseUnit));
       created = response.data;
-      if (data.photoFile) await uploadEmployeePhoto(created.id, data.photoFile);
       setCreateOpen(false);
       await fetchEmployees();
       // O cadastro não cria o login: sem o acesso, o colaborador não entra no aplicativo.
@@ -705,7 +677,6 @@ export default function EmployeesPage() {
       setEditSubmitting(true);
       const response = await api.patch<Employee>(`/employees/${editTarget.id}`, buildPayload(data, chooseUnit));
       updated = response.data;
-      if (data.photoFile) await uploadEmployeePhoto(editTarget.id, data.photoFile);
       setEditTarget(null);
       await fetchEmployees();
       if (badgeTarget?.id === editTarget.id) {
@@ -783,8 +754,7 @@ export default function EmployeesPage() {
       completedAt: dateInput(training.completedAt),
       expiresAt: dateInput(training.expiresAt),
     })),
-    photoFile: null,
-    photoUrl: employee.photoUrl || '',
+    avatar: employee.avatar ?? null,
   });
 
   return (
@@ -811,7 +781,7 @@ export default function EmployeesPage() {
                 role: roleLabelMap[e.jobTitle || ''] || e.jobTitle || 'Função não informada',
                 matricula: e.matricula || 'Não informada',
                 company: e.tenant?.name || company,
-                photoUrl: e.photoUrl ? photoAtWidth(e.photoUrl, 320) : null,
+                avatar: e.avatar ?? null,
                 url: `${origin}/badge/${e.badgeToken}`,
               }));
               if (!cards.length) { notify('Nenhum colaborador da lista tem crachá gerado ainda.', 'info'); return; }
@@ -965,9 +935,7 @@ export default function EmployeesPage() {
                     <TableRow key={employee.id}>
                       <TableCell>
                         <div className="flex min-w-0 items-center gap-3">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 text-slate-500">
-                            {employee.photoUrl ? <img src={photoAtWidth(employee.photoUrl, 320)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <User className="h-5 w-5" aria-hidden="true" />}
-                          </div>
+                          <Avatar emoji={employee.avatar} name={employee.name} className="h-10 w-10 text-xl" />
                           <div className="min-w-0">
                             <p className="truncate font-semibold text-slate-900">{employee.name}</p>
                             <p className="mt-0.5 hidden truncate text-xs text-slate-500 md:block">{employee.departmentName || 'Setor não informado'}</p>

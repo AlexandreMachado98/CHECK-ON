@@ -35,17 +35,17 @@ describe('QR único do veículo — motorista e rota de hoje', () => {
     const { driving, prisma } = service({
       checklists: [chk('c1', 'v1', 'd1', 'Carlos Eduardo de Souza', 7)],
       leg: { kind: 'IDA', originName: 'Garagem', destinationName: 'Obra Norte', startedAt: at(8), endedAt: null, driverId: 'd2', workFront: { name: 'Frente Norte' } },
-      employee: { name: 'Bruno Lima', photoUrl: 'https://x/foto.jpg', jobTitle: 'MOTORISTA', badgeToken: 'b'.repeat(64) },
+      employee: { name: 'Bruno Lima', avatar: '🚚', jobTitle: 'MOTORISTA', badgeToken: 'b'.repeat(64) },
     });
     const res = await driving.publicVehicle(TOKEN);
     expect(res.route).toEqual({ kind: 'IDA', originName: 'Garagem', destinationName: 'Obra Norte', workFront: 'Frente Norte', startedAt: at(8), endedAt: null, status: 'EM_ANDAMENTO' });
-    expect(res.driver).toEqual({ name: 'Bruno L.', photoUrl: 'https://x/foto.jpg', jobTitle: 'Motorista', badgeToken: 'b'.repeat(64) });
+    expect(res.driver).toEqual({ name: 'Bruno L.', avatar: '🚚', jobTitle: 'Motorista', badgeToken: 'b'.repeat(64) });
     expect(prisma.employee.findFirst.mock.calls[0][0].where).toMatchObject({ id: 'd2', tenantId: 't1', isActive: true });
     expect(prisma.routeLeg.findFirst.mock.calls[0][0].where).toMatchObject({ tenantId: 't1', vehicleId: 'v1' });
   });
 
   it('sem rota hoje: o motorista é quem fez o checklist; sem nada, vazio', async () => {
-    const withChecklist = service({ checklists: [chk('c1', 'v1', 'd1', 'Carlos Souza', 7)], employee: { name: 'Carlos Souza', photoUrl: null, jobTitle: null, badgeToken: null } });
+    const withChecklist = service({ checklists: [chk('c1', 'v1', 'd1', 'Carlos Souza', 7)], employee: { name: 'Carlos Souza', avatar: null, jobTitle: null, badgeToken: null } });
     const res = await withChecklist.driving.publicVehicle(TOKEN);
     expect(res.route).toBeNull();
     expect(withChecklist.prisma.employee.findFirst.mock.calls[0][0].where.id).toBe('d1');

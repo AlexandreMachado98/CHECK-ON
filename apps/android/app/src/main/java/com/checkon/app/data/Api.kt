@@ -86,6 +86,12 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         authorized { it.url("$baseUrl/mobile/my-inspections/$id/km").put(body.toRequestBody(json)) }
     }
 
+    /** Emoji de perfil de quem está logado (vale também no portal e no crachá). */
+    suspend fun setAvatar(avatar: String?) {
+        val body = AppJson.encodeToString(AvatarPayload.serializer(), AvatarPayload(avatar))
+        authorized { it.url("$baseUrl/auth/me/avatar").put(body.toRequestBody(json)) }
+    }
+
     /** Equipe do dia (supervisor, gestor e administrador). */
     suspend fun myWeek(start: String?): WeekSchedule =
         parse(WeekSchedule.serializer(), authorized { it.url("$baseUrl/mobile/my-week" + (start?.let { s -> "?start=$s" } ?: "")).get() })
