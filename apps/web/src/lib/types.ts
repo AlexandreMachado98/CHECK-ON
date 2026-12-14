@@ -142,6 +142,8 @@ export interface EmployeeTraining {
   name: string;
   completedAt: string;
   expiresAt?: string | null;
+  /** Validade indeterminada (sem vencimento). */
+  noExpiry?: boolean;
 }
 
 export interface AuthUser {

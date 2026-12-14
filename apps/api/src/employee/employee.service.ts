@@ -35,7 +35,8 @@ const trainingData = (items: CreateEmployeeDto['trainings'] = []) =>
   items.map((training) => ({
     name: training.name.trim(),
     completedAt: new Date(training.completedAt),
-    expiresAt: dateValue(training.expiresAt),
+    noExpiry: training.noExpiry === true,
+    expiresAt: training.noExpiry ? null : dateValue(training.expiresAt),
   }));
 
 @Injectable()
@@ -291,7 +292,7 @@ export class EmployeeService implements OnApplicationBootstrap {
       companyIntegrationExpiresAt: employee.companyIntegrationExpiresAt,
       clientIntegrationDate: employee.clientIntegrationDate,
       clientIntegrationExpiresAt: employee.clientIntegrationExpiresAt,
-      trainings: employee.trainings.map(({ name, completedAt, expiresAt }) => ({ name, completedAt, expiresAt })),
+      trainings: employee.trainings.map(({ name, completedAt, expiresAt, noExpiry }) => ({ name, completedAt, expiresAt, noExpiry })),
       verifiedAt: new Date().toISOString(),
     };
   }

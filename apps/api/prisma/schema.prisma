@@ -242,6 +242,8 @@ model EmployeeTraining {
   name        String
   completedAt DateTime
   expiresAt   DateTime?
+  // Validade indeterminada (a lei não exige renovação): não entra nos vencimentos.
+  noExpiry    Boolean   @default(false)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
