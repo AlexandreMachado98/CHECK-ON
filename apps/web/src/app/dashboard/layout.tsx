@@ -12,6 +12,7 @@ import { SubscriptionBanner } from '@/components/subscription-banner';
 import { FeedbackHost } from '@/components/feedback';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { NotificationCenter } from '@/components/notification-center';
+import { MyAvatar } from '@/components/my-avatar';
 import { 
   LayoutDashboard, 
   ClipboardCheck,
@@ -323,9 +324,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       {/* User Profile Footer */}
       <div className="p-4 border-t border-rail-800 bg-rail-950/50 shrink-0">
         <div className="flex items-center gap-3 px-2 mb-3">
-          <div className="h-9 w-9 rounded-full bg-rail-800 border border-rail-700 flex items-center justify-center text-rail-300 font-bold text-sm shrink-0">
-            {user.name.charAt(0).toUpperCase()}
-          </div>
+          <MyAvatar user={user} className="h-9 w-9 rounded-full border border-rail-700 bg-rail-800 text-lg text-rail-300 dark:bg-rail-800 dark:text-rail-300" />
           <div className="overflow-hidden">
             <p className="text-sm font-medium text-rail-50 truncate">{user.name}</p>
             <p className="text-xs text-rail-400 truncate">{roleLabel(user.role)}</p>

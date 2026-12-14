@@ -13,6 +13,7 @@ import {
 import { Type } from 'class-transformer';
 import { EmployeeTrainingDto } from './employee-training.dto';
 import { CNH_CATEGORIES } from '../cnh';
+import { AVATARS } from '../../common/avatars';
 
 export class CreateEmployeeDto {
   /** Contratos em que o funcionário trabalha. O motorista do app vê os veículos deles. */
@@ -67,6 +68,11 @@ export class CreateEmployeeDto {
   @IsString()
   @MaxLength(20, { message: 'Número da CNH muito longo.' })
   cnhNumber?: string | null;
+
+  /** Emoji no lugar da foto de perfil. */
+  @IsOptional()
+  @IsIn([...AVATARS], { message: 'Escolha um dos emojis da lista.' })
+  avatar?: string | null;
 
   @IsOptional()
   @IsIn(CNH_CATEGORIES, { message: 'Categoria da CNH inválida.' })

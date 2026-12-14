@@ -1,6 +1,7 @@
-import { BadRequestException, Body, Controller, Get, Post, HttpCode, HttpStatus, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Post, Put, HttpCode, HttpStatus, Req, UseGuards } from '@nestjs/common';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { AppLoginDto } from './dto/app-login.dto';
+import { AvatarDto } from './dto/avatar.dto';
 import { clientIp } from '../common/client-ip';
 import { ForgotPasswordDto, ResetPasswordWithCodeDto } from './dto/forgot-password.dto';
 import { PasswordRecoveryService } from './password-recovery.service';
@@ -100,5 +101,11 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   me(@Req() req: Request) {
     return this.authService.me((req.user as { id: string }).id);
+  }
+
+  @Put('me/avatar')
+  @UseGuards(JwtAuthGuard)
+  setAvatar(@Req() req: Request, @Body() dto: AvatarDto) {
+    return this.authService.setAvatar((req.user as { id: string }).id, dto.avatar ?? null);
   }
 }

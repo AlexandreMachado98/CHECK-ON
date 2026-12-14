@@ -7,6 +7,7 @@ import api from '@/lib/api';
 import { toggleTag, type TagGroups } from '@/lib/driving';
 import { useHydrated } from '@/lib/use-stored-user';
 import { apiErrorMessage } from '@/lib/types';
+import { Avatar } from '@/components/avatar';
 
 type DriverOption = { checklistId: string; driverName: string; plate: string; prefix: string | null; model: string | null; completedAt: string | null };
 type PublicVehicle = {
@@ -18,7 +19,7 @@ type PublicVehicle = {
   /** API antiga não manda: todos os pontos viram "de atenção". */
   tagGroups?: TagGroups;
   /** Quem dirige agora (rota de hoje ou checklist), com o link do crachá público. */
-  driver?: { name: string; photoUrl: string | null; jobTitle: string | null; badgeToken: string | null } | null;
+  driver?: { name: string; avatar: string | null; jobTitle: string | null; badgeToken: string | null } | null;
   /** Rota de hoje do veículo (sem km). */
   route?: { kind: 'IDA' | 'VOLTA'; originName: string | null; destinationName: string | null; workFront: string | null; startedAt: string; endedAt: string | null; status: 'EM_ANDAMENTO' | 'CONCLUIDA' } | null;
   /** Quadro de segurança: checklist de hoje, eletromecânica e situação (API antiga não manda). */
@@ -159,11 +160,7 @@ const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: 
 function DriverCard({ driver }: { driver: NonNullable<PublicVehicle['driver']> }) {
   return (
     <section aria-label="Motorista" className="mb-4 flex items-center gap-3 rounded-lg border border-slate-200 p-3">
-      {driver.photoUrl ? (
-        <img src={driver.photoUrl} alt={`Foto de ${driver.name}`} className="h-14 w-14 shrink-0 rounded-full border border-slate-200 object-cover" />
-      ) : (
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500"><UserRound className="h-7 w-7" aria-hidden="true" /></span>
-      )}
+      <Avatar emoji={driver.avatar} name={driver.name} className="h-14 w-14 rounded-full text-3xl" />
       <div className="min-w-0 flex-1">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Motorista agora</p>
         <p className="truncate text-base font-bold text-slate-900">{driver.name}</p>

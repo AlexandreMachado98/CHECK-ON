@@ -13,6 +13,7 @@ import com.checkon.app.data.UpdateCheck
 import com.checkon.app.data.Updater
 import com.checkon.app.data.ApiException
 import com.checkon.app.data.Bootstrap
+import com.checkon.app.data.DriverInfo
 import com.checkon.app.data.QueuedInspection
 import com.checkon.app.data.SessionEndedException
 import com.checkon.app.sync.SyncWorker
@@ -169,6 +170,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val downloadedAt = _bootstrap.value?.downloadedAt ?: 0
         if (System.currentTimeMillis() - downloadedAt > 15 * 60 * 1000) refreshBootstrap()
         syncNow()
+    }
+
+    /** Troca o emoji de perfil (precisa de internet). Devolve a mensagem de erro, ou null se deu certo. */
+    suspend fun setAvatar(avatar: String?): String? = try {
+        repository.setAvatar(avatar)
+        _bootstrap.value = _bootstrap.value?.let { it.copy(driver = (it.driver ?: DriverInfo()).copy(avatar = avatar)) }
+        null
+    } catch (e: ApiException) {
+        e.message ?: "Não foi possível salvar. Confira a internet e tente de novo."
     }
 
     fun refreshBootstrap() {

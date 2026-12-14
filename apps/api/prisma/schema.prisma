@@ -116,6 +116,7 @@ model User {
   roleId                  String
   role                    Role      @relation(fields: [roleId], references: [id])
   employeeId              String?   @unique
+  avatar                  String?
   employee                Employee? @relation(fields: [employeeId], references: [id])
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
@@ -204,6 +205,8 @@ model Employee {
   supervisor                  Employee?  @relation("EmployeeSupervisor", fields: [supervisorId], references: [id], onDelete: SetNull)
   directReports               Employee[] @relation("EmployeeSupervisor")
   photoUrl                    String?
+  // Emoji escolhido pelo colaborador (no lugar da foto de perfil).
+  avatar                      String?
   badgeToken                  String?    @unique
   companyIntegrationDate      DateTime?
   companyIntegrationExpiresAt DateTime?
