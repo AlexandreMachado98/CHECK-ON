@@ -20,8 +20,8 @@ import { useStoredUser } from '@/lib/use-stored-user';
 
 const ITEM_TYPES: { value: ItemType; label: string; description: string; icon: React.ElementType }[] = [
   { value: 'PASS_FAIL', label: 'Conformidade (OK / NC)', description: 'O inspetor avalia a condição do item.', icon: CheckCircle2 },
-  { value: 'TEXT',      label: 'Texto Livre',             description: 'Campo aberto para anotações.', icon: Type },
-  { value: 'NUMBER',    label: 'Valor Numérico',          description: 'Registro de quilometragem, pressão, etc.', icon: Hash },
+  { value: 'TEXT',      label: 'Texto livre',             description: 'Campo aberto para anotações.', icon: Type },
+  { value: 'NUMBER',    label: 'Valor numérico',          description: 'Registro de quilometragem, pressão, etc.', icon: Hash },
   { value: 'PHOTO',     label: 'Evidência fotográfica',   description: 'Permite anexar uma evidência visual.', icon: Camera },
 ];
 
@@ -82,11 +82,11 @@ function ItemDialog({ open, onClose, onSave, initial, title }: ItemDialogProps) 
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 pt-4">
           <div className="space-y-2">
-            <Label>Descrição da Inspeção *</Label>
+            <Label>Descrição da inspeção *</Label>
             <Input value={text} onChange={e => setText(e.target.value)} required aria-label="Ex: Verificar calibragem do pneu dianteiro direito" />
           </div>
           <div className="space-y-2">
-            <Label>Tipo de Resposta Esperada *</Label>
+            <Label>Tipo de resposta esperada *</Label>
             <Select value={type} onValueChange={v => setType((v || 'PASS_FAIL') as ItemType)}>
               <SelectTrigger aria-label="Tipo de resposta esperada">
                 <SelectValue placeholder="Selecione o formato" />
@@ -165,7 +165,7 @@ function ItemDialog({ open, onClose, onSave, initial, title }: ItemDialogProps) 
           <DialogFooter className="mt-6">
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
             <Button type="submit" disabled={saving || !text}>
-              {saving ? 'Processando...' : 'Salvar Regra'}
+              {saving ? 'Processando...' : 'Salvar regra'}
             </Button>
           </DialogFooter>
         </form>
@@ -288,7 +288,7 @@ function CategoryBlock({ category, categoryIndex, categoryCount, onAddItem, onUp
 
         <ItemDialog open={addItemOpen} onClose={() => setAddItemOpen(false)} title={`Nova Regra em "${category.name}"`} onSave={data => onAddItem(category.id, data)} />
         {editItem && (
-          <ItemDialog open={!!editItem} onClose={() => setEditItem(null)} title="Configurar Regra" initial={{ text: editItem.text, type: editItem.type, isRequired: editItem.isRequired, isCritical: editItem.isCritical, photoRequirement: editItem.photoRequirement ?? 'NONE' }} onSave={data => onUpdateItem(editItem.id, data)} />
+          <ItemDialog open={!!editItem} onClose={() => setEditItem(null)} title="Configurar regra" initial={{ text: editItem.text, type: editItem.type, isRequired: editItem.isRequired, isCritical: editItem.isCritical, photoRequirement: editItem.photoRequirement ?? 'NONE' }} onSave={data => onUpdateItem(editItem.id, data)} />
         )}
       </CardContent>
     </Card>
@@ -456,7 +456,7 @@ export default function TemplateBuilderPage() {
               }
             }}
           >
-            {template.isActive ? 'Desativar Modelo' : 'Ativar Modelo'}
+            {template.isActive ? 'Desativar modelo' : 'Ativar modelo'}
           </Button>
         </div>
         )}
@@ -510,7 +510,7 @@ export default function TemplateBuilderPage() {
           <div className="hidden lg:block p-4 border-b bg-slate-50">
             <h2 className="text-sm font-semibold text-slate-800 flex items-center">
               <LayoutList className="h-4 w-4 mr-2 text-slate-500" />
-              Estrutura do Formulário
+              Estrutura do formulário
             </h2>
           </div>
           <div className="hidden lg:block flex-1 overflow-y-auto p-4 custom-scrollbar">

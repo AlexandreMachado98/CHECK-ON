@@ -66,7 +66,7 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
   return (
     <form onSubmit={async (e) => { e.preventDefault(); await onSubmit(form); }} className="space-y-4 pt-2">
       <div className="space-y-2">
-        <Label htmlFor="u-name">Nome Completo *</Label>
+        <Label htmlFor="u-name">Nome completo *</Label>
         <Input id="u-name" value={form.name} onChange={set('name')} required />
       </div>
 
@@ -89,7 +89,7 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="u-role">Perfil de Acesso *</Label>
+        <Label htmlFor="u-role">Perfil de acesso *</Label>
         <Select items={roles.map(r => ({ value: r.id, label: r.label }))} value={form.roleId} onValueChange={(val) => setForm(prev => ({ ...prev, roleId: (val as string) || '' }))} required>
           <SelectTrigger id="u-role">
             <SelectValue placeholder="Selecione o nível de permissão" />
@@ -140,7 +140,7 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
       <DialogFooter className="mt-6">
         <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button>
         <Button type="submit" disabled={submitting || !canSubmit}>
-          {submitting ? 'Processando...' : mode === 'create' ? 'Conceder Acesso' : 'Salvar Alterações'}
+          {submitting ? 'Processando...' : mode === 'create' ? 'Conceder acesso' : 'Salvar alterações'}
         </Button>
       </DialogFooter>
     </form>
@@ -277,7 +277,7 @@ export default function UsersPage() {
           {/* O próprio Trigger vira o botão (antes era um botão dentro de outro). */}
           <DialogTrigger render={<Button className="shrink-0 shadow-sm" size="default" />}>
               <Plus className="mr-2 h-4 w-4" />
-              Conceder Acesso
+              Conceder acesso
             </DialogTrigger>
           <DialogContent>
             <DialogHeader>
@@ -310,7 +310,7 @@ export default function UsersPage() {
 
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <CardTitle className="text-base font-semibold text-slate-700">Contas do Sistema</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-700">Contas do sistema</CardTitle>
           <div className="flex w-full gap-2 sm:w-auto">
             <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
@@ -417,7 +417,7 @@ export default function UsersPage() {
                           size="icon"
                           className={`h-8 w-8 ${u.isActive ? 'text-slate-500 hover:text-rose-600 hover:bg-rose-50' : 'text-slate-500 hover:text-emerald-600 hover:bg-emerald-50'}`}
                           onClick={() => handleToggle(u)}
-                          title={u.isActive ? "Bloquear Acesso" : "Desbloquear Acesso"}
+                          title={u.isActive ? "Bloquear acesso" : "Desbloquear acesso"}
                         >
                           <ShieldOff className="h-4 w-4" />
                         </Button>
@@ -437,7 +437,7 @@ export default function UsersPage() {
         <Dialog open={!!editTarget} onOpenChange={(open) => !open && setEditTarget(null)}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Editar Acesso</DialogTitle>
+              <DialogTitle>Editar acesso</DialogTitle>
               <DialogDescription>
                 Atualize as permissões ou redefina a senha de <strong>{editTarget.name}</strong>.
               </DialogDescription>

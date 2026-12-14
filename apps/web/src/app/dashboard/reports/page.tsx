@@ -306,7 +306,7 @@ export default function ReportsPage() {
 
             <Card className="min-h-32 border-slate-200 shadow-sm">
               <CardHeader className="flex min-w-0 flex-row items-start justify-between gap-3 space-y-0 pb-2">
-                <CardTitle className="min-w-0 break-words text-sm font-medium leading-5 text-slate-600">Taxa de Conformidade</CardTitle>
+                <CardTitle className="min-w-0 break-words text-sm font-medium leading-5 text-slate-600">Taxa de conformidade</CardTitle>
                 <BarChart3 className="h-4 w-4 text-blue-500" />
               </CardHeader>
               <CardContent>
@@ -338,13 +338,13 @@ export default function ReportsPage() {
                   </>
                 ) : (
                   <>
-                    <h3 className="text-lg font-medium text-slate-900 mb-1">Aguardando Execuções</h3>
+                    <h3 className="text-lg font-medium text-slate-900 mb-1">Aguardando execuções</h3>
                     <p className="text-sm text-slate-500 max-w-sm mb-5">
                       Os gráficos analíticos de veículos mais inspecionados e falhas recorrentes serão gerados à medida que os checklists forem concluídos em campo.
                     </p>
                     <Link href="/dashboard/templates">
                       <Button variant="outline">
-                        Ver Modelos de checklist
+                        Ver modelos de checklist
                         <ArrowRight className="h-4 w-4 ml-2" />
                       </Button>
                     </Link>
