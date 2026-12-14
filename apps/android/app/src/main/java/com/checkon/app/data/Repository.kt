@@ -45,8 +45,8 @@ class Repository(
         if (userId() == id) this.value = value
     }
 
-    suspend fun login(companyCode: String, matricula: String): Session {
-        val session = api.appLogin(companyCode, matricula)
+    suspend fun login(companyCode: String, matricula: String, password: String? = null): Session {
+        val session = api.appLogin(companyCode, matricula, password)
         sessions.lastCompanyCode = companyCode
         reloadQueue()
         return session
@@ -125,7 +125,10 @@ class Repository(
         private set
 
     /** Supervisor, gestor e administrador veem a equipe do dia no app. */
-    fun canSeeTeam(): Boolean = sessions.current()?.user?.role in setOf("SUPERVISOR", "GESTOR", "ADMIN_EMPRESA")
+    fun canSeeTeam(): Boolean = ManagerRules.isManager(sessions.current()?.user?.role)
+
+    /** Indicadores da aba Gestão (precisa de internet; a última consulta fica na memória da tela). */
+    suspend fun managerPanel(): ManagerPanel = api.managerPanel().copy(downloadedAt = System.currentTimeMillis())
 
     /** Histórico guardado no celular (a 1ª página da última consulta com internet). */
     suspend fun cachedMyInspections(): MyInspectionPage? = userId()?.let { store.readMyInspections(it) }

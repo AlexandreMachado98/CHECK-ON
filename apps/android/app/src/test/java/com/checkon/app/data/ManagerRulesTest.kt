@@ -1,0 +1,45 @@
+package com.checkon.app.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ManagerRulesTest {
+    @Test
+    fun `TST, supervisor, gestor e administrador veem a aba Gestão`() {
+        listOf("TST", "SUPERVISOR", "GESTOR", "ADMIN_EMPRESA").forEach { assertTrue(it, ManagerRules.isManager(it)) }
+        assertFalse(ManagerRules.isManager("MOTORISTA"))
+        assertFalse(ManagerRules.isManager(null))
+    }
+
+    @Test
+    fun `porcentagem do placar não passa de 100 e some sem esperado`() {
+        assertEquals(70, ManagerRules.percent(7, 10))
+        assertEquals(100, ManagerRules.percent(12, 10))
+        assertNull(ManagerRules.percent(3, 0))
+    }
+
+    @Test
+    fun `texto do vencimento`() {
+        val item = { days: Int -> PanelExpiration("CNH", PanelSubject("EMPLOYEE", "Ana"), "2026-12-20", days, "VENCE_EM_BREVE") }
+        assertEquals("venceu há 2 dias", ManagerRules.expirationLine(item(-2)))
+        assertEquals("vence hoje", ManagerRules.expirationLine(item(0)))
+        assertEquals("vence em 1 dia", ManagerRules.expirationLine(item(1)))
+    }
+
+    @Test
+    fun `painel da API é lido mesmo com campos a mais ou a menos`() {
+        val json = """{"day":"2026-12-14","checklists":{"done":2,"expected":3,"yesterday":1},"inRoute":1,"ncs":{"total":1,"bySeverity":{"CRITICAL":1}},"novo":true}"""
+        val panel = Api.parse(ManagerPanel.serializer(), json)
+        assertEquals(2, panel.checklists.done)
+        assertEquals(1, panel.ncs.bySeverity["CRITICAL"])
+    }
+
+    @Test
+    fun `código do erro da API é lido`() {
+        assertEquals("PASSWORD_REQUIRED", Api.codeFrom("""{"statusCode":401,"message":"x","code":"PASSWORD_REQUIRED"}"""))
+        assertNull(Api.codeFrom("<html>"))
+    }
+}

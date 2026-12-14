@@ -1,7 +1,8 @@
 package com.checkon.app.data
 
 /** Erro de chamada à API. [offline] = não chegou ao servidor (sem internet, servidor fora, tempo esgotado). */
-open class ApiException(message: String, val status: Int, val offline: Boolean = false) : Exception(message)
+/** [errorCode]: código da API (ex.: PASSWORD_REQUIRED, quando o perfil de gestão precisa da senha). */
+open class ApiException(message: String, val status: Int, val offline: Boolean = false, val errorCode: String? = null) : Exception(message)
 
 /** A sessão terminou (acesso bloqueado, sessão expirada): é preciso entrar de novo. */
 class SessionEndedException(message: String) : ApiException(message, 401)

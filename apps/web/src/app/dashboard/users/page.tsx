@@ -31,7 +31,7 @@ interface UserFormData {
 }
 
 /** Perfis que só veem os contratos marcados no login. */
-const UNIT_SCOPED_ROLES = ['GESTOR', 'SUPERVISOR'];
+const UNIT_SCOPED_ROLES = ['GESTOR', 'SUPERVISOR', 'TST'];
 
 const NO_EMPLOYEE = 'none';
 const EMPTY_FORM: UserFormData = { name: '', email: '', password: '', roleId: '', employeeId: NO_EMPLOYEE, unitIds: [] };

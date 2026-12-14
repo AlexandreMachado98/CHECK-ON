@@ -6,12 +6,15 @@ export const SUPER_ADMIN = 'SUPER_ADMIN';
 export const ADMIN_EMPRESA = 'ADMIN_EMPRESA';
 export const GESTOR = 'GESTOR';
 export const SUPERVISOR = 'SUPERVISOR';
+/** Técnico de segurança do trabalho: o mesmo poder do supervisor. */
+export const TST = 'TST';
 
 export const ROLE_LABELS: Record<string, string> = {
   SUPER_ADMIN: 'Super administrador',
   ADMIN_EMPRESA: 'Administrador da empresa',
   GESTOR: 'Gestor',
   SUPERVISOR: 'Supervisor',
+  TST: 'Técnico de segurança (TST)',
   MOTORISTA: 'Motorista',
 };
 
@@ -21,7 +24,7 @@ export function roleLabel(role?: string | null): string {
 }
 
 /** Perfis que usam o portal. O motorista usa só o aplicativo. */
-export const PANEL_ROLES = [SUPER_ADMIN, ADMIN_EMPRESA, GESTOR, SUPERVISOR];
+export const PANEL_ROLES = [SUPER_ADMIN, ADMIN_EMPRESA, GESTOR, SUPERVISOR, TST];
 
 /** Administrador da empresa (e super admin): vê todos os contratos. */
 export function seesAllUnits(role?: string | null): boolean {
@@ -30,7 +33,7 @@ export function seesAllUnits(role?: string | null): boolean {
 
 /** Supervisor opera (consulta, trata NCs, libera/bloqueia veículos), mas não cadastra nem cria acessos. */
 export function canManage(role?: string | null): boolean {
-  return !!role && role !== SUPERVISOR;
+  return !!role && role !== SUPERVISOR && role !== TST;
 }
 
 /** Telas de cada perfil. Cada empresa só vê os próprios dados (a API filtra pela empresa do login). */
@@ -83,6 +86,7 @@ const PATHS_BY_ROLE: Record<string, string[]> = {
   ADMIN_EMPRESA: [...COMPANY_PATHS, ...ADMIN_ONLY_PATHS, ...ACCOUNT_PATHS],
   GESTOR: [...COMPANY_PATHS, ...ACCOUNT_PATHS],
   SUPERVISOR: [...SUPERVISOR_PATHS, ...ACCOUNT_PATHS],
+  TST: [...SUPERVISOR_PATHS, ...ACCOUNT_PATHS],
 };
 
 export function homePathFor(): string {
