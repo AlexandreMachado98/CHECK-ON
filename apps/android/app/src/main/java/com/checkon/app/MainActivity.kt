@@ -57,6 +57,9 @@ import com.checkon.app.ui.RouteScreen
 import com.checkon.app.ui.TeamScreen
 import com.checkon.app.ui.TeamDriverScreen
 import com.checkon.app.ui.ManagerScreen
+import com.checkon.app.ui.ManagerNcListScreen
+import com.checkon.app.ui.ManagerNcScreen
+import com.checkon.app.ui.ManagerExtraShiftsScreen
 import com.checkon.app.ui.MANAGER_TAB
 import com.checkon.app.data.ManagerRules
 import com.checkon.app.ui.LoginScreen
@@ -119,6 +122,9 @@ private val TITLES = mapOf(
     "team" to "Equipe de hoje",
     "team/{id}" to "Motorista",
     "gestao" to "Gestão",
+    "gestao/ncs" to "Não conformidades",
+    "gestao/nc/{id}" to "Não conformidade",
+    "gestao/extras" to "Trabalho fora da escala",
     "schedule" to "Minha escala",
 )
 
@@ -191,7 +197,12 @@ private fun AppNavigation(vm: AppViewModel) {
                 }
                 composable("team") { TeamScreen(vm, onDriver = { nav.navigate("team/$it") }) }
                 composable("team/{id}") { back -> TeamDriverScreen(vm, back.arguments?.getString("id") ?: "") }
-                composable("gestao") { ManagerScreen(vm, onTeam = { nav.navigate("team") }) }
+                composable("gestao") {
+                    ManagerScreen(vm, onTeam = { nav.navigate("team") }, onNcs = { nav.navigate("gestao/ncs") }, onExtras = { nav.navigate("gestao/extras") })
+                }
+                composable("gestao/ncs") { ManagerNcListScreen(vm, onOpen = { nav.navigate("gestao/nc/$it") }) }
+                composable("gestao/nc/{id}") { back -> ManagerNcScreen(vm, back.arguments?.getString("id") ?: "") }
+                composable("gestao/extras") { ManagerExtraShiftsScreen(vm) }
                 composable("schedule") { ScheduleScreen(vm) }
                 composable("damage") {
                     val context = androidx.compose.ui.platform.LocalContext.current

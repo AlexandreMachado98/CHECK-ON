@@ -62,4 +62,22 @@ class ManagerRulesTest {
         assertEquals("A nova senha precisa ser diferente da provisória.", PasswordRules.problem("12345678", "12345678", "12345678"))
         assertNull(PasswordRules.problem("prov", "12345678", "12345678"))
     }
+
+    @Test
+    fun `regras da tratativa iguais às da API`() {
+        assertEquals("Escreva o que foi feito, mude a situação ou anexe uma foto.", ManagerRules.actionProblem("", null, 0, "LOW"))
+        assertEquals("Para resolver, descreva o que foi feito.", ManagerRules.actionProblem(" ", "RESOLVED", 1, "LOW"))
+        assertEquals("NC crítica: anexe a foto da correção para resolver.", ManagerRules.actionProblem("Troquei o pneu", "RESOLVED", 0, "CRITICAL"))
+        assertNull(ManagerRules.actionProblem("Troquei o pneu", "RESOLVED", 1, "CRITICAL"))
+        assertNull(ManagerRules.actionProblem("Em análise", null, 0, "HIGH"))
+    }
+
+    @Test
+    fun `NC da gestão é lida da API`() {
+        val json = """{"id":"n1","title":"Pneu","severity":"CRITICAL","status":"OPEN","since":"2026-12-04","vehicle":{"id":"v1","label":"ABC","status":"BLOQUEADO"},"photos":[{"photoUrl":"https://x/fotos/a.jpg"}],"actions":[{"id":"a1","by":"Ana","toStatus":"IN_PROGRESS","photos":[]}]}"""
+        val nc = Api.parse(ManagerNcDetail.serializer(), json)
+        assertEquals("BLOQUEADO", nc.vehicle?.status)
+        assertEquals(1, nc.photos.size)
+        assertEquals("Em tratativa", ManagerRules.ncStatusLabel(nc.actions[0].toStatus!!))
+    }
 }

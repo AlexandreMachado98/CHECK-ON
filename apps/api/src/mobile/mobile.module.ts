@@ -9,12 +9,15 @@ import { MyInspectionsController, MyInspectionsService } from './my-inspections'
 import { FieldReportsController, FieldReportsService, FuelRecordsController } from './field-reports';
 import { TeamController, TeamDriverController, TeamDriverService, TeamService } from './team';
 import { ManagerPanelController, ManagerPanelService } from './manager-panel';
+import { ManagerActionsController, ManagerActionsService } from './manager-actions';
+import { NcModule } from '../nc/nc.module';
+import { VehicleModule } from '../vehicle/vehicle.module';
 import { TodayService } from '../dashboard/today';
 import { ExpirationService } from '../expiration/expiration';
 
 @Module({
-  imports: [MaintenanceModule, AssignmentModule, ExtraShiftModule],
-  controllers: [MobileController, AppVersionController, MyInspectionsController, FieldReportsController, FuelRecordsController, TeamController, TeamDriverController, ManagerPanelController],
-  providers: [MobileService, MyInspectionsService, FieldReportsService, TeamService, TeamDriverService, ManagerPanelService, TodayService, ExpirationService, { provide: AppVersionService, useFactory: () => new AppVersionService() }],
+  imports: [MaintenanceModule, AssignmentModule, ExtraShiftModule, NcModule, VehicleModule],
+  controllers: [MobileController, AppVersionController, MyInspectionsController, FieldReportsController, FuelRecordsController, TeamController, TeamDriverController, ManagerPanelController, ManagerActionsController],
+  providers: [MobileService, MyInspectionsService, FieldReportsService, TeamService, TeamDriverService, ManagerPanelService, ManagerActionsService, TodayService, ExpirationService, { provide: AppVersionService, useFactory: () => new AppVersionService() }],
 })
 export class MobileModule {}

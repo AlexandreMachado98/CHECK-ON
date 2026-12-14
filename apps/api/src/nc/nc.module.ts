@@ -5,5 +5,6 @@ import { NcController } from './nc.controller';
 @Module({
   controllers: [NcController],
   providers: [NcService],
+  exports: [NcService],
 })
 export class NcModule {}

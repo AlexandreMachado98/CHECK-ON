@@ -119,6 +119,84 @@ data class TeamDriverLeg(
 @Serializable
 data class TeamDriverInspection(val id: String, val day: String? = null, val at: String? = null, val vehicle: String, val template: String? = null, val problems: Int = 0)
 
+/** NC na lista da gestão (GET /mobile/gestao/ncs). */
+@Serializable
+data class ManagerNc(
+    val id: String,
+    val title: String,
+    val severity: String,
+    val status: String,
+    val source: String = "CHECKLIST",
+    val occurrences: Int = 1,
+    val since: String = "",
+    val vehicle: ManagerNcVehicle? = null,
+)
+
+@Serializable
+data class ManagerNcVehicle(val id: String, val label: String, val status: String)
+
+@Serializable
+data class ManagerNcList(val items: List<ManagerNc> = emptyList())
+
+@Serializable
+data class PhotoRef(val photoUrl: String)
+
+/** NC com o relato, as fotos e a tratativa (GET /mobile/gestao/ncs/{id}). */
+@Serializable
+data class ManagerNcDetail(
+    val id: String,
+    val title: String,
+    val severity: String,
+    val status: String,
+    val source: String = "CHECKLIST",
+    val occurrences: Int = 1,
+    val since: String = "",
+    val vehicle: ManagerNcVehicle? = null,
+    val description: String? = null,
+    val reportedBy: String? = null,
+    val photos: List<PhotoRef> = emptyList(),
+    val actions: List<ManagerNcAction> = emptyList(),
+)
+
+@Serializable
+data class ManagerNcAction(
+    val id: String,
+    val by: String,
+    val at: String = "",
+    val day: String = "",
+    val fromStatus: String? = null,
+    val toStatus: String? = null,
+    val text: String? = null,
+    val photos: List<PhotoRef> = emptyList(),
+)
+
+@Serializable
+data class NcActionPayload(val text: String? = null, val status: String? = null, val photoUrls: List<String> = emptyList())
+
+@Serializable
+data class VehicleStatusPayload(val status: String)
+
+@Serializable
+data class VehicleStatusResult(val id: String, val status: String)
+
+/** Aviso de trabalho fora da escala esperando o gestor (GET /mobile/gestao/extra-shifts). */
+@Serializable
+data class PendingExtraShift(
+    val id: String,
+    val day: String,
+    val driver: TeamPerson,
+    val workFront: WorkFrontRef? = null,
+    val reasonLabel: String? = null,
+    val authorizerName: String? = null,
+    val note: String? = null,
+)
+
+@Serializable
+data class WorkFrontRef(val id: String, val name: String)
+
+@Serializable
+data class ExtraShiftDecision(val acceptRisk: Boolean? = null, val riskNote: String? = null, val note: String? = null)
+
 /** Textos da aba Gestão (sem Android: testável na JVM). */
 object ManagerRules {
     val MANAGER_ROLES = setOf("ADMIN_EMPRESA", "GESTOR", "SUPERVISOR", "TST")
@@ -149,6 +227,32 @@ object ManagerRules {
         item.daysLeft < 0 -> "venceu há ${-item.daysLeft} dia${if (item.daysLeft == -1) "" else "s"}"
         item.daysLeft == 0 -> "vence hoje"
         else -> "vence em ${item.daysLeft} dia${if (item.daysLeft == 1) "" else "s"}"
+    }
+
+    fun ncStatusLabel(status: String): String = when (status) {
+        "OPEN" -> "Aberta"
+        "IN_PROGRESS" -> "Em tratativa"
+        "RESOLVED" -> "Resolvida"
+        "CLOSED" -> "Fechada"
+        else -> status
+    }
+
+    fun vehicleStatusLabel(status: String): String = when (status) {
+        "LIBERADO" -> "Liberado"
+        "BLOQUEADO" -> "Bloqueado"
+        "ATENCAO" -> "Atenção"
+        else -> status
+    }
+
+    /**
+     * O que falta para registrar a tratativa (as mesmas regras da API): resolver pede o que foi feito, e NC crítica
+     * resolvida pede foto da correção. Null quando pode enviar.
+     */
+    fun actionProblem(text: String, status: String?, photos: Int, severity: String): String? = when {
+        text.isBlank() && status == null && photos == 0 -> "Escreva o que foi feito, mude a situação ou anexe uma foto."
+        status == "RESOLVED" && text.isBlank() -> "Para resolver, descreva o que foi feito."
+        status == "RESOLVED" && severity == "CRITICAL" && photos == 0 -> "NC crítica: anexe a foto da correção para resolver."
+        else -> null
     }
 
     fun formatKm(km: Int): String = "%,d km".format(km).replace(',', '.')
