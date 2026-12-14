@@ -279,7 +279,14 @@ fun FuelScreen(vm: AppViewModel, onDone: () -> Unit) {
                 prefix = { Text("R$ ") },
                 singleLine = true,
                 isError = tried && costText.isNotBlank() && cost == null,
-                supportingText = { if (liters != null && liters > 0 && cost != null) Text("R$ ${"%.2f".format(java.util.Locale.forLanguageTag("pt-BR"), cost / liters)} por litro") },
+                supportingText = {
+                    if (liters != null && liters > 0 && cost != null) {
+                        val price = "%.2f".format(java.util.Locale.forLanguageTag("pt-BR"), cost / liters)
+                        // Preço por litro fora do normal quase sempre é vírgula esquecida (2804 em vez de 280,40).
+                        if (FieldRules.oddPricePerLiter(cost, liters)) Text("Atenção: R$ $price por litro. Confira o valor e os litros.", color = Palette.Text)
+                        else Text("R$ $price por litro")
+                    }
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
             )

@@ -55,4 +55,10 @@ class FieldRulesTest {
         assertEquals(false, payload.fullTank)
         assertEquals(listOf("c2"), FieldRules.pending(listOf(item, item.copy(clientId = "c3", error = "x"))).map { it.clientId })
     }
+
+    @Test fun `preco por litro fora do normal avisa`() {
+        org.junit.Assert.assertFalse(FieldRules.oddPricePerLiter(280.40, 45.5))
+        org.junit.Assert.assertTrue(FieldRules.oddPricePerLiter(2804.0, 45.5))
+        org.junit.Assert.assertTrue(FieldRules.oddPricePerLiter(28.04, 45.5))
+    }
 }

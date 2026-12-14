@@ -47,6 +47,9 @@ object FieldRules {
         else -> null
     }
 
+    /** Preço por litro fora da faixa de combustível no Brasil (R$ 2 a R$ 15): provável número digitado errado. Só avisa. */
+    fun oddPricePerLiter(cost: Double, liters: Double): Boolean = liters > 0 && (cost / liters < 2.0 || cost / liters > 15.0)
+
     fun fuelProblem(vehicle: Vehicle?, km: Int?, liters: Double?, cost: Double?, costText: String): String? = when {
         vehicle == null -> "Escolha o veículo."
         km == null -> "Informe o km do painel."
