@@ -1,6 +1,6 @@
 'use client';
 
-import { ErrorBanner } from '@/components/page-states';
+import { ErrorBanner, ClearFilters } from '@/components/page-states';
 import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { AlertTriangle, Download, MessageSquare, Phone, Search, Star, Trash2, X } from 'lucide-react';
@@ -282,6 +282,7 @@ export default function DrivingPage() {
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
                 <Input aria-label="Buscar avaliações" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-56 pl-9 text-sm" />
               </div>
+            <ClearFilters active={!!search.trim() || status !== 'OPEN' || vehicleId !== 'ALL' || !!driver} onClear={() => { setSearch(''); setStatus('OPEN'); setVehicleId('ALL'); setDriver(null); }} />
               <Button variant="outline" size="sm" disabled={loading || items.length === 0} onClick={exportCsv} title="Planilha (.csv) das avaliações desta lista">
                 <Download className="mr-2 h-4 w-4" />Exportar ({items.length})
               </Button>

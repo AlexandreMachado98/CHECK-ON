@@ -1,6 +1,6 @@
 'use client';
 
-import { ErrorState } from '@/components/page-states';
+import { ErrorState, ClearFilters } from '@/components/page-states';
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { apiErrorMessage, type Checklist, type ChecklistAnswer, type PageResult } from '@/lib/types';
@@ -165,6 +165,7 @@ export default function ExecutionsPage() {
                 className="pl-9 h-9 text-sm bg-slate-50" 
               />
             </div>
+            <ClearFilters active={!!search.trim() || statusFilter !== 'ALL'} onClear={() => { setSearch(''); setStatusFilter('ALL'); }} />
             <Select value={statusFilter} onValueChange={(val) => setStatusFilter(val || 'ALL')}>
               <SelectTrigger aria-label="Filtrar por situação" className="h-9 w-36 text-xs bg-slate-50">
                 <SelectValue placeholder="Todos os status" />
