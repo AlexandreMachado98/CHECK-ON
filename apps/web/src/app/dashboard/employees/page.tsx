@@ -333,12 +333,18 @@ function EmployeeForm({
                   <Input id={`training-date-${index}`} type="date" value={training.completedAt} onChange={(event) => setTraining(index, 'completedAt', event.target.value)} required />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor={`training-expiry-${index}`} className="text-xs">Válido até</Label>
-                  <Input id={`training-expiry-${index}`} type="date" value={training.noExpiry ? '' : training.expiresAt} disabled={training.noExpiry} onChange={(event) => setTraining(index, 'expiresAt', event.target.value)} />
-                  <label className="flex items-center gap-2 text-xs text-slate-600">
-                    <input type="checkbox" checked={training.noExpiry} onChange={(event) => setTraining(index, 'noExpiry', event.target.checked)} className="h-3.5 w-3.5 accent-brand-600" />
-                    Validade indeterminada
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor={`training-expiry-${index}`} className="text-xs">Válido até</Label>
+                    <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600" title="Validade indeterminada: o certificado não vence">
+                      <input type="checkbox" checked={training.noExpiry} onChange={(event) => setTraining(index, 'noExpiry', event.target.checked)} className="h-3.5 w-3.5 accent-brand-600" />
+                      Indeterminada
+                    </label>
+                  </div>
+                  {training.noExpiry ? (
+                    <p className="flex h-8 items-center rounded-lg border border-dashed border-slate-300 px-2.5 text-sm text-slate-500">Sem vencimento</p>
+                  ) : (
+                    <Input id={`training-expiry-${index}`} type="date" value={training.expiresAt} onChange={(event) => setTraining(index, 'expiresAt', event.target.value)} />
+                  )}
                 </div>
                 <Button type="button" variant="ghost" size="icon" aria-label={`Remover treinamento ${training.name || index + 1}`} onClick={() => setForm((current) => ({ ...current, trainings: current.trainings.filter((_, itemIndex) => itemIndex !== index) }))}>
                   <Trash2 className="h-4 w-4 text-rose-600" aria-hidden="true" />
