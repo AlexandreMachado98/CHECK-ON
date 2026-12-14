@@ -11,6 +11,7 @@ import api from '@/lib/api';
 import { SubscriptionBanner } from '@/components/subscription-banner';
 import { FeedbackHost } from '@/components/feedback';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { NotificationCenter } from '@/components/notification-center';
 import { 
   LayoutDashboard, 
   ClipboardCheck,
@@ -408,6 +409,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           {/* Quick Actions */}
           <div className="flex items-center gap-2">
             <ThemeToggle />
+            <NotificationCenter />
             <Link href="/dashboard/ncs">
               <Button variant="ghost" size="icon" className="text-slate-400 hover:text-amber-600 hover:bg-amber-50" title="Ver não conformidades">
                 <AlertTriangle className="h-5 w-5" />

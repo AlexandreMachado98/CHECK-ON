@@ -8,6 +8,7 @@ import { downloadCsv } from '@/lib/csv';
 import { dayBr, localIsoToday } from '@/lib/electromechanical';
 import { matchesSearch } from '@/lib/search';
 import { LegEditDialog } from './leg-edit';
+import { MergeTripsDialog } from './merge-dialog';
 import { buildTimeline, driverExportRows, driverTotals, groupTrips, routeExportRows, summarizeRoutes, type RouteReport, type RouteRow, type RouteTrip, type TimelineItem } from '@/lib/routes';
 import { apiErrorMessage } from '@/lib/types';
 import { frontExportRows, frontTotals } from '@/lib/routes-front';
@@ -62,6 +63,9 @@ export default function RoutesPage() {
   const [view, setView] = useState<View>('trips');
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [editingLeg, setEditingLeg] = useState<RouteRow | null>(null);
+  // Unificar viagens duplicadas: o gestor marca as viagens e o sistema junta.
+  const [picked, setPicked] = useState<string[]>([]);
+  const [merging, setMerging] = useState(false);
 
   const datesOk = period !== 'custom' || (!!from && !!to && from <= to);
 
@@ -98,6 +102,19 @@ export default function RoutesPage() {
     return groupTrips(rows).filter((t) => status === ALL || (status === 'OPEN' ? t.status === 'OPEN' : t.status !== 'OPEN'));
   }, [all, driverId, vehicleId, frontId, search, status]);
   const legs = useMemo(() => trips.flatMap((t) => t.legs), [trips]);
+  // Possível duplicada: o mesmo motorista com outra viagem no mesmo dia para o mesmo destino, ou duas abertas ao mesmo tempo.
+  const duplicates = useMemo(() => {
+    const out = new Set<string>();
+    for (const a of trips) {
+      for (const b of trips) {
+        if (a.tripId >= b.tripId || a.driver.id !== b.driver.id) continue;
+        const sameDay = a.day === b.day && a.title === b.title;
+        const bothOpen = a.status === 'OPEN' && b.status === 'OPEN';
+        if (sameDay || bothOpen) { out.add(a.tripId); out.add(b.tripId); }
+      }
+    }
+    return out;
+  }, [trips]);
   const summary = useMemo(() => summarizeRoutes(legs), [legs]);
   const totals = useMemo(() => driverTotals(legs), [legs]);
   const blocks = useMemo(() => frontTotals(legs), [legs]);
@@ -331,11 +348,31 @@ export default function RoutesPage() {
                 {all.length > 0 && <Button variant="outline" size="sm" className="mt-4" onClick={clearFilters}>Limpar filtros</Button>}
               </div>
             ) : (
+              <>
+              {manager && picked.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-brand-50/60 px-4 py-2.5 text-sm">
+                  <span className="font-medium text-slate-800">{picked.length} {picked.length === 1 ? 'viagem marcada' : 'viagens marcadas'}</span>
+                  <Button size="sm" disabled={picked.length < 2} onClick={() => setMerging(true)}>Unificar viagens</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setPicked([])}>Desmarcar</Button>
+                  {picked.length < 2 && <span className="text-xs text-slate-600">Marque a viagem duplicada também.</span>}
+                </div>
+              )}
               <ul className="divide-y divide-slate-100">
                 {trips.map((trip) => (
-                  <TripItem key={trip.tripId} trip={trip} open={!!opened[trip.tripId]} onToggle={() => setOpened((o) => ({ ...o, [trip.tripId]: !o[trip.tripId] }))} onDelete={manager ? () => removeTrip(trip) : undefined} onEditLeg={manager ? setEditingLeg : undefined} />
+                  <TripItem
+                    key={trip.tripId}
+                    trip={trip}
+                    open={!!opened[trip.tripId]}
+                    onToggle={() => setOpened((o) => ({ ...o, [trip.tripId]: !o[trip.tripId] }))}
+                    onDelete={manager ? () => removeTrip(trip) : undefined}
+                    onEditLeg={manager ? setEditingLeg : undefined}
+                    duplicate={duplicates.has(trip.tripId)}
+                    picked={manager ? picked.includes(trip.tripId) : undefined}
+                    onPick={(on) => setPicked((all) => (on ? [...all, trip.tripId] : all.filter((id) => id !== trip.tripId)))}
+                  />
                 ))}
               </ul>
+              </>
             )}
           </Card>
         ) : (
@@ -376,6 +413,7 @@ export default function RoutesPage() {
           </Card>
         )}
       </div>
+      {merging && <MergeTripsDialog tripIds={picked} onClose={() => setMerging(false)} onDone={() => { setMerging(false); setPicked([]); void load(); }} />}
       {editingLeg && <LegEditDialog leg={editingLeg} onClose={() => setEditingLeg(null)} onSaved={() => { setEditingLeg(null); void load(); }} />}
     </div>
   );
@@ -406,12 +444,18 @@ function Chip({ icon: Icon, children, cls }: { icon: React.ElementType; children
 }
 
 /** Uma viagem na lista: o total e os dados do destino. Abre na linha do tempo dos trechos. */
-function TripItem({ trip, open, onToggle, onDelete, onEditLeg }: { trip: RouteTrip; open: boolean; onToggle: () => void; onDelete?: () => void; onEditLeg?: (leg: RouteRow) => void }) {
+function TripItem({ trip, open, onToggle, onDelete, onEditLeg, duplicate, picked, onPick }: { trip: RouteTrip; open: boolean; onToggle: () => void; onDelete?: () => void; onEditLeg?: (leg: RouteRow) => void; duplicate?: boolean; picked?: boolean; onPick?: (on: boolean) => void }) {
   const tile = dayTile(trip.day);
   const status = STATUS_BADGE[trip.status];
   const panelId = `trip-${trip.tripId}`;
   return (
-    <li>
+    <li className="flex items-stretch">
+      {picked !== undefined && (
+        <label className="flex shrink-0 cursor-pointer items-center pl-4 sm:pl-5" title="Marcar para unificar">
+          <input type="checkbox" className="h-4 w-4" checked={picked} onChange={(e) => onPick?.(e.target.checked)} aria-label={`Marcar a viagem ${trip.title} para unificar`} />
+        </label>
+      )}
+      <div className="min-w-0 flex-1">
       <button
         type="button"
         onClick={onToggle}
@@ -447,6 +491,7 @@ function TripItem({ trip, open, onToggle, onDelete, onEditLeg }: { trip: RouteTr
           ) : null}
           <span className="flex flex-wrap justify-end gap-1">
             <span className={`rounded-md border px-1.5 py-0.5 text-xs font-semibold ${status.cls}`}>{status.label}</span>
+            {duplicate && <span className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-900" title="O mesmo motorista tem outra viagem igual ou aberta ao mesmo tempo. Marque as duas e use Unificar.">Possível duplicada</span>}
             <span className={`rounded-md border px-1.5 py-0.5 text-xs font-semibold ${trip.checklist.done ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
               {trip.checklist.done ? 'Checklist feito' : 'Sem checklist'}
             </span>
@@ -514,6 +559,7 @@ function TripItem({ trip, open, onToggle, onDelete, onEditLeg }: { trip: RouteTr
           </div>
         </div>
       )}
+      </div>
     </li>
   );
 }

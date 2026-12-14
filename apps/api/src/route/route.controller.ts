@@ -5,7 +5,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { OPERATION_ROLES, PANEL_ROLES } from '../role/role-definitions';
 import { ReportQueryDto } from '../dashboard/report-period';
-import { ManagerEditLegDto, RouteLegDto, RouteReportQueryDto, SyncRouteLegsDto } from './route.dto';
+import { ManagerEditLegDto, MergeTripsDto, RouteLegDto, RouteReportQueryDto, SyncRouteLegsDto } from './route.dto';
 import { RouteService, type RouteUser } from './route.service';
 
 /** Perfis que registram rota em campo (app). */
@@ -70,6 +70,14 @@ export class RouteController {
   @Roles(...PANEL_ROLES)
   managerEdit(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ManagerEditLegDto, @Req() req: Request) {
     return this.service.managerEdit(id, dto, (req.user as { id: string }).id);
+  }
+
+  /** Unifica viagens duplicadas (o gestor escolhe quais). dryRun mostra como fica sem gravar. */
+  @Post('trips/merge')
+  @Roles(...PANEL_ROLES)
+  @HttpCode(HttpStatus.OK)
+  mergeTrips(@Body() dto: MergeTripsDto, @Req() req: Request) {
+    return this.service.mergeTrips(dto.tripIds, !!dto.dryRun, (req.user as { id: string }).id);
   }
 
   @Delete('trips/:tripId')

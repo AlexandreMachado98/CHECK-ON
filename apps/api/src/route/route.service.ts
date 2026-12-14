@@ -8,7 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ReportQueryDto } from '../dashboard/report-period';
 import { MAX_LEG_KM, raiseMileageWhere } from '../common/mileage';
 import { ManagerEditLegDto, RouteLegDto, RouteReportQueryDto } from './route.dto';
-import { buildKmSummary, cleanPlace, kmDriven, legMaxKm, legProblem, localDay, routeLabel, type KmLeg } from './route-rules';
+import { buildKmSummary, cleanPlace, kmDriven, legMaxKm, legProblem, localDay, mergeTrips as planTripMerge, routeLabel, type KmLeg } from './route-rules';
 
 export interface RouteUser {
   id: string;
@@ -377,6 +377,50 @@ export class RouteService {
       return saved;
     }, TRANSACTION);
     return { id: updated.id, kmDriven: kmDriven(updated), editedByName: actor };
+  }
+
+  /**
+   * Unifica viagens abertas por engano em duplicidade (o gestor escolhe quais). Com [dryRun], só mostra como fica.
+   * Fica a viagem que começou primeiro, um trecho por sentido com os dados juntados; os duplicados saem.
+   */
+  async mergeTrips(tripIds: string[], dryRun: boolean, userId: string) {
+    const legs = await this.prisma.routeLeg.findMany({
+      where: { tripId: { in: [...new Set(tripIds)] } },
+      select: { id: true, tripId: true, kind: true, driverId: true, vehicleId: true, workFrontId: true, originName: true, destinationName: true, startKm: true, endKm: true, startedAt: true, endedAt: true },
+    });
+    if (new Set(legs.map((l) => l.tripId)).size !== new Set(tripIds).size) throw new NotFoundException('Alguma viagem não foi encontrada (pode já ter sido excluída).');
+    const plan = planTripMerge(legs);
+    if (typeof plan === 'string') throw new BadRequestException(plan);
+    const preview = {
+      tripId: plan.tripId,
+      removed: plan.remove.length,
+      legs: plan.keep.map((l) => ({ kind: l.kind, label: routeLabel(l), startKm: l.startKm, endKm: l.endKm, startedAt: l.startedAt, endedAt: l.endedAt, kmDriven: kmDriven(l) })),
+    };
+    if (dryRun) return preview;
+    const actor = (await this.prisma.user.findFirst({ where: { id: userId }, select: { name: true } }))?.name ?? null;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.routeLeg.deleteMany({ where: { id: { in: plan.remove } } });
+      for (const l of plan.keep) {
+        await tx.routeLeg.update({
+          where: { id: l.id },
+          data: {
+            tripId: l.tripId,
+            workFrontId: l.workFrontId,
+            originName: l.originName,
+            destinationName: l.destinationName,
+            startKm: l.startKm,
+            endKm: l.endKm,
+            startedAt: l.startedAt,
+            endedAt: l.endedAt,
+            editedByName: actor,
+            editedAt: new Date(),
+            editNote: `Viagens unificadas (${plan.remove.length} ${plan.remove.length === 1 ? 'trecho duplicado removido' : 'trechos duplicados removidos'}).`,
+          },
+        });
+        await this.raiseMileage(tx, l.vehicleId, Math.max(l.startKm, l.endKm ?? 0));
+      }
+    }, TRANSACTION);
+    return preview;
   }
 
   /** Exclui todos os trechos da viagem (do contrato de quem pede). O km do veículo não volta atrás. */

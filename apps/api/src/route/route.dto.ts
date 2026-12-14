@@ -143,3 +143,16 @@ export class ManagerEditLegDto {
   @MaxLength(300)
   note: string;
 }
+
+/** Viagens duplicadas para unificar (2 a 5). dryRun: só mostra como fica. */
+export class MergeTripsDto {
+  @IsArray()
+  @ArrayMinSize(2, { message: 'Escolha pelo menos duas viagens.' })
+  @ArrayMaxSize(5, { message: 'Unifique até 5 viagens de cada vez.' })
+  @IsUUID('all', { each: true, message: 'Viagem inválida.' })
+  tripIds: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  dryRun?: boolean;
+}

@@ -1,7 +1,8 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import type { Request } from 'express';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -117,6 +118,14 @@ export function shiftsOverlap(a: { start: string | null; end: string | null }, b
   const [as, ae] = shiftWindow(a.start, a.end);
   const [bs, be] = shiftWindow(b.start, b.end);
   return as < be && bs < ae;
+}
+
+/** Legenda gravada (JSON sigla -> descrição) em lista, na ordem em que foi salva. */
+export function legendItems(value: unknown): { code: string; label: string }[] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
+  return Object.entries(value as Record<string, unknown>)
+    .filter(([, label]) => typeof label === 'string' && label.trim())
+    .map(([code, label]) => ({ code, label: String(label) }));
 }
 
 /** Ciclo de cada escala em dias (5X1 = 5 de trabalho + 1 de folga = 6). 5X2, 4X3 e 6X1 seguem a semana. */
@@ -241,6 +250,76 @@ export class WorkScaleDto {
 }
 
 /** Frente de trabalho de um ou mais colaboradores nos dias de escala de um mês (a partir de um dia, se quiser). */
+/** Veículo (frota/placa) de colaboradores nos dias de escala do mês, a partir de um dia. Vazio tira o veículo. */
+export class VehicleMonthDto {
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Escolha pelo menos um colaborador.' })
+  @ArrayMaxSize(300)
+  @IsUUID('all', { each: true, message: 'Colaborador inválido.' })
+  driverIds: string[];
+
+  @Matches(MONTH_PATTERN, { message: 'Mês inválido. Use AAAA-MM.' })
+  month: string;
+
+  @IsOptional()
+  @IsUUID('all', { message: 'Veículo inválido.' })
+  vehicleId?: string | null;
+
+  @IsOptional()
+  @Matches(DAY_PATTERN, { message: DAY_MESSAGE })
+  from?: string;
+}
+
+/** Turno (diurno, noturno...) de colaboradores nos dias de escala do mês, a partir de um dia. */
+export class ShiftMonthDto {
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Escolha pelo menos um colaborador.' })
+  @ArrayMaxSize(300)
+  @IsUUID('all', { each: true, message: 'Colaborador inválido.' })
+  driverIds: string[];
+
+  @Matches(MONTH_PATTERN, { message: 'Mês inválido. Use AAAA-MM.' })
+  month: string;
+
+  @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
+  start: string;
+
+  @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
+  end: string;
+
+  @IsOptional()
+  @Matches(DAY_PATTERN, { message: DAY_MESSAGE })
+  from?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  acceptRisk?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  riskNote?: string | null;
+}
+
+/** Legenda da escala editada pela empresa. */
+export class LegendDto {
+  @IsArray()
+  @ArrayMaxSize(60)
+  @ValidateNested({ each: true })
+  @Type(() => LegendItemDto)
+  items: LegendItemDto[];
+}
+
+export class LegendItemDto {
+  @IsString()
+  @MaxLength(8, { message: 'Sigla com até 8 letras.' })
+  code: string;
+
+  @IsString()
+  @MaxLength(120, { message: 'Descrição com até 120 letras.' })
+  label: string;
+}
+
 export class WorkFrontMonthDto {
   @IsArray()
   @ArrayMinSize(1, { message: 'Escolha pelo menos um colaborador.' })
@@ -861,6 +940,8 @@ export class AssignmentService {
       // Escalas que o gestor pode escolher e o limite legal de horas do mês (44/42/40 h por semana, conforme a data).
       scales: WORK_SCALES,
       monthLimit: monthLimit(days),
+      // Legenda editada pela empresa (as siglas que não estão aqui usam o texto padrão).
+      legend: legendItems((await this.prisma.tenant.findUnique({ where: { id: this.requireTenant() }, select: { scheduleLegend: true } }))?.scheduleLegend),
     };
   }
 
@@ -1015,6 +1096,105 @@ export class AssignmentService {
     return { front: front.name, days: updated.count, vehiclesCleared: moved.count };
   }
 
+  /** Dias de escala dos colaboradores no mês, a partir de [from] (ou do dia 1). */
+  private monthRange(month: string, from?: string) {
+    const days = monthDays(month);
+    const start = from && from > days[0] ? from : days[0];
+    const last = days[days.length - 1];
+    if (start > last) throw new BadRequestException('O dia de início precisa estar no mês.');
+    return { start, last };
+  }
+
+  /**
+   * Troca o veículo (frota/placa) dos colaboradores nos dias de escala do mês. Recusa se o veículo já está com outro
+   * motorista no mesmo horário em algum desses dias. Frente de outro contrato sai dos dias alterados.
+   */
+  async setVehicle(dto: VehicleMonthDto, userId: string) {
+    const { start, last } = this.monthRange(dto.month, dto.from);
+    const ids = [...new Set(dto.driverIds)];
+    const where = { driverId: { in: ids }, day: { gte: dayDate(start), lte: dayDate(last) } };
+    const actor = await this.actorName(userId);
+    if (!dto.vehicleId) {
+      const r = await this.prisma.assignment.updateMany({ where, data: { vehicleId: null, updatedByName: actor } });
+      return { vehicle: null, days: r.count, frontsCleared: 0 };
+    }
+    const vehicle = await this.prisma.vehicle.findFirst({ where: { id: dto.vehicleId, isActive: true }, select: { id: true, plate: true, fleet: { select: { unitId: true } } } });
+    if (!vehicle) throw new NotFoundException('Veículo não encontrado ou inativo.');
+    const [mine, others] = await Promise.all([
+      this.prisma.assignment.findMany({ where, select: { day: true, shiftStart: true, shiftEnd: true } }),
+      this.prisma.assignment.findMany({
+        where: { vehicleId: vehicle.id, driverId: { notIn: ids }, day: { gte: dayDate(start), lte: dayDate(last) } },
+        select: { day: true, shiftStart: true, shiftEnd: true, driver: { select: { name: true } } },
+      }),
+    ]);
+    const clashes = others.filter((o) => mine.some((m) => m.day.getTime() === o.day.getTime() && shiftsOverlap({ start: m.shiftStart, end: m.shiftEnd }, { start: o.shiftStart, end: o.shiftEnd })));
+    if (clashes.length) {
+      const list = clashes.slice(0, 5).map((c) => `${c.day.toISOString().slice(8, 10)}/${c.day.toISOString().slice(5, 7)} com ${c.driver.name}`);
+      throw new ConflictException(`O ${vehicle.plate} já está com outro motorista no mesmo horário: ${list.join('; ')}${clashes.length > 5 ? ` e mais ${clashes.length - 5}` : ''}.`);
+    }
+    const [fronts, updated] = await this.prisma.$transaction([
+      this.prisma.assignment.updateMany({ where: { ...where, workFront: { unitId: { not: vehicle.fleet.unitId } } }, data: { workFrontId: null } }),
+      this.prisma.assignment.updateMany({ where, data: { vehicleId: vehicle.id, updatedByName: actor } }),
+    ]);
+    return { vehicle: vehicle.plate, days: updated.count, frontsCleared: fronts.count };
+  }
+
+  /**
+   * Troca o turno (horário) dos colaboradores nos dias de escala do mês. Confere a lei de cada um: fora da lei só com
+   * o risco assumido e justificativa (409 LEGAL_RISK, como nos outros lugares da escala).
+   */
+  async setShift(dto: ShiftMonthDto, userId: string) {
+    const { start, last } = this.monthRange(dto.month, dto.from);
+    const ids = [...new Set(dto.driverIds)];
+    const rows = await this.prisma.assignment.findMany({
+      where: { driverId: { in: ids }, day: { gte: dayDate(start), lte: dayDate(last) } },
+      select: { driverId: true, day: true, driver: { select: { name: true } } },
+    });
+    const byDriver = new Map<string, { name: string; days: string[] }>();
+    for (const r of rows) {
+      const d = byDriver.get(r.driverId) ?? { name: r.driver.name, days: [] };
+      d.days.push(r.day.toISOString().slice(0, 10));
+      byDriver.set(r.driverId, d);
+    }
+    const errors: Issue[] = [];
+    const alerts: Issue[] = [];
+    for (const [driverId, d] of byDriver) {
+      const found = newIssues(
+        await this.scheduleOf(driverId, shiftDay(monthDays(dto.month)[0], -7), last),
+        new Map(d.days.map((day) => [day, { day, start: dto.start, end: dto.end }])),
+      );
+      errors.push(...found.errors.map((i) => ({ ...i, message: `${d.name} — ${i.message}` })));
+      alerts.push(...found.alerts.map((i) => ({ ...i, message: `${d.name} — ${i.message}` })));
+    }
+    const note = clean(dto.riskNote, 500);
+    if (errors.length && !dto.acceptRisk) {
+      throw new ConflictException({ statusCode: 409, code: 'LEGAL_RISK', message: 'O turno novo deixa a escala fora da lei. Revise ou, se for mesmo necessário, assuma o risco com uma justificativa.', issues: [...errors, ...alerts], rules: rulesFor([...errors, ...alerts]) });
+    }
+    if (errors.length && (!note || note.length < 10)) throw new BadRequestException('Para gravar fora da lei, escreva a justificativa (pelo menos 10 letras).');
+    const actor = await this.actorName(userId);
+    const risk = errors.length ? { riskAcceptedBy: actor, riskAcceptedAt: new Date(), riskNote: note } : {};
+    const r = await this.prisma.assignment.updateMany({
+      where: { driverId: { in: ids }, day: { gte: dayDate(start), lte: dayDate(last) } },
+      data: { shiftStart: dto.start, shiftEnd: dto.end, updatedByName: actor, ...risk },
+    });
+    return { days: r.count, warnings: alerts };
+  }
+
+  /** Legenda da escala da empresa (sigla -> descrição). */
+  async legend() {
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: this.requireTenant() }, select: { scheduleLegend: true } });
+    return { items: legendItems(tenant?.scheduleLegend) };
+  }
+
+  async saveLegend(dto: LegendDto) {
+    const items = dto.items
+      .map((i) => ({ code: i.code.replace(/\s+/g, '').toUpperCase(), label: i.label.replace(/\s+/g, ' ').trim() }))
+      .filter((i) => i.code && i.label);
+    const map = Object.fromEntries(items.map((i) => [i.code, i.label]));
+    await this.prisma.tenant.update({ where: { id: this.requireTenant() }, data: { scheduleLegend: map } });
+    return { items: legendItems(map) };
+  }
+
   /** Leis e observações da escala (tela e impressão). */
   rules() {
     return { rules: Object.entries(RULES).map(([code, rule]) => ({ code, ...rule })), notes: PRINT_NOTES };
@@ -1088,6 +1268,26 @@ export class AssignmentController {
   @Put('scale')
   setScale(@Body() dto: WorkScaleDto) {
     return this.service.setScale(dto);
+  }
+
+  @Put('vehicle')
+  setVehicle(@Body() dto: VehicleMonthDto, @Req() req: Request) {
+    return this.service.setVehicle(dto, userIdOf(req));
+  }
+
+  @Put('shift')
+  setShift(@Body() dto: ShiftMonthDto, @Req() req: Request) {
+    return this.service.setShift(dto, userIdOf(req));
+  }
+
+  @Get('legend')
+  legend() {
+    return this.service.legend();
+  }
+
+  @Put('legend')
+  saveLegend(@Body() dto: LegendDto) {
+    return this.service.saveLegend(dto);
   }
 
   @Put('front')

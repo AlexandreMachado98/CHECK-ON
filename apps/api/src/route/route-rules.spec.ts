@@ -90,3 +90,40 @@ describe('Rota — resumo de km para o painel', () => {
     expect(summary.byVehicle.map((v) => v.plate)).toEqual(['BBB2B22', 'AAA1A11']);
   });
 });
+
+describe('unificar viagens duplicadas', () => {
+  const at = (h: number) => new Date(`2026-12-10T${String(h).padStart(2, '0')}:00:00Z`);
+  const leg = (over: Record<string, unknown>) => ({ id: 'x', tripId: 't', kind: 'IDA', driverId: 'd', vehicleId: 'v', workFrontId: null, originName: null, destinationName: 'Pátio Sul', startKm: 1000, endKm: null, startedAt: at(7), endedAt: null, ...over }) as never;
+
+  it('duas idas abertas para o mesmo destino viram uma, com a saída mais cedo e a chegada informada', async () => {
+    const { mergeTrips } = await import('./route-rules');
+    const plan = mergeTrips([
+      leg({ id: 'a', tripId: 't1', startKm: 1000, startedAt: at(7) }),
+      leg({ id: 'b', tripId: 't2', startKm: 1003, startedAt: at(8), endKm: 1045, endedAt: at(9) }),
+    ]);
+    if (typeof plan === 'string') throw new Error(plan);
+    expect(plan.tripId).toBe('t1');
+    expect(plan.remove).toEqual(['b']);
+    expect(plan.keep[0]).toMatchObject({ id: 'a', startKm: 1000, endKm: 1045, endedAt: at(9) });
+  });
+
+  it('a ida sem chegada termina onde a volta começou; a volta vem para a viagem que fica', async () => {
+    const { mergeTrips } = await import('./route-rules');
+    const plan = mergeTrips([
+      leg({ id: 'a', tripId: 't1' }),
+      leg({ id: 'b', tripId: 't2', startedAt: at(8) }),
+      leg({ id: 'c', tripId: 't2', kind: 'VOLTA', destinationName: null, originName: 'Pátio Sul', startKm: 1040, startedAt: at(10), endKm: 1080, endedAt: at(11) }),
+    ]);
+    if (typeof plan === 'string') throw new Error(plan);
+    expect(plan.keep.find((l) => l.kind === 'IDA')).toMatchObject({ endKm: 1040, endedAt: at(10) });
+    expect(plan.keep.find((l) => l.kind === 'VOLTA')).toMatchObject({ id: 'c', tripId: 't1' });
+    expect(plan.remove).toEqual(['b']);
+  });
+
+  it('recusa motoristas ou veículos diferentes', async () => {
+    const { mergeTrips } = await import('./route-rules');
+    expect(mergeTrips([leg({ id: 'a', tripId: 't1' }), leg({ id: 'b', tripId: 't2', driverId: 'e' })])).toContain('motoristas diferentes');
+    expect(mergeTrips([leg({ id: 'a', tripId: 't1' }), leg({ id: 'b', tripId: 't2', vehicleId: 'w' })])).toContain('veículos diferentes');
+    expect(mergeTrips([leg({ id: 'a', tripId: 't1' })])).toContain('duas viagens');
+  });
+});

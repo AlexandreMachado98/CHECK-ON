@@ -62,3 +62,46 @@ describe('polimento da escala gerada', () => {
     expect(refs.take('2026-12-03', 'v9', null).vehicleId).toBeNull();
   });
 });
+
+describe('turno, veículo e legenda pela grade', () => {
+  const d = (s: string) => new Date(`${s}T00:00:00Z`);
+
+  it('turno: muda o horário dos dias de escala; fora da lei pede o risco assumido', async () => {
+    const { legendItems } = await import('./assignment');
+    expect(legendItems({ F: 'Folga remunerada', X: '' })).toEqual([{ code: 'F', label: 'Folga remunerada' }]);
+    const prisma = {
+      assignment: {
+        findMany: vi.fn((args: { select: { driver?: unknown } }) => Promise.resolve(args.select.driver ? [{ driverId: driver, day: d('2026-12-10'), driver: { name: 'Ana' } }] : [])),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      user: { findFirst: vi.fn().mockResolvedValue({ name: 'Gestor' }) },
+    };
+    const service = new AssignmentService(prisma as never, { get: () => 't1' } as never);
+    // Turno de 07:00 a 16:00: dentro da lei, grava direto.
+    const ok = await service.setShift({ driverIds: [driver], month: '2026-12', start: '07:00', end: '16:00', from: '2026-12-10' }, 'u');
+    expect(ok.days).toBe(1);
+    expect(prisma.assignment.updateMany.mock.calls[0][0].data).toMatchObject({ shiftStart: '07:00', shiftEnd: '16:00' });
+    // 12 h seguidas: fora da lei sem acordo; só grava com o risco assumido e justificativa.
+    const err = await service.setShift({ driverIds: [driver], month: '2026-12', start: '19:00', end: '07:00' }, 'u').catch((e) => e);
+    expect(err.getResponse()).toMatchObject({ code: 'LEGAL_RISK' });
+    await service.setShift({ driverIds: [driver], month: '2026-12', start: '19:00', end: '07:00', acceptRisk: true, riskNote: 'Cobertura acordada com o sindicato' }, 'u');
+    expect(prisma.assignment.updateMany.mock.calls[1][0].data).toMatchObject({ shiftStart: '19:00', riskNote: 'Cobertura acordada com o sindicato' });
+  });
+
+  it('veículo: recusa se já está com outro motorista no mesmo horário', async () => {
+    const prisma = {
+      vehicle: { findFirst: vi.fn().mockResolvedValue({ id: 'v1', plate: 'ABC1D23', fleet: { unitId: 'u1' } }) },
+      user: { findFirst: vi.fn().mockResolvedValue({ name: 'Gestor' }) },
+      assignment: {
+        findMany: vi.fn()
+          .mockResolvedValueOnce([{ day: d('2026-12-10'), shiftStart: '07:00', shiftEnd: '16:00' }])
+          .mockResolvedValueOnce([{ day: d('2026-12-10'), shiftStart: '08:00', shiftEnd: '17:00', driver: { name: 'Beto' } }]),
+        updateMany: vi.fn(),
+      },
+      $transaction: vi.fn(),
+    };
+    const service = new AssignmentService(prisma as never, { get: () => 't1' } as never);
+    await expect(service.setVehicle({ driverIds: [driver], month: '2026-12', vehicleId: '77777777-7777-4777-8777-777777777777' }, 'u')).rejects.toThrow('10/12 com Beto');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
