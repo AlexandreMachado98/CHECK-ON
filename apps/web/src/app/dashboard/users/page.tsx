@@ -60,7 +60,11 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
       setForm(prev => ({ ...prev, [field]: e.target.value }));
   }
 
-  const canSubmit = form.name && form.email && form.roleId && (mode === 'edit' ? !form.password || form.password.length >= 8 : !!form.password && form.password.length >= 8)
+  // Sem e-mail, entra com o código da empresa + a matrícula do colaborador vinculado.
+  const linkedEmployee = employees.find((item) => item.id === form.employeeId);
+  const hasLogin = !!form.email.trim() || !!linkedEmployee?.matricula;
+  // Editar (trocar perfil, contratos, senha) não pede e-mail: o login já existe.
+  const canSubmit = form.name && (mode === 'edit' || hasLogin) && form.roleId && (mode === 'edit' ? !form.password || form.password.length >= 8 : !!form.password && form.password.length >= 8)
     && (!pickUnits || form.unitIds.length > 0);
 
   return (
@@ -71,8 +75,10 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="u-email">E-mail de Acesso *</Label>
-        <Input id="u-email" type="email" value={form.email} onChange={set('email')} required disabled={mode === 'edit'} />
+        <Label htmlFor="u-email">E-mail (opcional)</Label>
+        <Input id="u-email" type="email" value={form.email} onChange={set('email')} disabled={mode === 'edit'} autoCapitalize="none" />
+        {mode === 'create' && <p className="text-xs text-slate-500">Sem e-mail, a pessoa entra no portal e no app com o código da empresa + a matrícula do colaborador vinculado abaixo, e a senha.</p>}
+        {mode === 'create' && !hasLogin && <p className="text-xs text-amber-700">Informe o e-mail ou vincule um colaborador com matrícula.</p>}
       </div>
 
       <div className="space-y-2">
