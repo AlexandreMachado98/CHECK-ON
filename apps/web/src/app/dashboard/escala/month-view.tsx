@@ -24,6 +24,16 @@ import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule }
 interface Cell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
 interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null; workScale?: string | null; isRelief?: boolean }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[]; scales: WorkScale[]; monthLimit: number; legend?: { code: string; label: string }[] }
 /** Dia de um colaborador na grade. [prefill]: vindo de "Cobrir falta" (o dia ainda não foi gravado). */
+/** Jornada mais usada nos dias do mês (a escala automática começa com ela). */
+function usualShift(cells: Cell[]): { start: string; end: string } | null {
+  const count = new Map<string, number>();
+  for (const c of cells) if (c.start && c.end) count.set(`${c.start}-${c.end}`, (count.get(`${c.start}-${c.end}`) ?? 0) + 1);
+  const best = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (!best) return null;
+  const [start, end] = best.split('-');
+  return { start, end };
+}
+
 interface CellEdit { driver: { id: string; name: string }; day: string; cell: Cell | null; prefill?: boolean }
 interface Options { vehicles: { id: string; label: string; unitId: string }[]; fronts: { id: string; name: string; unitId: string }[] }
 
@@ -302,7 +312,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
           scales={data.scales}
           fronts={data.fronts}
           units={data.units}
-          people={data.rows.map((r) => ({ ...r.driver, scheduled: Object.keys(r.days).length > 0 }))}
+          people={data.rows.map((r) => ({ ...r.driver, scheduled: Object.keys(r.days).length > 0, shift: usualShift(Object.values(r.days)) }))}
           onClose={() => setAutoOpen(false)}
           onSaved={() => { setAutoOpen(false); void load(); }}
         />

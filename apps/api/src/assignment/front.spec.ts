@@ -111,20 +111,23 @@ describe('escala automática por frente de trabalho', () => {
   function auto(last: unknown) {
     const prisma = {
       workFront: { findFirst: vi.fn().mockResolvedValue({ id: front, unitId: 'u2' }), findMany: vi.fn().mockResolvedValue([{ id: front }]) },
-      vehicle: { findMany: vi.fn().mockResolvedValue([{ id: 'v1' }]) },
+      // 1ª: veículos ativos; 2ª: veículos do contrato da frente (v1 é de outro contrato).
+      vehicle: { findMany: vi.fn().mockResolvedValueOnce([{ id: 'v1' }]).mockResolvedValue([]) },
       employee: { findMany: vi.fn().mockResolvedValue([{ id: driver, name: 'Ana', workScale: '5X2' }, { id: other, name: 'Bia', workScale: '5X2' }]) },
       user: { findFirst: vi.fn().mockResolvedValue({ name: 'Gestor Ana' }) },
       assignment: {
         findMany: vi.fn().mockResolvedValue([]),
         findFirst: vi.fn().mockResolvedValue(last),
         createMany: vi.fn().mockResolvedValue({ count: 1 }),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
+      $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
     };
     return { service: new AssignmentService(prisma as never, { get: () => 't1' } as never), prisma };
   }
 
   it('usa a frente escolhida e a jornada de cada colaborador; veículo de outro contrato sai', async () => {
-    const { service, prisma } = auto({ shiftStart: '22:00', shiftEnd: '06:00', vehicleId: 'v1', workFrontId: 'old', destinationName: 'Usina', vehicle: { fleet: { unitId: 'u1' } } });
+    const { service, prisma } = auto({ shiftStart: '22:00', shiftEnd: '06:00', vehicleId: 'v1', workFrontId: 'old', destinationName: 'Usina' });
     await service.autoSchedule({ month: '2027-03', driverIds: [driver, other], workFrontId: front, shifts: [{ driverId: driver, start: '06:00', end: '14:00' }, { driverId: other, start: '14:00', end: '22:00' }] }, 'u');
     const [ana, bia] = prisma.assignment.createMany.mock.calls.map((c) => c[0].data);
     expect(ana[0]).toMatchObject({ driverId: driver, shiftStart: '06:00', shiftEnd: '14:00', workFrontId: front, vehicleId: null, destinationName: null });
@@ -135,5 +138,76 @@ describe('escala automática por frente de trabalho', () => {
     const { service, prisma } = auto(null);
     prisma.workFront.findFirst.mockResolvedValue(null);
     await expect(service.autoSchedule({ month: '2027-03', driverIds: [driver], workFrontId: front }, 'u')).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('escala automática: refaz o mês no padrão e continua a sequência', () => {
+  it('continua as folgas de onde a pessoa parou (5X2 espalhado)', async () => {
+    const { continuingIndex, isAutoWorkDay } = await import('./assignment');
+    // Novembro: folgou quarta e quinta (índice 2: segunda = 0).
+    const window = Array.from({ length: 14 }, (_, k) => new Date(Date.UTC(2026, 10, 17 + k)).toISOString().slice(0, 10));
+    const history = new Set(window.filter((d) => isAutoWorkDay(d, '5X2', 2, true)));
+    expect(continuingIndex('5X2', true, window, history, 0)).toBe(2);
+    // Sem histórico: usa a posição na lista.
+    expect(continuingIndex('5X2', true, window, new Set(), 4)).toBe(4);
+  });
+
+  it('mês bagunçado (todos os dias D1): apaga os dias de folga do padrão e mantém o resto', async () => {
+    const driver = '11111111-1111-4111-8111-111111111111';
+    const days = Array.from({ length: 31 }, (_, k) => `2030-01-${String(k + 1).padStart(2, '0')}`);
+    const filledMonth = days.map((d) => ({ driverId: driver, day: new Date(`${d}T00:00:00Z`), vehicleId: null, workFrontId: null, destinationName: null, shiftStart: '07:00', shiftEnd: '16:00' }));
+    const prisma = {
+      workFront: { findMany: vi.fn().mockResolvedValue([]) },
+      vehicle: { findMany: vi.fn().mockResolvedValue([]) },
+      employee: { findMany: vi.fn().mockResolvedValue([{ id: driver, name: 'Ana', workScale: '5X2' }]) },
+      user: { findFirst: vi.fn().mockResolvedValue({ name: 'Gestor' }) },
+      assignment: {
+        // 1ª: dias do mês; 2ª: dias usados (veículos); depois: escala para a conferência da lei.
+        findMany: vi.fn().mockResolvedValueOnce(filledMonth).mockResolvedValueOnce([]).mockResolvedValue(filledMonth.map((r) => ({ day: r.day, shiftStart: '07:00', shiftEnd: '16:00' }))),
+        findFirst: vi.fn().mockResolvedValue(null),
+        createMany: vi.fn().mockResolvedValue({ count: 0 }),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+    };
+    const service = new AssignmentService(prisma as never, { get: () => 't1' } as never);
+    const out = await service.autoSchedule({ month: '2030-01', driverIds: [driver], defaultScale: '5X2', spread: false, replace: true }, 'u');
+    expect(out.blocked).toEqual([]);
+    // Janeiro de 2030: 4 sábados e 4 domingos voltam a ser folga; os 23 dias úteis ficam como estavam.
+    expect(out.removed).toBe(8);
+    expect(out.days).toBe(0);
+    const removedDays = prisma.assignment.deleteMany.mock.calls[0][0].where.day.in.map((d: Date) => d.getUTCDay());
+    expect(removedDays.every((w: number) => w === 0 || w === 6)).toBe(true);
+  });
+});
+
+describe('folga que gira (todos pegam domingo)', () => {
+  const days = Array.from({ length: 120 }, (_, k) => new Date(Date.UTC(2027, 0, 1 + k)).toISOString().slice(0, 10));
+  const longestRun = (work: Set<string>) => {
+    let best = 0;
+    let run = 0;
+    for (const d of days) {
+      run = work.has(d) ? run + 1 : 0;
+      best = Math.max(best, run);
+    }
+    return best;
+  };
+  it('5x2 e 4x3 espalhados: domingo de folga em até 7 semanas, nunca mais de 6 dias seguidos e as folgas certas por semana', async () => {
+    const { autoWorkDays } = await import('./assignment');
+    for (const [scale, off] of [['5X2', 2], ['4X3', 3]] as const) {
+      for (let index = 0; index < 7; index++) {
+        const work = new Set(autoWorkDays(days, scale, index, true));
+        const sundaysOff = days.filter((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 0 && !work.has(d));
+        expect(sundaysOff.length).toBeGreaterThanOrEqual(2);
+        expect(longestRun(work)).toBeLessThanOrEqual(6);
+        // Semana de 04/01/2027 (segunda) a 10/01: exatamente as folgas da escala.
+        const week = days.slice(3, 10);
+        expect(week.filter((d) => !work.has(d)).length).toBe(off);
+      }
+    }
+  });
+  it('6x1 não gira: nunca 7 dias seguidos', async () => {
+    const { autoWorkDays } = await import('./assignment');
+    for (let index = 0; index < 7; index++) expect(longestRun(new Set(autoWorkDays(days, '6X1', index, true)))).toBeLessThanOrEqual(6);
   });
 });
