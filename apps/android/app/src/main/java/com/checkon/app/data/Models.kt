@@ -560,7 +560,7 @@ data class TeamSummary(
 )
 
 @Serializable
-data class TeamPerson(val id: String, val name: String, val matricula: String? = null)
+data class TeamPerson(val id: String, val name: String, val matricula: String? = null, val avatar: String? = null, val phone: String? = null)
 
 @Serializable
 data class TeamAssignment(val vehicle: String? = null, val shift: String? = null, val destination: String? = null)

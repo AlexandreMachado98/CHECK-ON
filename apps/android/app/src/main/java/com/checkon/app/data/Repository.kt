@@ -106,6 +106,9 @@ class Repository(
         return team
     }
 
+    /** Ficha de um motorista (precisa de internet). */
+    suspend fun teamDriver(id: String): TeamDriverDetail = api.teamDriver(id)
+
     suspend fun cachedTeam(): TeamDay? = userId()?.let { store.readTeam(it) }
 
     /** Avisa o gestor que foi chamado para trabalhar hoje (precisa de internet: o gestor precisa saber na hora). */

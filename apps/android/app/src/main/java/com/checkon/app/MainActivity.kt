@@ -55,6 +55,7 @@ import com.checkon.app.ui.HomeScreen
 import com.checkon.app.ui.InspectionScreen
 import com.checkon.app.ui.RouteScreen
 import com.checkon.app.ui.TeamScreen
+import com.checkon.app.ui.TeamDriverScreen
 import com.checkon.app.ui.ManagerScreen
 import com.checkon.app.ui.MANAGER_TAB
 import com.checkon.app.data.ManagerRules
@@ -110,6 +111,7 @@ private val TITLES = mapOf(
     "damage" to "Relatar avaria",
     "fuel" to "Abastecimento",
     "team" to "Equipe de hoje",
+    "team/{id}" to "Motorista",
     "gestao" to "Gestão",
     "schedule" to "Minha escala",
 )
@@ -181,7 +183,8 @@ private fun AppNavigation(vm: AppViewModel) {
                         onTeam = { nav.navigate("team") },
                     )
                 }
-                composable("team") { TeamScreen(vm) }
+                composable("team") { TeamScreen(vm, onDriver = { nav.navigate("team/$it") }) }
+                composable("team/{id}") { back -> TeamDriverScreen(vm, back.arguments?.getString("id") ?: "") }
                 composable("gestao") { ManagerScreen(vm, onTeam = { nav.navigate("team") }) }
                 composable("schedule") { ScheduleScreen(vm) }
                 composable("damage") {

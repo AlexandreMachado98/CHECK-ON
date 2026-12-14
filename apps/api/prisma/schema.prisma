@@ -207,6 +207,8 @@ model Employee {
   photoUrl                    String?
   // Emoji escolhido pelo colaborador (no lugar da foto de perfil).
   avatar                      String?
+  // Telefone (opcional): o supervisor liga ou chama no WhatsApp pelo app.
+  phone                       String?
   badgeToken                  String?    @unique
   companyIntegrationDate      DateTime?
   companyIntegrationExpiresAt DateTime?
