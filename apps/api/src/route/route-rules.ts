@@ -3,6 +3,8 @@ import { MAX_LEG_KM } from '../common/mileage';
 
 export const ROUTE_KINDS = ['IDA', 'VOLTA'] as const;
 export type RouteKind = (typeof ROUTE_KINDS)[number];
+const IDA = 'IDA';
+const VOLTA = 'VOLTA';
 
 export const MAX_PLACE_LENGTH = 120;
 /** Tolerância para o relógio do celular adiantado: um trecho não pode começar mais de 1 dia no futuro. */
@@ -139,4 +141,77 @@ export function buildKmSummary(legs: KmLeg[], days: string[]): KmSummary {
       .map((v) => ({ id: v.id, plate: v.plate, prefix: v.prefix, km: v.km, trips: v.trips.size, fronts: [...v.fronts].sort() }))
       .sort((a, b) => b.km - a.km || a.plate.localeCompare(b.plate)),
   };
+}
+
+export type MergeLeg = {
+  id: string;
+  tripId: string;
+  kind: string;
+  driverId: string;
+  vehicleId: string;
+  workFrontId: string | null;
+  originName: string | null;
+  destinationName: string | null;
+  startKm: number;
+  endKm: number | null;
+  startedAt: Date;
+  endedAt: Date | null;
+};
+
+export type MergePlan = {
+  /** Viagem que fica (a que começou primeiro). */
+  tripId: string;
+  /** Trechos que ficam, já com os dados juntados. */
+  keep: (Omit<MergeLeg, 'driverId'> & { tripId: string })[];
+  /** Trechos duplicados que saem. */
+  remove: string[];
+};
+
+/**
+ * Junta viagens abertas por engano em duplicidade (ex.: a mesma ida aberta duas vezes) numa viagem só:
+ * - fica a viagem que começou primeiro; em cada sentido (ida, volta) fica um trecho só;
+ * - saída: a mais cedo e o menor km de saída; chegada: o maior km de chegada informado (com a hora dele);
+ * - lugares e frente: o primeiro informado;
+ * - a ida sem chegada, com volta, chega onde a volta começou (km e hora da saída da volta).
+ * Recusa motoristas diferentes, veículos diferentes (troca de veículo se corrige trecho a trecho) e km incoerente.
+ */
+export function mergeTrips(legs: MergeLeg[]): MergePlan | string {
+  const trips = new Set(legs.map((l) => l.tripId));
+  if (trips.size < 2) return 'Escolha pelo menos duas viagens para unificar.';
+  if (new Set(legs.map((l) => l.driverId)).size > 1) return 'As viagens são de motoristas diferentes. Só dá para unificar viagens do mesmo motorista.';
+  if (new Set(legs.map((l) => l.vehicleId)).size > 1) return 'As viagens usam veículos diferentes. Se houve troca de veículo, corrija trecho a trecho.';
+  const sorted = [...legs].sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
+  const tripId = sorted[0].tripId;
+  const keep: MergePlan['keep'] = [];
+  for (const kind of [IDA, VOLTA]) {
+    const list = sorted.filter((l) => l.kind === kind);
+    if (!list.length) continue;
+    const base = list[0];
+    const closed = list.filter((l) => l.endKm != null).sort((a, b) => (b.endKm ?? 0) - (a.endKm ?? 0));
+    const first = <T>(pick: (l: MergeLeg) => T | null) => list.map(pick).find((v) => v != null && v !== '') ?? null;
+    keep.push({
+      id: base.id,
+      tripId,
+      kind,
+      vehicleId: base.vehicleId,
+      workFrontId: first((l) => l.workFrontId),
+      originName: first((l) => l.originName),
+      destinationName: first((l) => l.destinationName),
+      startKm: Math.min(...list.map((l) => l.startKm)),
+      endKm: closed[0]?.endKm ?? null,
+      startedAt: base.startedAt,
+      endedAt: closed[0]?.endedAt ?? null,
+    });
+  }
+  const ida = keep.find((l) => l.kind === IDA);
+  const volta = keep.find((l) => l.kind === VOLTA);
+  if (ida && volta && ida.endKm == null) {
+    ida.endKm = volta.startKm;
+    ida.endedAt = volta.startedAt;
+  }
+  for (const l of keep) {
+    if (l.endKm != null && l.endKm < l.startKm) return `O km de chegada ficaria menor que o de saída (${l.kind === IDA ? 'ida' : 'volta'}). Corrija os km antes de unificar.`;
+  }
+  const kept = new Set(keep.map((l) => l.id));
+  return { tripId, keep, remove: legs.filter((l) => !kept.has(l.id)).map((l) => l.id) };
 }
