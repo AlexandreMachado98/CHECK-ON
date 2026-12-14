@@ -193,8 +193,13 @@ fun LoginScreen(vm: AppViewModel) {
         PrimaryButton("Entrar", onClick = ::submit, loading = loading)
         Muted(
             "O acesso é criado pela sua empresa no portal CHECK-ON. Se não conseguir entrar, fale com o seu gestor.",
-            Modifier.fillMaxWidth().padding(bottom = 24.dp),
+            Modifier.fillMaxWidth(),
         )
+        // Atualização antes do login: quem está com o app antigo (ex.: sem o campo de senha) consegue atualizar
+        // sem precisar entrar. A consulta da versão é pública; o download e a instalação são os mesmos da tela inicial.
+        LaunchedEffect(Unit) { vm.checkForUpdate() }
+        UpdateCard(vm)
+        Box(Modifier.fillMaxWidth().padding(bottom = 24.dp)) { AppVersionFooter(vm) }
     }
 }
 
