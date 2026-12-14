@@ -48,6 +48,15 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
   const [data, setData] = useState<MonthData | null>(null);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  // Grade limpa: só quem tem escala no mês. O gestor inclui um colaborador de cada vez (fica guardado neste navegador
+  // até ele ganhar dias na escala).
+  const [addedStore, setAddedStore] = useState<Record<string, string[]>>({});
+  const [adding, setAdding] = useState(false);
+  const added = useMemo(() => new Set(addedStore[month] ?? readAdded(month)), [addedStore, month]);
+  const saveAdded = (next: Set<string>) => {
+    setAddedStore((all) => ({ ...all, [month]: [...next] }));
+    try { localStorage.setItem(`escala.incluidos.${month}`, JSON.stringify([...next])); } catch {}
+  };
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   // Um dia de um motorista, editado direto na grade.
   const [cellEdit, setCellEdit] = useState<CellEdit | null>(null);
@@ -141,8 +150,11 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         <Button variant="outline" size="sm" onClick={() => setReliefOpen(true)} disabled={!data}>
           <UserCog className="mr-2 h-4 w-4" aria-hidden="true" />Folguistas
         </Button>
-        <Button size="sm" onClick={() => setCovering(true)} disabled={!data}>
-          <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Cobrir falta / adicionar
+        <Button size="sm" onClick={() => setAdding(true)} disabled={!data}>
+          <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Incluir colaborador
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setCovering(true)} disabled={!data}>
+          <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Cobrir falta
         </Button>
         <div className="relative w-full sm:ml-auto sm:w-56">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
@@ -165,12 +177,20 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
               <ScheduleSheet
                 data={{ ...data, rows }}
                 company={company}
-                showEmpty
+                include={added}
                 onDriver={(row) => setEditing(row.driver)}
                 onRoute={(rows, route) => setRouteEdit({ drivers: rows.filter((r) => !r.driver.isRelief).map((r) => ({ ...r.driver, scheduled: Object.keys(r.days).length > 0 })), route })}
                 onScale={(rows, current) => setScaleEdit({ drivers: rows.map((r) => r.driver), current })}
                 onCell={(row, day, cell) => setCellEdit({ driver: row.driver, day, cell })}
                 driverExtra={(row) => {
+                  // Incluído sem dias ainda: dá para tirar da grade (não apaga nada).
+                  if (!Object.keys(row.days).length && added.has(row.driver.id)) {
+                    return (
+                      <button type="button" onClick={() => { const next = new Set(added); next.delete(row.driver.id); saveAdded(next); }} className="mb-1 rounded-full bg-[#ffffff]/20 px-2 py-0.5 text-[10px] font-semibold normal-case text-[#ffffff] hover:bg-[#ffffff]/30">
+                        tirar da grade
+                      </button>
+                    );
+                  }
                   if (!row.issues.length) return null;
                   const errors = row.issues.filter((i) => i.severity === 'ERRO').length;
                   const alerts = row.issues.length - errors;
@@ -225,6 +245,21 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         </CardContent>
       </Card>
 
+      {adding && data && (
+        <AddPersonDialog
+          people={data.rows.filter((r) => !Object.keys(r.days).length && !added.has(r.driver.id)).map((r) => r.driver)}
+          monthLabel={monthTitle(month).toLowerCase()}
+          onClose={() => setAdding(false)}
+          onPick={(driver) => {
+            const next = new Set(added);
+            next.add(driver.id);
+            saveAdded(next);
+            setAdding(false);
+            // Já abre "Definir no mês" para montar a escala dele.
+            setEditing(driver);
+          }}
+        />
+      )}
       {editing && data && (
         <BulkDialog driver={editing} month={month} days={data.days} options={data} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />
       )}
@@ -436,6 +471,23 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
     }
   }
 
+
+  // Tira o colaborador da escala do mês inteiro (todos os dias da semana), com confirmação.
+  async function clearMonth() {
+    const ok = await confirmAction({ title: `Tirar ${driver.name} da escala do mês?`, message: 'Todos os dias dele neste mês saem da escala. Os outros meses não mudam.', confirmLabel: 'Tirar do mês', danger: true });
+    if (!ok) return;
+    setSaving(true);
+    setError('');
+    try {
+      const r = (await api.post<{ removed: number }>('/assignments/bulk', { driverId: driver.id, from: days[0], to: days[days.length - 1], weekdays: [0, 1, 2, 3, 4, 5, 6], clear: true })).data;
+      notify(`${driver.name} saiu da escala do mês (${r.removed} ${r.removed === 1 ? 'dia' : 'dias'}).`, 'success');
+      onSaved();
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Não foi possível tirar da escala.'));
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-xl">
@@ -511,6 +563,9 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
         </label>
         {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
         <DialogFooter className="sm:justify-between">
+          <Button type="button" variant="ghost" className="text-rose-700 hover:bg-rose-50 hover:text-rose-800" disabled={saving} onClick={clearMonth}>
+            Tirar do mês
+          </Button>
           <Button type="button" variant="ghost" className="text-rose-700 hover:bg-rose-50 hover:text-rose-800" disabled={saving || !weekdays.length} onClick={() => submit(true)}>
             Apagar a escala desses dias
           </Button>
@@ -592,6 +647,44 @@ function ScaleDialog({ edit, scales, month, onClose, onSaved }: { edit: { driver
             <Button type="button" onClick={() => save(scale)} disabled={saving}>{saving ? 'Salvando…' : 'Salvar escala'}</Button>
           </div>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Colaboradores incluídos na grade pelo gestor (por mês, neste navegador) até ganharem dias na escala. */
+function readAdded(month: string): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(`escala.incluidos.${month}`) ?? '[]') as string[];
+  } catch {
+    return [];
+  }
+}
+
+/** Incluir na escala um colaborador de cada vez: escolhe quem e já monta os dias dele. */
+function AddPersonDialog({ people, monthLabel, onClose, onPick }: { people: { id: string; name: string; matricula: string | null }[]; monthLabel: string; onClose: () => void; onPick: (driver: { id: string; name: string; matricula: string | null }) => void }) {
+  const [q, setQ] = useState('');
+  const shown = people.filter((p) => matchesSearch(q, p.name, p.matricula));
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Incluir colaborador na escala</DialogTitle>
+          <DialogDescription>Quem ainda não tem escala em {monthLabel}. Ao escolher, abre &ldquo;Definir no mês&rdquo; para montar os dias dele.</DialogDescription>
+        </DialogHeader>
+        <Input aria-label="Buscar colaborador ou matrícula" value={q} onChange={(e) => setQ(e.target.value)} />
+        <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border">
+          {!shown.length ? (
+            <li className="px-4 py-6 text-center text-sm text-slate-500">{people.length ? 'Ninguém encontrado.' : 'Todos os colaboradores já estão na escala do mês.'}</li>
+          ) : shown.map((p) => (
+            <li key={p.id}>
+              <button type="button" onClick={() => onPick(p)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-slate-50">
+                <span className="font-medium text-slate-900">{p.name}</span>
+                {p.matricula && <span className="text-xs text-slate-500">{p.matricula}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
       </DialogContent>
     </Dialog>
   );

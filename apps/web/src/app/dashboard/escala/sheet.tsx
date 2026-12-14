@@ -148,6 +148,7 @@ export function ScheduleSheet({
   company,
   compact = false,
   showEmpty = false,
+  include,
   onCell,
   onDriver,
   driverExtra,
@@ -160,6 +161,8 @@ export function ScheduleSheet({
   compact?: boolean;
   /** Mostra também quem não tem escala no mês (para o gestor montar). */
   showEmpty?: boolean;
+  /** Mostra também estes colaboradores sem escala no mês (incluídos um a um pelo gestor). */
+  include?: Set<string>;
   onCell?: (row: SheetRow, day: string, cell: SheetCell | null) => void;
   onDriver?: (row: SheetRow) => void;
   driverExtra?: (row: SheetRow) => ReactNode;
@@ -196,7 +199,7 @@ export function ScheduleSheet({
         hours: cells.reduce((s, c) => s + (c.start && c.end ? hoursOf(c) : dailyOf(row.driver.workScale)), 0),
       };
     })
-    .filter((l) => showEmpty || l.worked > 0);
+    .filter((l) => showEmpty || l.worked > 0 || !!include?.has(l.row.driver.id));
 
   const groups = new Map<string, Line[]>();
   for (const l of lines) {
