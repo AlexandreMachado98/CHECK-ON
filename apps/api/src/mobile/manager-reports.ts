@@ -1,4 +1,4 @@
-import { Controller, Get, Injectable, NotFoundException, Param, ParseUUIDPipe, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Injectable, NotFoundException, Param, ParseUUIDPipe, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -17,6 +17,12 @@ const label = (v: { plate: string; prefix: string | null }) => (v.prefix ? `${v.
 /** Preço por litro fora de R$ 2 a R$ 15: provável valor ou litros digitados errado (a mesma regra do portal). */
 export function priceLooksWrong(pricePerLiter: number | null): boolean {
   return pricePerLiter != null && (pricePerLiter < 2 || pricePerLiter > 15);
+}
+
+/** Período aceito no histórico de inspeções (dias); qualquer outro valor vira 7. */
+export function historyDays(raw: unknown): number {
+  const n = Number(raw);
+  return [1, 7, 30].includes(n) ? n : 7;
 }
 
 @Injectable()
@@ -74,6 +80,38 @@ export class ManagerReportsService {
     };
   }
 
+  /** Inspeções concluídas no período (as 200 mais recentes), com a contagem de itens não conformes. */
+  async inspections(days: number, onlyProblems: boolean) {
+    const timeZone = dashboardTimeZone();
+    const since = new Date(Date.now() - days * 86_400_000);
+    const rows = await this.prisma.checklist.findMany({
+      where: {
+        completedAt: { gte: since },
+        ...(onlyProblems ? { answers: { some: { isCompliant: false } } } : {}),
+      },
+      orderBy: { completedAt: 'desc' },
+      take: 200,
+      select: {
+        id: true,
+        completedAt: true,
+        templateName: true,
+        vehicle: { select: { plate: true, prefix: true } },
+        driver: { select: { name: true } },
+        _count: { select: { answers: { where: { isCompliant: false } } } },
+      },
+    });
+    const hour = new Intl.DateTimeFormat('pt-BR', { timeZone, hour: '2-digit', minute: '2-digit' });
+    return rows.map((c) => ({
+      id: c.id,
+      day: c.completedAt ? localDay(c.completedAt, timeZone) : null,
+      at: c.completedAt ? hour.format(c.completedAt) : null,
+      template: c.templateName,
+      vehicle: label(c.vehicle),
+      driver: c.driver.name,
+      problems: c._count.answers,
+    }));
+  }
+
   /** Abastecimentos dos últimos 30 dias (o mesmo cálculo de consumo do portal), com o preço suspeito marcado. */
   async fuelRecords() {
     const timeZone = dashboardTimeZone();
@@ -110,6 +148,12 @@ export class ManagerReportsService {
 @Controller('mobile/gestao')
 export class ManagerReportsController {
   constructor(private readonly service: ManagerReportsService) {}
+
+  @Get('inspecoes')
+  inspections(@Query('dias') dias: string | undefined, @Query('problemas') problemas: string | undefined, @Req() req: Request) {
+    assertManagerSession(req.user as { channel?: string | null });
+    return this.service.inspections(historyDays(dias), problemas === '1' || problemas === 'true');
+  }
 
   @Get('inspecoes/:id')
   inspection(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {

@@ -111,6 +111,8 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
     /** Indicadores da aba Gestão (supervisor, gestor, administrador e TST). */
     suspend fun managerPanel(): ManagerPanel = parse(ManagerPanel.serializer(), authorized { it.url("$baseUrl/mobile/gestao/painel").get() })
 
+    suspend fun managerInspections(days: Int, onlyProblems: Boolean): List<InspectionRow> =
+        parse(kotlinx.serialization.builtins.ListSerializer(InspectionRow.serializer()), authorized { it.url("$baseUrl/mobile/gestao/inspecoes?dias=$days&problemas=${if (onlyProblems) 1 else 0}").get() })
     suspend fun managerInspection(id: String): ManagerInspection = parse(ManagerInspection.serializer(), authorized { it.url("$baseUrl/mobile/gestao/inspecoes/$id").get() })
 
     suspend fun managerFuel(): ManagerFuel = parse(ManagerFuel.serializer(), authorized { it.url("$baseUrl/mobile/gestao/abastecimentos").get() })

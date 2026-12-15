@@ -338,6 +338,18 @@ data class DayInspection(
     val problems: Int = 0,
 )
 
+/** Linha do histórico de inspeções (GET /mobile/gestao/inspecoes?dias=&problemas=). */
+@Serializable
+data class InspectionRow(
+    val id: String,
+    val day: String? = null,
+    val at: String? = null,
+    val template: String? = null,
+    val vehicle: String,
+    val driver: String,
+    val problems: Int = 0,
+)
+
 /** Inspeção completa para o gestor (GET /mobile/gestao/inspecoes/{id}). */
 @Serializable
 data class ManagerInspection(
