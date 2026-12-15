@@ -407,6 +407,74 @@ data class ManagerFuelRecord(
 @Serializable
 data class ManagerExpirations(val counts: PanelExpirationCounts = PanelExpirationCounts(), val items: List<PanelExpiration> = emptyList())
 
+/** Ficha do veículo (GET /mobile/gestao/veiculos/{id}). */
+@Serializable
+data class VehicleDetail(
+    val id: String,
+    val label: String,
+    val model: String? = null,
+    val fleet: String? = null,
+    val status: String,
+    val mileage: Int = 0,
+    val ncs: List<VehicleNc> = emptyList(),
+    val inspections: List<VehicleInspection> = emptyList(),
+    val fuel: List<VehicleFuel> = emptyList(),
+    val trips: List<VehicleTrip> = emptyList(),
+)
+
+@Serializable
+data class VehicleNc(val id: String, val title: String, val severity: String, val status: String, val since: String = "")
+
+@Serializable
+data class VehicleInspection(val id: String, val day: String? = null, val driver: String? = null, val template: String? = null, val problems: Int = 0)
+
+@Serializable
+data class VehicleFuel(val id: String, val day: String, val liters: Double = 0.0, val totalCost: Double? = null, val odometerKm: Int = 0, val driver: String? = null)
+
+@Serializable
+data class VehicleTrip(val id: String, val day: String, val driver: String, val text: String, val open: Boolean, val kmDriven: Int? = null)
+
+/** Desempenho da equipe (GET /mobile/gestao/desempenho?dias=7|30). */
+@Serializable
+data class TeamPerformance(val days: Int = 7, val totals: PerformanceTotals = PerformanceTotals(), val drivers: List<DriverPerformance> = emptyList())
+
+@Serializable
+data class PerformanceTotals(val kmDriven: Int = 0, val trips: Int = 0, val inspections: Int = 0)
+
+@Serializable
+data class DriverPerformance(
+    val driver: TeamPerson,
+    val kmDriven: Int = 0,
+    val trips: Int = 0,
+    val inspections: Int = 0,
+    val inspectionsWithProblems: Int = 0,
+    val ratings: Int = 0,
+    val ratingAverage: Double? = null,
+)
+
+/** Avaliações dos passageiros dos últimos 30 dias (GET /mobile/gestao/avaliacoes). */
+@Serializable
+data class PassengerRatings(val average: Double? = null, val count: Int = 0, val alerts: Int = 0, val items: List<PassengerRating> = emptyList())
+
+@Serializable
+data class PassengerRating(
+    val id: String,
+    val day: String,
+    val rating: Int,
+    val tags: List<String> = emptyList(),
+    val comment: String? = null,
+    val alert: Boolean = false,
+    /** NOVA, EM_ANALISE ou TRATADA. */
+    val status: String = "NOVA",
+    val treatment: String? = null,
+    val treatedBy: String? = null,
+    val driver: ManagerPersonRef? = null,
+    val vehicle: String,
+)
+
+@Serializable
+data class RatingTreatment(val status: String, val treatment: String? = null)
+
 /** Textos da aba Gestão (sem Android: testável na JVM). */
 object ManagerRules {
     val MANAGER_ROLES = setOf("ADMIN_EMPRESA", "GESTOR", "SUPERVISOR", "TST")
@@ -466,6 +534,16 @@ object ManagerRules {
         status == "RESOLVED" && text.isBlank() -> "Para resolver, descreva o que foi feito."
         status == "RESOLVED" && severity == "CRITICAL" && photos == 0 -> "NC crítica: anexe a foto da correção para resolver."
         else -> null
+    }
+
+    /** "★★★★☆" para a nota de 1 a 5. */
+    fun stars(rating: Int): String = "★".repeat(rating.coerceIn(0, 5)) + "☆".repeat(5 - rating.coerceIn(0, 5))
+
+    fun ratingStatusLabel(status: String): String = when (status) {
+        "NOVA" -> "Nova"
+        "EM_ANALISE" -> "Em análise"
+        "TRATADA" -> "Tratada"
+        else -> status
     }
 
     /** "R$ 1.234,50" (ou "—" sem valor). */

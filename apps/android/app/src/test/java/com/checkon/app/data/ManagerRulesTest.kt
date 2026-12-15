@@ -134,4 +134,16 @@ class ManagerRulesTest {
         val f = Api.parse(ManagerFuel.serializer(), """{"totals":{"count":1,"liters":45.5,"totalCost":280.4},"records":[{"id":"r1","day":"2026-12-04","vehicle":"ABC","driver":"Ana","liters":45.5,"pricePerLiter":62.0,"priceWarning":true}]}""")
         assertTrue(f.records[0].priceWarning)
     }
+
+    @Test
+    fun `estrelas, avaliações, desempenho e ficha do veículo`() {
+        assertEquals("★★★☆☆", ManagerRules.stars(3))
+        assertEquals("Em análise", ManagerRules.ratingStatusLabel("EM_ANALISE"))
+        val r = Api.parse(PassengerRatings.serializer(), """{"average":4.5,"count":2,"alerts":1,"items":[{"id":"a1","day":"2026-12-10","rating":2,"alert":true,"status":"NOVA","vehicle":"ABC","tags":["Freadas bruscas"]}]}""")
+        assertTrue(r.items[0].alert)
+        val p = Api.parse(TeamPerformance.serializer(), """{"days":7,"totals":{"kmDriven":300},"drivers":[{"driver":{"id":"e1","name":"Ana"},"kmDriven":300,"ratingAverage":4.5}]}""")
+        assertEquals(4.5, p.drivers[0].ratingAverage!!, 0.001)
+        val v = Api.parse(VehicleDetail.serializer(), """{"id":"v1","label":"ABC","status":"LIBERADO","ncs":[{"id":"n1","title":"Freio","severity":"CRITICAL","status":"OPEN"}]}""")
+        assertEquals("CRITICAL", v.ncs[0].severity)
+    }
 }

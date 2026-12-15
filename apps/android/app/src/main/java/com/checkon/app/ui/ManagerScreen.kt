@@ -36,7 +36,7 @@ private var lastPanel: ManagerPanel? = null
 /** Aba Gestão: supervisor, gestor, administrador e TST acompanham a operação do dia, como no Painel do dia do portal. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}, onSchedule: () -> Unit = {}, onMyWork: () -> Unit = {}, onFleet: () -> Unit = {}, onDay: () -> Unit = {}, onFuel: () -> Unit = {}, onExpirations: () -> Unit = {}) {
+fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}, onSchedule: () -> Unit = {}, onMyWork: () -> Unit = {}, onFleet: () -> Unit = {}, onDay: () -> Unit = {}, onFuel: () -> Unit = {}, onExpirations: () -> Unit = {}, onPerformance: () -> Unit = {}, onRatings: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var panel by remember { mutableStateOf(lastPanel) }
     var loading by remember { mutableStateOf(true) }
@@ -204,6 +204,18 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
                 AppCard(onClick = onFleet) {
                     Text("Frota", fontWeight = FontWeight.Bold, color = Palette.Text)
                     Muted("Situação de cada veículo, NCs, quem está rodando e liberar ou bloquear.")
+                }
+            }
+            item {
+                AppCard(onClick = onPerformance) {
+                    Text("Desempenho da equipe", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Muted("Km, viagens, inspeções e nota dos passageiros de cada motorista (7 ou 30 dias).")
+                }
+            }
+            item {
+                AppCard(onClick = onRatings) {
+                    Text("Avaliações dos passageiros", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Muted("Notas e comentários pelo QR do veículo; as que pedem tratativa aparecem primeiro.")
                 }
             }
             item {

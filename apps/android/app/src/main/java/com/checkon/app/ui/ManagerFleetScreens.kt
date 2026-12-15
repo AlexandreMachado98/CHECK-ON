@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 /** Frota para o gestor: situação de cada veículo, NCs, quem está rodando, última inspeção e liberar/bloquear. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ManagerFleetScreen(vm: AppViewModel) {
+fun ManagerFleetScreen(vm: AppViewModel, onVehicle: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var items by remember { mutableStateOf<List<FleetVehicle>?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -83,7 +83,7 @@ fun ManagerFleetScreen(vm: AppViewModel) {
             }
             if (shown.isEmpty()) item { Muted("Nenhum veículo nesta situação.") }
             items(shown, key = { it.id }) { v ->
-                AppCard(accent = when (v.status) { "BLOQUEADO" -> Palette.Danger; "ATENCAO" -> Palette.Warning; else -> null }) {
+                AppCard(accent = when (v.status) { "BLOQUEADO" -> Palette.Danger; "ATENCAO" -> Palette.Warning; else -> null }, onClick = { onVehicle(v.id) }) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(v.label, fontWeight = FontWeight.Bold, color = Palette.Text)

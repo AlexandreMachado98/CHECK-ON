@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 /** Carrega uma tela do gestor (puxar para atualizar, sem internet avisa). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun <T> ManagerLoader(title: String, load: suspend () -> T, content: androidx.compose.foundation.lazy.LazyListScope.(T) -> Unit) {
+internal fun <T> ManagerLoader(title: String, load: suspend () -> T, content: androidx.compose.foundation.lazy.LazyListScope.(T) -> Unit) {
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<T?>(null) }
     var loading by remember { mutableStateOf(true) }
