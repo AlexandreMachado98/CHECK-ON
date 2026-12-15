@@ -32,6 +32,12 @@ export interface Issue {
 
 /** Cada regra conferida: a lei, o que ela diz e o que a empresa arrisca ao descumprir. */
 export const RULES = {
+  FORA_DA_ESCALA: {
+    title: 'Trabalho fora da escala cadastrada',
+    law: 'Organização da escala (não é regra da lei)',
+    rule: 'O colaborador está trabalhando num ritmo diferente da escala cadastrada para ele (por exemplo, 5 dias seguidos numa 4x2). Isso desorganiza as folgas e a cobertura da equipe.',
+    penalty: 'Sem multa por si só, mas costuma gerar folgas desiguais, turnos descobertos e horas extras. Ajuste o dia ou gere a escala de novo pela Escala automática.',
+  },
   JORNADA_EXTRA: {
     title: 'Horas extras no dia',
     law: 'CLT, art. 235-C (Lei 13.103/2015); Constituição, art. 7º, XIII e XVI',
@@ -256,4 +262,54 @@ export function checkSchedule(entries: ScheduleDay[], from: string, to: string, 
 export function rulesFor(issues: Issue[]) {
   const codes = [...new Set(issues.map((i) => i.code))];
   return codes.map((code) => ({ code, ...RULES[code] }));
+}
+
+/**
+ * Confere se o ritmo trabalhado segue a escala cadastrada (ex.: 4x2 = 4 dias de trabalho e 2 de folga).
+ * Escalas de 7 dias (5x2, 4x3): no máximo [on] dias trabalhados em cada semana (segunda a domingo) inteira no mês,
+ * porque a folga anda pela semana. As outras (4x2, 6x2...): cada sequência de trabalho com no máximo [on] dias e
+ * cada folga entre duas sequências com pelo menos [off] dias. [context]: dias antes do mês (para a primeira sequência).
+ */
+export function scaleRhythmIssues(scale: string | null | undefined, worked: string[], first: string, last: string, context: string[] = []): Issue[] {
+  const m = /^(\d)X(\d)$/.exec((scale ?? '').toUpperCase());
+  if (!m) return [];
+  const on = Number(m[1]);
+  const off = Number(m[2]);
+  const label = `${on}x${off}`;
+  const set = new Set([...context, ...worked]);
+  const issues: Issue[] = [];
+  const day0 = (d: string) => Math.round(Date.parse(`${d}T00:00:00Z`) / 86_400_000);
+  const iso = (n: number) => new Date(n * 86_400_000).toISOString().slice(0, 10);
+  const fmtD = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  if (on + off === 7) {
+    // Semanas inteiras dentro do mês: segunda (dia 1970-01-05 é segunda) a domingo.
+    for (let n = day0(first); n + 6 <= day0(last); n++) {
+      if ((n + 3) % 7 !== 0) continue;
+      const week = Array.from({ length: 7 }, (_, k) => iso(n + k));
+      const count = week.filter((d) => set.has(d)).length;
+      if (count > on) issues.push({ code: 'FORA_DA_ESCALA', severity: 'ALERTA', day: week[0], message: `Semana de ${fmtD(week[0])} a ${fmtD(week[6])}: ${count} dias de trabalho (escala ${label}: ${on}).` });
+    }
+    return issues;
+  }
+  // Sequências de trabalho e folgas entre elas.
+  const start = Math.min(day0(first), ...context.map(day0));
+  const runs: { from: number; to: number }[] = [];
+  for (let n = start; n <= day0(last); n++) {
+    if (!set.has(iso(n))) continue;
+    const prev = runs[runs.length - 1];
+    if (prev && prev.to === n - 1) prev.to = n;
+    else runs.push({ from: n, to: n });
+  }
+  for (let i = 0; i < runs.length; i++) {
+    const r = runs[i];
+    if (iso(r.to) < first) continue;
+    const length = r.to - r.from + 1;
+    if (length > on) issues.push({ code: 'FORA_DA_ESCALA', severity: 'ALERTA', day: iso(r.from), message: `${fmtD(iso(r.from))} a ${fmtD(iso(r.to))}: ${length} dias seguidos de trabalho (escala ${label}: ${on}).` });
+    const next = runs[i + 1];
+    if (next) {
+      const gap = next.from - r.to - 1;
+      if (gap < off && iso(next.from) >= first && iso(next.from) <= last) issues.push({ code: 'FORA_DA_ESCALA', severity: 'ALERTA', day: iso(r.to + 1), message: `Folga de ${fmtD(iso(r.to + 1))}: só ${gap} dia${gap === 1 ? '' : 's'} (escala ${label}: ${off}).` });
+    }
+  }
+  return issues;
 }

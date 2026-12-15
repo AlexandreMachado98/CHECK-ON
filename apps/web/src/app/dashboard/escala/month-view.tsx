@@ -105,7 +105,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
     if (!ok) return;
     setContinuing(true);
     try {
-      type Result = { drivers: number; days: number; blocked: { id: string; name: string; issues: LegalIssue[] }[]; rules: LegalRule[] };
+      type Result = { drivers: number; days: number; blocked: { id: string; name: string; issues: LegalIssue[] }[]; rules: LegalRule[]; offScale?: { id: string; name: string; scale: string }[] };
       const r = (await api.post<Result>('/assignments/continue', { month })).data;
       let days = r.days;
       let drivers = r.drivers;
@@ -124,6 +124,8 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
       }
       if (!days && !left.length) notify(`Nada a continuar: ninguém tinha escala em ${prev} ou os dias já estão preenchidos.`);
       else notify(`${days} ${days === 1 ? 'dia preenchido' : 'dias preenchidos'} para ${drivers} ${drivers === 1 ? 'motorista' : 'motoristas'}.${left.length ? ` Ficaram de fora: ${left.map((b) => b.name).join(', ')}.` : ''}`, left.length ? 'info' : 'success');
+      // Quem no mês anterior trabalhou fora da escala cadastrada não é copiado (a bagunça não passa adiante).
+      if (r.offScale?.length) notify(`Não continuados porque o mês anterior não seguiu a escala cadastrada: ${r.offScale.map((o) => `${o.name} (${o.scale.replace('X', 'x')})`).join(', ')}. Use a Escala automática para eles.`, 'info');
     } catch (err) {
       notify(apiErrorMessage(err, 'Não foi possível continuar a escala.'));
     } finally {

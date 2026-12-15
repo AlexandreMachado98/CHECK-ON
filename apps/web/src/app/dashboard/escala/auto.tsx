@@ -98,8 +98,8 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
       const fixed = ids.filter((x) => people.some((p) => p.id === x && !p.isRelief));
       setMembers(Object.fromEntries(fixed.map((x, i) => {
         const s = shifts[i % shifts.length];
-        const own = people.find((p) => p.id === x)?.workScale;
-        return [x, { shiftKey: s.key, scale: own && twoOrMoreOff(own) ? own : scale, start: s.start, end: s.end }];
+        // Todos com a escala da equipe (passo 3); a de uma pessoa só muda se você trocar no passo 4.
+        return [x, { shiftKey: s.key, scale, start: s.start, end: s.end }];
       })));
       setReliefIds(ids.filter((x) => people.some((p) => p.id === x && p.isRelief)));
     } catch (err) {
@@ -131,8 +131,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
         // Novo na equipe: vai para o turno com menos gente.
         const counts = shifts.map((s) => ({ s, n: Object.values(all).filter((m) => m.shiftKey === s.key).length }));
         const s = counts.sort((a, b) => a.n - b.n)[0].s;
-        const own = people.find((p) => p.id === id)?.workScale;
-        next[id] = { shiftKey: s.key, scale: own && twoOrMoreOff(own) ? own : scale, start: s.start, end: s.end };
+        next[id] = { shiftKey: s.key, scale, start: s.start, end: s.end };
       }
       return next;
     });
@@ -320,7 +319,10 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
                   const m = members[p.id];
                   return (
                     <div key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                      <span className="min-w-[8rem] flex-1 truncate text-sm font-medium text-slate-800">{p.name}</span>
+                      <span className="min-w-[8rem] flex-1 truncate text-sm font-medium text-slate-800">
+                        {p.name}
+                        {p.workScale && p.workScale !== m.scale && <span className="block text-[11px] font-normal text-amber-700">Cadastro: {p.workScale.replace('X', 'x')} · aqui: {m.scale.replace('X', 'x')} (ao gravar, o cadastro passa a {m.scale.replace('X', 'x')})</span>}
+                      </span>
                       <span className="w-44 shrink-0">
                         <select aria-label={`Turno de ${p.name}`} className={`${selectClass} h-8`} value={m.shiftKey} onChange={(e) => setMember(p.id, { shiftKey: e.target.value })}>
                           {shifts.map((s) => <option key={s.key} value={s.key}>{s.key} · {s.start}–{s.end}</option>)}

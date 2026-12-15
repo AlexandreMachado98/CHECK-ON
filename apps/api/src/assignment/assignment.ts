@@ -11,7 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { dashboardTimeZone } from '../dashboard/time-zone';
 import { localDay } from '../route/route-rules';
 import { parseScale, planCoverage } from './coverage-plan';
-import { PRINT_NOTES, RULES, WORK_SCALES, checkSchedule, monthLimit, rulesFor, scaleOf, type Issue, type ScheduleDay } from './labor-rules';
+import { PRINT_NOTES, RULES, WORK_SCALES, checkSchedule, scaleRhythmIssues, monthLimit, rulesFor, scaleOf, type Issue, type ScheduleDay } from './labor-rules';
 
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MESSAGE = 'Data inválida. Use AAAA-MM-DD.';
@@ -1121,6 +1121,10 @@ export class AssignmentService {
     const result = drivers.map((driver) => {
       const all = schedule.get(driver.id) ?? [];
       const issues = all.length ? checkSchedule(all.filter((e) => e.day >= first), first, last, all.filter((e) => e.day < first)) : [];
+      // Ritmo diferente da escala cadastrada (ex.: 5 dias seguidos numa 4x2): alerta para arrumar a bagunça.
+      if (all.length && !driver.isRelief) {
+        issues.push(...scaleRhythmIssues(driver.workScale, all.filter((e) => e.day >= first).map((e) => e.day), first, last, all.filter((e) => e.day < first).map((e) => e.day)));
+      }
       return { driver, days: cells.get(driver.id) ?? {}, issues };
     });
     const used = result.flatMap((r) => r.issues);
@@ -1177,10 +1181,18 @@ export class AssignmentService {
     let filled = 0;
     const done: string[] = [];
     const blocked: { id: string; name: string; issues: Issue[] }[] = [];
+    const offScale: { id: string; name: string; scale: string }[] = [];
     for (const [driverId, pattern] of byDriver) {
       const who = person.get(driverId);
       if (!who || (only && !only.has(driverId))) continue;
-      const period = detectPeriod(prevDays, pattern) ?? SCALE_PERIOD[who.workScale ?? ''] ?? 7;
+      const detected = detectPeriod(prevDays, pattern);
+      const registered = SCALE_PERIOD[who.workScale ?? ''];
+      // O mês anterior não segue a escala cadastrada (ex.: ritmo de 5x2 numa 4x2): copiar espalharia a bagunça.
+      if (registered && detected && detected !== registered) {
+        offScale.push({ id: driverId, name: who.name, scale: who.workScale! });
+        continue;
+      }
+      const period = detected ?? registered ?? 7;
       const target = days
         .filter((d) => !taken.has(`${driverId}|${d}`))
         .map((d) => ({ day: d, from: pattern.get(sourceDay(d, last, period)) ?? null }))
@@ -1202,7 +1214,7 @@ export class AssignmentService {
       filled += target.length;
       done.push(who.name);
     }
-    return { month: dto.month, from: prevMonth, drivers: done.length, days: filled, blocked, rules: rulesFor(blocked.flatMap((b) => b.issues)) };
+    return { month: dto.month, from: prevMonth, drivers: done.length, days: filled, blocked, offScale, rules: rulesFor(blocked.flatMap((b) => b.issues)) };
   }
 
   /**
@@ -1336,7 +1348,7 @@ export class AssignmentService {
     const range = days.filter((d) => d >= from);
     const ids = [...memberIds, ...reliefIds];
     const [people, front, before, inRange] = await Promise.all([
-      this.prisma.employee.findMany({ where: { id: { in: ids }, isActive: true }, select: { id: true, name: true } }),
+      this.prisma.employee.findMany({ where: { id: { in: ids }, isActive: true }, select: { id: true, name: true, workScale: true } }),
       this.prisma.workFront.findFirst({ where: { id: dto.workFrontId, isActive: true }, select: { id: true, name: true, unitId: true } }),
       this.prisma.assignment.findMany({
         where: { driverId: { in: ids }, day: { gte: dayDate(shiftDay(from, -14)), lt: dayDate(from) } },
@@ -1360,7 +1372,7 @@ export class AssignmentService {
       days: range,
       shifts: dto.shifts,
       people: dto.members.map((m) => ({ id: m.driverId, scale: m.scale.toUpperCase(), shiftKey: m.shiftKey, start: m.start, end: m.end, history: historyOf(m.driverId), locked: lockedOf(m.driverId) })),
-      reliefs: reliefIds.map((id) => ({ id, history: historyOf(id), locked: lockedOf(id) })),
+      reliefs: reliefIds.map((id) => ({ id, history: historyOf(id), locked: lockedOf(id), scale: people.find((p) => p.id === id)?.workScale ?? null })),
     });
 
     // Conferência legal de cada pessoa com o mês novo (inclusive os dias que ficam).
