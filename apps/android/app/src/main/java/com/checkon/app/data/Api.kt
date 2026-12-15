@@ -139,6 +139,19 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         authorized { it.url("$baseUrl/mobile/gestao/sugestoes/$id").patch(body.toRequestBody(json)) }
     }
 
+    suspend fun routeHistory(days: Int, status: String): RouteHistory =
+        parse(RouteHistory.serializer(), authorized { it.url("$baseUrl/mobile/gestao/rotas?dias=$days&situacao=$status").get() })
+
+    suspend fun fixLegKm(id: String, payload: FixLegKmPayload) {
+        val body = AppJson.encodeToString(FixLegKmPayload.serializer(), payload)
+        authorized { it.url("$baseUrl/mobile/gestao/rotas/$id/km").put(body.toRequestBody(json)) }
+    }
+
+    suspend fun fixMileage(id: String, payload: FixMileagePayload) {
+        val body = AppJson.encodeToString(FixMileagePayload.serializer(), payload)
+        authorized { it.url("$baseUrl/mobile/gestao/veiculos/$id/km").put(body.toRequestBody(json)) }
+    }
+
     suspend fun closeLeg(id: String, payload: CloseLegPayload) {
         val body = AppJson.encodeToString(CloseLegPayload.serializer(), payload)
         authorized { it.url("$baseUrl/mobile/gestao/rotas/$id/fechar").put(body.toRequestBody(json)) }

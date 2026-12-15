@@ -37,7 +37,11 @@ import kotlinx.coroutines.launch
 /** Ficha do veículo: NCs abertas (toque trata), últimas inspeções (toque abre), abastecimentos e viagens. */
 @Composable
 fun ManagerVehicleScreen(vm: AppViewModel, id: String, onNc: (String) -> Unit, onInspection: (String) -> Unit) {
-    ManagerLoader<VehicleDetail>("Veículo", { vm.repository.vehicleDetail(id) }) { v ->
+    var reload by remember { mutableIntStateOf(0) }
+    var fixing by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    val canFix = ManagerRules.isPanelManager(vm.session.value?.user?.role)
+    key(reload) { ManagerLoader<VehicleDetail>("Veículo", { vm.repository.vehicleDetail(id) }) { v ->
+        if (canFix) item { SecondaryButton("Corrigir km do veículo", onClick = { fixing = v.label to v.mileage }, modifier = Modifier.fillMaxWidth()) }
         item {
             AppCard(accent = when (v.status) { "BLOQUEADO" -> Palette.Danger; "ATENCAO" -> Palette.Warning; else -> null }) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -83,6 +87,12 @@ fun ManagerVehicleScreen(vm: AppViewModel, id: String, onNc: (String) -> Unit, o
                     Muted(listOfNotNull(f.driver, ManagerRules.formatKm(f.odometerKm)).joinToString(" · "))
                 }
             }
+        }
+    } }
+    fixing?.let { (label, km) ->
+        FixMileageDialog(vm, id, label, km) { changed ->
+            fixing = null
+            if (changed) reload++
         }
     }
 }
