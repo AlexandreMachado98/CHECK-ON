@@ -300,6 +300,10 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
             sessions.save(null)
             throw SessionEndedException(messageFrom(text, "Sua sessão terminou. Entre de novo."))
         }
+        if (code == 403 && codeFrom(text) == PASSWORD_CHANGE_REQUIRED) {
+            // Senha provisória no servidor: abre a tela de definir a senha (em vez de só mostrar o aviso em cada tela).
+            sessions.current()?.let { if (!it.user.mustChangePassword) sessions.save(it.copy(user = it.user.copy(mustChangePassword = true))) }
+        }
         if (code !in 200..299) throw errorFrom(code, text)
         return text
     }
@@ -337,6 +341,9 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
     }
 
     companion object {
+        /** Código da API quando a senha ainda é provisória. */
+        const val PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED"
+
         /** Aviso quando a resposta não é da API (Wi-Fi com página de login, proxy, servidor fora do ar). */
         const val UNEXPECTED_RESPONSE =
             "O servidor não respondeu como esperado. Se estiver num Wi-Fi que pede login (posto, hotel, pátio), " +

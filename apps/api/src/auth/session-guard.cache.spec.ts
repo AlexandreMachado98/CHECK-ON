@@ -93,4 +93,12 @@ describe('assinatura (DDS Master)', () => {
   it('vencida: o super admin pelo "Acessar empresa" continua entrando', async () => {
     await expect(guard(active, tenant(10)).assertValid({ sub: 'u', tenantId: 't', iat: now, impersonatedBy: 'admin' }, '/api/vehicles')).resolves.toBeUndefined();
   });
+  it('senha trocada em outro servidor: a cópia antiga em memória não bloqueia o app', async () => {
+    const states = [{ ...active, mustChangePassword: true }, active];
+    const user = vi.fn(() => Promise.resolve([states.shift() ?? active]));
+    const prisma = { $queryRaw: vi.fn((strings: TemplateStringsArray) => (strings.join('').includes('"Tenant"') ? Promise.resolve([{ isActive: true, sessionsRevokedAt: null }]) : user())) };
+    const g = new SessionGuardCache(prisma as never);
+    await expect(g.assertValid({ sub: 'u', tenantId: 't', iat: now, channel: 'app-pw', role: 'GESTOR' }, '/api/mobile/gestao/painel')).resolves.toBeUndefined();
+    expect(user).toHaveBeenCalledTimes(2);
+  });
 });
