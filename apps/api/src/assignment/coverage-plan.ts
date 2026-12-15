@@ -29,6 +29,9 @@ export type PlanPerson = {
   /** Horário próprio (sem ele, o do turno). */
   start?: string | null;
   end?: string | null;
+  /** Almoço próprio (sem ele, o do turno). */
+  breakStart?: string | null;
+  breakEnd?: string | null;
   /** Dias trabalhados antes do início (para continuar a sequência). */
   history: Worked[];
   /** Dias travados no período (ajustes feitos à mão): ficam como estão. */
@@ -294,7 +297,7 @@ export function planCoverage(input: { days: string[]; shifts: PlanShift[]; peopl
           absent[d]++;
           continue;
         }
-        entries.push({ day: d, driverId: p.id, shiftKey: shift.key, start, end, relief: false, breakStart: shift.breakStart ?? null, breakEnd: shift.breakEnd ?? null });
+        entries.push({ day: d, driverId: p.id, shiftKey: shift.key, start, end, relief: false, breakStart: p.breakStart ?? shift.breakStart ?? null, breakEnd: p.breakEnd ?? shift.breakEnd ?? null });
         coverage[d][shift.key]++;
       }
     }
