@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -99,31 +97,53 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
                 )
             }
 
+            // Atalhos em grupos (antes eram cartões soltos, um embaixo do outro).
+            item { SectionTitle("Operação") }
             item {
-                AppCard(accent = Palette.Primary, onClick = onTeam) {
-                    IconRow(Icons.Filled.Groups, Palette.Primary) {
-                        Column {
-                            Text("Equipe de hoje", fontWeight = FontWeight.Bold, color = Palette.Text)
-                            Muted("Quem está trabalhando, de folga, em rota e quem não começou.")
-                        }
-                    }
-                }
+                TileRow(
+                    Tile("Equipe de hoje", "quem trabalha, folga e está em rota", onClick = onTeam),
+                    Tile("Movimento do dia", "rotas com km e inspeções", onClick = onDay),
+                )
+            }
+            item {
+                TileRow(
+                    Tile("Escala", "mudar turno, veículo, folga", onClick = onSchedule),
+                    Tile("Desempenho", "km, inspeções e notas", onClick = onPerformance),
+                )
+            }
+            item { SectionTitle("Frota") }
+            item {
+                TileRow(
+                    Tile("Frota", "situação e liberar/bloquear", badge = p.fleet.blocked.takeIf { it > 0 }, danger = true, onClick = onFleet),
+                    Tile("Km por veículo", "7, 30 ou 90 dias", onClick = onVehicleKm),
+                )
+            }
+            item {
+                TileRow(
+                    Tile("Manutenção", "vencidas e próximas", onClick = onMaintenance),
+                    Tile("Abastecimentos", "consumo e preço por litro", onClick = onFuel),
+                )
+            }
+            item { SectionTitle("Qualidade e pessoas") }
+            item {
+                TileRow(
+                    Tile("Não conformidades", "tratar com foto", badge = p.ncs.total.takeIf { it > 0 }, danger = (p.ncs.bySeverity["CRITICAL"] ?: 0) > 0, onClick = onNcs),
+                    Tile("Vencimentos", "CNH, treinamentos, documentos", badge = p.expirations.counts.expired.takeIf { it > 0 }, danger = true, onClick = onExpirations),
+                )
+            }
+            item {
+                TileRow(
+                    Tile("Colaboradores", "CNH, telefone e acesso", onClick = onPeople),
+                    Tile("Avaliações", "notas dos passageiros", onClick = onRatings),
+                )
+            }
+            item {
+                TileRow(
+                    Tile("Sugestões", "pedidos dos passageiros", onClick = onSuggestions),
+                    Tile("Meu trabalho", "minhas inspeções e rotas", onClick = onMyWork),
+                )
             }
 
-            item {
-                AppCard(onClick = onSchedule) {
-                    Text("Escala da equipe", fontWeight = FontWeight.Bold, color = Palette.Text)
-                    Muted("Ver a semana e mudar turno, veículo, frente ou dar folga, com a conferência da lei.")
-                }
-            }
-
-            // Tratativas pelo app: NCs (com liberar/bloquear o veículo) e avisos de trabalho fora da escala.
-            item {
-                AppCard(accent = if ((p.ncs.bySeverity["CRITICAL"] ?: 0) > 0) Palette.Danger else null, onClick = onNcs) {
-                    Text("Tratar não conformidades (${p.ncs.total})", fontWeight = FontWeight.Bold, color = Palette.Text)
-                    Muted("Ver o relato e as fotos, registrar o que foi feito e liberar ou bloquear o veículo.")
-                }
-            }
             if (p.alerts.pendingExtraShifts > 0) {
                 item {
                     AppCard(accent = Palette.Warning, onClick = onExtras) {
@@ -198,67 +218,6 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
                 }
             }
 
-            item {
-                AppCard(onClick = onDay) {
-                    Text("Movimento do dia", fontWeight = FontWeight.Bold, color = Palette.Text)
-                    Muted("Todas as rotas (com km) e inspeções de hoje.")
-                }
-            }
-            item {
-                AppCard(onClick = onFleet) {
-                    Text("Frota", fontWeight = FontWeight.Bold, color = Palette.Text)
-                    Muted("Situação de cada veículo, NCs, quem está rodando e liberar ou bloquear.")
-                }
-            }
-            item {
-                AppCard(onClick = onPerformance) {
-                    Text("Desempenho da equipe", fontWeight = FontWeight.Bold, color = Palette.Text)
-                    Muted("Km, viagens, inspeções e nota dos passageiros de cada motorista (7 ou 30 dias).")
-                }
-            }
-            item {
-                AppCard(onClick = onRatings) {
-                    Text("Avaliações dos passageiros", fontWeight = FontWeight.Bold, color = Palette.Text)
-                    Muted("Notas e comentários pelo QR do veículo; as que pedem tratativa aparecem primeiro.")
-                }
-            }
-            item {
-                AppCard(onClick = onPeople) {
-                    Text("Colaboradores", fontWeight = FontWeight.Bold, color = Palette.Text)
-                    Muted("Busca, telefone, CNH e acesso de cada um; toque abre a ficha.")
-                }
-            }
-            item {
-                AppCard(onClick = onVehicleKm) {
-                    Text("Km por veículo", fontWeight = FontWeight.Bold, color = Palette.Text)
-                    Muted("Quanto cada veículo rodou (7, 30 ou 90 dias), com motoristas e consumo.")
-                }
-            }
-            item {
-                AppCard(onClick = onMaintenance) {
-                    Text("Manutenção", fontWeight = FontWeight.Bold, color = Palette.Text)
-                    Muted("Veículos com manutenção vencida ou próxima, plano a plano.")
-                }
-            }
-            item {
-                AppCard(onClick = onSuggestions) {
-                    Text("Sugestões dos passageiros", fontWeight = FontWeight.Bold, color = Palette.Text)
-                    Muted("O que os passageiros pedem pelo QR do veículo; gestor e administrador respondem.")
-                }
-            }
-            item {
-                AppCard(onClick = onFuel) {
-                    Text("Abastecimentos", fontWeight = FontWeight.Bold, color = Palette.Text)
-                    Muted("Últimos 30 dias: consumo por veículo e preço por litro (os suspeitos aparecem marcados).")
-                }
-            }
-            item {
-                AppCard(onClick = onMyWork) {
-                    Text("Minhas inspeções e rotas", fontWeight = FontWeight.Bold, color = Palette.Text)
-                    Muted("Quando você mesmo dirige: checklist, rota, abastecimento e avarias.")
-                }
-            }
-
             item { SectionTitle("Últimos 7 dias") }
             item {
                 val w = p.week
@@ -281,6 +240,28 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
             closing = null
             if (changed) scope.launch { refresh() }
         }
+    }
+}
+
+/** Atalho do painel: título, uma linha de explicação e, se houver, um número de pendências. */
+private data class Tile(val title: String, val hint: String, val badge: Int? = null, val danger: Boolean = false, val onClick: () -> Unit)
+
+@Composable
+private fun TileRow(left: Tile, right: Tile) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        TileCard(left, Modifier.weight(1f))
+        TileCard(right, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun TileCard(tile: Tile, modifier: Modifier) {
+    AppCard(modifier, accent = if (tile.badge != null && tile.danger) Palette.Danger else null, onClick = tile.onClick) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(tile.title, fontWeight = FontWeight.Bold, color = Palette.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            tile.badge?.let { Tag("$it", if (tile.danger) Tone.Danger else Tone.Warning) }
+        }
+        Text(tile.hint, fontSize = 12.sp, color = Palette.Muted, lineHeight = 16.sp)
     }
 }
 
