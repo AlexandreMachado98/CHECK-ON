@@ -111,6 +111,23 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
     /** Indicadores da aba Gestão (supervisor, gestor, administrador e TST). */
     suspend fun managerPanel(): ManagerPanel = parse(ManagerPanel.serializer(), authorized { it.url("$baseUrl/mobile/gestao/painel").get() })
 
+    suspend fun managerInspection(id: String): ManagerInspection = parse(ManagerInspection.serializer(), authorized { it.url("$baseUrl/mobile/gestao/inspecoes/$id").get() })
+
+    suspend fun managerFuel(): ManagerFuel = parse(ManagerFuel.serializer(), authorized { it.url("$baseUrl/mobile/gestao/abastecimentos").get() })
+
+    suspend fun managerExpirations(): ManagerExpirations = parse(ManagerExpirations.serializer(), authorized { it.url("$baseUrl/mobile/gestao/vencimentos").get() })
+
+    suspend fun vehicleDetail(id: String): VehicleDetail = parse(VehicleDetail.serializer(), authorized { it.url("$baseUrl/mobile/gestao/veiculos/$id").get() })
+
+    suspend fun teamPerformance(days: Int): TeamPerformance = parse(TeamPerformance.serializer(), authorized { it.url("$baseUrl/mobile/gestao/desempenho?dias=$days").get() })
+
+    suspend fun passengerRatings(): PassengerRatings = parse(PassengerRatings.serializer(), authorized { it.url("$baseUrl/mobile/gestao/avaliacoes").get() })
+
+    suspend fun treatRating(id: String, payload: RatingTreatment) {
+        val body = AppJson.encodeToString(RatingTreatment.serializer(), payload)
+        authorized { it.url("$baseUrl/mobile/gestao/avaliacoes/$id").patch(body.toRequestBody(json)) }
+    }
+
     suspend fun managerFleet(): FleetList = parse(FleetList.serializer(), authorized { it.url("$baseUrl/mobile/gestao/frota").get() })
 
     suspend fun dayMovement(): DayMovement = parse(DayMovement.serializer(), authorized { it.url("$baseUrl/mobile/gestao/dia").get() })

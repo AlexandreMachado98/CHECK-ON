@@ -338,6 +338,143 @@ data class DayInspection(
     val problems: Int = 0,
 )
 
+/** Inspeção completa para o gestor (GET /mobile/gestao/inspecoes/{id}). */
+@Serializable
+data class ManagerInspection(
+    val id: String,
+    val day: String? = null,
+    val at: String? = null,
+    val template: String? = null,
+    val vehicle: ManagerRef,
+    val driver: ManagerPersonRef? = null,
+    val odometerKm: Int? = null,
+    val signedName: String? = null,
+    val warning: String? = null,
+    val problems: Int = 0,
+    val answers: List<ManagerAnswer> = emptyList(),
+)
+
+@Serializable
+data class ManagerRef(val id: String, val label: String)
+
+@Serializable
+data class ManagerPersonRef(val id: String, val name: String)
+
+@Serializable
+data class ManagerAnswer(
+    val id: String,
+    val item: String,
+    val category: String? = null,
+    val critical: Boolean = false,
+    /** CONFORME, NAO_CONFORME ou NA. */
+    val status: String,
+    val value: String? = null,
+    val observations: String? = null,
+    val photoUrl: String? = null,
+)
+
+/** Abastecimentos dos últimos 30 dias (GET /mobile/gestao/abastecimentos). */
+@Serializable
+data class ManagerFuel(
+    val totals: ManagerFuelTotals = ManagerFuelTotals(),
+    val vehicles: List<ManagerFuelVehicle> = emptyList(),
+    val records: List<ManagerFuelRecord> = emptyList(),
+)
+
+@Serializable
+data class ManagerFuelTotals(val count: Int = 0, val liters: Double = 0.0, val totalCost: Double = 0.0)
+
+@Serializable
+data class ManagerFuelVehicle(val label: String, val count: Int = 0, val liters: Double = 0.0, val totalCost: Double = 0.0, val kmPerLiter: Double? = null)
+
+@Serializable
+data class ManagerFuelRecord(
+    val id: String,
+    val day: String,
+    val vehicle: String,
+    val driver: String,
+    val odometerKm: Int = 0,
+    val liters: Double = 0.0,
+    val totalCost: Double? = null,
+    val pricePerLiter: Double? = null,
+    val priceWarning: Boolean = false,
+    val kmPerLiter: Double? = null,
+    val fullTank: Boolean = true,
+    val station: String? = null,
+)
+
+/** Vencimentos dos próximos 60 dias (GET /mobile/gestao/vencimentos). */
+@Serializable
+data class ManagerExpirations(val counts: PanelExpirationCounts = PanelExpirationCounts(), val items: List<PanelExpiration> = emptyList())
+
+/** Ficha do veículo (GET /mobile/gestao/veiculos/{id}). */
+@Serializable
+data class VehicleDetail(
+    val id: String,
+    val label: String,
+    val model: String? = null,
+    val fleet: String? = null,
+    val status: String,
+    val mileage: Int = 0,
+    val ncs: List<VehicleNc> = emptyList(),
+    val inspections: List<VehicleInspection> = emptyList(),
+    val fuel: List<VehicleFuel> = emptyList(),
+    val trips: List<VehicleTrip> = emptyList(),
+)
+
+@Serializable
+data class VehicleNc(val id: String, val title: String, val severity: String, val status: String, val since: String = "")
+
+@Serializable
+data class VehicleInspection(val id: String, val day: String? = null, val driver: String? = null, val template: String? = null, val problems: Int = 0)
+
+@Serializable
+data class VehicleFuel(val id: String, val day: String, val liters: Double = 0.0, val totalCost: Double? = null, val odometerKm: Int = 0, val driver: String? = null)
+
+@Serializable
+data class VehicleTrip(val id: String, val day: String, val driver: String, val text: String, val open: Boolean, val kmDriven: Int? = null)
+
+/** Desempenho da equipe (GET /mobile/gestao/desempenho?dias=7|30). */
+@Serializable
+data class TeamPerformance(val days: Int = 7, val totals: PerformanceTotals = PerformanceTotals(), val drivers: List<DriverPerformance> = emptyList())
+
+@Serializable
+data class PerformanceTotals(val kmDriven: Int = 0, val trips: Int = 0, val inspections: Int = 0)
+
+@Serializable
+data class DriverPerformance(
+    val driver: TeamPerson,
+    val kmDriven: Int = 0,
+    val trips: Int = 0,
+    val inspections: Int = 0,
+    val inspectionsWithProblems: Int = 0,
+    val ratings: Int = 0,
+    val ratingAverage: Double? = null,
+)
+
+/** Avaliações dos passageiros dos últimos 30 dias (GET /mobile/gestao/avaliacoes). */
+@Serializable
+data class PassengerRatings(val average: Double? = null, val count: Int = 0, val alerts: Int = 0, val items: List<PassengerRating> = emptyList())
+
+@Serializable
+data class PassengerRating(
+    val id: String,
+    val day: String,
+    val rating: Int,
+    val tags: List<String> = emptyList(),
+    val comment: String? = null,
+    val alert: Boolean = false,
+    /** NOVA, EM_ANALISE ou TRATADA. */
+    val status: String = "NOVA",
+    val treatment: String? = null,
+    val treatedBy: String? = null,
+    val driver: ManagerPersonRef? = null,
+    val vehicle: String,
+)
+
+@Serializable
+data class RatingTreatment(val status: String, val treatment: String? = null)
+
 /** Textos da aba Gestão (sem Android: testável na JVM). */
 object ManagerRules {
     val MANAGER_ROLES = setOf("ADMIN_EMPRESA", "GESTOR", "SUPERVISOR", "TST")
@@ -398,6 +535,22 @@ object ManagerRules {
         status == "RESOLVED" && severity == "CRITICAL" && photos == 0 -> "NC crítica: anexe a foto da correção para resolver."
         else -> null
     }
+
+    /** "★★★★☆" para a nota de 1 a 5. */
+    fun stars(rating: Int): String = "★".repeat(rating.coerceIn(0, 5)) + "☆".repeat(5 - rating.coerceIn(0, 5))
+
+    fun ratingStatusLabel(status: String): String = when (status) {
+        "NOVA" -> "Nova"
+        "EM_ANALISE" -> "Em análise"
+        "TRATADA" -> "Tratada"
+        else -> status
+    }
+
+    /** "R$ 1.234,50" (ou "—" sem valor). */
+    fun money(value: Double?): String = value?.let { "R$ " + "%,.2f".format(java.util.Locale.US, it).replace(",", "#").replace(".", ",").replace("#", ".") } ?: "—"
+
+    /** "45,5 L". */
+    fun liters(value: Double): String = "%.1f L".format(java.util.Locale.US, value).replace(".", ",")
 
     fun formatKm(km: Int): String = "%,d km".format(km).replace(',', '.')
 

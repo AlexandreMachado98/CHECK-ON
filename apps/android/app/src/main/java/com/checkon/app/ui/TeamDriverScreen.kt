@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 /** Ficha do motorista para o supervisor: contato, escala da semana, rota de hoje (com km) e últimas inspeções. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TeamDriverScreen(vm: AppViewModel, id: String) {
+fun TeamDriverScreen(vm: AppViewModel, id: String, onInspection: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var detail by remember { mutableStateOf<TeamDriverDetail?>(null) }
@@ -134,7 +134,7 @@ fun TeamDriverScreen(vm: AppViewModel, id: String) {
                 item { Muted("Nenhuma inspeção ainda.") }
             } else {
                 items(d.inspections, key = { "i" + it.id }) { i ->
-                    AppCard(accent = if (i.problems > 0) Palette.Warning else null) {
+                    AppCard(accent = if (i.problems > 0) Palette.Warning else null, onClick = { onInspection(i.id) }) {
                         Text("${i.day?.let { TeamRules.dayBr(it) } ?: ""} ${i.at ?: ""} · ${i.vehicle}".trim(), fontWeight = FontWeight.Bold, color = Palette.Text)
                         Muted(listOfNotNull(i.template, if (i.problems > 0) "${i.problems} ite${if (i.problems == 1) "m" else "ns"} fora do padrão" else "tudo conforme").joinToString(" · "))
                     }
