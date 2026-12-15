@@ -54,7 +54,7 @@ export class SessionGuardCache {
     if (payload.channel === 'app' || payload.channel === 'app-pw') {
       // App com senha (gestão): pode trocar a própria senha e, com a senha provisória, só isso até trocar.
       if (payload.channel === 'app-pw') {
-        if (user.mustChangePassword && !ALLOWED_WITH_TEMPORARY_PASSWORD.includes(route)) {
+        if (user.mustChangePassword && !ALLOWED_WITH_TEMPORARY_PASSWORD.includes(route) && (await this.stillMustChange(payload.sub))) {
           throw new ForbiddenException({ statusCode: 403, message: 'Defina uma nova senha para continuar.', code: 'PASSWORD_CHANGE_REQUIRED' });
         }
         if (route === '/auth/change-password') return;
@@ -64,7 +64,7 @@ export class SessionGuardCache {
       }
       return; // sem senha no app: a troca obrigatória de senha não se aplica
     }
-    if (user.mustChangePassword && !payload.impersonatedBy && !ALLOWED_WITH_TEMPORARY_PASSWORD.includes(route)) {
+    if (user.mustChangePassword && !payload.impersonatedBy && !ALLOWED_WITH_TEMPORARY_PASSWORD.includes(route) && (await this.stillMustChange(payload.sub))) {
       throw new ForbiddenException({ statusCode: 403, message: 'Defina uma nova senha para continuar.', code: 'PASSWORD_CHANGE_REQUIRED' });
     }
   }
@@ -75,6 +75,15 @@ export class SessionGuardCache {
 
   invalidateUser(userId: string) {
     this.users.delete(userId);
+  }
+
+  /**
+   * Antes de recusar por senha provisória, confere no banco: a troca pode ter sido feita em outro servidor
+   * (no Vercel cada instância tem a sua memória) e a cópia daqui ainda estaria com a senha provisória.
+   */
+  private async stillMustChange(userId: string): Promise<boolean> {
+    this.users.delete(userId);
+    return (await this.user(userId))?.mustChangePassword === true;
   }
 
   // SQL direto: aqui ainda não há empresa no contexto, e a consulta não deve depender do filtro de tenant.
