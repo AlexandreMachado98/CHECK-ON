@@ -129,7 +129,7 @@ fun ManagerFleetScreen(vm: AppViewModel) {
 /** Movimento de hoje: todos os trechos de rota (abertos primeiro, com km) e todas as inspeções (com itens fora do padrão). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ManagerDayScreen(vm: AppViewModel, onDriver: (String) -> Unit) {
+fun ManagerDayScreen(vm: AppViewModel, onDriver: (String) -> Unit, onInspection: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<DayMovement?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -183,7 +183,7 @@ fun ManagerDayScreen(vm: AppViewModel, onDriver: (String) -> Unit) {
             } else {
                 if (d.inspections.isEmpty()) item { Muted("Nenhuma inspeção hoje.") }
                 items(d.inspections, key = { "i" + it.id }) { i ->
-                    AppCard(accent = if (i.problems > 0) Palette.Warning else null, onClick = { i.driverId?.let(onDriver) }) {
+                    AppCard(accent = if (i.problems > 0) Palette.Warning else null, onClick = { onInspection(i.id) }) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(i.driver, fontWeight = FontWeight.Bold, color = Palette.Text, modifier = Modifier.weight(1f))
                             Tag(if (i.problems > 0) "${i.problems} fora do padrão" else "Conforme", if (i.problems > 0) Tone.Warning else Tone.Success)

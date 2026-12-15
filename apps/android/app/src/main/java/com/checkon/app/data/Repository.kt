@@ -110,6 +110,9 @@ class Repository(
 
     // Frota, movimento do dia, escala e tratativas da gestão (precisam de internet).
     suspend fun managerFleet() = api.managerFleet()
+    suspend fun managerInspection(id: String) = api.managerInspection(id)
+    suspend fun managerFuel() = api.managerFuel()
+    suspend fun managerExpirations() = api.managerExpirations()
     suspend fun dayMovement() = api.dayMovement()
     suspend fun scheduleWeek(start: String?) = api.scheduleWeek(start)
     suspend fun saveScheduleDay(payload: ScheduleSave) = api.saveScheduleDay(payload)

@@ -338,6 +338,75 @@ data class DayInspection(
     val problems: Int = 0,
 )
 
+/** Inspeção completa para o gestor (GET /mobile/gestao/inspecoes/{id}). */
+@Serializable
+data class ManagerInspection(
+    val id: String,
+    val day: String? = null,
+    val at: String? = null,
+    val template: String? = null,
+    val vehicle: ManagerRef,
+    val driver: ManagerPersonRef? = null,
+    val odometerKm: Int? = null,
+    val signedName: String? = null,
+    val warning: String? = null,
+    val problems: Int = 0,
+    val answers: List<ManagerAnswer> = emptyList(),
+)
+
+@Serializable
+data class ManagerRef(val id: String, val label: String)
+
+@Serializable
+data class ManagerPersonRef(val id: String, val name: String)
+
+@Serializable
+data class ManagerAnswer(
+    val id: String,
+    val item: String,
+    val category: String? = null,
+    val critical: Boolean = false,
+    /** CONFORME, NAO_CONFORME ou NA. */
+    val status: String,
+    val value: String? = null,
+    val observations: String? = null,
+    val photoUrl: String? = null,
+)
+
+/** Abastecimentos dos últimos 30 dias (GET /mobile/gestao/abastecimentos). */
+@Serializable
+data class ManagerFuel(
+    val totals: ManagerFuelTotals = ManagerFuelTotals(),
+    val vehicles: List<ManagerFuelVehicle> = emptyList(),
+    val records: List<ManagerFuelRecord> = emptyList(),
+)
+
+@Serializable
+data class ManagerFuelTotals(val count: Int = 0, val liters: Double = 0.0, val totalCost: Double = 0.0)
+
+@Serializable
+data class ManagerFuelVehicle(val label: String, val count: Int = 0, val liters: Double = 0.0, val totalCost: Double = 0.0, val kmPerLiter: Double? = null)
+
+@Serializable
+data class ManagerFuelRecord(
+    val id: String,
+    val day: String,
+    val vehicle: String,
+    val driver: String,
+    val odometerKm: Int = 0,
+    val liters: Double = 0.0,
+    val totalCost: Double? = null,
+    val pricePerLiter: Double? = null,
+    val priceWarning: Boolean = false,
+    val kmPerLiter: Double? = null,
+    val fullTank: Boolean = true,
+    val station: String? = null,
+)
+
+/** Vencimentos dos próximos 60 dias (GET /mobile/gestao/vencimentos). */
+@Serializable
+data class ManagerExpirations(val counts: PanelExpirationCounts = PanelExpirationCounts(), val items: List<PanelExpiration> = emptyList())
+
 /** Textos da aba Gestão (sem Android: testável na JVM). */
 object ManagerRules {
     val MANAGER_ROLES = setOf("ADMIN_EMPRESA", "GESTOR", "SUPERVISOR", "TST")
@@ -398,6 +467,12 @@ object ManagerRules {
         status == "RESOLVED" && severity == "CRITICAL" && photos == 0 -> "NC crítica: anexe a foto da correção para resolver."
         else -> null
     }
+
+    /** "R$ 1.234,50" (ou "—" sem valor). */
+    fun money(value: Double?): String = value?.let { "R$ " + "%,.2f".format(java.util.Locale.US, it).replace(",", "#").replace(".", ",").replace("#", ".") } ?: "—"
+
+    /** "45,5 L". */
+    fun liters(value: Double): String = "%.1f L".format(java.util.Locale.US, value).replace(".", ",")
 
     fun formatKm(km: Int): String = "%,d km".format(km).replace(',', '.')
 
