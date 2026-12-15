@@ -16,18 +16,19 @@ import type { WorkScale } from './sheet';
 interface Person { id: string; name: string; workScale?: string | null; isRelief?: boolean; scheduled: boolean; shift?: { start: string; end: string } | null }
 interface Front { id: string; name: string; unitId: string }
 type Shift = { key: string; start: string; end: string; need: number; breakStart?: string; breakEnd?: string };
-type Member = { shiftKey: string; scale: string; start: string; end: string };
-type Cell = { shiftKey: string | null; start: string; end: string; breakStart?: string | null; breakEnd?: string | null; locked: boolean };
+type Member = { frontId: string; shiftKey: string; scale: string; start: string; end: string };
+type Cell = { shiftKey: string | null; letter?: string | null; front?: string | null; start: string; end: string; breakStart?: string | null; breakEnd?: string | null; locked: boolean };
 type Preview = {
   saved: boolean;
   written?: number;
   from: string;
   to: string;
   days: string[];
-  shifts: Shift[];
-  rows: { id: string; name: string; relief: boolean; shiftKey: string | null; scale: string | null; workDays: number; sundaysOff: number; cells: Record<string, Cell> }[];
+  shifts: (Shift & { letter: string; front: string; frontIndex: number })[];
+  fronts: { id: string; name: string }[];
+  rows: { id: string; name: string; relief: boolean; shiftKey: string | null; front: string | null; scale: string | null; workDays: number; sundaysOff: number; cells: Record<string, Cell> }[];
   coverage: Record<string, Record<string, number>>;
-  gaps: { day: string; shiftKey: string; missing: number }[];
+  gaps: { day: string; shiftKey: string; missing: number; front: string; letter: string }[];
   critical: boolean;
   extraReliefNeeded: number | null;
   issues: { id: string; name: string; errors: LegalIssue[] }[];
@@ -65,7 +66,8 @@ const dayLabel = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
  */
 export function AutoDialog({ month, monthLabel, people, scales, fronts = [], units = [], onClose, onSaved }: { month: string; monthLabel: string; people: Person[]; scales: WorkScale[]; fronts?: Front[]; units?: { id: string; name: string }[]; onClose: () => void; onSaved: () => void }) {
   const [step, setStep] = useState(0);
-  const [frontId, setFrontId] = useState('');
+  // Frentes da escala: o folguista circula entre elas, cobrindo a folga de quem estiver de folga no dia.
+  const [frontIds, setFrontIds] = useState<string[]>([]);
   const [frontMembers, setFrontMembers] = useState<string[]>([]);
   const [from, setFrom] = useState('');
   const [keepManual, setKeepManual] = useState(false);
@@ -87,21 +89,28 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
   }, [people, frontMembers]);
   const shiftByKey = (key: string) => shifts.find((s) => s.key === key) ?? shifts[0];
 
-  async function chooseFront(id: string) {
-    setFrontId(id);
-    setFrontMembers([]);
-    if (!id) return;
+  async function toggleFront(id: string, on: boolean) {
+    if (!on) {
+      setFrontIds((all) => all.filter((x) => x !== id));
+      // Quem estava nesta frente sai da equipe (os folguistas continuam).
+      setMembers((all) => Object.fromEntries(Object.entries(all).filter(([, m]) => m.frontId !== id)));
+      return;
+    }
+    setFrontIds((all) => [...all, id]);
     try {
       const ids = (await api.get<{ driverIds: string[] }>('/assignments/front-members', { params: { workFrontId: id, month } })).data.driverIds;
-      setFrontMembers(ids);
-      // Já marca quem é da frente (não folguista), espalhado pelos turnos.
+      setFrontMembers((all) => [...new Set([...all, ...ids])]);
+      // Já marca quem é da frente (não folguista), espalhado pelos turnos; os folguistas vão para o passo 5.
       const fixed = ids.filter((x) => people.some((p) => p.id === x && !p.isRelief));
-      setMembers(Object.fromEntries(fixed.map((x, i) => {
-        const s = shifts[i % shifts.length];
-        // Todos com a escala da equipe (passo 3); a de uma pessoa só muda se você trocar no passo 4.
-        return [x, { shiftKey: s.key, scale, start: s.start, end: s.end }];
-      })));
-      setReliefIds(ids.filter((x) => people.some((p) => p.id === x && p.isRelief)));
+      setMembers((all) => {
+        const next = { ...all };
+        fixed.filter((x) => !next[x]).forEach((x, i) => {
+          const sh = shifts[i % shifts.length];
+          next[x] = { frontId: id, shiftKey: sh.key, scale, start: sh.start, end: sh.end };
+        });
+        return next;
+      });
+      setReliefIds((all) => [...new Set([...all, ...ids.filter((x) => people.some((p) => p.id === x && p.isRelief))])]);
     } catch (err) {
       notify(apiErrorMessage(err, 'Não foi possível buscar quem trabalha nesta frente.'));
     }
@@ -128,10 +137,10 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
       const next = { ...all };
       if (!on) delete next[id];
       else {
-        // Novo na equipe: vai para o turno com menos gente.
-        const counts = shifts.map((s) => ({ s, n: Object.values(all).filter((m) => m.shiftKey === s.key).length }));
-        const s = counts.sort((a, b) => a.n - b.n)[0].s;
-        next[id] = { shiftKey: s.key, scale, start: s.start, end: s.end };
+        // Novo na equipe: vai para a frente e o turno com menos gente.
+        const counts = frontIds.flatMap((f) => shifts.map((s) => ({ f, s, n: Object.values(all).filter((m) => m.frontId === f && m.shiftKey === s.key).length })));
+        const pick = counts.sort((a, b) => a.n - b.n)[0];
+        next[id] = { frontId: pick.f, shiftKey: pick.s.key, scale, start: pick.s.start, end: pick.s.end };
       }
       return next;
     });
@@ -152,13 +161,13 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
   function body(extra: Record<string, unknown> = {}) {
     return {
       month,
-      workFrontId: frontId,
+      workFrontIds: frontIds,
       ...(from ? { from } : {}),
       keepManual,
       shifts: shifts.map((s) => ({ key: s.key, start: s.start, end: s.end, need: s.need, ...(s.breakStart && s.breakEnd ? { breakStart: s.breakStart, breakEnd: s.breakEnd } : {}) })),
       members: Object.entries(members).map(([driverId, m]) => {
         const s = shiftByKey(m.shiftKey);
-        return { driverId, shiftKey: m.shiftKey, scale: m.scale, ...(m.start !== s.start || m.end !== s.end ? { start: m.start, end: m.end } : {}) };
+        return { driverId, workFrontId: m.frontId, shiftKey: m.shiftKey, scale: m.scale, ...(m.start !== s.start || m.end !== s.end ? { start: m.start, end: m.end } : {}) };
       }),
       reliefIds: withRelief ? reliefIds : [],
       ...extra,
@@ -167,7 +176,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
 
   /** O que impede de avançar no passo atual (ou vazio). */
   function problem(): string {
-    if (step === 0 && !frontId) return 'Escolha a frente de trabalho.';
+    if (step === 0 && !frontIds.length) return 'Escolha pelo menos uma frente de trabalho.';
     if (step === 1) {
       if (shifts.some((s) => !s.start || !s.end)) return 'Informe o início e o fim de cada turno.';
       if (shifts.some((s) => !(s.need >= 1))) return 'Cada turno precisa de pelo menos 1 pessoa.';
@@ -177,8 +186,10 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
     if (step === 2 && !scale) return 'Escolha a escala.';
     if (step === 3) {
       if (!Object.keys(members).length) return 'Marque quem vai trabalhar na frente.';
-      const empty = shifts.find((s) => !Object.values(members).some((m) => m.shiftKey === s.key));
-      if (empty) return `Ninguém no turno ${empty.key} (${empty.start}–${empty.end}).`;
+      for (const f of frontIds) {
+        const empty = shifts.find((s) => !Object.values(members).some((m) => m.frontId === f && m.shiftKey === s.key));
+        if (empty) return `${fronts.find((x) => x.id === f)?.name ?? 'Frente'}: ninguém fixo no turno ${empty.key} (${empty.start}–${empty.end}). Coloque pelo menos uma pessoa nele; o folguista cobre só as folgas.`;
+      }
     }
     if (step === 4 && withRelief && !reliefIds.length) return 'Escolha o folguista (ou marque que não vai ter).';
     return '';
@@ -229,7 +240,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
 
   const chosen = usable.find((x) => x.code === scale);
   const free = ordered.filter((p) => !members[p.id]);
-  const frontName = fronts.find((f) => f.id === frontId)?.name ?? '';
+  const frontName = frontIds.map((id) => fronts.find((f) => f.id === id)?.name).filter(Boolean).join(', ');
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -249,12 +260,16 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
           {step === 0 && (
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="plan-front" className="text-xs">Frente de trabalho</Label>
-                <select id="plan-front" className={selectClass} value={frontId} onChange={(e) => void chooseFront(e.target.value)}>
-                  <option value="">Escolha a frente</option>
-                  {fronts.map((f) => <option key={f.id} value={f.id}>{f.name}{units.length > 1 ? ` · ${units.find((u) => u.id === f.unitId)?.name ?? ''}` : ''}</option>)}
-                </select>
-                {frontId && <p className="text-xs text-slate-500">{frontMembers.length ? `${frontMembers.length} pessoa${frontMembers.length === 1 ? '' : 's'} desta frente já marcada${frontMembers.length === 1 ? '' : 's'} na equipe (você confere no passo 4).` : 'Ninguém escalado nesta frente nos últimos 60 dias: você marca a equipe no passo 4.'}</p>}
+                <p className="text-xs font-medium text-slate-700">Frentes de trabalho ({frontIds.length})</p>
+                <div className="max-h-64 divide-y overflow-y-auto rounded-lg border">
+                  {fronts.map((f) => (
+                    <label key={f.id} className="flex items-center gap-2 px-2 py-1.5 text-sm text-slate-800">
+                      <input type="checkbox" checked={frontIds.includes(f.id)} onChange={(e) => void toggleFront(f.id, e.target.checked)} />
+                      <span>{f.name}{units.length > 1 ? <span className="text-xs text-slate-500"> · {units.find((u) => u.id === f.unitId)?.name ?? ''}</span> : null}</span>
+                    </label>
+                  ))}
+                </div>
+                <p className="text-xs text-slate-500">Marque todas as frentes que os folguistas atendem: eles circulam entre elas, cobrindo a folga de quem estiver de folga no dia. Dias que a equipe tem em outras frentes não mudam.</p>
               </div>
               <div className="space-y-3">
                 <div className="space-y-1.5">
@@ -332,6 +347,13 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
                         {p.name}
                         {p.workScale && p.workScale !== m.scale && <span className="block text-[11px] font-normal text-amber-700">Cadastro: {p.workScale.replace('X', 'x')} · aqui: {m.scale.replace('X', 'x')} (ao gravar, o cadastro passa a {m.scale.replace('X', 'x')})</span>}
                       </span>
+                      {frontIds.length > 1 && (
+                        <span className="w-44 shrink-0">
+                          <select aria-label={`Frente de ${p.name}`} className={`${selectClass} h-8`} value={m.frontId} onChange={(e) => setMember(p.id, { frontId: e.target.value })}>
+                            {frontIds.map((f) => <option key={f} value={f}>{fronts.find((x) => x.id === f)?.name}</option>)}
+                          </select>
+                        </span>
+                      )}
                       <span className="w-44 shrink-0">
                         <select aria-label={`Turno de ${p.name}`} className={`${selectClass} h-8`} value={m.shiftKey} onChange={(e) => setMember(p.id, { shiftKey: e.target.value })}>
                           {shifts.map((s) => <option key={s.key} value={s.key}>{s.key} · {s.start}–{s.end}</option>)}
@@ -360,7 +382,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
                     </button>
                   ))}
                 </div>
-                <p className="text-xs text-slate-500">{shifts.map((s) => `Turno ${s.key}: ${Object.values(members).filter((m) => m.shiftKey === s.key).length}`).join(' · ')}</p>
+                <p className="text-xs text-slate-500">{frontIds.map((f) => `${frontIds.length > 1 ? `${fronts.find((x) => x.id === f)?.name}: ` : ''}${shifts.map((s) => `${s.key} ${Object.values(members).filter((m) => m.frontId === f && m.shiftKey === s.key).length}`).join(' · ')}`).join(' | ')}</p>
               </div>
             </div>
           )}
@@ -410,6 +432,12 @@ function PreviewView({ preview: p, frontName }: { preview: Preview; frontName: s
   for (const g of p.gaps) gapsByDay.set(g.day, (gapsByDay.get(g.day) ?? 0) + g.missing);
   const missing = p.gaps.reduce((sum, g) => sum + g.missing, 0);
   const weekday = (d: string) => WEEKDAY[new Date(`${d}T12:00:00Z`).getUTCDay()];
+  // Várias frentes: a célula mostra o turno e o número da frente (A1 = turno A da 1ª frente).
+  const multi = p.fronts.length > 1;
+  const frontTag = (name?: string | null) => {
+    const i = p.fronts.findIndex((f) => f.name === name);
+    return i >= 0 ? String(i + 1) : '';
+  };
   return (
     <div className="space-y-3">
       {p.critical ? (
@@ -439,10 +467,10 @@ function PreviewView({ preview: p, frontName }: { preview: Preview; frontName: s
           <tbody>
             {p.rows.map((r) => (
               <tr key={r.id} className="border-t">
-                <td className="sticky left-0 whitespace-nowrap bg-white px-2 py-1 font-medium text-slate-800">{r.name}<span className="ml-1 text-[10px] text-slate-500">{r.relief ? 'folguista' : `${r.shiftKey} · ${r.scale?.replace('X', 'x')}`}</span></td>
+                <td className="sticky left-0 whitespace-nowrap bg-white px-2 py-1 font-medium text-slate-800">{r.name}<span className="ml-1 text-[10px] text-slate-500">{r.relief ? 'folguista' : `${multi ? `${r.front} · ` : ''}${r.shiftKey?.split('|')[1] ?? ''} · ${r.scale?.replace('X', 'x')}`}</span></td>
                 {p.days.map((d) => {
                   const c = r.cells[d];
-                  return <td key={d} className={`px-1 py-1 text-center ${c ? (r.relief ? 'bg-sky-100 text-sky-800' : 'bg-brand-50 text-brand-800') : 'text-slate-300'} ${c?.locked ? 'underline' : ''}`} title={c ? `${c.start}–${c.end}${c.breakStart ? ` · almoço ${c.breakStart}–${c.breakEnd}` : ''}${c.locked ? ' (ajuste à mão)' : ''}` : 'Folga'}>{c ? c.shiftKey ?? '•' : '–'}</td>;
+                  return <td key={d} className={`px-1 py-1 text-center ${c ? (r.relief ? 'bg-sky-100 text-sky-800' : 'bg-brand-50 text-brand-800') : 'text-slate-300'} ${c?.locked ? 'underline' : ''}`} title={c ? `${c.front ? `${c.front} · ` : ''}${c.start}–${c.end}${c.breakStart ? ` · almoço ${c.breakStart}–${c.breakEnd}` : ''}${c.locked ? ' (ajuste à mão)' : ''}` : 'Folga'}>{c ? `${c.letter ?? '•'}${multi && c.letter ? frontTag(c.front) : ''}` : '–'}</td>;
                 })}
                 <td className="px-2 py-1">{r.workDays}</td>
                 <td className="px-2 py-1">{r.sundaysOff}</td>
@@ -450,7 +478,7 @@ function PreviewView({ preview: p, frontName }: { preview: Preview; frontName: s
             ))}
             {p.shifts.map((s) => (
               <tr key={s.key} className="border-t bg-slate-50">
-                <td className="sticky left-0 bg-slate-50 px-2 py-1 font-semibold text-slate-600">Turno {s.key} ({s.need}/dia)</td>
+                <td className="sticky left-0 whitespace-nowrap bg-slate-50 px-2 py-1 font-semibold text-slate-600">{multi ? `${s.front} · ` : ''}Turno {s.letter} ({s.need}/dia)</td>
                 {p.days.map((d) => {
                   const n = p.coverage[d]?.[s.key] ?? 0;
                   return <td key={d} className={`px-1 py-1 text-center font-semibold ${n < s.need ? 'bg-rose-100 text-rose-700' : n > s.need ? 'bg-amber-50 text-amber-700' : 'text-emerald-700'}`}>{n}</td>;
@@ -461,7 +489,7 @@ function PreviewView({ preview: p, frontName }: { preview: Preview; frontName: s
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-slate-500">Letra = turno do dia · – = folga · azul = folguista · linha do turno: vermelho = descoberto, amarelo = gente a mais. Nada foi gravado ainda.</p>
+      <p className="text-xs text-slate-500">{multi ? `Frentes: ${p.fronts.map((f, i) => `${i + 1} = ${f.name}`).join(' · ')} · ` : ''}Letra = turno do dia · – = folga · azul = folguista · linha do turno: vermelho = descoberto, amarelo = gente a mais. Nada foi gravado ainda.</p>
     </div>
   );
 }
