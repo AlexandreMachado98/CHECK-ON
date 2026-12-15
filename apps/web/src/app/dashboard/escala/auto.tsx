@@ -35,8 +35,9 @@ type Preview = {
 };
 
 const KEYS = ['A', 'B', 'C', 'D'];
-/** Turnos prontos para a operação 24 horas (todos os dias, feriado é dia comum). */
+/** Turnos prontos (o usuário cadastra só os que a frente usa; não precisam somar 24 h). */
 const PRESETS: { label: string; shifts: Omit<Shift, 'need'>[] }[] = [
+  { label: '1 turno (07:00–16:00)', shifts: [{ key: 'A', start: '07:00', end: '16:00' }] },
   { label: '3 turnos de 8 h', shifts: [{ key: 'A', start: '06:00', end: '14:00' }, { key: 'B', start: '14:00', end: '22:00' }, { key: 'C', start: '22:00', end: '06:00' }] },
   { label: '4 turnos de 6 h', shifts: [{ key: 'A', start: '06:00', end: '12:00' }, { key: 'B', start: '12:00', end: '18:00' }, { key: 'C', start: '18:00', end: '00:00' }, { key: 'D', start: '00:00', end: '06:00' }] },
   { label: '2 turnos de 12 h', shifts: [{ key: 'A', start: '06:00', end: '18:00' }, { key: 'B', start: '18:00', end: '06:00' }] },
@@ -68,7 +69,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
   const [frontMembers, setFrontMembers] = useState<string[]>([]);
   const [from, setFrom] = useState('');
   const [keepManual, setKeepManual] = useState(false);
-  const [shifts, setShifts] = useState<Shift[]>(PRESETS[0].shifts.map((s) => ({ ...s, need: 1 })));
+  const [shifts, setShifts] = useState<Shift[]>(PRESETS[1].shifts.map((s) => ({ ...s, need: 1 })));
   const usable = useMemo(() => scales.filter((s) => twoOrMoreOff(s.code)), [scales]);
   const [scale, setScale] = useState(usable.find((s) => s.code === '5X2')?.code ?? usable[0]?.code ?? '5X2');
   const [members, setMembers] = useState<Record<string, Member>>({});
@@ -171,8 +172,6 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
     if (step === 1) {
       if (shifts.some((s) => !s.start || !s.end)) return 'Informe o início e o fim de cada turno.';
       if (shifts.some((s) => !(s.need >= 1))) return 'Cada turno precisa de pelo menos 1 pessoa.';
-      const total = shifts.reduce((sum, s) => sum + hoursOf(s), 0);
-      if (Math.abs(total - 24) > 0.01) return `Os turnos somam ${total} h: para a operação 24 horas precisam somar 24 h.`;
     }
     if (step === 2 && !scale) return 'Escolha a escala.';
     if (step === 3) {
@@ -236,7 +235,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
       <DialogContent className="sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>Escala automática de {monthLabel}</DialogTitle>
-          <DialogDescription>Operação 24 horas, todos os dias (feriado é dia comum). Responda passo a passo: nada é gravado antes da prévia.</DialogDescription>
+          <DialogDescription>Todos os dias contam (fim de semana e feriado são dias comuns). Responda passo a passo: nada é gravado antes da prévia.</DialogDescription>
         </DialogHeader>
 
         <ol className="flex flex-wrap gap-1.5 text-xs">
@@ -295,7 +294,10 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
                 {shifts.length < 4 && <Button type="button" variant="outline" size="sm" onClick={() => setShifts((all) => [...all, { key: KEYS[all.length], start: all[all.length - 1].end, end: all[0].start, need: 1 }])}>Adicionar turno</Button>}
                 {shifts.length > 1 && <Button type="button" variant="outline" size="sm" onClick={() => setShifts((all) => all.slice(0, -1))}>Tirar o último</Button>}
               </div>
-              <p className="text-xs text-slate-500">Os turnos precisam somar 24 h. Turno acima de 10 h só vale com acordo coletivo (a prévia aponta). Com 4x2, 5x2 e 6x2, o normal é 3 turnos de 8 h.</p>
+              {(() => {
+                const total = shifts.reduce((sum, s) => sum + hoursOf(s), 0);
+                return <p className="text-xs text-slate-500">Os turnos cobrem {total} h por dia{total < 24 ? ' (fora deles a frente fica sem ninguém escalado; tudo bem se for assim)' : ''}. Cadastre só os turnos que a frente usa. Turno acima de 10 h só vale com acordo coletivo (a prévia aponta).</p>;
+              })()}
             </div>
           )}
 
