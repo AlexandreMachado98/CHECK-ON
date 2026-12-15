@@ -65,6 +65,7 @@ import com.checkon.app.ui.ManagerFleetScreen
 import com.checkon.app.ui.ManagerDayScreen
 import com.checkon.app.ui.ManagerInspectionScreen
 import com.checkon.app.ui.ManagerFuelScreen
+import com.checkon.app.ui.ManagerInspectionsScreen
 import com.checkon.app.ui.ManagerExpirationsScreen
 import com.checkon.app.ui.ManagerVehicleScreen
 import com.checkon.app.ui.ManagerPerformanceScreen
