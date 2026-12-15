@@ -164,6 +164,26 @@ describe('Folguista circulando entre frentes', () => {
   });
 });
 
+describe('Folguista emendando coberturas', () => {
+  it('caso real: 4x2 03:20–11:20 + 4x2 14:00–22:00 e 1 folguista fecham o mês sem furo', () => {
+    const days = month('2026-12-01', 31);
+    const shifts = [
+      { key: 'f|03:20-11:20', start: '03:20', end: '11:20', need: 1 },
+      { key: 'f|14:00-22:00', start: '14:00', end: '22:00', need: 1 },
+    ];
+    const out = planCoverage({
+      days,
+      shifts,
+      people: [person('caticiane', '4X2', 'f|03:20-11:20'), person('elida', '4X2', 'f|14:00-22:00')],
+      reliefs: [{ id: 'sebastiao', history: [] }],
+    });
+    expect(out.gaps).toEqual([]);
+    const sched = out.entries.filter((e) => e.driverId === 'sebastiao').map((e) => ({ day: e.day, start: e.start, end: e.end }));
+    const errors = checkSchedule(sched as never, days[0], days[days.length - 1]).filter((i: { severity: string }) => i.severity === 'ERRO');
+    expect(errors).toEqual([]);
+  });
+});
+
 describe('Ritmo fora da escala cadastrada', () => {
   const days = month('2027-01-01', 31);
   it('4x2 trabalhando 5 seguidos ou com 1 folga só: alerta', () => {
