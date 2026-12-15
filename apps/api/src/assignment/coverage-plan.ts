@@ -20,7 +20,8 @@ const MAX_EXTRA_RELIEF = 10;
 
 /** Turno: horário, almoço (opcional) e quantas pessoas precisa por dia. */
 export type PlanShift = { key: string; start: string; end: string; need: number; breakStart?: string | null; breakEnd?: string | null };
-export type Worked = { day: string; start: string; end: string };
+/** Dia trabalhado; [key]: a vaga (turno da frente) que ele cobre — null = em outra frente, não conta aqui. */
+export type Worked = { day: string; start: string; end: string; key?: string | null };
 export type PlanPerson = {
   id: string;
   scale: string;
@@ -95,9 +96,19 @@ function streakEndingAt(worked: Set<string>, day: string): number {
 }
 
 /** O ciclo [index] fica dentro da lei emendando com o que a pessoa já trabalhou antes do início. */
-function fitsHistory(days: string[], on: number, off: number, index: number, history: Set<string>): boolean {
+function fitsHistory(days: string[], on: number, off: number, index: number, history: Set<string>, rest?: { past: Worked[]; start: string; end: string }): boolean {
   const worked = new Set(history);
   for (const d of days.slice(0, 14)) if (cycleWorks(d, on, off, index)) worked.add(d);
+  // Descanso na emenda: do fim da última jornada do mês anterior até o primeiro dia novo (11 h; 35 h com folga no meio).
+  if (rest?.past.length) {
+    const last = [...rest.past].sort((a, b) => (a.day < b.day ? -1 : 1)).at(-1)!;
+    const firstDay = days.slice(0, 4).find((d) => cycleWorks(d, on, off, index));
+    if (firstDay) {
+      const gapDays = Math.round((Date.parse(`${firstDay}T00:00:00Z`) - Date.parse(`${last.day}T00:00:00Z`)) / DAY_MS);
+      const hours = (span({ day: firstDay, start: rest.start, end: rest.end }).start - span(last).end) / 60;
+      if (hours < (gapDays <= 1 ? 11 : 35)) return false;
+    }
+  }
   // As folgas da semana já vêm do ciclo (2 ou mais); na emenda com o mês anterior o risco é a sequência passar de 6.
   for (const d of days.slice(0, 14)) if (streakEndingAt(worked, d) > MAX_STREAK) return false;
   return true;
@@ -170,26 +181,59 @@ function lockedShiftKey(shifts: PlanShift[], w: Worked): string | null {
 type ReliefState = { id: string; worked: Map<string, Worked>; lastShift: string | null; count: number; locked: Set<string>; cycle: { on: number; off: number } | null };
 
 /** Distribui os furos entre os folguistas, dia a dia. Devolve as escalas deles e o que sobrou descoberto. */
+/** Horário do último dia trabalhado antes de [day] (para preferir o folguista que vem do mesmo horário). */
+function lastStartBefore(worked: Map<string, Worked>, day: string): string | null {
+  for (let k = 1; k <= 3; k++) {
+    const w = worked.get(addDays(day, -k));
+    if (w) return w.start;
+  }
+  return null;
+}
+
+/**
+ * Distribui os furos entre os folguistas. O furo de uma vaga costuma vir em bloco (as 2 folgas seguidas de alguém):
+ * o folguista pega o bloco inteiro na mesma frente e turno. Escolha: quem consegue o bloco todo, depois quem vem do
+ * mesmo horário (sem esbarrar no descanso de 11 h), depois quem trabalhou menos. O que ninguém pode pegar é furo.
+ */
 function fillWithRelief(days: string[], shifts: PlanShift[], coverage: Record<string, Record<string, number>>, reliefs: ReliefState[]) {
   const entries: PlanEntry[] = [];
   const gaps: PlanGap[] = [];
-  for (const day of days) {
+  const missingAt = (day: string, shift: PlanShift) => shift.need - (coverage[day]?.[shift.key] ?? 0);
+  const assign = (r: ReliefState, day: string, shift: PlanShift) => {
+    r.worked.set(day, { day, start: shift.start, end: shift.end });
+    r.lastShift = shift.key;
+    r.count++;
+    entries.push({ day, driverId: r.id, shiftKey: shift.key, start: shift.start, end: shift.end, relief: true, breakStart: shift.breakStart ?? null, breakEnd: shift.breakEnd ?? null });
+    coverage[day][shift.key] = (coverage[day][shift.key] ?? 0) + 1;
+  };
+  for (let i = 0; i < days.length; i++) {
+    const day = days[i];
     for (const shift of shifts) {
-      let missing = shift.need - (coverage[day][shift.key] ?? 0);
-      while (missing > 0) {
-        const pick = reliefs
-          .filter((r) => reliefCanWork(r.worked, day, shift, r.cycle))
-          // Mesmo turno de ontem primeiro (menos troca de horário), depois quem trabalhou menos.
-          .sort((a, b) => Number(b.lastShift === shift.key) - Number(a.lastShift === shift.key) || a.count - b.count)[0];
+      while (missingAt(day, shift) > 0) {
+        // Bloco: dias seguidos a partir de hoje em que esta vaga também falta (até 4).
+        const block = [day];
+        for (let k = i + 1; k < days.length && block.length < 4 && missingAt(days[k], shift) > 0; k++) block.push(days[k]);
+        // Quantos dias do bloco cada folguista consegue pegar em sequência (simulando, sem gravar).
+        const reach = (r: ReliefState) => {
+          const trial = new Map(r.worked);
+          let n = 0;
+          for (const d of block) {
+            if (!reliefCanWork(trial, d, shift, r.cycle)) break;
+            trial.set(d, { day: d, start: shift.start, end: shift.end });
+            n++;
+          }
+          return n;
+        };
+        const ranked = reliefs
+          .map((r) => ({ r, n: reach(r), same: lastStartBefore(r.worked, day) === shift.start }))
+          .filter((x) => x.n > 0)
+          .sort((a, b) => b.n - a.n || Number(b.same) - Number(a.same) || a.r.count - b.r.count);
+        const pick = ranked[0];
         if (!pick) break;
-        pick.worked.set(day, { day, start: shift.start, end: shift.end });
-        pick.lastShift = shift.key;
-        pick.count++;
-        entries.push({ day, driverId: pick.id, shiftKey: shift.key, start: shift.start, end: shift.end, relief: true, breakStart: shift.breakStart ?? null, breakEnd: shift.breakEnd ?? null });
-        coverage[day][shift.key] = (coverage[day][shift.key] ?? 0) + 1;
-        missing--;
+        for (const d of block.slice(0, pick.n)) assign(pick.r, d, shift);
       }
-      if (missing > 0) gaps.push({ day, shiftKey: shift.key, missing });
+      const left = missingAt(day, shift);
+      if (left > 0) gaps.push({ day, shiftKey: shift.key, missing: left });
     }
   }
   return { entries, gaps };
@@ -212,7 +256,7 @@ export function planCoverage(input: { days: string[]; shifts: PlanShift[]; peopl
     if (key && coverage[w.day]) coverage[w.day][key] = (coverage[w.day][key] ?? 0) + 1;
   };
   // Dias travados (de todos) já contam na cobertura.
-  for (const p of [...input.people, ...input.reliefs]) for (const w of p.locked ?? []) count(w, lockedShiftKey(shifts, w));
+  for (const p of [...input.people, ...input.reliefs]) for (const w of p.locked ?? []) count(w, w.key !== undefined ? w.key : lockedShiftKey(shifts, w));
 
   const entries: PlanEntry[] = [];
   // Folgas já marcadas por dia (de todos os turnos): um folguista só cobre um turno por dia, então as folgas de
@@ -229,7 +273,7 @@ export function planCoverage(input: { days: string[]; shifts: PlanShift[]; peopl
       let best = 0;
       let bestScore = -Infinity;
       for (let index = 0; index < period; index++) {
-        const legal = fitsHistory(days, cycle.on, cycle.off, index, history);
+        const legal = fitsHistory(days, cycle.on, cycle.off, index, history, { past: p.history, start: p.start || shift.start, end: p.end || shift.end });
         let gain = 0;
         for (const d of days) {
           if (locked.has(d)) continue;

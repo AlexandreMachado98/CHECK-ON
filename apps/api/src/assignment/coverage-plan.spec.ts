@@ -130,6 +130,40 @@ describe('Escala por cobertura', () => {
   });
 });
 
+describe('Folguista circulando entre frentes', () => {
+  it('2 frentes com 3 turnos: os folguistas cobrem as folgas das duas, sem furo e dentro da lei', () => {
+    const days = month('2027-08-01', 31);
+    const turnos = [['A', '06:00', '14:00'], ['B', '14:00', '22:00'], ['C', '22:00', '06:00']] as const;
+    const shifts = ['solo', 'colheita'].flatMap((f) => turnos.map(([k, start, end]) => ({ key: `${f}|${k}`, start, end, need: 1 })));
+    const people = shifts.map((s, i) => person(`p${i}`, '5X2', s.key));
+    const reliefs = ['f1', 'f2', 'f3'].map((id) => ({ id, history: [] }));
+    const out = planCoverage({ days, shifts, people, reliefs });
+    expect(out.gaps).toEqual([]);
+    for (const d of days) for (const s of shifts) expect(out.coverage[d][s.key]).toBeGreaterThanOrEqual(1);
+    // Algum folguista trabalhou nas duas frentes.
+    const fronts = (id: string) => new Set(out.entries.filter((e) => e.driverId === id).map((e) => e.shiftKey.split('|')[0]));
+    expect(['f1', 'f2', 'f3'].some((id) => fronts(id).size === 2)).toBe(true);
+    for (const id of ['f1', 'f2', 'f3']) {
+      expect(limits(out.entries, id).maxStreak).toBeLessThanOrEqual(6);
+      const sched = out.entries.filter((e) => e.driverId === id).map((e) => ({ day: e.day, start: e.start, end: e.end }));
+      const errors = checkSchedule(sched as never, days[0], days[days.length - 1]).filter((i: { severity: string; code: string }) => i.severity === 'ERRO' && ['INTERJORNADA', 'DSR_35H', 'SEM_FOLGA_7_DIAS'].includes(i.code));
+      expect(errors).toEqual([]);
+    }
+  });
+
+  it('dia em outra frente (travado, sem vaga) não conta na cobertura e deixa o folguista ocupado', () => {
+    const days = month('2027-09-01', 3);
+    const out = planCoverage({
+      days,
+      shifts: [{ key: 'solo|A', start: '06:00', end: '14:00', need: 1 }],
+      people: [],
+      reliefs: [{ id: 'f1', history: [], locked: [{ day: '2027-09-02', start: '06:00', end: '14:00', key: null }] }],
+    });
+    expect(out.coverage['2027-09-02']['solo|A']).toBe(0);
+    expect(out.entries.some((e) => e.day === '2027-09-02')).toBe(false);
+  });
+});
+
 describe('Ritmo fora da escala cadastrada', () => {
   const days = month('2027-01-01', 31);
   it('4x2 trabalhando 5 seguidos ou com 1 folga só: alerta', () => {
