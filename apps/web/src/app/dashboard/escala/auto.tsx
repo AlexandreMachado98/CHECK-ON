@@ -12,230 +12,443 @@ import { legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './le
 import { selectClass } from './extra-shifts';
 import type { WorkScale } from './sheet';
 
-/** [shift]: a jornada mais usada da pessoa no mês (começa preenchida com ela). */
+/** [shift]: a jornada mais usada da pessoa no mês. */
 interface Person { id: string; name: string; workScale?: string | null; isRelief?: boolean; scheduled: boolean; shift?: { start: string; end: string } | null }
-type Result = { drivers: number; days: number; removed?: number; blocked: { id: string; name: string; issues: LegalIssue[] }[]; rules: LegalRule[] };
+interface Front { id: string; name: string; unitId: string }
+type Shift = { key: string; start: string; end: string; need: number };
+type Member = { shiftKey: string; scale: string; start: string; end: string };
+type Cell = { shiftKey: string | null; start: string; end: string; locked: boolean };
+type Preview = {
+  saved: boolean;
+  written?: number;
+  from: string;
+  to: string;
+  days: string[];
+  shifts: Shift[];
+  rows: { id: string; name: string; relief: boolean; shiftKey: string | null; scale: string | null; workDays: number; sundaysOff: number; cells: Record<string, Cell> }[];
+  coverage: Record<string, Record<string, number>>;
+  gaps: { day: string; shiftKey: string; missing: number }[];
+  critical: boolean;
+  extraReliefNeeded: number | null;
+  issues: { id: string; name: string; errors: LegalIssue[] }[];
+  rules: LegalRule[];
+};
+
+const KEYS = ['A', 'B', 'C', 'D'];
+/** Turnos prontos para a operação 24 horas (todos os dias, feriado é dia comum). */
+const PRESETS: { label: string; shifts: Omit<Shift, 'need'>[] }[] = [
+  { label: '3 turnos de 8 h', shifts: [{ key: 'A', start: '06:00', end: '14:00' }, { key: 'B', start: '14:00', end: '22:00' }, { key: 'C', start: '22:00', end: '06:00' }] },
+  { label: '4 turnos de 6 h', shifts: [{ key: 'A', start: '06:00', end: '12:00' }, { key: 'B', start: '12:00', end: '18:00' }, { key: 'C', start: '18:00', end: '00:00' }, { key: 'D', start: '00:00', end: '06:00' }] },
+  { label: '2 turnos de 12 h', shifts: [{ key: 'A', start: '06:00', end: '18:00' }, { key: 'B', start: '18:00', end: '06:00' }] },
+];
+const STEPS = ['Frente', 'Turnos', 'Escala', 'Equipe', 'Folguista', 'Prévia'];
+const WEEKDAY = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+
+/** Escalas com 2 folgas ou mais (4x2, 5x2, 6x2, 4x3...). */
+const twoOrMoreOff = (code: string) => {
+  const m = /^(\d)X(\d)$/.exec(code);
+  return !!m && Number(m[2]) >= 2;
+};
+const hoursOf = (s: { start: string; end: string }) => {
+  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  let diff = toMin(s.end) - toMin(s.start);
+  if (diff <= 0) diff += 1440;
+  return diff / 60;
+};
+const dayLabel = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 /**
- * Escala automática: o sistema monta o mês dos motoristas escolhidos pela escala de cada um (ou a padrão), com as
- * folgas espalhadas (ou no fim de semana), o posto de cada um e a conferência da lei. Pode montar os folguistas
- * em seguida. Só preenche os dias vazios.
+ * Escala automática em 6 passos (operação 24 horas): frente, turnos e quantas pessoas cada um precisa por dia,
+ * escala, equipe (turno e horário de cada um), folguistas e prévia. O sistema distribui as folgas para não deixar
+ * turno descoberto, põe os folguistas nas folgas e avisa quando falta folguista. Nada é gravado antes de confirmar.
  */
-interface Front { id: string; name: string; unitId: string }
-type Hours = { start: string; end: string };
-
 export function AutoDialog({ month, monthLabel, people, scales, fronts = [], units = [], onClose, onSaved }: { month: string; monthLabel: string; people: Person[]; scales: WorkScale[]; fronts?: Front[]; units?: { id: string; name: string }[]; onClose: () => void; onSaved: () => void }) {
+  const [step, setStep] = useState(0);
   const [frontId, setFrontId] = useState('');
-  // Quem trabalhou na frente nos últimos 60 dias ou já está nela no mês (vem primeiro na lista).
-  const [members, setMembers] = useState<string[] | null>(null);
-  const [loadingMembers, setLoadingMembers] = useState(false);
-  // Jornada de cada colaborador; quem não tem uma própria usa a jornada padrão.
-  const [hours, setHours] = useState<Record<string, Hours>>({});
-  const drivers = useMemo(() => {
-    const list = people.filter((p) => !p.isRelief);
-    if (!members) return list;
-    const inFront = new Set(members);
-    return [...list.filter((p) => inFront.has(p.id)), ...list.filter((p) => !inFront.has(p.id))];
-  }, [people, members]);
-  const [picked, setPicked] = useState<string[]>(drivers.filter((p) => !p.scheduled).map((p) => p.id));
-  const [scale, setScale] = useState('5X2');
-  const [start, setStart] = useState('07:00');
-  const [end, setEnd] = useState('16:00');
-  const [spread, setSpread] = useState(true);
-  // Refaz o mês de quem já tem dias (de hoje em diante), no padrão da escala; desmarcado, só preenche os vazios.
-  const [replace, setReplace] = useState(true);
+  const [frontMembers, setFrontMembers] = useState<string[]>([]);
+  const [from, setFrom] = useState('');
+  const [keepManual, setKeepManual] = useState(false);
+  const [shifts, setShifts] = useState<Shift[]>(PRESETS[0].shifts.map((s) => ({ ...s, need: 1 })));
+  const usable = useMemo(() => scales.filter((s) => twoOrMoreOff(s.code)), [scales]);
+  const [scale, setScale] = useState(usable.find((s) => s.code === '5X2')?.code ?? usable[0]?.code ?? '5X2');
+  const [members, setMembers] = useState<Record<string, Member>>({});
   const [withRelief, setWithRelief] = useState(true);
+  const [reliefIds, setReliefIds] = useState<string[]>([]);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const legal = useLegalRisk();
-  const hasRelief = people.some((p) => p.isRelief);
+
+  // Quem trabalhou na frente (últimos 60 dias) aparece primeiro.
+  const ordered = useMemo(() => {
+    const inFront = new Set(frontMembers);
+    return [...people.filter((p) => inFront.has(p.id)), ...people.filter((p) => !inFront.has(p.id))];
+  }, [people, frontMembers]);
+  const shiftByKey = (key: string) => shifts.find((s) => s.key === key) ?? shifts[0];
 
   async function chooseFront(id: string) {
     setFrontId(id);
-    if (!id) { setMembers(null); return; }
-    setLoadingMembers(true);
+    setFrontMembers([]);
+    if (!id) return;
     try {
       const ids = (await api.get<{ driverIds: string[] }>('/assignments/front-members', { params: { workFrontId: id, month } })).data.driverIds;
-      const valid = ids.filter((x) => people.some((p) => p.id === x && !p.isRelief));
-      setMembers(valid);
-      setPicked(valid);
+      setFrontMembers(ids);
+      // Já marca quem é da frente (não folguista), espalhado pelos turnos.
+      const fixed = ids.filter((x) => people.some((p) => p.id === x && !p.isRelief));
+      setMembers(Object.fromEntries(fixed.map((x, i) => {
+        const s = shifts[i % shifts.length];
+        const own = people.find((p) => p.id === x)?.workScale;
+        return [x, { shiftKey: s.key, scale: own && twoOrMoreOff(own) ? own : scale, start: s.start, end: s.end }];
+      })));
+      setReliefIds(ids.filter((x) => people.some((p) => p.id === x && p.isRelief)));
     } catch (err) {
       notify(apiErrorMessage(err, 'Não foi possível buscar quem trabalha nesta frente.'));
-      setMembers([]);
-    } finally {
-      setLoadingMembers(false);
     }
   }
 
-  /** Jornada da pessoa: a que você mudou aqui, senão a que ela já tem na escala, senão a padrão. */
-  function hoursOf(id: string, all = hours): Hours {
-    return all[id] ?? people.find((p) => p.id === id)?.shift ?? { start, end };
+  function applyPreset(i: number) {
+    const need = shifts[0]?.need ?? 1;
+    const next = PRESETS[i].shifts.map((s) => ({ ...s, need }));
+    setShifts(next);
+    // Quem estava num turno que sumiu vai para o primeiro; o horário acompanha o turno.
+    setMembers((all) => Object.fromEntries(Object.entries(all).map(([id, m]) => {
+      const s = next.find((x) => x.key === m.shiftKey) ?? next[0];
+      return [id, { ...m, shiftKey: s.key, start: s.start, end: s.end }];
+    })));
   }
 
-  function setOwnHours(id: string, field: keyof Hours, value: string) {
-    setHours((all) => ({ ...all, [id]: { ...hoursOf(id, all), [field]: value } }));
+  function setShift(key: string, patch: Partial<Shift>) {
+    setShifts((all) => all.map((s) => (s.key === key ? { ...s, ...patch } : s)));
   }
 
-  async function run() {
-    if (!picked.length) return setError('Escolha pelo menos um motorista.');
+  function toggleMember(id: string, on: boolean) {
+    setReliefIds((r) => r.filter((x) => x !== id));
+    setMembers((all) => {
+      const next = { ...all };
+      if (!on) delete next[id];
+      else {
+        // Novo na equipe: vai para o turno com menos gente.
+        const counts = shifts.map((s) => ({ s, n: Object.values(all).filter((m) => m.shiftKey === s.key).length }));
+        const s = counts.sort((a, b) => a.n - b.n)[0].s;
+        const own = people.find((p) => p.id === id)?.workScale;
+        next[id] = { shiftKey: s.key, scale: own && twoOrMoreOff(own) ? own : scale, start: s.start, end: s.end };
+      }
+      return next;
+    });
+  }
+
+  function setMember(id: string, patch: Partial<Member>) {
+    setMembers((all) => {
+      const m = { ...all[id], ...patch };
+      if (patch.shiftKey) {
+        const s = shiftByKey(patch.shiftKey);
+        m.start = s.start;
+        m.end = s.end;
+      }
+      return { ...all, [id]: m };
+    });
+  }
+
+  function body(extra: Record<string, unknown> = {}) {
+    return {
+      month,
+      workFrontId: frontId,
+      ...(from ? { from } : {}),
+      keepManual,
+      shifts,
+      members: Object.entries(members).map(([driverId, m]) => {
+        const s = shiftByKey(m.shiftKey);
+        return { driverId, shiftKey: m.shiftKey, scale: m.scale, ...(m.start !== s.start || m.end !== s.end ? { start: m.start, end: m.end } : {}) };
+      }),
+      reliefIds: withRelief ? reliefIds : [],
+      ...extra,
+    };
+  }
+
+  /** O que impede de avançar no passo atual (ou vazio). */
+  function problem(): string {
+    if (step === 0 && !frontId) return 'Escolha a frente de trabalho.';
+    if (step === 1) {
+      if (shifts.some((s) => !s.start || !s.end)) return 'Informe o início e o fim de cada turno.';
+      if (shifts.some((s) => !(s.need >= 1))) return 'Cada turno precisa de pelo menos 1 pessoa.';
+      const total = shifts.reduce((sum, s) => sum + hoursOf(s), 0);
+      if (Math.abs(total - 24) > 0.01) return `Os turnos somam ${total} h: para a operação 24 horas precisam somar 24 h.`;
+    }
+    if (step === 2 && !scale) return 'Escolha a escala.';
+    if (step === 3) {
+      if (!Object.keys(members).length) return 'Marque quem vai trabalhar na frente.';
+      const empty = shifts.find((s) => !Object.values(members).some((m) => m.shiftKey === s.key));
+      if (empty) return `Ninguém no turno ${empty.key} (${empty.start}–${empty.end}).`;
+    }
+    if (step === 4 && withRelief && !reliefIds.length) return 'Escolha o folguista (ou marque que não vai ter).';
+    return '';
+  }
+
+  async function next() {
+    const why = problem();
+    if (why) return setError(why);
+    setError('');
+    if (step === 4) return loadPreview();
+    setStep(step + 1);
+  }
+
+  async function loadPreview() {
+    setBusy(true);
+    try {
+      setPreview((await api.post<Preview>('/assignments/plan', body())).data);
+      setStep(5);
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Não foi possível montar a prévia.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirm() {
     setBusy(true);
     setError('');
-    let saved = false;
-    const shifts = picked.map((id) => ({ driverId: id, ...hoursOf(id) }));
-    const bad = shifts.find((s) => !s.start || !s.end);
-    if (bad) {
-      setBusy(false);
-      return setError(`Informe o início e o fim da jornada de ${people.find((p) => p.id === bad.driverId)?.name ?? 'todos'}.`);
-    }
-    const body = { month, driverIds: picked, defaultScale: scale, shiftStart: start, shiftEnd: end, spread, replace, shifts, ...(frontId ? { workFrontId: frontId } : {}) };
     try {
-      const r = (await api.post<Result>('/assignments/auto', body)).data;
-      saved = true;
-      let days = r.days;
-      let removed = r.removed ?? 0;
-      let count = r.drivers;
-      let left = r.blocked;
-      let note: string | null = null;
-      if (left.length) {
-        const issues = left.flatMap((b) => b.issues.map((i) => ({ ...i, message: `${b.name} — ${i.message}` })));
-        note = await legal.ask({ code: 'LEGAL_RISK', message: 'A escala automática deixa estes motoristas fora da lei.', issues, rules: r.rules }, left.map((b) => b.name).join(', '));
-        if (note) {
-          const again = (await api.post<Result>('/assignments/auto', { ...body, driverIds: left.map((b) => b.id), acceptRisk: true, riskNote: note })).data;
-          days += again.days;
-          removed += again.removed ?? 0;
-          count += again.drivers;
-          left = again.blocked;
-        }
+      let r: Preview;
+      try {
+        r = (await api.post<Preview>('/assignments/plan', body({ confirm: true }))).data;
+      } catch (err) {
+        const risk = legalRiskOf(err);
+        if (!risk) throw err;
+        const note = await legal.ask(risk, 'a equipe');
+        if (!note) return;
+        r = (await api.post<Preview>('/assignments/plan', body({ confirm: true, acceptRisk: true, riskNote: note }))).data;
       }
-      // Folguistas: montados depois, nas folgas que acabaram de ser definidas.
-      let reliefDays = 0;
-      if (withRelief && hasRelief) {
-        const list = (await api.get<{ relief: { id: string; name: string; covers: unknown[] }[] }>('/assignments/relief')).data.relief.filter((x) => x.covers.length);
-        for (const rel of list) {
-          const plan = { driverId: rel.id, month, apply: true };
-          try {
-            reliefDays += (await api.post<{ saved?: number }>('/assignments/relief/plan', plan)).data.saved ?? 0;
-          } catch (err) {
-            const risk = legalRiskOf(err);
-            if (!risk) throw err;
-            const why = note ?? (await legal.ask(risk, rel.name));
-            if (why) reliefDays += (await api.post<{ saved?: number }>('/assignments/relief/plan', { ...plan, acceptRisk: true, riskNote: why })).data.saved ?? 0;
-          }
-        }
-      }
-      if (!days && !removed && !reliefDays && !left.length) notify(`Nada a mudar: a escala de ${monthLabel} já está no padrão escolhido.`, 'info');
-      else notify(`Escala automática: ${days} ${days === 1 ? 'dia de trabalho gravado' : 'dias de trabalho gravados'}${removed ? ` e ${removed} ${removed === 1 ? 'folga devolvida' : 'folgas devolvidas'}` : ''} para ${count} ${count === 1 ? 'colaborador' : 'colaboradores'}${reliefDays ? ` e ${reliefDays} de folguista` : ''}.${left.length ? ` Ficaram de fora: ${left.map((b) => b.name).join(', ')}.` : ''}`, left.length ? 'info' : 'success');
+      notify(`Escala de ${monthLabel} gravada: ${r.written ?? 0} turnos para ${r.rows.length} pessoas${r.gaps.length ? `. Atenção: ${r.gaps.length} turnos ficaram descobertos.` : ', sem turno descoberto.'}`, r.gaps.length ? 'info' : 'success');
       onSaved();
     } catch (err) {
-      // A primeira parte já foi gravada (ex.: falhou só o folguista): avisa e recarrega a grade.
-      if (saved) {
-        notify(`A escala foi gerada, mas parte não deu certo: ${apiErrorMessage(err, 'erro ao montar os folguistas')}`);
-        onSaved();
-        return;
-      }
-      setError(apiErrorMessage(err, 'Não foi possível gerar a escala.'));
+      setError(apiErrorMessage(err, 'Não foi possível gravar a escala.'));
     } finally {
       setBusy(false);
     }
   }
 
-  const chosen = scales.find((x) => x.code === scale);
+  const chosen = usable.find((x) => x.code === scale);
+  const free = ordered.filter((p) => !members[p.id]);
+  const frontName = fronts.find((f) => f.id === frontId)?.name ?? '';
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent className="sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>Escala automática de {monthLabel}</DialogTitle>
-          <DialogDescription>Escolha a frente de trabalho, marque quem trabalha nela e defina a jornada de cada um. O sistema monta o mês pela escala de cada colaborador, coloca as folgas no padrão (continuando a sequência do mês anterior) e confere a lei.</DialogDescription>
+          <DialogDescription>Operação 24 horas, todos os dias (feriado é dia comum). Responda passo a passo: nada é gravado antes da prévia.</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-1.5">
-            <div className="space-y-1.5">
-              <Label htmlFor="auto-front" className="text-xs">Frente de trabalho</Label>
-              <select id="auto-front" className={selectClass} value={frontId} onChange={(e) => void chooseFront(e.target.value)} disabled={!fronts.length}>
-                <option value="">{fronts.length ? 'Manter a frente de cada um' : 'Nenhuma frente cadastrada'}</option>
-                {fronts.map((f) => <option key={f.id} value={f.id}>{f.name}{units.length > 1 ? ` · ${units.find((u) => u.id === f.unitId)?.name ?? ''}` : ''}</option>)}
-              </select>
-              {frontId && <p className="text-xs text-slate-500">{loadingMembers ? 'Buscando quem trabalha nesta frente…' : members?.length ? `${members.length} colaborador${members.length === 1 ? '' : 'es'} desta frente já marcado${members.length === 1 ? '' : 's'} (escalados nela nos últimos 60 dias). Marque outros se precisar.` : 'Ninguém escalado nesta frente nos últimos 60 dias: marque quem vai trabalhar nela.'}</p>}
+
+        <ol className="flex flex-wrap gap-1.5 text-xs">
+          {STEPS.map((s, i) => (
+            <li key={s} className={`rounded-full px-2.5 py-1 font-semibold ${i === step ? 'bg-brand-600 text-white' : i < step ? 'bg-brand-50 text-brand-700' : 'bg-slate-100 text-slate-500'}`}>{i + 1}. {s}</li>
+          ))}
+        </ol>
+
+        <div className="max-h-[62vh] min-h-[16rem] overflow-y-auto pr-1">
+          {step === 0 && (
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="plan-front" className="text-xs">Frente de trabalho</Label>
+                <select id="plan-front" className={selectClass} value={frontId} onChange={(e) => void chooseFront(e.target.value)}>
+                  <option value="">Escolha a frente</option>
+                  {fronts.map((f) => <option key={f.id} value={f.id}>{f.name}{units.length > 1 ? ` · ${units.find((u) => u.id === f.unitId)?.name ?? ''}` : ''}</option>)}
+                </select>
+                {frontId && <p className="text-xs text-slate-500">{frontMembers.length ? `${frontMembers.length} pessoa${frontMembers.length === 1 ? '' : 's'} desta frente já marcada${frontMembers.length === 1 ? '' : 's'} na equipe (você confere no passo 4).` : 'Ninguém escalado nesta frente nos últimos 60 dias: você marca a equipe no passo 4.'}</p>}
+              </div>
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="plan-from" className="text-xs">Montar a partir do dia (opcional)</Label>
+                  <Input id="plan-from" type="date" value={from} min={`${month}-01`} max={`${month}-31`} onChange={(e) => setFrom(e.target.value)} />
+                  <p className="text-xs text-slate-500">Vazio: a partir de hoje (ou do dia 1, se o mês ainda não começou). Dias que já passaram não mudam.</p>
+                </div>
+                <label className="flex items-start gap-2 text-sm text-slate-800">
+                  <input type="checkbox" checked={keepManual} onChange={(e) => setKeepManual(e.target.checked)} className="mt-1" />
+                  <span>Manter os dias que ajustei à mão<span className="block text-xs text-slate-500">Desmarcado (recomendado): a equipe escolhida é refeita do zero a partir do dia, sem sobrar a bagunça anterior. Marcado: mantém os dias que você editou um a um depois desta atualização.</span></span>
+                </label>
+              </div>
             </div>
-            <p className="text-xs font-medium text-slate-700">Colaboradores e jornada ({picked.length})</p>
-            <div className="flex gap-3 text-xs">
-              <button type="button" className="font-semibold text-brand-700 hover:underline" onClick={() => setPicked(drivers.map((d) => d.id))}>Todos</button>
-              <button type="button" className="font-semibold text-brand-700 hover:underline" onClick={() => setPicked(drivers.filter((d) => !d.scheduled).map((d) => d.id))}>Só quem está sem escala</button>
-              <button type="button" className="font-semibold text-slate-600 hover:underline" onClick={() => setPicked([])}>Nenhum</button>
+          )}
+
+          {step === 1 && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {PRESETS.map((p, i) => <Button key={p.label} type="button" variant="outline" size="sm" onClick={() => applyPreset(i)}>{p.label}</Button>)}
+              </div>
+              <div className="overflow-x-auto rounded-lg border">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-3 py-2 text-left">Turno</th><th className="px-3 py-2 text-left">Início</th><th className="px-3 py-2 text-left">Fim</th><th className="px-3 py-2 text-left">Pessoas por dia</th><th className="px-3 py-2 text-left">Duração</th></tr></thead>
+                  <tbody>
+                    {shifts.map((s) => (
+                      <tr key={s.key} className="border-t">
+                        <td className="px-3 py-1.5 font-semibold">{s.key}</td>
+                        <td className="px-3 py-1.5"><Input type="time" aria-label={`Início do turno ${s.key}`} value={s.start} onChange={(e) => setShift(s.key, { start: e.target.value })} className="h-8 w-28" /></td>
+                        <td className="px-3 py-1.5"><Input type="time" aria-label={`Fim do turno ${s.key}`} value={s.end} onChange={(e) => setShift(s.key, { end: e.target.value })} className="h-8 w-28" /></td>
+                        <td className="px-3 py-1.5"><Input type="number" min={1} max={50} aria-label={`Pessoas por dia no turno ${s.key}`} value={s.need} onChange={(e) => setShift(s.key, { need: Number(e.target.value) })} className="h-8 w-20" /></td>
+                        <td className="px-3 py-1.5 text-slate-600">{hoursOf(s)} h</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex gap-2">
+                {shifts.length < 4 && <Button type="button" variant="outline" size="sm" onClick={() => setShifts((all) => [...all, { key: KEYS[all.length], start: all[all.length - 1].end, end: all[0].start, need: 1 }])}>Adicionar turno</Button>}
+                {shifts.length > 1 && <Button type="button" variant="outline" size="sm" onClick={() => setShifts((all) => all.slice(0, -1))}>Tirar o último</Button>}
+              </div>
+              <p className="text-xs text-slate-500">Os turnos precisam somar 24 h. Turno acima de 10 h só vale com acordo coletivo (a prévia aponta). Com 4x2, 5x2 e 6x2, o normal é 3 turnos de 8 h.</p>
             </div>
-            <div className="max-h-80 divide-y overflow-y-auto rounded-lg border">
-              {drivers.map((d) => {
-                const on = picked.includes(d.id);
-                const h = hoursOf(d.id);
-                const inFront = members?.includes(d.id);
-                return (
-                  <div key={d.id} className={`px-2 py-1.5 ${on ? '' : 'opacity-70'}`}>
-                    <label className="flex min-w-0 items-center gap-2 text-sm text-slate-800">
-                      <input type="checkbox" checked={on} onChange={(e) => setPicked((all) => (e.target.checked ? [...all, d.id] : all.filter((x) => x !== d.id)))} />
-                      <span className="min-w-0">
-                        <span className="block truncate">{d.name}</span>
-                        <span className="block text-[11px] text-slate-500">{[inFront ? 'desta frente' : null, d.workScale, d.scheduled ? 'já tem dias no mês' : null].filter(Boolean).join(' · ')}</span>
-                      </span>
-                    </label>
-                    {on && (
-                      <span className="mt-1 flex items-center gap-1 pl-6">
-                        <span className="mr-1 text-[11px] text-slate-500">Jornada</span>
-                        <Input type="time" aria-label={`Início da jornada de ${d.name}`} value={h.start} onChange={(e) => setOwnHours(d.id, 'start', e.target.value)} className="h-7 w-28 px-1.5 text-xs" />
-                        <span className="text-xs text-slate-400">–</span>
-                        <Input type="time" aria-label={`Fim da jornada de ${d.name}`} value={h.end} onChange={(e) => setOwnHours(d.id, 'end', e.target.value)} className="h-7 w-28 px-1.5 text-xs" />
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="auto-scale" className="text-xs">Escala de quem não tem uma escolhida</Label>
-              <select id="auto-scale" className={selectClass} value={scale} onChange={(e) => setScale(e.target.value)}>
-                {scales.map((x) => <option key={x.code} value={x.code}>{x.label}{x.until ? ' (até 15/12/2026)' : ''}</option>)}
+          )}
+
+          {step === 2 && (
+            <div className="max-w-xl space-y-1.5">
+              <Label htmlFor="plan-scale" className="text-xs">Escala da equipe (sempre 2 folgas ou mais)</Label>
+              <select id="plan-scale" className={selectClass} value={scale} onChange={(e) => { setScale(e.target.value); setMembers((all) => Object.fromEntries(Object.entries(all).map(([id, m]) => [id, { ...m, scale: e.target.value }]))); }}>
+                {usable.map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}
               </select>
               {chosen && <p className="text-xs text-slate-500">{chosen.note}</p>}
+              <p className="text-xs text-slate-500">Vale para todos. No passo seguinte dá para mudar a escala de uma pessoa.</p>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="auto-start" className="text-xs">Jornada padrão: início</Label>
-                <Input id="auto-start" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+          )}
+
+          {step === 3 && (
+            <div className="grid gap-4 md:grid-cols-[1fr_16rem]">
+              <div className="divide-y rounded-lg border">
+                {Object.keys(members).length === 0 && <p className="p-3 text-sm text-slate-500">Ninguém na equipe ainda: marque à direita.</p>}
+                {ordered.filter((p) => members[p.id]).map((p) => {
+                  const m = members[p.id];
+                  return (
+                    <div key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                      <span className="min-w-[8rem] flex-1 truncate text-sm font-medium text-slate-800">{p.name}</span>
+                      <span className="w-44 shrink-0">
+                        <select aria-label={`Turno de ${p.name}`} className={`${selectClass} h-8`} value={m.shiftKey} onChange={(e) => setMember(p.id, { shiftKey: e.target.value })}>
+                          {shifts.map((s) => <option key={s.key} value={s.key}>{s.key} · {s.start}–{s.end}</option>)}
+                        </select>
+                      </span>
+                      <span className="w-20 shrink-0">
+                        <select aria-label={`Escala de ${p.name}`} className={`${selectClass} h-8`} value={m.scale} onChange={(e) => setMember(p.id, { scale: e.target.value })}>
+                          {usable.map((x) => <option key={x.code} value={x.code}>{x.code.replace('X', 'x')}</option>)}
+                        </select>
+                      </span>
+                      <Input type="time" aria-label={`Início da jornada de ${p.name}`} value={m.start} onChange={(e) => setMember(p.id, { start: e.target.value })} className="h-8 w-28 px-1.5 text-xs" />
+                      <span className="text-xs text-slate-400">–</span>
+                      <Input type="time" aria-label={`Fim da jornada de ${p.name}`} value={m.end} onChange={(e) => setMember(p.id, { end: e.target.value })} className="h-8 w-28 px-1.5 text-xs" />
+                      <button type="button" className="text-xs font-semibold text-rose-700 hover:underline" onClick={() => toggleMember(p.id, false)}>Tirar</button>
+                    </div>
+                  );
+                })}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="auto-end" className="text-xs">Fim</Label>
-                <Input id="auto-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+                <p className="text-xs font-medium text-slate-700">Adicionar à equipe</p>
+                <div className="max-h-80 divide-y overflow-y-auto rounded-lg border">
+                  {free.map((p) => (
+                    <button key={p.id} type="button" className="block w-full px-2 py-1.5 text-left text-sm hover:bg-slate-50" onClick={() => toggleMember(p.id, true)}>
+                      + {p.name}
+                      <span className="block text-[11px] text-slate-500">{[frontMembers.includes(p.id) ? 'desta frente' : null, p.isRelief ? 'folguista' : null, p.workScale].filter(Boolean).join(' · ')}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-slate-500">{shifts.map((s) => `Turno ${s.key}: ${Object.values(members).filter((m) => m.shiftKey === s.key).length}`).join(' · ')}</p>
               </div>
             </div>
-            <div className="-mt-1 flex items-center justify-between gap-2">
-              <p className="text-xs text-slate-500">Vale para quem ainda não tem jornada na escala.</p>
-              <button type="button" className="shrink-0 text-xs font-semibold text-brand-700 hover:underline" onClick={() => setHours(Object.fromEntries(picked.map((id) => [id, { start, end }])))}>Aplicar aos marcados</button>
+          )}
+
+          {step === 4 && (
+            <div className="grid gap-4 md:grid-cols-2">
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium text-slate-800">Vai ter folguista?</legend>
+                <label className="flex items-start gap-2 text-sm"><input type="radio" name="relief" checked={withRelief} onChange={() => setWithRelief(true)} className="mt-1" /><span>Sim<span className="block text-xs text-slate-500">O folguista cobre o turno de quem estiver de folga, sempre dentro da lei (2 folgas por semana, até 6 dias seguidos, 11 h entre jornadas).</span></span></label>
+                <label className="flex items-start gap-2 text-sm"><input type="radio" name="relief" checked={!withRelief} onChange={() => setWithRelief(false)} className="mt-1" /><span>Não<span className="block text-xs text-slate-500">As folgas ficam descobertas: a prévia mostra cada furo.</span></span></label>
+              </fieldset>
+              {withRelief && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-slate-700">Folguistas ({reliefIds.length})</p>
+                  <div className="max-h-80 divide-y overflow-y-auto rounded-lg border">
+                    {ordered.filter((p) => !members[p.id]).map((p) => (
+                      <label key={p.id} className="flex items-center gap-2 px-2 py-1.5 text-sm">
+                        <input type="checkbox" checked={reliefIds.includes(p.id)} onChange={(e) => setReliefIds((all) => (e.target.checked ? [...all, p.id] : all.filter((x) => x !== p.id)))} />
+                        <span>{p.name}<span className="block text-[11px] text-slate-500">{[p.isRelief ? 'folguista' : null, frontMembers.includes(p.id) ? 'desta frente' : null].filter(Boolean).join(' · ')}</span></span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-xs text-slate-500">Só aparece quem não está na equipe fixa.</p>
+                </div>
+              )}
             </div>
-            <fieldset className="space-y-1.5">
-              <legend className="text-xs font-medium text-slate-700">Folgas</legend>
-              <label className="flex items-start gap-2 text-sm text-slate-800"><input type="radio" name="spread" checked={spread} onChange={() => setSpread(true)} className="mt-1" /><span>Espalhadas e girando<span className="block text-xs text-slate-500">Operação todos os dias: cada um folga em dias diferentes e a folga anda um dia por semana (5x2 e 4x3), para todos pegarem domingo. No 6x1 a folga não gira.</span></span></label>
-              <label className="flex items-start gap-2 text-sm text-slate-800"><input type="radio" name="spread" checked={!spread} onChange={() => setSpread(false)} className="mt-1" /><span>No fim de semana<span className="block text-xs text-slate-500">Escalas semanais (5x2, 4x3, 6x1) folgam no sábado e domingo.</span></span></label>
-            </fieldset>
-            <label className="flex items-start gap-2 text-sm text-slate-800">
-              <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} className="mt-1" />
-              <span>Refazer o mês de quem já tem dias<span className="block text-xs text-slate-500">Recomendado: arruma os dias já lançados para o padrão da escala (com as folgas certas), de hoje em diante. Dias que já passaram não mudam. Desmarcado: só preenche os dias vazios.</span></span>
-            </label>
-            {hasRelief && (
-              <label className="flex items-start gap-2 text-sm text-slate-800">
-                <input type="checkbox" checked={withRelief} onChange={(e) => setWithRelief(e.target.checked)} className="mt-1" />
-                <span>Montar também os folguistas<span className="block text-xs text-slate-500">Depois de gerar, cada folguista cobre as folgas do grupo dele.</span></span>
-              </label>
-            )}
-          </div>
+          )}
+
+          {step === 5 && preview && <PreviewView preview={preview} frontName={frontName} />}
         </div>
+
         {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancelar</Button>
-          <Button type="button" onClick={run} disabled={busy || !picked.length}>{busy ? 'Gerando…' : 'Gerar escala'}</Button>
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="outline" onClick={step === 0 ? onClose : () => { setError(''); setStep(step - 1); }} disabled={busy}>{step === 0 ? 'Cancelar' : 'Voltar'}</Button>
+          {step < 5 && <Button type="button" onClick={() => void next()} disabled={busy}>{busy ? 'Montando…' : step === 4 ? 'Ver prévia' : 'Continuar'}</Button>}
+          {step === 5 && <Button type="button" onClick={() => void confirm()} disabled={busy}>{busy ? 'Gravando…' : preview?.critical ? 'Gravar mesmo com furos' : 'Confirmar e gravar'}</Button>}
         </DialogFooter>
       </DialogContent>
       {legal.dialog}
     </Dialog>
+  );
+}
+
+/** Prévia: alertas, cobertura de cada turno por dia e a grade pessoa × dia. */
+function PreviewView({ preview: p, frontName }: { preview: Preview; frontName: string }) {
+  const gapsByDay = new Map<string, number>();
+  for (const g of p.gaps) gapsByDay.set(g.day, (gapsByDay.get(g.day) ?? 0) + g.missing);
+  const missing = p.gaps.reduce((sum, g) => sum + g.missing, 0);
+  const weekday = (d: string) => WEEKDAY[new Date(`${d}T12:00:00Z`).getUTCDay()];
+  return (
+    <div className="space-y-3">
+      {p.critical ? (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">
+          <p className="font-semibold">Situação crítica: {missing} turno{missing === 1 ? '' : 's'} descoberto{missing === 1 ? '' : 's'} em {gapsByDay.size} dia{gapsByDay.size === 1 ? '' : 's'}.</p>
+          <p>{p.extraReliefNeeded ? `Precisa de mais ${p.extraReliefNeeded} folguista${p.extraReliefNeeded === 1 ? '' : 's'} para não ter furo.` : 'Nem 10 folguistas a mais resolvem: aumente a equipe fixa ou reveja quantas pessoas cada turno precisa.'}</p>
+        </div>
+      ) : (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">Todos os turnos cobertos todos os dias, de {dayLabel(p.from)} a {dayLabel(p.to)}{frontName ? ` · ${frontName}` : ''}.</div>
+      )}
+      {p.issues.length > 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-semibold">Pontos da lei para conferir</p>
+          <ul className="list-disc pl-5">{p.issues.map((i) => <li key={i.id}>{i.name}: {[...new Set(i.errors.map((e) => e.message))].slice(0, 2).join(' · ')}{i.errors.length > 2 ? ` (e mais ${i.errors.length - 2})` : ''}</li>)}</ul>
+        </div>
+      )}
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="text-xs">
+          <thead className="bg-slate-50 text-slate-500">
+            <tr>
+              <th className="sticky left-0 bg-slate-50 px-2 py-1 text-left">Pessoa</th>
+              {p.days.map((d) => <th key={d} className={`px-1 py-1 text-center font-medium ${weekday(d) === 'D' ? 'text-brand-700' : ''}`}>{d.slice(8)}<br />{weekday(d)}</th>)}
+              <th className="px-2 py-1 text-left">Dias</th>
+              <th className="px-2 py-1 text-left">Dom. folga</th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.rows.map((r) => (
+              <tr key={r.id} className="border-t">
+                <td className="sticky left-0 whitespace-nowrap bg-white px-2 py-1 font-medium text-slate-800">{r.name}<span className="ml-1 text-[10px] text-slate-500">{r.relief ? 'folguista' : `${r.shiftKey} · ${r.scale?.replace('X', 'x')}`}</span></td>
+                {p.days.map((d) => {
+                  const c = r.cells[d];
+                  return <td key={d} className={`px-1 py-1 text-center ${c ? (r.relief ? 'bg-sky-100 text-sky-800' : 'bg-brand-50 text-brand-800') : 'text-slate-300'} ${c?.locked ? 'underline' : ''}`} title={c ? `${c.start}–${c.end}${c.locked ? ' (ajuste à mão)' : ''}` : 'Folga'}>{c ? c.shiftKey ?? '•' : '–'}</td>;
+                })}
+                <td className="px-2 py-1">{r.workDays}</td>
+                <td className="px-2 py-1">{r.sundaysOff}</td>
+              </tr>
+            ))}
+            {p.shifts.map((s) => (
+              <tr key={s.key} className="border-t bg-slate-50">
+                <td className="sticky left-0 bg-slate-50 px-2 py-1 font-semibold text-slate-600">Turno {s.key} ({s.need}/dia)</td>
+                {p.days.map((d) => {
+                  const n = p.coverage[d]?.[s.key] ?? 0;
+                  return <td key={d} className={`px-1 py-1 text-center font-semibold ${n < s.need ? 'bg-rose-100 text-rose-700' : n > s.need ? 'bg-amber-50 text-amber-700' : 'text-emerald-700'}`}>{n}</td>;
+                })}
+                <td colSpan={2} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-slate-500">Letra = turno do dia · – = folga · azul = folguista · linha do turno: vermelho = descoberto, amarelo = gente a mais. Nada foi gravado ainda.</p>
+    </div>
   );
 }
