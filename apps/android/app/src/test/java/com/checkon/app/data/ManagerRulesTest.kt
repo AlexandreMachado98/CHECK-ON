@@ -108,4 +108,14 @@ class ManagerRulesTest {
         assertEquals("g:nc:n1", alert.key)
         assertEquals("NC crítica no ABC", alert.title)
     }
+
+    @Test
+    fun `frota e movimento do dia são lidos da API`() {
+        val fleet = Api.parse(FleetList.serializer(), """{"items":[{"id":"v1","label":"ABC","status":"BLOQUEADO","mileage":1000,"ncs":{"total":2,"critical":1},"inUseBy":{"driver":"Ana","since":"08:00","day":"2026-12-15"}}]}""")
+        assertEquals(1, fleet.items[0].ncs.critical)
+        assertEquals("Ana", fleet.items[0].inUseBy?.driver)
+        val day = Api.parse(DayMovement.serializer(), """{"day":"2026-12-15","kmDriven":320,"trips":[{"id":"t1","driverId":"e1","driver":"Ana","vehicle":"ABC","text":"Para Usina","open":true,"startedAt":"07:10"}],"inspections":[]}""")
+        assertTrue(day.trips[0].open)
+        assertEquals(320, day.kmDriven)
+    }
 }

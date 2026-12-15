@@ -278,6 +278,66 @@ data class ManagerAlerts(val serverTime: String, val items: List<ManagerAlertIte
 @Serializable
 data class ManagerAlertItem(val id: String, val title: String, val text: String)
 
+/** Frota para o gestor (GET /mobile/gestao/frota). */
+@Serializable
+data class FleetList(val items: List<FleetVehicle> = emptyList())
+
+@Serializable
+data class FleetVehicle(
+    val id: String,
+    val label: String,
+    val model: String? = null,
+    val fleet: String? = null,
+    val status: String,
+    val mileage: Int = 0,
+    val ncs: FleetNcs = FleetNcs(),
+    val inUseBy: FleetInUse? = null,
+    val lastInspection: FleetInspection? = null,
+)
+
+@Serializable
+data class FleetNcs(val total: Int = 0, val critical: Int = 0)
+
+@Serializable
+data class FleetInUse(val driver: String, val since: String, val day: String = "")
+
+@Serializable
+data class FleetInspection(val day: String, val driver: String? = null)
+
+/** Movimento de hoje (GET /mobile/gestao/dia): trechos de rota e inspeções. */
+@Serializable
+data class DayMovement(
+    val day: String = "",
+    val kmDriven: Int = 0,
+    val trips: List<DayTrip> = emptyList(),
+    val inspections: List<DayInspection> = emptyList(),
+)
+
+@Serializable
+data class DayTrip(
+    val id: String,
+    val driverId: String,
+    val driver: String,
+    val vehicle: String,
+    val text: String,
+    val open: Boolean,
+    val startedAt: String,
+    val startedDay: String = "",
+    val endedAt: String? = null,
+    val kmDriven: Int? = null,
+)
+
+@Serializable
+data class DayInspection(
+    val id: String,
+    val driverId: String? = null,
+    val driver: String,
+    val vehicle: String,
+    val at: String? = null,
+    val template: String? = null,
+    val problems: Int = 0,
+)
+
 /** Textos da aba Gestão (sem Android: testável na JVM). */
 object ManagerRules {
     val MANAGER_ROLES = setOf("ADMIN_EMPRESA", "GESTOR", "SUPERVISOR", "TST")

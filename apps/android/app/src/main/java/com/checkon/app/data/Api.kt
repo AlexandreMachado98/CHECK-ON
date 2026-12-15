@@ -111,6 +111,10 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
     /** Indicadores da aba Gestão (supervisor, gestor, administrador e TST). */
     suspend fun managerPanel(): ManagerPanel = parse(ManagerPanel.serializer(), authorized { it.url("$baseUrl/mobile/gestao/painel").get() })
 
+    suspend fun managerFleet(): FleetList = parse(FleetList.serializer(), authorized { it.url("$baseUrl/mobile/gestao/frota").get() })
+
+    suspend fun dayMovement(): DayMovement = parse(DayMovement.serializer(), authorized { it.url("$baseUrl/mobile/gestao/dia").get() })
+
     /** Semana da equipe para editar a escala. */
     suspend fun scheduleWeek(start: String?): ScheduleWeek =
         parse(ScheduleWeek.serializer(), authorized { it.url("$baseUrl/mobile/gestao/escala" + (start?.let { s -> "?start=$s" } ?: "")).get() })

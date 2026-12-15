@@ -36,7 +36,7 @@ private var lastPanel: ManagerPanel? = null
 /** Aba Gestão: supervisor, gestor, administrador e TST acompanham a operação do dia, como no Painel do dia do portal. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}, onSchedule: () -> Unit = {}, onMyWork: () -> Unit = {}) {
+fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}, onSchedule: () -> Unit = {}, onMyWork: () -> Unit = {}, onFleet: () -> Unit = {}, onDay: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var panel by remember { mutableStateOf(lastPanel) }
     var loading by remember { mutableStateOf(true) }
@@ -67,11 +67,11 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
             }
             item { Muted("Hoje · atualizado às ${TeamRules.clock(p.downloadedAt)} · puxe para atualizar") }
 
-            // Hoje: quem está trabalhando e quanto a frota já rodou.
+            // Hoje: quem está trabalhando e quanto a frota já rodou (toque para ver as rotas e inspeções do dia).
             item {
                 StatRow(
-                    Stat("Em atividade hoje", "${p.today.activeDrivers}", "motoristas com checklist ou rota", Tone.Info),
-                    Stat("Km hoje", ManagerRules.formatKm(p.today.kmDriven), "${p.today.trips} trecho${if (p.today.trips == 1) "" else "s"} · ${p.inRoute} em rota agora", Tone.Info),
+                    Stat("Em atividade hoje", "${p.today.activeDrivers}", "motoristas com checklist ou rota", Tone.Info, onDay),
+                    Stat("Km hoje", ManagerRules.formatKm(p.today.kmDriven), "${p.today.trips} trecho${if (p.today.trips == 1) "" else "s"} · ${p.inRoute} em rota agora", Tone.Info, onDay),
                 )
             }
 
@@ -91,7 +91,7 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
             }
             item {
                 StatRow(
-                    Stat("Frota", "${p.fleet.released}/${p.fleet.total}", if (p.fleet.blocked > 0) "${p.fleet.blocked} bloqueado${if (p.fleet.blocked == 1) "" else "s"}" else "liberados", if (p.fleet.blocked > 0) Tone.Danger else Tone.Success),
+                    Stat("Frota", "${p.fleet.released}/${p.fleet.total}", if (p.fleet.blocked > 0) "${p.fleet.blocked} bloqueado${if (p.fleet.blocked == 1) "" else "s"}" else "liberados", if (p.fleet.blocked > 0) Tone.Danger else Tone.Success, onFleet),
                     Stat("Vencimentos", "${p.expirations.counts.expired + p.expirations.counts.soon}", "${p.expirations.counts.expired} vencido${if (p.expirations.counts.expired == 1) "" else "s"} · 30 dias", if (p.expirations.counts.expired > 0) Tone.Danger else if (p.expirations.counts.soon > 0) Tone.Warning else Tone.Muted),
                 )
             }
@@ -195,6 +195,18 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
             }
 
             item {
+                AppCard(onClick = onDay) {
+                    Text("Movimento do dia", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Muted("Todas as rotas (com km) e inspeções de hoje.")
+                }
+            }
+            item {
+                AppCard(onClick = onFleet) {
+                    Text("Frota", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Muted("Situação de cada veículo, NCs, quem está rodando e liberar ou bloquear.")
+                }
+            }
+            item {
                 AppCard(onClick = onMyWork) {
                     Text("Minhas inspeções e rotas", fontWeight = FontWeight.Bold, color = Palette.Text)
                     Muted("Quando você mesmo dirige: checklist, rota, abastecimento e avarias.")
@@ -220,7 +232,7 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
     }
 }
 
-private data class Stat(val label: String, val value: String, val hint: String, val tone: Tone)
+private data class Stat(val label: String, val value: String, val hint: String, val tone: Tone, val onClick: (() -> Unit)? = null)
 
 @Composable
 private fun StatRow(left: Stat, right: Stat?) {
@@ -232,7 +244,7 @@ private fun StatRow(left: Stat, right: Stat?) {
 
 @Composable
 private fun StatCard(stat: Stat, modifier: Modifier) {
-    AppCard(modifier) {
+    AppCard(modifier, onClick = stat.onClick) {
         Text(stat.label, fontSize = 12.sp, color = Palette.Muted)
         Text(stat.value, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = if (stat.tone == Tone.Muted) Palette.Text else stat.tone.fg)
         Text(stat.hint, fontSize = 12.sp, color = Palette.Muted, lineHeight = 16.sp)
