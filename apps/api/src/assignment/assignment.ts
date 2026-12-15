@@ -223,8 +223,10 @@ export class PlanMemberDto {
   @IsUUID('all', { message: 'Colaborador inválido.' })
   driverId: string;
 
+  /** Turno (A a D) quando a escala usa turnos; sem turnos, vale o horário da pessoa ([start] e [end]). */
+  @IsOptional()
   @Matches(/^[A-D]$/, { message: 'Turno inválido.' })
-  shiftKey: string;
+  shiftKey?: string;
 
   /** Frente da pessoa (obrigatória quando a escala tem mais de uma frente). */
   @IsOptional()
@@ -242,6 +244,15 @@ export class PlanMemberDto {
   @IsOptional()
   @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
   end?: string;
+
+  /** Almoço da pessoa (opcional): "11:00" e "12:00". */
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakStart?: string;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakEnd?: string;
 }
 
 /** Limpar a escala do mês a partir de um dia (toda ou só de uma frente). Guarda uma cópia antes. */
@@ -290,12 +301,16 @@ export class PlanMonthDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Dia inválido.' })
   from?: string;
 
+  /**
+   * Turnos com quantas pessoas cada um precisa por dia (opcional). Sem eles, cada horário cadastrado nas pessoas vira
+   * um posto da frente, com uma vaga por pessoa fixa nele: na folga dela, o folguista cobre aquele horário.
+   */
+  @IsOptional()
   @IsArray()
-  @ArrayMinSize(1, { message: 'Defina pelo menos um turno.' })
   @ArrayMaxSize(4)
   @ValidateNested({ each: true })
   @Type(() => PlanShiftDto)
-  shifts: PlanShiftDto[];
+  shifts?: PlanShiftDto[];
 
   @IsArray()
   @ArrayMinSize(1, { message: 'Escolha pelo menos uma pessoa.' })
@@ -1375,14 +1390,17 @@ export class AssignmentService {
    */
   async planMonth(dto: PlanMonthDto, userId: string) {
     const tenantId = this.requireTenant();
-    const letters = dto.shifts.map((s) => s.key);
+    const useShifts = !!dto.shifts?.length;
+    const letters = (dto.shifts ?? []).map((s) => s.key);
     if (new Set(letters).size !== letters.length) throw new BadRequestException('Há turnos repetidos.');
     // Frentes da escala: o folguista circula entre elas, cobrindo a folga de quem estiver de folga no dia.
     const frontIds = [...new Set(dto.workFrontIds?.length ? dto.workFrontIds : dto.workFrontId ? [dto.workFrontId] : [])];
     if (!frontIds.length) throw new BadRequestException('Escolha pelo menos uma frente de trabalho.');
     const frontOf = (m: PlanMemberDto) => m.workFrontId ?? (frontIds.length === 1 ? frontIds[0] : null);
     for (const m of dto.members) {
-      if (!letters.includes(m.shiftKey)) throw new BadRequestException('Pessoa em um turno que não existe.');
+      if (useShifts && !letters.includes(m.shiftKey ?? '')) throw new BadRequestException('Pessoa em um turno que não existe.');
+      if (!useShifts && (!m.start || !m.end)) throw new BadRequestException('Informe o horário de início e de fim de cada pessoa.');
+      if (!!m.breakStart !== !!m.breakEnd) throw new BadRequestException('Informe o início e o fim do almoço (ou deixe os dois vazios).');
       if (!parseScale(m.scale)) throw new BadRequestException(`Escala ${m.scale} não serve: use uma com 2 folgas ou mais (4x2, 5x2, 6x2...).`);
       const f = frontOf(m);
       if (!f || !frontIds.includes(f)) throw new BadRequestException('Escolha a frente de cada pessoa da equipe.');
@@ -1424,22 +1442,49 @@ export class AssignmentService {
 
     // Cada turno de cada frente vira uma vaga do plano: "frente|A". O folguista pode pegar qualquer uma.
     const slotKey = (frontId: string, letter: string) => `${frontId}|${letter}`;
-    const slots = ordered.flatMap((f, fi) => dto.shifts.map((s) => ({ ...s, key: slotKey(f.id, s.key), letter: s.key, frontId: f.id, frontName: f.name, frontIndex: fi })));
+    // Postos: os turnos informados em cada frente ou, sem turnos, cada horário cadastrado nas pessoas da frente
+    // (uma vaga por pessoa fixa nele; na folga dela, o folguista cobre aquele horário).
+    const hoursKey = (m: { start?: string | null; end?: string | null }) => `${m.start}-${m.end}`;
+    const memberSlot = (m: PlanMemberDto) => slotKey(frontOf(m)!, useShifts ? m.shiftKey! : hoursKey(m));
+    const slots = useShifts
+      ? ordered.flatMap((f, fi) => dto.shifts!.map((s) => ({ ...s, key: slotKey(f.id, s.key), letter: s.key, frontId: f.id, frontName: f.name, frontIndex: fi })))
+      : ordered.flatMap((f, fi) => {
+          const groups = new Map<string, PlanMemberDto[]>();
+          for (const m of dto.members) if (frontOf(m) === f.id) groups.set(hoursKey(m), [...(groups.get(hoursKey(m)) ?? []), m]);
+          return [...groups.entries()]
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([hours, list]) => ({
+              key: slotKey(f.id, hours),
+              letter: `${list[0].start}–${list[0].end}`,
+              start: list[0].start!,
+              end: list[0].end!,
+              need: list.length,
+              breakStart: list[0].breakStart ?? null,
+              breakEnd: list[0].breakEnd ?? null,
+              frontId: f.id,
+              frontName: f.name,
+              frontIndex: fi,
+            }));
+        });
     const slotOf = new Map(slots.map((s) => [s.key, s]));
     const slotByStart = (frontId: string | null, start: string | null) => (frontId ? slots.find((s) => s.frontId === frontId && s.start === start)?.key ?? null : null);
 
     const day10 = (d: Date) => d.toISOString().slice(0, 10);
     const worked = (r: { day: Date; shiftStart: string | null; shiftEnd: string | null }) => ({ day: day10(r.day), start: r.shiftStart ?? '07:00', end: r.shiftEnd ?? '16:00' });
     const historyOf = (id: string) => before.filter((r) => r.driverId === id).map(worked);
-    // Dias que ficam como estão: os de outras frentes (a pessoa está ocupada lá) e, se pedido, os ajustados à mão.
-    const isKept = (r: (typeof inRange)[number]) => !frontIds.includes(r.workFrontId ?? '') ? !!r.workFrontId : keepManual && !r.autoGenerated;
+    // Dias que ficam como estão: os do folguista em outras frentes (ele está ocupado lá) e, se pedido, os ajustados à mão.
+    // Fixo: passa a trabalhar na frente escolhida, então todos os dias dele são refeitos (menos os ajustados à mão,
+    // se pedido). Folguista: circula entre frentes, então os dias dele em outras frentes ficam como estão.
+    const reliefSet = new Set(reliefIds);
+    const isKept = (r: (typeof inRange)[number]) =>
+      reliefSet.has(r.driverId) && r.workFrontId && !frontIds.includes(r.workFrontId) ? true : keepManual && !r.autoGenerated;
     const lockedOf = (id: string) =>
       inRange.filter((r) => r.driverId === id && isKept(r)).map((r) => ({ ...worked(r), key: frontIds.includes(r.workFrontId ?? '') ? slotByStart(r.workFrontId, r.shiftStart) : null }));
 
     const plan = planCoverage({
       days: range,
       shifts: slots,
-      people: dto.members.map((m) => ({ id: m.driverId, scale: m.scale.toUpperCase(), shiftKey: slotKey(frontOf(m)!, m.shiftKey), start: m.start, end: m.end, history: historyOf(m.driverId), locked: lockedOf(m.driverId) })),
+      people: dto.members.map((m) => ({ id: m.driverId, scale: m.scale.toUpperCase(), shiftKey: memberSlot(m), start: m.start, end: m.end, breakStart: m.breakStart ?? null, breakEnd: m.breakEnd ?? null, history: historyOf(m.driverId), locked: lockedOf(m.driverId) })),
       reliefs: reliefIds.map((id) => ({ id, history: historyOf(id), locked: lockedOf(id), scale: people.find((p) => p.id === id)?.workScale ?? null })),
     });
 
@@ -1479,7 +1524,7 @@ export class AssignmentService {
         id,
         name: names.get(id) ?? '',
         relief: !member,
-        shiftKey: member ? slotKey(frontOf(member)!, member.shiftKey) : null,
+        shiftKey: member ? memberSlot(member) : null,
         front: member ? frontById.get(frontOf(member)!)?.name ?? null : null,
         scale: member?.scale.toUpperCase() ?? null,
         workDays: Object.keys(cells).length,
