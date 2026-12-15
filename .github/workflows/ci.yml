@@ -47,6 +47,10 @@ jobs:
           OXLINT=$(node -p "require('./node_modules/oxlint/package.json').version")
           TSGOLINT=$(node -p "require('./node_modules/oxlint-tsgolint/package.json').version")
           npm install --no-save "@oxlint/binding-linux-x64-gnu@$OXLINT" "@oxlint-tsgolint/linux-x64@$TSGOLINT"
+      # Os testes usam as classes do cliente do Prisma (erros e tipos): gera antes.
+      - name: Gerar cliente do Prisma
+        run: npx prisma generate
+        working-directory: apps/api
       - name: Lint
         run: npm run lint --workspace=api
       - name: Testes
@@ -68,7 +72,9 @@ jobs:
         run: npm ci
       - name: Lint
         run: npm run lint --workspace=web
+      # Usa o TypeScript do próprio portal (5.x); o da raiz é o da API (6.x).
       - name: Tipos
-        run: npx tsc --noEmit -p apps/web
+        run: npm exec -- tsc --noEmit -p .
+        working-directory: apps/web
       - name: Build
         run: npm run build --workspace=web
