@@ -70,6 +70,7 @@ model Tenant {
   routeLegs          RouteLeg[]
   assignments        Assignment[]
   extraShifts        ExtraShift[]
+  scheduleSnapshots  ScheduleSnapshot[]
   fuelRecords        FuelRecord[]
   workFronts         WorkFront[]
   jobFunctions       JobFunction[]
@@ -918,6 +919,25 @@ model Assignment {
 // Trabalho fora da escala avisado pelo app: o colaborador estava de folga (ou sem escala) e foi chamado para
 // trabalhar, por exemplo para cobrir uma falta. Fica pendente até o gestor confirmar no portal (vira escala do dia,
 // com a conferência legal) ou recusar.
+// Cópia da escala antes de limpar ou de gerar automaticamente ("Restaurar escala" volta a ela).
+// [scope]: { from, to, driverIds, workFrontId? } — o que é apagado ao restaurar antes de recriar [rows].
+model ScheduleSnapshot {
+  id            String    @id @default(uuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  month         String
+  reason        String // LIMPAR, GERAR, RESTAURAR
+  label         String
+  scope         Json
+  rows          Json
+  rowCount      Int
+  createdByName String?
+  restoredAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([tenantId, month, createdAt])
+}
+
 model ExtraShift {
   id             String     @id @default(uuid())
   tenantId       String

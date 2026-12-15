@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Repeat, Sparkles, UserCog, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
+import { Eraser, History, Repeat, Sparkles, UserCog, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
 import api from '@/lib/api';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage } from '@/lib/types';
@@ -17,6 +17,7 @@ import { FrontDialog } from './front';
 import { CoverDialog, ExtraShiftsPanel } from './extra-shifts';
 import { ReliefDialog } from './relief';
 import { AutoDialog } from './auto';
+import { ClearDialog, RestoreDialog } from './clear-restore';
 import { localIsoToday } from '@/lib/electromechanical';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
@@ -89,6 +90,8 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
   const [continuing, setContinuing] = useState(false);
   const [reliefOpen, setReliefOpen] = useState(false);
   const [autoOpen, setAutoOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
   const legal = useLegalRisk();
 
   /** Segue o ciclo de cada motorista do mês anterior (5x1, 1x1, semana...) nos dias ainda vazios deste mês. */
@@ -171,6 +174,12 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         </Button>
         <Button variant="outline" size="sm" onClick={() => setAutoOpen(true)} disabled={!data}>
           <Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />Escala automática
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setClearOpen(true)} disabled={!data}>
+          <Eraser className="mr-2 h-4 w-4" aria-hidden="true" />Limpar escala
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setRestoreOpen(true)} disabled={!data}>
+          <History className="mr-2 h-4 w-4" aria-hidden="true" />Restaurar escala
         </Button>
         <Button variant="outline" size="sm" onClick={() => setReliefOpen(true)} disabled={!data}>
           <UserCog className="mr-2 h-4 w-4" aria-hidden="true" />Folguistas
@@ -317,6 +326,8 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
           onSaved={() => { setAutoOpen(false); void load(); }}
         />
       )}
+      {clearOpen && data && <ClearDialog month={month} monthLabel={monthTitle(month).toLowerCase()} fronts={data.fronts} onClose={() => setClearOpen(false)} onSaved={() => { setClearOpen(false); void load(); }} />}
+      {restoreOpen && <RestoreDialog month={month} monthLabel={monthTitle(month).toLowerCase()} onClose={() => setRestoreOpen(false)} onSaved={() => { setRestoreOpen(false); void load(); }} />}
       {reliefOpen && <ReliefDialog month={month} monthLabel={monthTitle(month).toLowerCase()} onClose={() => setReliefOpen(false)} onSaved={() => { setReliefOpen(false); void load(); }} />}
       {routeEdit && data && (
         <FrontDialog edit={routeEdit} fronts={data.fronts} units={data.units} days={data.days} month={month} onClose={() => setRouteEdit(null)} onSaved={() => { setRouteEdit(null); void load(); }} />
