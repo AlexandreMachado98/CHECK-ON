@@ -285,6 +285,9 @@ class Repository(
     /** Avisos de NC desde [since] e a hora do servidor (para a próxima consulta). Sem internet: ApiException. */
     suspend fun serverAlerts(since: String?): AlertsResponse = api.alerts(since)
 
+    /** Supervisor, gestor, administrador e TST: avisos de gestão (null para quem não é gestão). */
+    suspend fun managerAlerts(since: String?): ManagerAlerts? = if (canSeeTeam()) api.managerAlerts(since) else null
+
     /** Tira do celular um trecho que o servidor recusou (a pessoa leu o motivo). */
     suspend fun discardLeg(clientId: String) {
         val id = userId() ?: return

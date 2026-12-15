@@ -20,6 +20,7 @@ import com.checkon.app.CheckOnApp
 import com.checkon.app.MainActivity
 import com.checkon.app.R
 import com.checkon.app.data.LocalAlert
+import com.checkon.app.data.ManagerRules
 import com.checkon.app.data.NotifyRules
 import java.time.Instant
 import java.time.ZoneId
@@ -57,6 +58,19 @@ class AlertsWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             // Sem internet ou sessão encerrada: os avisos de NC ficam para a próxima consulta (o "desde" não avança).
         }
 
+        // Gestão: NC grave nova, trabalho fora da escala esperando resposta e rota esquecida aberta da equipe.
+        val managerSinceKey = "gsince:$userId"
+        try {
+            repository.managerAlerts(prefs.getString(managerSinceKey, null))?.let { response ->
+                alerts += response.items.map(ManagerRules::toLocalAlert)
+                prefs.edit().putString(managerSinceKey, response.serverTime).apply()
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Sem internet: tenta na próxima hora (o "desde" não avança).
+        }
+
         val fresh = NotifyRules.fresh(alerts, shown.toSet())
         val delivered = fresh.filter { show(applicationContext, it) }
         if (delivered.isNotEmpty()) {
@@ -79,7 +93,7 @@ class AlertsWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         fun createChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val channel = NotificationChannel(CHANNEL, "Avisos da operação", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Rota esquecida aberta, checklist pendente e não conformidades dos veículos que você usa."
+                description = "Rota esquecida aberta, checklist pendente e não conformidades. Para gestores: NC grave, trabalho fora da escala e rotas esquecidas da equipe."
             }
             context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
         }
