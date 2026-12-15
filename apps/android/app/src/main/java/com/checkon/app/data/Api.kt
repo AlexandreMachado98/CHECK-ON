@@ -142,6 +142,10 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         authorized { it.url("$baseUrl/mobile/gestao/rotas/$id/fechar").put(body.toRequestBody(json)) }
     }
 
+    suspend fun people(): PeopleList = parse(PeopleList.serializer(), authorized { it.url("$baseUrl/mobile/gestao/colaboradores").get() })
+
+    suspend fun vehicleKm(days: Int): VehicleKmReport = parse(VehicleKmReport.serializer(), authorized { it.url("$baseUrl/mobile/gestao/km-veiculos?dias=$days").get() })
+
     suspend fun managerFleet(): FleetList = parse(FleetList.serializer(), authorized { it.url("$baseUrl/mobile/gestao/frota").get() })
 
     suspend fun dayMovement(): DayMovement = parse(DayMovement.serializer(), authorized { it.url("$baseUrl/mobile/gestao/dia").get() })

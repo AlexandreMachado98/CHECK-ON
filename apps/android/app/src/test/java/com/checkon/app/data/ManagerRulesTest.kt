@@ -157,4 +157,12 @@ class ManagerRulesTest {
         val s = Api.parse(SuggestionList.serializer(), """{"counts":{"RECEBIDA":1},"items":[{"id":"s1","protocol":"SG-1","category":"Conforto","text":"Mais bancos","status":"RECEBIDA"}]}""")
         assertEquals("SG-1", s.items[0].protocol)
     }
+
+    @Test
+    fun `colaboradores e km por veículo são lidos da API`() {
+        val p = Api.parse(PeopleList.serializer(), """{"items":[{"id":"e1","name":"Ana","cnh":{"category":"D","expiresAt":"2026-12-01","state":"VENCIDA"},"access":{"role":"Motorista","active":true}}]}""")
+        assertEquals("VENCIDA", p.items[0].cnh.state)
+        val k = Api.parse(VehicleKmReport.serializer(), """{"days":30,"totalKm":615,"items":[{"id":"v1","label":"ABC","kmDriven":615,"trips":33,"drivers":["Ana"],"liters":45.5,"fuelCost":280.4}]}""")
+        assertEquals(615, k.items[0].kmDriven)
+    }
 }

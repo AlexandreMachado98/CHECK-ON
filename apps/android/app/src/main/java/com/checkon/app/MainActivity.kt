@@ -71,6 +71,8 @@ import com.checkon.app.ui.ManagerPerformanceScreen
 import com.checkon.app.ui.ManagerRatingsScreen
 import com.checkon.app.ui.ManagerMaintenanceScreen
 import com.checkon.app.ui.ManagerSuggestionsScreen
+import com.checkon.app.ui.ManagerPeopleScreen
+import com.checkon.app.ui.ManagerVehicleKmScreen
 import com.checkon.app.ui.MANAGER_TABS
 import com.checkon.app.data.ManagerRules
 import com.checkon.app.ui.LoginScreen
@@ -147,6 +149,8 @@ private val TITLES = mapOf(
     "gestao/avaliacoes" to "Avaliações dos passageiros",
     "gestao/manutencao" to "Manutenção",
     "gestao/sugestoes" to "Sugestões dos passageiros",
+    "gestao/colaboradores" to "Colaboradores",
+    "gestao/km-veiculos" to "Km por veículo",
     "schedule" to "Minha escala",
 )
 
@@ -222,7 +226,7 @@ private fun AppNavigation(vm: AppViewModel) {
                 composable("team") { TeamScreen(vm, onDriver = { nav.navigate("team/$it") }) }
                 composable("team/{id}") { back -> TeamDriverScreen(vm, back.arguments?.getString("id") ?: "", onInspection = { nav.navigate("gestao/inspecao/$it") }) }
                 composable("gestao") {
-                    ManagerScreen(vm, onTeam = { nav.navigate("team") }, onNcs = { nav.navigate("gestao/ncs") }, onExtras = { nav.navigate("gestao/extras") }, onSchedule = { nav.navigate("gestao/escala") }, onMyWork = { nav.navigate("home") }, onFleet = { nav.navigate("gestao/frota") }, onDay = { nav.navigate("gestao/dia") }, onFuel = { nav.navigate("gestao/abastecimentos") }, onExpirations = { nav.navigate("gestao/vencimentos") }, onPerformance = { nav.navigate("gestao/desempenho") }, onRatings = { nav.navigate("gestao/avaliacoes") }, onMaintenance = { nav.navigate("gestao/manutencao") }, onSuggestions = { nav.navigate("gestao/sugestoes") })
+                    ManagerScreen(vm, onTeam = { nav.navigate("team") }, onNcs = { nav.navigate("gestao/ncs") }, onExtras = { nav.navigate("gestao/extras") }, onSchedule = { nav.navigate("gestao/escala") }, onMyWork = { nav.navigate("home") }, onFleet = { nav.navigate("gestao/frota") }, onDay = { nav.navigate("gestao/dia") }, onFuel = { nav.navigate("gestao/abastecimentos") }, onExpirations = { nav.navigate("gestao/vencimentos") }, onPerformance = { nav.navigate("gestao/desempenho") }, onRatings = { nav.navigate("gestao/avaliacoes") }, onMaintenance = { nav.navigate("gestao/manutencao") }, onSuggestions = { nav.navigate("gestao/sugestoes") }, onPeople = { nav.navigate("gestao/colaboradores") }, onVehicleKm = { nav.navigate("gestao/km-veiculos") })
                 }
                 composable("gestao/ncs") { ManagerNcListScreen(vm, onOpen = { nav.navigate("gestao/nc/$it") }) }
                 composable("gestao/nc/{id}") { back -> ManagerNcScreen(vm, back.arguments?.getString("id") ?: "") }
@@ -236,6 +240,8 @@ private fun AppNavigation(vm: AppViewModel) {
                 composable("gestao/avaliacoes") { ManagerRatingsScreen(vm) }
                 composable("gestao/manutencao") { ManagerMaintenanceScreen(vm, onVehicle = { nav.navigate("gestao/veiculo/$it") }) }
                 composable("gestao/sugestoes") { ManagerSuggestionsScreen(vm) }
+                composable("gestao/colaboradores") { ManagerPeopleScreen(vm, onPerson = { nav.navigate("team/$it") }) }
+                composable("gestao/km-veiculos") { ManagerVehicleKmScreen(vm, onVehicle = { nav.navigate("gestao/veiculo/$it") }) }
                 composable("gestao/dia") { ManagerDayScreen(vm, onDriver = { nav.navigate("team/$it") }, onInspection = { nav.navigate("gestao/inspecao/$it") }) }
                 composable("gestao/inspecao/{id}") { back -> ManagerInspectionScreen(vm, back.arguments?.getString("id") ?: "") }
                 composable("gestao/abastecimentos") { ManagerFuelScreen(vm) }

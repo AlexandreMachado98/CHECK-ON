@@ -512,6 +512,47 @@ data class SuggestionAction(val action: String, val priority: String? = null, va
 @Serializable
 data class CloseLegPayload(val endKm: Int, val endedAt: String, val note: String)
 
+/** Colaboradores (GET /mobile/gestao/colaboradores). */
+@Serializable
+data class PeopleList(val items: List<Person> = emptyList())
+
+@Serializable
+data class Person(
+    val id: String,
+    val name: String,
+    val matricula: String? = null,
+    val avatar: String? = null,
+    val phone: String? = null,
+    val jobTitle: String? = null,
+    val workScale: String? = null,
+    val relief: Boolean = false,
+    val cnh: PersonCnh = PersonCnh(),
+    val access: PersonAccess? = null,
+)
+
+@Serializable
+data class PersonCnh(val category: String? = null, val expiresAt: String? = null, val state: String = "SEM_DATA")
+
+@Serializable
+data class PersonAccess(val role: String, val active: Boolean = true)
+
+/** Km por veículo (GET /mobile/gestao/km-veiculos?dias=7|30|90). */
+@Serializable
+data class VehicleKmReport(val days: Int = 30, val totalKm: Int = 0, val items: List<VehicleKm> = emptyList())
+
+@Serializable
+data class VehicleKm(
+    val id: String,
+    val label: String,
+    val mileage: Int = 0,
+    val kmDriven: Int = 0,
+    val trips: Int = 0,
+    val drivers: List<String> = emptyList(),
+    val liters: Double = 0.0,
+    val fuelCost: Double = 0.0,
+    val kmPerLiter: Double? = null,
+)
+
 /** Textos da aba Gestão (sem Android: testável na JVM). */
 object ManagerRules {
     val MANAGER_ROLES = setOf("ADMIN_EMPRESA", "GESTOR", "SUPERVISOR", "TST")

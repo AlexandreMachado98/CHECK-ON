@@ -36,7 +36,7 @@ private var lastPanel: ManagerPanel? = null
 /** Aba Gestão: supervisor, gestor, administrador e TST acompanham a operação do dia, como no Painel do dia do portal. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}, onSchedule: () -> Unit = {}, onMyWork: () -> Unit = {}, onFleet: () -> Unit = {}, onDay: () -> Unit = {}, onFuel: () -> Unit = {}, onExpirations: () -> Unit = {}, onPerformance: () -> Unit = {}, onRatings: () -> Unit = {}, onMaintenance: () -> Unit = {}, onSuggestions: () -> Unit = {}) {
+fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}, onSchedule: () -> Unit = {}, onMyWork: () -> Unit = {}, onFleet: () -> Unit = {}, onDay: () -> Unit = {}, onFuel: () -> Unit = {}, onExpirations: () -> Unit = {}, onPerformance: () -> Unit = {}, onRatings: () -> Unit = {}, onMaintenance: () -> Unit = {}, onSuggestions: () -> Unit = {}, onPeople: () -> Unit = {}, onVehicleKm: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var panel by remember { mutableStateOf(lastPanel) }
     var loading by remember { mutableStateOf(true) }
@@ -220,6 +220,18 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
                 AppCard(onClick = onRatings) {
                     Text("Avaliações dos passageiros", fontWeight = FontWeight.Bold, color = Palette.Text)
                     Muted("Notas e comentários pelo QR do veículo; as que pedem tratativa aparecem primeiro.")
+                }
+            }
+            item {
+                AppCard(onClick = onPeople) {
+                    Text("Colaboradores", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Muted("Busca, telefone, CNH e acesso de cada um; toque abre a ficha.")
+                }
+            }
+            item {
+                AppCard(onClick = onVehicleKm) {
+                    Text("Km por veículo", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Muted("Quanto cada veículo rodou (7, 30 ou 90 dias), com motoristas e consumo.")
                 }
             }
             item {
