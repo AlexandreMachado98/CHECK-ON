@@ -475,11 +475,118 @@ data class PassengerRating(
 @Serializable
 data class RatingTreatment(val status: String, val treatment: String? = null)
 
+/** Manutenção (GET /mobile/gestao/manutencao). */
+@Serializable
+data class MaintenanceOverview(val summary: Map<String, Int> = emptyMap(), val vehicles: List<MaintenanceVehicle> = emptyList())
+
+@Serializable
+data class MaintenanceVehicle(val id: String, val label: String, val mileage: Int = 0, val state: String, val plans: List<MaintenancePlanState> = emptyList())
+
+@Serializable
+data class MaintenancePlanState(val name: String, val state: String, val remainingKm: Int = 0, val dueKm: Int = 0, val remainingDays: Int? = null)
+
+/** Sugestões dos passageiros (GET /mobile/gestao/sugestoes). */
+@Serializable
+data class SuggestionList(val counts: Map<String, Int> = emptyMap(), val items: List<PassengerSuggestion> = emptyList())
+
+@Serializable
+data class PassengerSuggestion(
+    val id: String,
+    val protocol: String,
+    val category: String,
+    val text: String,
+    /** RECEBIDA, PRIORIZADA, EM_ANDAMENTO, RESOLVIDA ou ARQUIVADA. */
+    val status: String,
+    val priority: String? = null,
+    val dueDate: String? = null,
+    val response: String? = null,
+    val rating: Int? = null,
+    val day: String = "",
+    val vehicle: String? = null,
+    val unit: String? = null,
+)
+
+@Serializable
+data class SuggestionAction(val action: String, val priority: String? = null, val dueDate: String? = null, val response: String? = null)
+
+@Serializable
+data class CloseLegPayload(val endKm: Int, val endedAt: String, val note: String)
+
+/** Colaboradores (GET /mobile/gestao/colaboradores). */
+@Serializable
+data class PeopleList(val items: List<Person> = emptyList())
+
+@Serializable
+data class Person(
+    val id: String,
+    val name: String,
+    val matricula: String? = null,
+    val avatar: String? = null,
+    val phone: String? = null,
+    val jobTitle: String? = null,
+    val workScale: String? = null,
+    val relief: Boolean = false,
+    val cnh: PersonCnh = PersonCnh(),
+    val access: PersonAccess? = null,
+)
+
+@Serializable
+data class PersonCnh(val category: String? = null, val expiresAt: String? = null, val state: String = "SEM_DATA")
+
+@Serializable
+data class PersonAccess(val role: String, val active: Boolean = true)
+
+/** Km por veículo (GET /mobile/gestao/km-veiculos?dias=7|30|90). */
+@Serializable
+data class VehicleKmReport(val days: Int = 30, val totalKm: Int = 0, val items: List<VehicleKm> = emptyList())
+
+@Serializable
+data class VehicleKm(
+    val id: String,
+    val label: String,
+    val mileage: Int = 0,
+    val kmDriven: Int = 0,
+    val trips: Int = 0,
+    val drivers: List<String> = emptyList(),
+    val liters: Double = 0.0,
+    val fuelCost: Double = 0.0,
+    val kmPerLiter: Double? = null,
+)
+
 /** Textos da aba Gestão (sem Android: testável na JVM). */
 object ManagerRules {
     val MANAGER_ROLES = setOf("ADMIN_EMPRESA", "GESTOR", "SUPERVISOR", "TST")
 
     fun isManager(role: String?): Boolean = role in MANAGER_ROLES
+
+    /** Gestor e administrador: respondem sugestões e fecham rota esquecida (como no portal). */
+    fun isPanelManager(role: String?): Boolean = role == "GESTOR" || role == "ADMIN_EMPRESA"
+
+    fun maintenanceLabel(state: String): String = when (state) {
+        "VENCIDA" -> "Vencida"
+        "PROXIMA" -> "Próxima"
+        "SEM_KM" -> "Sem km"
+        "EM_DIA" -> "Em dia"
+        else -> state
+    }
+
+    fun suggestionStatusLabel(status: String): String = when (status) {
+        "RECEBIDA" -> "Recebida"
+        "PRIORIZADA" -> "Priorizada"
+        "EM_ANDAMENTO" -> "Em andamento"
+        "RESOLVIDA" -> "Resolvida"
+        "ARQUIVADA" -> "Arquivada"
+        else -> status
+    }
+
+    /** Ações possíveis na sugestão em cada situação (a mesma ordem do portal). */
+    fun suggestionActions(status: String): List<Pair<String, String>> = when (status) {
+        "RECEBIDA" -> listOf("PRIORIZAR" to "Priorizar", "ARQUIVAR" to "Arquivar")
+        "PRIORIZADA" -> listOf("INICIAR" to "Iniciar", "RESOLVER" to "Resolver", "ARQUIVAR" to "Arquivar")
+        "EM_ANDAMENTO" -> listOf("RESOLVER" to "Resolver", "ARQUIVAR" to "Arquivar")
+        "RESOLVIDA", "ARQUIVADA" -> listOf("REABRIR" to "Reabrir")
+        else -> emptyList()
+    }
 
     /** Aviso do gestor no formato dos avisos do celular (a chave "g:" não se mistura com as do motorista). */
     fun toLocalAlert(item: ManagerAlertItem): LocalAlert = LocalAlert("g:${item.id}", item.title, item.text)

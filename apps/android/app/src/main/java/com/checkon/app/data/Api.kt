@@ -128,6 +128,24 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         authorized { it.url("$baseUrl/mobile/gestao/avaliacoes/$id").patch(body.toRequestBody(json)) }
     }
 
+    suspend fun maintenanceOverview(): MaintenanceOverview = parse(MaintenanceOverview.serializer(), authorized { it.url("$baseUrl/mobile/gestao/manutencao").get() })
+
+    suspend fun suggestionList(): SuggestionList = parse(SuggestionList.serializer(), authorized { it.url("$baseUrl/mobile/gestao/sugestoes").get() })
+
+    suspend fun handleSuggestion(id: String, payload: SuggestionAction) {
+        val body = AppJson.encodeToString(SuggestionAction.serializer(), payload)
+        authorized { it.url("$baseUrl/mobile/gestao/sugestoes/$id").patch(body.toRequestBody(json)) }
+    }
+
+    suspend fun closeLeg(id: String, payload: CloseLegPayload) {
+        val body = AppJson.encodeToString(CloseLegPayload.serializer(), payload)
+        authorized { it.url("$baseUrl/mobile/gestao/rotas/$id/fechar").put(body.toRequestBody(json)) }
+    }
+
+    suspend fun people(): PeopleList = parse(PeopleList.serializer(), authorized { it.url("$baseUrl/mobile/gestao/colaboradores").get() })
+
+    suspend fun vehicleKm(days: Int): VehicleKmReport = parse(VehicleKmReport.serializer(), authorized { it.url("$baseUrl/mobile/gestao/km-veiculos?dias=$days").get() })
+
     suspend fun managerFleet(): FleetList = parse(FleetList.serializer(), authorized { it.url("$baseUrl/mobile/gestao/frota").get() })
 
     suspend fun dayMovement(): DayMovement = parse(DayMovement.serializer(), authorized { it.url("$baseUrl/mobile/gestao/dia").get() })

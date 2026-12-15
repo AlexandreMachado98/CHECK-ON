@@ -110,6 +110,12 @@ class Repository(
 
     // Frota, movimento do dia, escala e tratativas da gestão (precisam de internet).
     suspend fun managerFleet() = api.managerFleet()
+    suspend fun people() = api.people()
+    suspend fun vehicleKm(days: Int) = api.vehicleKm(days)
+    suspend fun maintenanceOverview() = api.maintenanceOverview()
+    suspend fun suggestionList() = api.suggestionList()
+    suspend fun handleSuggestion(id: String, payload: SuggestionAction) = api.handleSuggestion(id, payload)
+    suspend fun closeLeg(id: String, payload: CloseLegPayload) = api.closeLeg(id, payload)
     suspend fun vehicleDetail(id: String) = api.vehicleDetail(id)
     suspend fun teamPerformance(days: Int) = api.teamPerformance(days)
     suspend fun passengerRatings() = api.passengerRatings()

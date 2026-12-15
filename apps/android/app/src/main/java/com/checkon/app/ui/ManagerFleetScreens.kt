@@ -135,6 +135,9 @@ fun ManagerDayScreen(vm: AppViewModel, onDriver: (String) -> Unit, onInspection:
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var tab by rememberSaveable { mutableStateOf("ROTAS") }
+    // Rota aberta esquecida: gestor e administrador fecham daqui.
+    val canClose = ManagerRules.isPanelManager(vm.session.value?.user?.role)
+    var closing by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     suspend fun refresh() {
         loading = true
@@ -178,6 +181,9 @@ fun ManagerDayScreen(vm: AppViewModel, onDriver: (String) -> Unit, onInspection:
                                 t.kmDriven?.let { ManagerRules.formatKm(it) },
                             ).joinToString(" · "),
                         )
+                        if (t.open && canClose && t.startedDay.isNotEmpty() && t.startedDay != d.day) {
+                            TextButton(onClick = { closing = t.id to "${t.driver} · ${t.vehicle} · ${t.text}" }) { Text("Fechar rota esquecida") }
+                        }
                     }
                 }
             } else {
@@ -192,6 +198,12 @@ fun ManagerDayScreen(vm: AppViewModel, onDriver: (String) -> Unit, onInspection:
                     }
                 }
             }
+        }
+    }
+    closing?.let { (legId, title) ->
+        CloseLegDialog(vm, legId, title) { changed ->
+            closing = null
+            if (changed) scope.launch { refresh() }
         }
     }
 }
