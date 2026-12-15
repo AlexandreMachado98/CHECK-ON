@@ -5,5 +5,6 @@ import { SuggestionService } from './suggestion.service';
 @Module({
   controllers: [SuggestionController, PublicSuggestionController],
   providers: [SuggestionService],
+  exports: [SuggestionService],
 })
 export class SuggestionModule {}

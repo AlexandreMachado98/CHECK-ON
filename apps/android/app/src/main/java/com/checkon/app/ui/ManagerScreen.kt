@@ -36,12 +36,15 @@ private var lastPanel: ManagerPanel? = null
 /** Aba Gestão: supervisor, gestor, administrador e TST acompanham a operação do dia, como no Painel do dia do portal. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}, onSchedule: () -> Unit = {}, onMyWork: () -> Unit = {}, onFleet: () -> Unit = {}, onDay: () -> Unit = {}, onFuel: () -> Unit = {}, onExpirations: () -> Unit = {}, onPerformance: () -> Unit = {}, onRatings: () -> Unit = {}) {
+fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}, onSchedule: () -> Unit = {}, onMyWork: () -> Unit = {}, onFleet: () -> Unit = {}, onDay: () -> Unit = {}, onFuel: () -> Unit = {}, onExpirations: () -> Unit = {}, onPerformance: () -> Unit = {}, onRatings: () -> Unit = {}, onMaintenance: () -> Unit = {}, onSuggestions: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var panel by remember { mutableStateOf(lastPanel) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var showAllExpirations by rememberSaveable { mutableStateOf(false) }
+    // Rota esquecida: gestor e administrador fecham pelo app (como no portal).
+    val canClose = ManagerRules.isPanelManager(vm.session.value?.user?.role)
+    var closing by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     suspend fun refresh() {
         loading = true
@@ -135,9 +138,10 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
             if (alerts.forgottenRoutes.isNotEmpty() || alerts.submissionIssues.isNotEmpty()) {
                 item { SectionTitle("Alertas") }
                 items(alerts.forgottenRoutes, key = { "r" + it.id }) { r ->
-                    AppCard(accent = Palette.Warning) {
+                    AppCard(accent = Palette.Warning, onClick = if (canClose) ({ closing = r.id to "${r.driver} · ${r.plate} · ${r.place}" }) else null) {
                         Text("Rota aberta há muito tempo", fontWeight = FontWeight.Bold, color = Palette.Text)
                         Muted("${r.driver} · ${r.plate} · ${r.place} · desde ${TeamRules.dayBr(r.startedAt)}")
+                        if (canClose) Text("Toque para fechar a rota (km e hora de chegada).", color = Palette.Primary, fontSize = 13.sp)
                     }
                 }
                 items(alerts.submissionIssues, key = { "i" + it.id }) { i ->
@@ -219,6 +223,18 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
                 }
             }
             item {
+                AppCard(onClick = onMaintenance) {
+                    Text("Manutenção", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Muted("Veículos com manutenção vencida ou próxima, plano a plano.")
+                }
+            }
+            item {
+                AppCard(onClick = onSuggestions) {
+                    Text("Sugestões dos passageiros", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Muted("O que os passageiros pedem pelo QR do veículo; gestor e administrador respondem.")
+                }
+            }
+            item {
                 AppCard(onClick = onFuel) {
                     Text("Abastecimentos", fontWeight = FontWeight.Bold, color = Palette.Text)
                     Muted("Últimos 30 dias: consumo por veículo e preço por litro (os suspeitos aparecem marcados).")
@@ -246,6 +262,12 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
                     null,
                 )
             }
+        }
+    }
+    closing?.let { (legId, title) ->
+        CloseLegDialog(vm, legId, title) { changed ->
+            closing = null
+            if (changed) scope.launch { refresh() }
         }
     }
 }

@@ -146,4 +146,15 @@ class ManagerRulesTest {
         val v = Api.parse(VehicleDetail.serializer(), """{"id":"v1","label":"ABC","status":"LIBERADO","ncs":[{"id":"n1","title":"Freio","severity":"CRITICAL","status":"OPEN"}]}""")
         assertEquals("CRITICAL", v.ncs[0].severity)
     }
+
+    @Test
+    fun `sugestões, manutenção e quem fecha rota`() {
+        assertEquals(listOf("PRIORIZAR", "ARQUIVAR"), ManagerRules.suggestionActions("RECEBIDA").map { it.first })
+        assertEquals(listOf("REABRIR"), ManagerRules.suggestionActions("RESOLVIDA").map { it.first })
+        assertEquals("Vencida", ManagerRules.maintenanceLabel("VENCIDA"))
+        assertTrue(ManagerRules.isPanelManager("GESTOR"))
+        assertFalse(ManagerRules.isPanelManager("TST"))
+        val s = Api.parse(SuggestionList.serializer(), """{"counts":{"RECEBIDA":1},"items":[{"id":"s1","protocol":"SG-1","category":"Conforto","text":"Mais bancos","status":"RECEBIDA"}]}""")
+        assertEquals("SG-1", s.items[0].protocol)
+    }
 }
