@@ -704,3 +704,66 @@ object PasswordRules {
         else -> null
     }
 }
+
+/** Histórico de rotas (GET /mobile/gestao/rotas?dias=&situacao=). */
+@Serializable
+data class RouteHistory(
+    val days: Int = 7,
+    val truncated: Boolean = false,
+    val totalKm: Int = 0,
+    val legs: Int = 0,
+    val open: Int = 0,
+    val drivers: List<RouteDriverKm> = emptyList(),
+    val rows: List<RouteHistoryRow> = emptyList(),
+)
+
+@Serializable
+data class RouteDriverKm(val name: String, val km: Int = 0, val legs: Int = 0)
+
+@Serializable
+data class RouteHistoryRow(
+    val id: String,
+    val tripId: String,
+    val day: String,
+    val startedAt: String,
+    val endedAt: String? = null,
+    val startKm: Int = 0,
+    val endKm: Int? = null,
+    val kmDriven: Int? = null,
+    val status: String = "DONE",
+    val route: String = "",
+    val vehicle: String = "",
+    val driver: String = "",
+    val workFront: String? = null,
+    val checklist: Boolean = false,
+    val edited: String? = null,
+)
+
+@Serializable
+data class FixLegKmPayload(val startKm: Int, val endKm: Int, val note: String)
+
+@Serializable
+data class FixMileagePayload(val km: Int, val note: String)
+
+/** Regras das correções de km feitas pelo gestor no app (as mesmas da API). */
+object KmFixRules {
+    /** Mensagem do problema ou null quando dá para enviar. */
+    fun legProblem(startKm: Int?, endKm: Int?, note: String): String? = when {
+        startKm == null -> "Informe o km de saída."
+        endKm == null -> "Informe o km de chegada."
+        endKm < startKm -> "O km de chegada não pode ser menor que o de saída."
+        note.trim().length < 5 -> "Escreva o motivo (pelo menos 5 letras)."
+        else -> null
+    }
+
+    fun mileageProblem(km: Int?, note: String): String? = when {
+        km == null -> "Informe o km do painel."
+        note.trim().length < 5 -> "Escreva o motivo (pelo menos 5 letras)."
+        else -> null
+    }
+
+    /** Hora local "HH:mm" de um horário ISO da API (vazio se não der para ler). */
+    fun clock(iso: String?): String = iso?.let {
+        runCatching { java.time.Instant.parse(it).atZone(java.time.ZoneId.systemDefault()).toLocalTime().toString().take(5) }.getOrNull()
+    } ?: ""
+}

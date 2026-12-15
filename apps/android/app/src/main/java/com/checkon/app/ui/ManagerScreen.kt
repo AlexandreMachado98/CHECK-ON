@@ -35,7 +35,7 @@ private var lastPanel: ManagerPanel? = null
 /** Aba Gestão: supervisor, gestor, administrador e TST acompanham a operação do dia, como no Painel do dia do portal. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}, onSchedule: () -> Unit = {}, onMyWork: () -> Unit = {}, onFleet: () -> Unit = {}, onDay: () -> Unit = {}, onFuel: () -> Unit = {}, onExpirations: () -> Unit = {}, onPerformance: () -> Unit = {}, onRatings: () -> Unit = {}, onMaintenance: () -> Unit = {}, onSuggestions: () -> Unit = {}, onPeople: () -> Unit = {}, onVehicleKm: () -> Unit = {}, onInspections: () -> Unit = {}) {
+fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}, onSchedule: () -> Unit = {}, onMyWork: () -> Unit = {}, onFleet: () -> Unit = {}, onDay: () -> Unit = {}, onFuel: () -> Unit = {}, onExpirations: () -> Unit = {}, onPerformance: () -> Unit = {}, onRatings: () -> Unit = {}, onMaintenance: () -> Unit = {}, onSuggestions: () -> Unit = {}, onPeople: () -> Unit = {}, onVehicleKm: () -> Unit = {}, onInspections: () -> Unit = {}, onRoutes: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var panel by remember { mutableStateOf(lastPanel) }
     var loading by remember { mutableStateOf(true) }
@@ -58,13 +58,17 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
     }
 
     LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) { vm.checkForUpdate() }
 
-    PullToRefreshBox(isRefreshing = loading, onRefresh = { scope.launch { refresh() } }, modifier = Modifier.fillMaxSize()) {
+    PullToRefreshBox(isRefreshing = loading, onRefresh = { vm.checkForUpdate(); scope.launch { refresh() } }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Atualização do aplicativo (a mesma do motorista: avisa e instala a versão nova).
+            item { UpdateCard(vm) }
             error?.let { item { Banner("Gestão", it, Tone.Warning, onDismiss = { error = null }) } }
             val p = panel
             if (p == null) {
                 if (!loading) item { Muted("Não foi possível carregar os indicadores. Puxe a tela para baixo para tentar de novo.") }
+                item { AppVersionFooter(vm) }
                 return@LazyColumn
             }
             item { Muted("Hoje · atualizado às ${TeamRules.clock(p.downloadedAt)} · puxe para atualizar") }
@@ -123,6 +127,12 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
                 TileRow(
                     Tile("Frota", "situação e liberar/bloquear", badge = p.fleet.blocked.takeIf { it > 0 }, danger = true, onClick = onFleet),
                     Tile("Km por veículo", "7, 30 ou 90 dias", onClick = onVehicleKm),
+                )
+            }
+            item {
+                TileRow(
+                    Tile("Rotas", "histórico, abertas e correção de km", badge = p.alerts.forgottenRoutes.size.takeIf { it > 0 }, onClick = onRoutes),
+                    null,
                 )
             }
             item {
@@ -240,6 +250,7 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
                     null,
                 )
             }
+            item { AppVersionFooter(vm) }
         }
     }
     closing?.let { (legId, title) ->
@@ -272,10 +283,10 @@ private fun TileCard(tile: Tile, modifier: Modifier) {
     }
 }
 
-private data class Stat(val label: String, val value: String, val hint: String, val tone: Tone, val onClick: (() -> Unit)? = null)
+internal data class Stat(val label: String, val value: String, val hint: String, val tone: Tone, val onClick: (() -> Unit)? = null)
 
 @Composable
-private fun StatRow(left: Stat, right: Stat?) {
+internal fun StatRow(left: Stat, right: Stat?) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         StatCard(left, Modifier.weight(1f))
         if (right != null) StatCard(right, Modifier.weight(1f)) else androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
