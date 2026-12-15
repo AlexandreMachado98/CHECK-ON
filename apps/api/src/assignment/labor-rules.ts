@@ -21,6 +21,9 @@ export interface ScheduleDay {
   /** "07:00" e "16:00". Sem horário: o dia conta como trabalhado, mas sem conferir as horas. */
   start?: string | null;
   end?: string | null;
+  /** Horário de almoço (intervalo para refeição), ex.: "11:00" e "12:00". Sem ele, o mínimo da lei é descontado. */
+  breakStart?: string | null;
+  breakEnd?: string | null;
 }
 
 export interface Issue {
@@ -32,6 +35,18 @@ export interface Issue {
 
 /** Cada regra conferida: a lei, o que ela diz e o que a empresa arrisca ao descumprir. */
 export const RULES = {
+  INTERVALO_CURTO: {
+    title: 'Intervalo para refeição menor que o mínimo',
+    law: 'CLT, arts. 71 e 235-C, §2º',
+    rule: 'Jornada acima de 6 horas: intervalo de pelo menos 1 hora. Entre 4 e 6 horas: 15 minutos. O intervalo não conta como hora trabalhada.',
+    penalty: 'O tempo de intervalo que faltou é pago como hora extra, com acréscimo de 50% (CLT, art. 71, §4º).',
+  },
+  FORA_DA_ESCALA: {
+    title: 'Trabalho fora da escala cadastrada',
+    law: 'Organização da escala (não é regra da lei)',
+    rule: 'O colaborador está trabalhando num ritmo diferente da escala cadastrada para ele (por exemplo, 5 dias seguidos numa 4x2). Isso desorganiza as folgas e a cobertura da equipe.',
+    penalty: 'Sem multa por si só, mas costuma gerar folgas desiguais, turnos descobertos e horas extras. Ajuste o dia ou gere a escala de novo pela Escala automática.',
+  },
   JORNADA_EXTRA: {
     title: 'Horas extras no dia',
     law: 'CLT, art. 235-C (Lei 13.103/2015); Constituição, art. 7º, XIII e XVI',
@@ -154,12 +169,23 @@ function shiftWindow(entry: ScheduleDay): { start: number; end: number } | null 
   return { start, end };
 }
 
-/** Horas trabalhadas no turno: tira o intervalo para refeição (1 h acima de 6 h; 15 min entre 4 h e 6 h). */
+/** Intervalo mínimo da lei (horas) para um turno de [total] horas: 1 h acima de 6 h; 15 min entre 4 h e 6 h. */
+export const minimumBreak = (total: number) => (total > 6 ? 1 : total > 4 ? 0.25 : 0);
+
+/** Duração do almoço informado (horas), ou null sem horário. Fim antes do início = passa da meia-noite. */
+export function breakHours(entry: ScheduleDay): number | null {
+  if (!entry.breakStart || !entry.breakEnd) return null;
+  let diff = minutes(entry.breakEnd) - minutes(entry.breakStart);
+  if (diff < 0) diff += 1440;
+  return diff / 60;
+}
+
+/** Horas trabalhadas no turno: tira o almoço informado (ou, sem ele, o mínimo da lei). */
 export function workedHours(entry: ScheduleDay): number | null {
   const w = shiftWindow(entry);
   if (!w) return null;
   const total = (w.end - w.start) / 3_600_000;
-  const pause = total > 6 ? 1 : total > 4 ? 0.25 : 0;
+  const pause = breakHours(entry) ?? minimumBreak(total);
   return Math.round((total - pause) * 100) / 100;
 }
 
@@ -186,6 +212,10 @@ export function checkSchedule(entries: ScheduleDay[], from: string, to: string, 
       withoutTime++;
       continue;
     }
+    const lunch = breakHours(e);
+    const w = shiftWindow(e)!;
+    const need = minimumBreak((w.end - w.start) / 3_600_000);
+    if (lunch != null && lunch < need) issues.push({ code: 'INTERVALO_CURTO', severity: 'ALERTA', day: e.day, message: `${fmt(e.day)}: almoço de ${Math.round(lunch * 60)} min (${e.breakStart}–${e.breakEnd}); o mínimo para esta jornada é ${need === 1 ? '1 h' : '15 min'}.` });
     if (h > 10) issues.push({ code: 'JORNADA_EXCEDIDA', severity: 'ERRO', day: e.day, message: `${fmt(e.day)}: ${hours(h)} de trabalho (${e.start}–${e.end}, já sem o intervalo). Acima de 10 h só com acordo coletivo e nunca acima de 12 h.` });
     else if (h > 8) issues.push({ code: 'JORNADA_EXTRA', severity: 'ALERTA', day: e.day, message: `${fmt(e.day)}: ${hours(h)} de trabalho (${hours(h - 8)} extras).` });
   }
@@ -256,4 +286,54 @@ export function checkSchedule(entries: ScheduleDay[], from: string, to: string, 
 export function rulesFor(issues: Issue[]) {
   const codes = [...new Set(issues.map((i) => i.code))];
   return codes.map((code) => ({ code, ...RULES[code] }));
+}
+
+/**
+ * Confere se o ritmo trabalhado segue a escala cadastrada (ex.: 4x2 = 4 dias de trabalho e 2 de folga).
+ * Escalas de 7 dias (5x2, 4x3): no máximo [on] dias trabalhados em cada semana (segunda a domingo) inteira no mês,
+ * porque a folga anda pela semana. As outras (4x2, 6x2...): cada sequência de trabalho com no máximo [on] dias e
+ * cada folga entre duas sequências com pelo menos [off] dias. [context]: dias antes do mês (para a primeira sequência).
+ */
+export function scaleRhythmIssues(scale: string | null | undefined, worked: string[], first: string, last: string, context: string[] = []): Issue[] {
+  const m = /^(\d)X(\d)$/.exec((scale ?? '').toUpperCase());
+  if (!m) return [];
+  const on = Number(m[1]);
+  const off = Number(m[2]);
+  const label = `${on}x${off}`;
+  const set = new Set([...context, ...worked]);
+  const issues: Issue[] = [];
+  const day0 = (d: string) => Math.round(Date.parse(`${d}T00:00:00Z`) / 86_400_000);
+  const iso = (n: number) => new Date(n * 86_400_000).toISOString().slice(0, 10);
+  const fmtD = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  if (on + off === 7) {
+    // Semanas inteiras dentro do mês: segunda (dia 1970-01-05 é segunda) a domingo.
+    for (let n = day0(first); n + 6 <= day0(last); n++) {
+      if ((n + 3) % 7 !== 0) continue;
+      const week = Array.from({ length: 7 }, (_, k) => iso(n + k));
+      const count = week.filter((d) => set.has(d)).length;
+      if (count > on) issues.push({ code: 'FORA_DA_ESCALA', severity: 'ALERTA', day: week[0], message: `Semana de ${fmtD(week[0])} a ${fmtD(week[6])}: ${count} dias de trabalho (escala ${label}: ${on}).` });
+    }
+    return issues;
+  }
+  // Sequências de trabalho e folgas entre elas.
+  const start = Math.min(day0(first), ...context.map(day0));
+  const runs: { from: number; to: number }[] = [];
+  for (let n = start; n <= day0(last); n++) {
+    if (!set.has(iso(n))) continue;
+    const prev = runs[runs.length - 1];
+    if (prev && prev.to === n - 1) prev.to = n;
+    else runs.push({ from: n, to: n });
+  }
+  for (let i = 0; i < runs.length; i++) {
+    const r = runs[i];
+    if (iso(r.to) < first) continue;
+    const length = r.to - r.from + 1;
+    if (length > on) issues.push({ code: 'FORA_DA_ESCALA', severity: 'ALERTA', day: iso(r.from), message: `${fmtD(iso(r.from))} a ${fmtD(iso(r.to))}: ${length} dias seguidos de trabalho (escala ${label}: ${on}).` });
+    const next = runs[i + 1];
+    if (next) {
+      const gap = next.from - r.to - 1;
+      if (gap < off && iso(next.from) >= first && iso(next.from) <= last) issues.push({ code: 'FORA_DA_ESCALA', severity: 'ALERTA', day: iso(r.to + 1), message: `Folga de ${fmtD(iso(r.to + 1))}: só ${gap} dia${gap === 1 ? '' : 's'} (escala ${label}: ${off}).` });
+    }
+  }
+  return issues;
 }

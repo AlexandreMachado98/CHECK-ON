@@ -15,9 +15,9 @@ import type { WorkScale } from './sheet';
 /** [shift]: a jornada mais usada da pessoa no mês. */
 interface Person { id: string; name: string; workScale?: string | null; isRelief?: boolean; scheduled: boolean; shift?: { start: string; end: string } | null }
 interface Front { id: string; name: string; unitId: string }
-type Shift = { key: string; start: string; end: string; need: number };
+type Shift = { key: string; start: string; end: string; need: number; breakStart?: string; breakEnd?: string };
 type Member = { shiftKey: string; scale: string; start: string; end: string };
-type Cell = { shiftKey: string | null; start: string; end: string; locked: boolean };
+type Cell = { shiftKey: string | null; start: string; end: string; breakStart?: string | null; breakEnd?: string | null; locked: boolean };
 type Preview = {
   saved: boolean;
   written?: number;
@@ -35,8 +35,9 @@ type Preview = {
 };
 
 const KEYS = ['A', 'B', 'C', 'D'];
-/** Turnos prontos para a operação 24 horas (todos os dias, feriado é dia comum). */
+/** Turnos prontos (o usuário cadastra só os que a frente usa; não precisam somar 24 h). */
 const PRESETS: { label: string; shifts: Omit<Shift, 'need'>[] }[] = [
+  { label: '1 turno (07:00–16:00)', shifts: [{ key: 'A', start: '07:00', end: '16:00', breakStart: '11:00', breakEnd: '12:00' }] },
   { label: '3 turnos de 8 h', shifts: [{ key: 'A', start: '06:00', end: '14:00' }, { key: 'B', start: '14:00', end: '22:00' }, { key: 'C', start: '22:00', end: '06:00' }] },
   { label: '4 turnos de 6 h', shifts: [{ key: 'A', start: '06:00', end: '12:00' }, { key: 'B', start: '12:00', end: '18:00' }, { key: 'C', start: '18:00', end: '00:00' }, { key: 'D', start: '00:00', end: '06:00' }] },
   { label: '2 turnos de 12 h', shifts: [{ key: 'A', start: '06:00', end: '18:00' }, { key: 'B', start: '18:00', end: '06:00' }] },
@@ -68,7 +69,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
   const [frontMembers, setFrontMembers] = useState<string[]>([]);
   const [from, setFrom] = useState('');
   const [keepManual, setKeepManual] = useState(false);
-  const [shifts, setShifts] = useState<Shift[]>(PRESETS[0].shifts.map((s) => ({ ...s, need: 1 })));
+  const [shifts, setShifts] = useState<Shift[]>(PRESETS[1].shifts.map((s) => ({ ...s, need: 1 })));
   const usable = useMemo(() => scales.filter((s) => twoOrMoreOff(s.code)), [scales]);
   const [scale, setScale] = useState(usable.find((s) => s.code === '5X2')?.code ?? usable[0]?.code ?? '5X2');
   const [members, setMembers] = useState<Record<string, Member>>({});
@@ -97,8 +98,8 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
       const fixed = ids.filter((x) => people.some((p) => p.id === x && !p.isRelief));
       setMembers(Object.fromEntries(fixed.map((x, i) => {
         const s = shifts[i % shifts.length];
-        const own = people.find((p) => p.id === x)?.workScale;
-        return [x, { shiftKey: s.key, scale: own && twoOrMoreOff(own) ? own : scale, start: s.start, end: s.end }];
+        // Todos com a escala da equipe (passo 3); a de uma pessoa só muda se você trocar no passo 4.
+        return [x, { shiftKey: s.key, scale, start: s.start, end: s.end }];
       })));
       setReliefIds(ids.filter((x) => people.some((p) => p.id === x && p.isRelief)));
     } catch (err) {
@@ -130,8 +131,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
         // Novo na equipe: vai para o turno com menos gente.
         const counts = shifts.map((s) => ({ s, n: Object.values(all).filter((m) => m.shiftKey === s.key).length }));
         const s = counts.sort((a, b) => a.n - b.n)[0].s;
-        const own = people.find((p) => p.id === id)?.workScale;
-        next[id] = { shiftKey: s.key, scale: own && twoOrMoreOff(own) ? own : scale, start: s.start, end: s.end };
+        next[id] = { shiftKey: s.key, scale, start: s.start, end: s.end };
       }
       return next;
     });
@@ -155,7 +155,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
       workFrontId: frontId,
       ...(from ? { from } : {}),
       keepManual,
-      shifts,
+      shifts: shifts.map((s) => ({ key: s.key, start: s.start, end: s.end, need: s.need, ...(s.breakStart && s.breakEnd ? { breakStart: s.breakStart, breakEnd: s.breakEnd } : {}) })),
       members: Object.entries(members).map(([driverId, m]) => {
         const s = shiftByKey(m.shiftKey);
         return { driverId, shiftKey: m.shiftKey, scale: m.scale, ...(m.start !== s.start || m.end !== s.end ? { start: m.start, end: m.end } : {}) };
@@ -171,8 +171,8 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
     if (step === 1) {
       if (shifts.some((s) => !s.start || !s.end)) return 'Informe o início e o fim de cada turno.';
       if (shifts.some((s) => !(s.need >= 1))) return 'Cada turno precisa de pelo menos 1 pessoa.';
-      const total = shifts.reduce((sum, s) => sum + hoursOf(s), 0);
-      if (Math.abs(total - 24) > 0.01) return `Os turnos somam ${total} h: para a operação 24 horas precisam somar 24 h.`;
+      const half = shifts.find((s) => !!s.breakStart !== !!s.breakEnd);
+      if (half) return `Turno ${half.key}: informe o início e o fim do almoço (ou deixe os dois vazios).`;
     }
     if (step === 2 && !scale) return 'Escolha a escala.';
     if (step === 3) {
@@ -236,7 +236,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
       <DialogContent className="sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>Escala automática de {monthLabel}</DialogTitle>
-          <DialogDescription>Operação 24 horas, todos os dias (feriado é dia comum). Responda passo a passo: nada é gravado antes da prévia.</DialogDescription>
+          <DialogDescription>Todos os dias contam (fim de semana e feriado são dias comuns). Responda passo a passo: nada é gravado antes da prévia.</DialogDescription>
         </DialogHeader>
 
         <ol className="flex flex-wrap gap-1.5 text-xs">
@@ -277,15 +277,22 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
               </div>
               <div className="overflow-x-auto rounded-lg border">
                 <table className="w-full text-sm">
-                  <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-3 py-2 text-left">Turno</th><th className="px-3 py-2 text-left">Início</th><th className="px-3 py-2 text-left">Fim</th><th className="px-3 py-2 text-left">Pessoas por dia</th><th className="px-3 py-2 text-left">Duração</th></tr></thead>
+                  <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-3 py-2 text-left">Turno</th><th className="px-3 py-2 text-left">Início</th><th className="px-3 py-2 text-left">Fim</th><th className="px-3 py-2 text-left">Almoço</th><th className="px-3 py-2 text-left">Pessoas por dia</th><th className="px-3 py-2 text-left">Duração</th></tr></thead>
                   <tbody>
                     {shifts.map((s) => (
                       <tr key={s.key} className="border-t">
                         <td className="px-3 py-1.5 font-semibold">{s.key}</td>
                         <td className="px-3 py-1.5"><Input type="time" aria-label={`Início do turno ${s.key}`} value={s.start} onChange={(e) => setShift(s.key, { start: e.target.value })} className="h-8 w-28" /></td>
                         <td className="px-3 py-1.5"><Input type="time" aria-label={`Fim do turno ${s.key}`} value={s.end} onChange={(e) => setShift(s.key, { end: e.target.value })} className="h-8 w-28" /></td>
+                        <td className="px-3 py-1.5">
+                          <span className="flex items-center gap-1">
+                            <Input type="time" aria-label={`Início do almoço do turno ${s.key}`} value={s.breakStart ?? ''} onChange={(e) => setShift(s.key, { breakStart: e.target.value })} className="h-8 w-28" />
+                            <span className="text-xs text-slate-400">–</span>
+                            <Input type="time" aria-label={`Fim do almoço do turno ${s.key}`} value={s.breakEnd ?? ''} onChange={(e) => setShift(s.key, { breakEnd: e.target.value })} className="h-8 w-28" />
+                          </span>
+                        </td>
                         <td className="px-3 py-1.5"><Input type="number" min={1} max={50} aria-label={`Pessoas por dia no turno ${s.key}`} value={s.need} onChange={(e) => setShift(s.key, { need: Number(e.target.value) })} className="h-8 w-20" /></td>
-                        <td className="px-3 py-1.5 text-slate-600">{hoursOf(s)} h</td>
+                        <td className="px-3 py-1.5 text-slate-600">{hoursOf(s)} h{s.breakStart && s.breakEnd ? ` (${hoursOf(s) - hoursOf({ start: s.breakStart, end: s.breakEnd })} h de trabalho)` : ''}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -295,7 +302,10 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
                 {shifts.length < 4 && <Button type="button" variant="outline" size="sm" onClick={() => setShifts((all) => [...all, { key: KEYS[all.length], start: all[all.length - 1].end, end: all[0].start, need: 1 }])}>Adicionar turno</Button>}
                 {shifts.length > 1 && <Button type="button" variant="outline" size="sm" onClick={() => setShifts((all) => all.slice(0, -1))}>Tirar o último</Button>}
               </div>
-              <p className="text-xs text-slate-500">Os turnos precisam somar 24 h. Turno acima de 10 h só vale com acordo coletivo (a prévia aponta). Com 4x2, 5x2 e 6x2, o normal é 3 turnos de 8 h.</p>
+              {(() => {
+                const total = shifts.reduce((sum, s) => sum + hoursOf(s), 0);
+                return <p className="text-xs text-slate-500">Os turnos cobrem {total} h por dia{total < 24 ? ' (fora deles a frente fica sem ninguém escalado; tudo bem se for assim)' : ''}. Cadastre só os turnos que a frente usa. Almoço vazio: o sistema desconta o mínimo da lei (1 h acima de 6 h). Turno acima de 10 h só vale com acordo coletivo (a prévia aponta).</p>;
+              })()}
             </div>
           )}
 
@@ -318,7 +328,10 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
                   const m = members[p.id];
                   return (
                     <div key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                      <span className="min-w-[8rem] flex-1 truncate text-sm font-medium text-slate-800">{p.name}</span>
+                      <span className="min-w-[8rem] flex-1 truncate text-sm font-medium text-slate-800">
+                        {p.name}
+                        {p.workScale && p.workScale !== m.scale && <span className="block text-[11px] font-normal text-amber-700">Cadastro: {p.workScale.replace('X', 'x')} · aqui: {m.scale.replace('X', 'x')} (ao gravar, o cadastro passa a {m.scale.replace('X', 'x')})</span>}
+                      </span>
                       <span className="w-44 shrink-0">
                         <select aria-label={`Turno de ${p.name}`} className={`${selectClass} h-8`} value={m.shiftKey} onChange={(e) => setMember(p.id, { shiftKey: e.target.value })}>
                           {shifts.map((s) => <option key={s.key} value={s.key}>{s.key} · {s.start}–{s.end}</option>)}
@@ -429,7 +442,7 @@ function PreviewView({ preview: p, frontName }: { preview: Preview; frontName: s
                 <td className="sticky left-0 whitespace-nowrap bg-white px-2 py-1 font-medium text-slate-800">{r.name}<span className="ml-1 text-[10px] text-slate-500">{r.relief ? 'folguista' : `${r.shiftKey} · ${r.scale?.replace('X', 'x')}`}</span></td>
                 {p.days.map((d) => {
                   const c = r.cells[d];
-                  return <td key={d} className={`px-1 py-1 text-center ${c ? (r.relief ? 'bg-sky-100 text-sky-800' : 'bg-brand-50 text-brand-800') : 'text-slate-300'} ${c?.locked ? 'underline' : ''}`} title={c ? `${c.start}–${c.end}${c.locked ? ' (ajuste à mão)' : ''}` : 'Folga'}>{c ? c.shiftKey ?? '•' : '–'}</td>;
+                  return <td key={d} className={`px-1 py-1 text-center ${c ? (r.relief ? 'bg-sky-100 text-sky-800' : 'bg-brand-50 text-brand-800') : 'text-slate-300'} ${c?.locked ? 'underline' : ''}`} title={c ? `${c.start}–${c.end}${c.breakStart ? ` · almoço ${c.breakStart}–${c.breakEnd}` : ''}${c.locked ? ' (ajuste à mão)' : ''}` : 'Folga'}>{c ? c.shiftKey ?? '•' : '–'}</td>;
                 })}
                 <td className="px-2 py-1">{r.workDays}</td>
                 <td className="px-2 py-1">{r.sundaysOff}</td>

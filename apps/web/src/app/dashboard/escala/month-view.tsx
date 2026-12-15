@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Repeat, Sparkles, UserCog, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
+import { Eraser, History, Repeat, Sparkles, UserCog, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
 import api from '@/lib/api';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage } from '@/lib/types';
@@ -17,11 +17,12 @@ import { FrontDialog } from './front';
 import { CoverDialog, ExtraShiftsPanel } from './extra-shifts';
 import { ReliefDialog } from './relief';
 import { AutoDialog } from './auto';
+import { ClearDialog, RestoreDialog } from './clear-restore';
 import { localIsoToday } from '@/lib/electromechanical';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
 
-interface Cell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
+interface Cell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; breakStart?: string | null; breakEnd?: string | null; risk: string | null }
 interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null; workScale?: string | null; isRelief?: boolean }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[]; scales: WorkScale[]; monthLimit: number; legend?: { code: string; label: string }[] }
 /** Dia de um colaborador na grade. [prefill]: vindo de "Cobrir falta" (o dia ainda não foi gravado). */
 /** Jornada mais usada nos dias do mês (a escala automática começa com ela). */
@@ -89,6 +90,8 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
   const [continuing, setContinuing] = useState(false);
   const [reliefOpen, setReliefOpen] = useState(false);
   const [autoOpen, setAutoOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
   const legal = useLegalRisk();
 
   /** Segue o ciclo de cada motorista do mês anterior (5x1, 1x1, semana...) nos dias ainda vazios deste mês. */
@@ -102,7 +105,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
     if (!ok) return;
     setContinuing(true);
     try {
-      type Result = { drivers: number; days: number; blocked: { id: string; name: string; issues: LegalIssue[] }[]; rules: LegalRule[] };
+      type Result = { drivers: number; days: number; blocked: { id: string; name: string; issues: LegalIssue[] }[]; rules: LegalRule[]; offScale?: { id: string; name: string; scale: string }[] };
       const r = (await api.post<Result>('/assignments/continue', { month })).data;
       let days = r.days;
       let drivers = r.drivers;
@@ -121,6 +124,8 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
       }
       if (!days && !left.length) notify(`Nada a continuar: ninguém tinha escala em ${prev} ou os dias já estão preenchidos.`);
       else notify(`${days} ${days === 1 ? 'dia preenchido' : 'dias preenchidos'} para ${drivers} ${drivers === 1 ? 'motorista' : 'motoristas'}.${left.length ? ` Ficaram de fora: ${left.map((b) => b.name).join(', ')}.` : ''}`, left.length ? 'info' : 'success');
+      // Quem no mês anterior trabalhou fora da escala cadastrada não é copiado (a bagunça não passa adiante).
+      if (r.offScale?.length) notify(`Não continuados porque o mês anterior não seguiu a escala cadastrada: ${r.offScale.map((o) => `${o.name} (${o.scale.replace('X', 'x')})`).join(', ')}. Use a Escala automática para eles.`, 'info');
     } catch (err) {
       notify(apiErrorMessage(err, 'Não foi possível continuar a escala.'));
     } finally {
@@ -171,6 +176,12 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         </Button>
         <Button variant="outline" size="sm" onClick={() => setAutoOpen(true)} disabled={!data}>
           <Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />Escala automática
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setClearOpen(true)} disabled={!data}>
+          <Eraser className="mr-2 h-4 w-4" aria-hidden="true" />Limpar escala
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setRestoreOpen(true)} disabled={!data}>
+          <History className="mr-2 h-4 w-4" aria-hidden="true" />Restaurar escala
         </Button>
         <Button variant="outline" size="sm" onClick={() => setReliefOpen(true)} disabled={!data}>
           <UserCog className="mr-2 h-4 w-4" aria-hidden="true" />Folguistas
@@ -317,6 +328,8 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
           onSaved={() => { setAutoOpen(false); void load(); }}
         />
       )}
+      {clearOpen && data && <ClearDialog month={month} monthLabel={monthTitle(month).toLowerCase()} fronts={data.fronts} onClose={() => setClearOpen(false)} onSaved={() => { setClearOpen(false); void load(); }} />}
+      {restoreOpen && <RestoreDialog month={month} monthLabel={monthTitle(month).toLowerCase()} onClose={() => setRestoreOpen(false)} onSaved={() => { setRestoreOpen(false); void load(); }} />}
       {reliefOpen && <ReliefDialog month={month} monthLabel={monthTitle(month).toLowerCase()} onClose={() => setReliefOpen(false)} onSaved={() => { setReliefOpen(false); void load(); }} />}
       {routeEdit && data && (
         <FrontDialog edit={routeEdit} fronts={data.fronts} units={data.units} days={data.days} month={month} onClose={() => setRouteEdit(null)} onSaved={() => { setRouteEdit(null); void load(); }} />
@@ -355,6 +368,8 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
   const c = edit.cell;
   const [start, setStart] = useState(c?.start ?? '07:00');
   const [end, setEnd] = useState(c?.end ?? '16:00');
+  const [breakStart, setBreakStart] = useState(c?.breakStart ?? '');
+  const [breakEnd, setBreakEnd] = useState(c?.breakEnd ?? '');
   // Veículo ou frente desativados depois de escalados não aparecem nas listas: o dia abre sem eles (senão a lista
   // mostraria "sem veículo" e o salvar falharia com "não encontrado").
   const [vehicleId, setVehicleId] = useState(options.vehicles.some((v) => v.id === c?.vehicleId) ? c!.vehicleId! : '');
@@ -391,7 +406,7 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
   }
 
   const save = () => put(
-    { day: edit.day, driverId: edit.driver.id, shiftStart: start || null, shiftEnd: end || null, vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null },
+    { day: edit.day, driverId: edit.driver.id, shiftStart: start || null, shiftEnd: end || null, breakStart: breakStart || null, breakEnd: breakEnd || null, vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null },
     'Dia salvo na escala.',
   );
   // Folga: sem nada no dia (a API apaga a escala do dia).
@@ -414,6 +429,14 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
           <div className="space-y-1.5">
             <Label htmlFor="day-end" className="text-xs">Fim do turno</Label>
             <Input id="day-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="day-break-start" className="text-xs">Almoço: início</Label>
+            <Input id="day-break-start" type="time" value={breakStart} onChange={(e) => setBreakStart(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="day-break-end" className="text-xs">Almoço: fim</Label>
+            <Input id="day-break-end" type="time" value={breakEnd} onChange={(e) => setBreakEnd(e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="day-vehicle" className="text-xs">Veículo</Label>
@@ -469,6 +492,8 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
   const [overwrite, setOverwrite] = useState(false);
   const [start, setStart] = useState('07:00');
   const [end, setEnd] = useState('16:00');
+  const [breakStart, setBreakStart] = useState('');
+  const [breakEnd, setBreakEnd] = useState('');
   const legal = useLegalRisk();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -485,7 +510,7 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
       weekdays,
       ...(clear
         ? { clear: true }
-        : { shiftStart: start || null, shiftEnd: end || null, vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null, overwrite }),
+        : { shiftStart: start || null, shiftEnd: end || null, breakStart: breakStart || null, breakEnd: breakEnd || null, vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null, overwrite }),
     };
     try {
       let res;
@@ -576,7 +601,15 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
             <Label htmlFor="bulk-end" className="text-xs">Fim do turno</Label>
             <Input id="bulk-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
           </div>
-          <p className="text-xs text-slate-500 sm:col-span-2">O sistema confere a jornada, o descanso entre jornadas (11 h), as folgas (2 por semana a partir de 16/12/2026) e as horas da semana antes de gravar.</p>
+          <div className="space-y-1.5">
+            <Label htmlFor="bulk-break-start" className="text-xs">Almoço: início</Label>
+            <Input id="bulk-break-start" type="time" value={breakStart} onChange={(e) => setBreakStart(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bulk-break-end" className="text-xs">Almoço: fim</Label>
+            <Input id="bulk-break-end" type="time" value={breakEnd} onChange={(e) => setBreakEnd(e.target.value)} />
+          </div>
+          <p className="text-xs text-slate-500 sm:col-span-2">Almoço vazio: o sistema desconta o mínimo da lei (1 h acima de 6 h de turno). Confere a jornada, o descanso entre jornadas (11 h), as folgas (2 por semana a partir de 16/12/2026) e as horas da semana antes de gravar.</p>
           <div className="space-y-1.5">
             <Label htmlFor="bulk-vehicle" className="text-xs">Veículo</Label>
             <select id="bulk-vehicle" className={selectClass} value={vehicleId} onChange={(e) => { setVehicleId(e.target.value); setWorkFrontId(''); }}>

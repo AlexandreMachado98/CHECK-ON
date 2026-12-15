@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, cycleWorks, parseScale, planCoverage, type PlanEntry, type PlanShift } from './coverage-plan';
-import { checkSchedule } from './labor-rules';
+import { checkSchedule, scaleRhythmIssues } from './labor-rules';
 
 const month = (first: string, n: number) => Array.from({ length: n }, (_, i) => addDays(first, i));
 const DAY: PlanShift = { key: 'A', start: '06:00', end: '18:00', need: 1 };
@@ -114,5 +114,43 @@ describe('Escala por cobertura', () => {
     const out = planCoverage({ days: month('2027-06-01', 30), shifts: [DAY], people: [{ ...person('a1', '5X2', 'A'), history }], reliefs: [] });
     const first = out.entries.filter((e) => e.driverId === 'a1').map((e) => e.day).sort()[0];
     expect(first > '2027-06-01').toBe(true);
+  });
+
+  it('folguista com escala 4x2 cadastrada: no máximo 4 dias seguidos e 2 de folga entre sequências', () => {
+    const days = month('2027-07-01', 31);
+    const out = planCoverage({
+      days,
+      shifts: [DAY, NIGHT],
+      people: [person('a1', '4X2', 'A'), person('b1', '4X2', 'B')],
+      reliefs: [{ id: 'f1', history: [], scale: '4X2' }, { id: 'f2', history: [], scale: '4X2' }],
+    });
+    const issues = scaleRhythmIssues('4X2', out.entries.filter((e) => e.driverId === 'f1').map((e) => e.day), days[0], days[days.length - 1]);
+    expect(issues).toEqual([]);
+    expect(limits(out.entries, 'f1').maxStreak).toBeLessThanOrEqual(4);
+  });
+});
+
+describe('Ritmo fora da escala cadastrada', () => {
+  const days = month('2027-01-01', 31);
+  it('4x2 trabalhando 5 seguidos ou com 1 folga só: alerta', () => {
+    const worked = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-10', '2027-01-11'];
+    const out = scaleRhythmIssues('4X2', worked, days[0], days[30]);
+    expect(out.map((i) => i.message)).toEqual([
+      '04/01 a 08/01: 5 dias seguidos de trabalho (escala 4x2: 4).',
+      'Folga de 09/01: só 1 dia (escala 4x2: 2).',
+    ]);
+  });
+  it('4x2 certinho: sem alerta', () => {
+    const worked = days.filter((_, i) => i % 6 < 4);
+    expect(scaleRhythmIssues('4X2', worked, days[0], days[30])).toEqual([]);
+  });
+  it('5x2: alerta só quando uma semana inteira tem mais de 5 dias', () => {
+    const week = month('2027-01-04', 7); // segunda a domingo
+    expect(scaleRhythmIssues('5X2', week.slice(0, 6), days[0], days[30])).toHaveLength(1);
+    expect(scaleRhythmIssues('5X2', week.slice(0, 5), days[0], days[30])).toEqual([]);
+  });
+  it('sem escala cadastrada ou escala desconhecida: não confere', () => {
+    expect(scaleRhythmIssues(null, days, days[0], days[30])).toEqual([]);
+    expect(scaleRhythmIssues('12X36', days, days[0], days[30])).toEqual([]);
   });
 });

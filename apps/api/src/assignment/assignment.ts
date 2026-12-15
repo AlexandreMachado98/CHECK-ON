@@ -11,7 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { dashboardTimeZone } from '../dashboard/time-zone';
 import { localDay } from '../route/route-rules';
 import { parseScale, planCoverage } from './coverage-plan';
-import { PRINT_NOTES, RULES, WORK_SCALES, checkSchedule, monthLimit, rulesFor, scaleOf, type Issue, type ScheduleDay } from './labor-rules';
+import { PRINT_NOTES, RULES, WORK_SCALES, checkSchedule, scaleRhythmIssues, monthLimit, rulesFor, scaleOf, type Issue, type ScheduleDay } from './labor-rules';
 
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MESSAGE = 'Data inválida. Use AAAA-MM-DD.';
@@ -57,6 +57,15 @@ export class SaveAssignmentDto {
   @IsOptional()
   @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
   shiftEnd?: string | null;
+
+  /** Horário de almoço (intervalo para refeição): "11:00" e "12:00". */
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakStart?: string | null;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakEnd?: string | null;
 
   /** Gravar mesmo fora da lei: quem pede assume o risco, com a justificativa em [riskNote]. */
   @IsOptional()
@@ -198,6 +207,15 @@ export class PlanShiftDto {
   @Min(1)
   @Max(50)
   need: number;
+
+  /** Almoço do turno (opcional): "11:00" e "12:00". */
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakStart?: string | null;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakEnd?: string | null;
 }
 
 /** Pessoa fixa: turno, escala e horário (sem horário, o do turno). */
@@ -220,6 +238,30 @@ export class PlanMemberDto {
   @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
   end?: string;
 }
+
+/** Limpar a escala do mês a partir de um dia (toda ou só de uma frente). Guarda uma cópia antes. */
+export class ClearScheduleDto {
+  @Matches(MONTH_PATTERN, { message: 'Mês inválido. Use AAAA-MM.' })
+  month: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Dia inválido.' })
+  from?: string;
+
+  @IsOptional()
+  @IsUUID('all', { message: 'Frente de trabalho inválida.' })
+  workFrontId?: string;
+}
+
+export class SnapshotsQuery {
+  @Matches(MONTH_PATTERN, { message: 'Mês inválido. Use AAAA-MM.' })
+  month: string;
+}
+
+/** O que uma cópia da escala cobre: ao restaurar, isto é apagado e as linhas da cópia voltam. */
+type SnapshotScope = { from: string; to: string; driverIds: string[]; workFrontId?: string | null };
+/** Cópias guardadas por mês (as mais antigas saem). */
+const MAX_SNAPSHOTS = 20;
 
 /** Escala do mês por cobertura: frente, turnos, equipe, folguistas. Sem [confirm], só a prévia (nada é gravado). */
 export class PlanMonthDto {
@@ -557,6 +599,15 @@ export class BulkAssignmentDto {
   @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
   shiftEnd?: string | null;
 
+  /** Horário de almoço (intervalo para refeição): "11:00" e "12:00". */
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakStart?: string | null;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakEnd?: string | null;
+
   /** Gravar mesmo fora da lei: quem pede assume o risco, com a justificativa em [riskNote]. */
   @IsOptional()
   @IsBoolean()
@@ -824,11 +875,11 @@ export class AssignmentService {
   private async scheduleOf(driverId: string, from: string, to: string): Promise<Map<string, ScheduleDay>> {
     const rows = await this.prisma.assignment.findMany({
       where: { driverId, day: { gte: dayDate(from), lte: dayDate(to) } },
-      select: { day: true, shiftStart: true, shiftEnd: true },
+      select: { day: true, shiftStart: true, shiftEnd: true, breakStart: true, breakEnd: true },
     });
     return new Map(rows.map((r) => {
       const day = r.day.toISOString().slice(0, 10);
-      return [day, { day, start: r.shiftStart, end: r.shiftEnd }];
+      return [day, { day, start: r.shiftStart, end: r.shiftEnd, breakStart: r.breakStart, breakEnd: r.breakEnd }];
     }));
   }
 
@@ -891,7 +942,7 @@ export class AssignmentService {
         throw new ConflictException(`Este veículo já está com ${clash.driver.name} nesse dia${when}. Escolha outro veículo ou outro horário.`);
       }
     }
-    const legal = await this.legalGate(driver.id, new Map([[dto.day, { day: dto.day, start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null }]]), dto);
+    const legal = await this.legalGate(driver.id, new Map([[dto.day, { day: dto.day, start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null, breakStart: dto.breakStart ?? null, breakEnd: dto.breakEnd ?? null }]]), dto);
     const actor = await this.actorName(userId);
     const data = {
       vehicleId: dto.vehicleId ?? null,
@@ -900,6 +951,8 @@ export class AssignmentService {
       notes,
       shiftStart: dto.shiftStart ?? null,
       shiftEnd: dto.shiftEnd ?? null,
+      breakStart: dto.breakStart ?? null,
+      breakEnd: dto.breakEnd ?? null,
       riskAcceptedBy: legal.riskNote ? actor : null,
       riskAcceptedAt: legal.riskNote ? new Date() : null,
       riskNote: legal.riskNote,
@@ -1016,7 +1069,7 @@ export class AssignmentService {
       }
     }
     const legal = target.length
-      ? await this.legalGate(driverId, new Map(target.map((day) => [day, { day, start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null }])), dto)
+      ? await this.legalGate(driverId, new Map(target.map((day) => [day, { day, start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null, breakStart: dto.breakStart ?? null, breakEnd: dto.breakEnd ?? null }])), dto)
       : { errors: [], alerts: [], riskNote: null };
     const actor = await this.actorName(userId);
     const data = {
@@ -1026,6 +1079,8 @@ export class AssignmentService {
       notes,
       shiftStart: dto.shiftStart ?? null,
       shiftEnd: dto.shiftEnd ?? null,
+      breakStart: dto.breakStart ?? null,
+      breakEnd: dto.breakEnd ?? null,
       riskAcceptedBy: legal.riskNote ? actor : null,
       riskAcceptedAt: legal.riskNote ? new Date() : null,
       riskNote: legal.riskNote,
@@ -1058,6 +1113,8 @@ export class AssignmentService {
           workFrontId: true,
           notes: true,
           shiftEnd: true,
+          breakStart: true,
+          breakEnd: true,
           riskNote: true,
           riskAcceptedBy: true,
           destinationName: true,
@@ -1073,12 +1130,12 @@ export class AssignmentService {
       this.prisma.workFront.findMany({ where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, unitId: true } }),
       this.prisma.unit.findMany({ select: { id: true, name: true } }),
     ]);
-    type Cell = { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null };
+    type Cell = { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; breakStart: string | null; breakEnd: string | null; risk: string | null };
     const cells = new Map<string, Record<string, Cell>>();
     const schedule = new Map<string, ScheduleDay[]>();
     for (const row of rows) {
       const day = row.day.toISOString().slice(0, 10);
-      schedule.set(row.driverId, [...(schedule.get(row.driverId) ?? []), { day, start: row.shiftStart, end: row.shiftEnd }]);
+      schedule.set(row.driverId, [...(schedule.get(row.driverId) ?? []), { day, start: row.shiftStart, end: row.shiftEnd, breakStart: row.breakStart, breakEnd: row.breakEnd }]);
       if (day < first) continue;
       const byDay = cells.get(row.driverId) ?? {};
       byDay[day] = {
@@ -1090,6 +1147,8 @@ export class AssignmentService {
         destination: row.destinationName,
         start: row.shiftStart,
         end: row.shiftEnd,
+        breakStart: row.breakStart,
+        breakEnd: row.breakEnd,
         risk: row.riskNote ? `${row.riskAcceptedBy ?? 'Alguém'}: ${row.riskNote}` : null,
       };
       cells.set(row.driverId, byDay);
@@ -1097,6 +1156,10 @@ export class AssignmentService {
     const result = drivers.map((driver) => {
       const all = schedule.get(driver.id) ?? [];
       const issues = all.length ? checkSchedule(all.filter((e) => e.day >= first), first, last, all.filter((e) => e.day < first)) : [];
+      // Ritmo diferente da escala cadastrada (ex.: 5 dias seguidos numa 4x2): alerta para arrumar a bagunça.
+      if (all.length && !driver.isRelief) {
+        issues.push(...scaleRhythmIssues(driver.workScale, all.filter((e) => e.day >= first).map((e) => e.day), first, last, all.filter((e) => e.day < first).map((e) => e.day)));
+      }
       return { driver, days: cells.get(driver.id) ?? {}, issues };
     });
     const used = result.flatMap((r) => r.issues);
@@ -1153,10 +1216,18 @@ export class AssignmentService {
     let filled = 0;
     const done: string[] = [];
     const blocked: { id: string; name: string; issues: Issue[] }[] = [];
+    const offScale: { id: string; name: string; scale: string }[] = [];
     for (const [driverId, pattern] of byDriver) {
       const who = person.get(driverId);
       if (!who || (only && !only.has(driverId))) continue;
-      const period = detectPeriod(prevDays, pattern) ?? SCALE_PERIOD[who.workScale ?? ''] ?? 7;
+      const detected = detectPeriod(prevDays, pattern);
+      const registered = SCALE_PERIOD[who.workScale ?? ''];
+      // O mês anterior não segue a escala cadastrada (ex.: ritmo de 5x2 numa 4x2): copiar espalharia a bagunça.
+      if (registered && detected && detected !== registered) {
+        offScale.push({ id: driverId, name: who.name, scale: who.workScale! });
+        continue;
+      }
+      const period = detected ?? registered ?? 7;
       const target = days
         .filter((d) => !taken.has(`${driverId}|${d}`))
         .map((d) => ({ day: d, from: pattern.get(sourceDay(d, last, period)) ?? null }))
@@ -1178,7 +1249,7 @@ export class AssignmentService {
       filled += target.length;
       done.push(who.name);
     }
-    return { month: dto.month, from: prevMonth, drivers: done.length, days: filled, blocked, rules: rulesFor(blocked.flatMap((b) => b.issues)) };
+    return { month: dto.month, from: prevMonth, drivers: done.length, days: filled, blocked, offScale, rules: rulesFor(blocked.flatMap((b) => b.issues)) };
   }
 
   /**
@@ -1188,6 +1259,101 @@ export class AssignmentService {
    * dias vazios. Turno, veículo e frente: os escolhidos, senão os do dia que já estava na escala ou do último dia antes.
    * Quem ficaria fora da lei fica de fora (nada muda para ele), a menos que o risco seja assumido.
    */
+  /** Linhas da escala dentro de uma cópia ([scope]). */
+  private scopeWhere(scope: SnapshotScope) {
+    return {
+      driverId: { in: scope.driverIds },
+      day: { gte: dayDate(scope.from), lte: dayDate(scope.to) },
+      ...(scope.workFrontId ? { workFrontId: scope.workFrontId } : {}),
+    };
+  }
+
+  /** Guarda a escala de [scope] antes de mudar (limpar, gerar ou restaurar). */
+  private async takeSnapshot(month: string, reason: 'LIMPAR' | 'GERAR' | 'RESTAURAR', label: string, scope: SnapshotScope, actor: string | null) {
+    const tenantId = this.requireTenant();
+    const rows = scope.driverIds.length
+      ? await this.prisma.assignment.findMany({
+          where: this.scopeWhere(scope),
+          select: { day: true, driverId: true, vehicleId: true, workFrontId: true, destinationName: true, notes: true, shiftStart: true, shiftEnd: true, breakStart: true, breakEnd: true, riskAcceptedBy: true, riskAcceptedAt: true, riskNote: true, updatedByName: true, autoGenerated: true },
+        })
+      : [];
+    const data = rows.map((r) => ({ ...r, day: r.day.toISOString().slice(0, 10), riskAcceptedAt: r.riskAcceptedAt?.toISOString() ?? null }));
+    const saved = await this.prisma.scheduleSnapshot.create({
+      data: { tenantId, month, reason, label, scope: scope as never, rows: data as never, rowCount: data.length, createdByName: actor },
+      select: { id: true },
+    });
+    const old = await this.prisma.scheduleSnapshot.findMany({ where: { month }, orderBy: { createdAt: 'desc' }, skip: MAX_SNAPSHOTS, select: { id: true } });
+    if (old.length) await this.prisma.scheduleSnapshot.deleteMany({ where: { id: { in: old.map((o) => o.id) } } });
+    return saved.id;
+  }
+
+  /** Limpa a escala do mês a partir do dia (toda ou só da frente), guardando uma cópia para restaurar. */
+  async clearMonth(dto: ClearScheduleDto, userId: string) {
+    const days = monthDays(dto.month);
+    const lastDay = days[days.length - 1];
+    const today = localDay(new Date(), dashboardTimeZone());
+    let from = dto.from ?? (today > days[0] ? today : days[0]);
+    if (from < days[0]) from = days[0];
+    if (from > lastDay) throw new BadRequestException('Este mês já passou: a escala dele não é apagada.');
+    const front = dto.workFrontId ? await this.prisma.workFront.findFirst({ where: { id: dto.workFrontId }, select: { id: true, name: true } }) : null;
+    if (dto.workFrontId && !front) throw new NotFoundException('Frente de trabalho não encontrada.');
+    const where = { day: { gte: dayDate(from), lte: dayDate(lastDay) }, ...(front ? { workFrontId: front.id } : {}) };
+    const drivers = await this.prisma.assignment.findMany({ where, distinct: ['driverId'], select: { driverId: true } });
+    if (!drivers.length) return { removed: 0, snapshotId: null };
+    const actor = await this.actorName(userId);
+    const scope: SnapshotScope = { from, to: lastDay, driverIds: drivers.map((d) => d.driverId), workFrontId: front?.id ?? null };
+    const fmt = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+    const snapshotId = await this.takeSnapshot(dto.month, 'LIMPAR', `Antes de limpar ${front ? `a frente ${front.name}` : 'a escala'} de ${fmt(from)} a ${fmt(lastDay)}`, scope, actor);
+    const { count } = await this.prisma.assignment.deleteMany({ where: this.scopeWhere(scope) });
+    return { removed: count, snapshotId };
+  }
+
+  /** Cópias guardadas do mês (as mais recentes primeiro). */
+  async snapshots(month: string) {
+    return this.prisma.scheduleSnapshot.findMany({
+      where: { month },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, reason: true, label: true, rowCount: true, createdByName: true, createdAt: true, restoredAt: true },
+    });
+  }
+
+  /** Volta a escala de uma cópia: guarda a atual (para poder desfazer), apaga o que a cópia cobre e recria as linhas. */
+  async restoreSnapshot(id: string, userId: string) {
+    const tenantId = this.requireTenant();
+    const snap = await this.prisma.scheduleSnapshot.findFirst({ where: { id } });
+    if (!snap) throw new NotFoundException('Cópia da escala não encontrada.');
+    const scope = snap.scope as unknown as SnapshotScope;
+    type Row = { day: string; driverId: string; vehicleId: string | null; workFrontId: string | null; destinationName: string | null; notes: string | null; shiftStart: string | null; shiftEnd: string | null; breakStart?: string | null; breakEnd?: string | null; riskAcceptedBy: string | null; riskAcceptedAt: string | null; riskNote: string | null; updatedByName: string | null; autoGenerated: boolean };
+    const rows = snap.rows as unknown as Row[];
+    // Só volta o que ainda existe: colaborador ativo; veículo e frente apagados ficam vazios.
+    const [drivers, vehicles, fronts] = await Promise.all([
+      this.prisma.employee.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.driverId))] }, isActive: true }, select: { id: true } }),
+      this.prisma.vehicle.findMany({ where: { id: { in: rows.map((r) => r.vehicleId).filter((v): v is string => !!v) } }, select: { id: true } }),
+      this.prisma.workFront.findMany({ where: { id: { in: rows.map((r) => r.workFrontId).filter((v): v is string => !!v) } }, select: { id: true } }),
+    ]);
+    const okDriver = new Set(drivers.map((d) => d.id));
+    const okVehicle = new Set(vehicles.map((v) => v.id));
+    const okFront = new Set(fronts.map((f) => f.id));
+    const actor = await this.actorName(userId);
+    await this.takeSnapshot(snap.month, 'RESTAURAR', `Antes de restaurar: ${snap.label.replace(/^Antes de /, '')}`, scope, actor);
+    const data = rows
+      .filter((r) => okDriver.has(r.driverId))
+      .map((r) => ({
+        ...r,
+        tenantId,
+        day: dayDate(r.day),
+        riskAcceptedAt: r.riskAcceptedAt ? new Date(r.riskAcceptedAt) : null,
+        vehicleId: r.vehicleId && okVehicle.has(r.vehicleId) ? r.vehicleId : null,
+        workFrontId: r.workFrontId && okFront.has(r.workFrontId) ? r.workFrontId : null,
+      }));
+    const [removed, created] = await this.prisma.$transaction([
+      this.prisma.assignment.deleteMany({ where: this.scopeWhere(scope) }),
+      this.prisma.assignment.createMany({ data, skipDuplicates: true }),
+      this.prisma.scheduleSnapshot.update({ where: { id: snap.id }, data: { restoredAt: new Date() } }),
+    ]);
+    return { removed: removed.count, restored: created.count, skipped: rows.length - data.length };
+  }
+
   /**
    * Escala do mês por cobertura (operação 24 h): cada turno com a quantidade de pessoas pedida todos os dias,
    * folgas espalhadas, folguistas nos buracos. Sem [confirm] devolve a prévia; com ele grava (só a equipe escolhida,
@@ -1217,7 +1383,7 @@ export class AssignmentService {
     const range = days.filter((d) => d >= from);
     const ids = [...memberIds, ...reliefIds];
     const [people, front, before, inRange] = await Promise.all([
-      this.prisma.employee.findMany({ where: { id: { in: ids }, isActive: true }, select: { id: true, name: true } }),
+      this.prisma.employee.findMany({ where: { id: { in: ids }, isActive: true }, select: { id: true, name: true, workScale: true } }),
       this.prisma.workFront.findFirst({ where: { id: dto.workFrontId, isActive: true }, select: { id: true, name: true, unitId: true } }),
       this.prisma.assignment.findMany({
         where: { driverId: { in: ids }, day: { gte: dayDate(shiftDay(from, -14)), lt: dayDate(from) } },
@@ -1241,7 +1407,7 @@ export class AssignmentService {
       days: range,
       shifts: dto.shifts,
       people: dto.members.map((m) => ({ id: m.driverId, scale: m.scale.toUpperCase(), shiftKey: m.shiftKey, start: m.start, end: m.end, history: historyOf(m.driverId), locked: lockedOf(m.driverId) })),
-      reliefs: reliefIds.map((id) => ({ id, history: historyOf(id), locked: lockedOf(id) })),
+      reliefs: reliefIds.map((id) => ({ id, history: historyOf(id), locked: lockedOf(id), scale: people.find((p) => p.id === id)?.workScale ?? null })),
     });
 
     // Conferência legal de cada pessoa com o mês novo (inclusive os dias que ficam).
@@ -1251,7 +1417,7 @@ export class AssignmentService {
       const changes = new Map<string, ScheduleDay | null>();
       const locked = new Set(lockedOf(id).map((w) => w.day));
       for (const r of inRange) if (r.driverId === id && !locked.has(r.day.toISOString().slice(0, 10))) changes.set(r.day.toISOString().slice(0, 10), null);
-      for (const e of plan.entries) if (e.driverId === id) changes.set(e.day, { day: e.day, start: e.start, end: e.end });
+      for (const e of plan.entries) if (e.driverId === id) changes.set(e.day, { day: e.day, start: e.start, end: e.end, breakStart: e.breakStart ?? null, breakEnd: e.breakEnd ?? null });
       changesOf.set(id, changes);
       if (!changes.size) continue;
       const { errors } = newIssues(await this.scheduleOf(id, shiftDay(days[0], -7), lastDay), changes);
@@ -1261,9 +1427,9 @@ export class AssignmentService {
     const shiftKeyOf = (start: string) => dto.shifts.find((s) => s.start === start)?.key ?? null;
     const rows = ids.map((id) => {
       const member = dto.members.find((m) => m.driverId === id);
-      const cells: Record<string, { shiftKey: string | null; start: string; end: string; locked: boolean }> = {};
+      const cells: Record<string, { shiftKey: string | null; start: string; end: string; breakStart?: string | null; breakEnd?: string | null; locked: boolean }> = {};
       for (const w of lockedOf(id)) cells[w.day] = { shiftKey: shiftKeyOf(w.start), start: w.start, end: w.end, locked: true };
-      for (const e of plan.entries) if (e.driverId === id) cells[e.day] = { shiftKey: e.shiftKey, start: e.start, end: e.end, locked: false };
+      for (const e of plan.entries) if (e.driverId === id) cells[e.day] = { shiftKey: e.shiftKey, start: e.start, end: e.end, breakStart: e.breakStart ?? null, breakEnd: e.breakEnd ?? null, locked: false };
       const sundaysOff = range.filter((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 0 && !cells[d]).length;
       return { id, name: names.get(id) ?? '', relief: !member, shiftKey: member?.shiftKey ?? null, scale: member?.scale.toUpperCase() ?? null, workDays: Object.keys(cells).length, sundaysOff, cells };
     });
@@ -1294,6 +1460,8 @@ export class AssignmentService {
     }
 
     const actor = await this.actorName(userId);
+    // Cópia antes de gravar: "Restaurar escala" desfaz a geração.
+    await this.takeSnapshot(dto.month, 'GERAR', `Antes da escala automática (${front.name}) de ${from.slice(8, 10)}/${from.slice(5, 7)} em diante`, { from, to: lastDay, driverIds: ids }, actor);
     const refs = await this.usableRefs(days);
     const frontVehicles = new Set((await this.prisma.vehicle.findMany({ where: { fleet: { unitId: front.unitId } }, select: { id: true } })).map((v) => v.id));
     const risky = new Set(issues.map((i) => i.id));
@@ -1314,6 +1482,8 @@ export class AssignmentService {
           day: dayDate(e.day),
           shiftStart: e.start,
           shiftEnd: e.end,
+          breakStart: e.breakStart ?? null,
+          breakEnd: e.breakEnd ?? null,
           ...refs.take(e.day, wanted, front.id),
           destinationName: last?.workFrontId === front.id ? last.destinationName ?? null : null,
           updatedByName: actor,
@@ -1641,6 +1811,21 @@ export class AssignmentController {
   @Get('front-members')
   frontMembers(@Query() query: FrontMembersQuery) {
     return this.service.frontMembers(query.workFrontId, query.month);
+  }
+
+  @Post('clear')
+  clearMonth(@Body() dto: ClearScheduleDto, @Req() req: Request) {
+    return this.service.clearMonth(dto, userIdOf(req));
+  }
+
+  @Get('snapshots')
+  snapshots(@Query() query: SnapshotsQuery) {
+    return this.service.snapshots(query.month);
+  }
+
+  @Post('snapshots/:id/restore')
+  restoreSnapshot(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    return this.service.restoreSnapshot(id, userIdOf(req));
   }
 
   @Post('plan')

@@ -18,7 +18,8 @@ export const MAX_IN_WEEK = 5;
 /** Folguistas a mais que a prévia testa para dizer quantos faltam. */
 const MAX_EXTRA_RELIEF = 10;
 
-export type PlanShift = { key: string; start: string; end: string; need: number };
+/** Turno: horário, almoço (opcional) e quantas pessoas precisa por dia. */
+export type PlanShift = { key: string; start: string; end: string; need: number; breakStart?: string | null; breakEnd?: string | null };
 export type Worked = { day: string; start: string; end: string };
 export type PlanPerson = {
   id: string;
@@ -32,8 +33,9 @@ export type PlanPerson = {
   /** Dias travados no período (ajustes feitos à mão): ficam como estão. */
   locked?: Worked[];
 };
-export type PlanRelief = { id: string; history: Worked[]; locked?: Worked[] };
-export type PlanEntry = { day: string; driverId: string; shiftKey: string; start: string; end: string; relief: boolean };
+/** Folguista; com [scale] (ex.: 4X2) segue o ritmo dela: no máximo [on] dias seguidos e [off] de folga entre sequências. */
+export type PlanRelief = { id: string; history: Worked[]; locked?: Worked[]; scale?: string | null };
+export type PlanEntry = { day: string; driverId: string; shiftKey: string; start: string; end: string; relief: boolean; breakStart?: string | null; breakEnd?: string | null };
 export type PlanGap = { day: string; shiftKey: string; missing: number };
 export type PlanResult = {
   entries: PlanEntry[];
@@ -113,15 +115,25 @@ function continuity(first: string, on: number, off: number, index: number, histo
 }
 
 /** Folguista pode pegar o turno no dia: 2 folgas na semana, 6 dias seguidos no máximo, 11 h e 35 h de descanso. */
-function reliefCanWork(worked: Map<string, Worked>, day: string, shift: { start: string; end: string }): boolean {
+function reliefCanWork(worked: Map<string, Worked>, day: string, shift: { start: string; end: string }, cycle: { on: number; off: number } | null = null): boolean {
   if (worked.has(day)) return false;
   const days = new Set(worked.keys());
   days.add(day);
   // Sequência e janela de 7 dias que contêm o dia (para trás e para a frente, por causa dos dias travados).
   let streak = 1;
-  for (let d = addDays(day, -1); days.has(d); d = addDays(d, -1)) streak++;
+  let first = day;
+  for (let d = addDays(day, -1); days.has(d); d = addDays(d, -1)) {
+    streak++;
+    first = d;
+  }
   for (let d = addDays(day, 1); days.has(d); d = addDays(d, 1)) streak++;
-  if (streak > MAX_STREAK) return false;
+  if (streak > (cycle ? cycle.on : MAX_STREAK)) return false;
+  if (cycle) {
+    // Folga antes da sequência com os dias da escala (ex.: 2 na 4x2).
+    for (let k = 1; k <= cycle.off; k++) {
+      if (days.has(addDays(first, -k))) return false;
+    }
+  }
   for (let s = -6; s <= 0; s++) {
     let inWeek = 0;
     for (let k = 0; k < 7; k++) if (days.has(addDays(day, s + k))) inWeek++;
@@ -155,7 +167,7 @@ function lockedShiftKey(shifts: PlanShift[], w: Worked): string | null {
   return shifts.find((s) => s.start === w.start)?.key ?? null;
 }
 
-type ReliefState = { id: string; worked: Map<string, Worked>; lastShift: string | null; count: number; locked: Set<string> };
+type ReliefState = { id: string; worked: Map<string, Worked>; lastShift: string | null; count: number; locked: Set<string>; cycle: { on: number; off: number } | null };
 
 /** Distribui os furos entre os folguistas, dia a dia. Devolve as escalas deles e o que sobrou descoberto. */
 function fillWithRelief(days: string[], shifts: PlanShift[], coverage: Record<string, Record<string, number>>, reliefs: ReliefState[]) {
@@ -166,14 +178,14 @@ function fillWithRelief(days: string[], shifts: PlanShift[], coverage: Record<st
       let missing = shift.need - (coverage[day][shift.key] ?? 0);
       while (missing > 0) {
         const pick = reliefs
-          .filter((r) => reliefCanWork(r.worked, day, shift))
+          .filter((r) => reliefCanWork(r.worked, day, shift, r.cycle))
           // Mesmo turno de ontem primeiro (menos troca de horário), depois quem trabalhou menos.
           .sort((a, b) => Number(b.lastShift === shift.key) - Number(a.lastShift === shift.key) || a.count - b.count)[0];
         if (!pick) break;
         pick.worked.set(day, { day, start: shift.start, end: shift.end });
         pick.lastShift = shift.key;
         pick.count++;
-        entries.push({ day, driverId: pick.id, shiftKey: shift.key, start: shift.start, end: shift.end, relief: true });
+        entries.push({ day, driverId: pick.id, shiftKey: shift.key, start: shift.start, end: shift.end, relief: true, breakStart: shift.breakStart ?? null, breakEnd: shift.breakEnd ?? null });
         coverage[day][shift.key] = (coverage[day][shift.key] ?? 0) + 1;
         missing--;
       }
@@ -188,7 +200,7 @@ function reliefStates(reliefs: PlanRelief[]): ReliefState[] {
     const worked = new Map<string, Worked>();
     for (const w of r.history) worked.set(w.day, w);
     for (const w of r.locked ?? []) worked.set(w.day, w);
-    return { id: r.id, worked, lastShift: null, count: 0, locked: new Set((r.locked ?? []).map((w) => w.day)) };
+    return { id: r.id, worked, lastShift: null, count: 0, locked: new Set((r.locked ?? []).map((w) => w.day)), cycle: r.scale ? parseScale(r.scale) : null };
   });
 }
 
@@ -238,7 +250,7 @@ export function planCoverage(input: { days: string[]; shifts: PlanShift[]; peopl
           absent[d]++;
           continue;
         }
-        entries.push({ day: d, driverId: p.id, shiftKey: shift.key, start, end, relief: false });
+        entries.push({ day: d, driverId: p.id, shiftKey: shift.key, start, end, relief: false, breakStart: shift.breakStart ?? null, breakEnd: shift.breakEnd ?? null });
         coverage[d][shift.key]++;
       }
     }
