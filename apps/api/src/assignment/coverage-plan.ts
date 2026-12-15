@@ -18,7 +18,8 @@ export const MAX_IN_WEEK = 5;
 /** Folguistas a mais que a prévia testa para dizer quantos faltam. */
 const MAX_EXTRA_RELIEF = 10;
 
-export type PlanShift = { key: string; start: string; end: string; need: number };
+/** Turno: horário, almoço (opcional) e quantas pessoas precisa por dia. */
+export type PlanShift = { key: string; start: string; end: string; need: number; breakStart?: string | null; breakEnd?: string | null };
 export type Worked = { day: string; start: string; end: string };
 export type PlanPerson = {
   id: string;
@@ -34,7 +35,7 @@ export type PlanPerson = {
 };
 /** Folguista; com [scale] (ex.: 4X2) segue o ritmo dela: no máximo [on] dias seguidos e [off] de folga entre sequências. */
 export type PlanRelief = { id: string; history: Worked[]; locked?: Worked[]; scale?: string | null };
-export type PlanEntry = { day: string; driverId: string; shiftKey: string; start: string; end: string; relief: boolean };
+export type PlanEntry = { day: string; driverId: string; shiftKey: string; start: string; end: string; relief: boolean; breakStart?: string | null; breakEnd?: string | null };
 export type PlanGap = { day: string; shiftKey: string; missing: number };
 export type PlanResult = {
   entries: PlanEntry[];
@@ -184,7 +185,7 @@ function fillWithRelief(days: string[], shifts: PlanShift[], coverage: Record<st
         pick.worked.set(day, { day, start: shift.start, end: shift.end });
         pick.lastShift = shift.key;
         pick.count++;
-        entries.push({ day, driverId: pick.id, shiftKey: shift.key, start: shift.start, end: shift.end, relief: true });
+        entries.push({ day, driverId: pick.id, shiftKey: shift.key, start: shift.start, end: shift.end, relief: true, breakStart: shift.breakStart ?? null, breakEnd: shift.breakEnd ?? null });
         coverage[day][shift.key] = (coverage[day][shift.key] ?? 0) + 1;
         missing--;
       }
@@ -249,7 +250,7 @@ export function planCoverage(input: { days: string[]; shifts: PlanShift[]; peopl
           absent[d]++;
           continue;
         }
-        entries.push({ day: d, driverId: p.id, shiftKey: shift.key, start, end, relief: false });
+        entries.push({ day: d, driverId: p.id, shiftKey: shift.key, start, end, relief: false, breakStart: shift.breakStart ?? null, breakEnd: shift.breakEnd ?? null });
         coverage[d][shift.key]++;
       }
     }

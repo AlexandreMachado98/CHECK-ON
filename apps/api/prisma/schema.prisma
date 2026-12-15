@@ -902,6 +902,9 @@ model Assignment {
   // Turno previsto ("07:00" e "16:00"; fim antes do início = termina no dia seguinte). Usado na conferência legal.
   shiftStart      String?
   shiftEnd        String?
+  // Horário de almoço (intervalo para refeição); sem ele, a conferência desconta o mínimo da lei.
+  breakStart      String?
+  breakEnd        String?
   // Escala gravada mesmo fora da lei: quem assumiu o risco, quando e por quê (fica registrado e sai na impressão).
   riskAcceptedBy  String?
   riskAcceptedAt  DateTime?

@@ -22,7 +22,7 @@ import { localIsoToday } from '@/lib/electromechanical';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
 
-interface Cell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
+interface Cell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; breakStart?: string | null; breakEnd?: string | null; risk: string | null }
 interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null; workScale?: string | null; isRelief?: boolean }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[]; scales: WorkScale[]; monthLimit: number; legend?: { code: string; label: string }[] }
 /** Dia de um colaborador na grade. [prefill]: vindo de "Cobrir falta" (o dia ainda não foi gravado). */
 /** Jornada mais usada nos dias do mês (a escala automática começa com ela). */
@@ -368,6 +368,8 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
   const c = edit.cell;
   const [start, setStart] = useState(c?.start ?? '07:00');
   const [end, setEnd] = useState(c?.end ?? '16:00');
+  const [breakStart, setBreakStart] = useState(c?.breakStart ?? '');
+  const [breakEnd, setBreakEnd] = useState(c?.breakEnd ?? '');
   // Veículo ou frente desativados depois de escalados não aparecem nas listas: o dia abre sem eles (senão a lista
   // mostraria "sem veículo" e o salvar falharia com "não encontrado").
   const [vehicleId, setVehicleId] = useState(options.vehicles.some((v) => v.id === c?.vehicleId) ? c!.vehicleId! : '');
@@ -404,7 +406,7 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
   }
 
   const save = () => put(
-    { day: edit.day, driverId: edit.driver.id, shiftStart: start || null, shiftEnd: end || null, vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null },
+    { day: edit.day, driverId: edit.driver.id, shiftStart: start || null, shiftEnd: end || null, breakStart: breakStart || null, breakEnd: breakEnd || null, vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null },
     'Dia salvo na escala.',
   );
   // Folga: sem nada no dia (a API apaga a escala do dia).
@@ -427,6 +429,14 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
           <div className="space-y-1.5">
             <Label htmlFor="day-end" className="text-xs">Fim do turno</Label>
             <Input id="day-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="day-break-start" className="text-xs">Almoço: início</Label>
+            <Input id="day-break-start" type="time" value={breakStart} onChange={(e) => setBreakStart(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="day-break-end" className="text-xs">Almoço: fim</Label>
+            <Input id="day-break-end" type="time" value={breakEnd} onChange={(e) => setBreakEnd(e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="day-vehicle" className="text-xs">Veículo</Label>
@@ -482,6 +492,8 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
   const [overwrite, setOverwrite] = useState(false);
   const [start, setStart] = useState('07:00');
   const [end, setEnd] = useState('16:00');
+  const [breakStart, setBreakStart] = useState('');
+  const [breakEnd, setBreakEnd] = useState('');
   const legal = useLegalRisk();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -498,7 +510,7 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
       weekdays,
       ...(clear
         ? { clear: true }
-        : { shiftStart: start || null, shiftEnd: end || null, vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null, overwrite }),
+        : { shiftStart: start || null, shiftEnd: end || null, breakStart: breakStart || null, breakEnd: breakEnd || null, vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null, overwrite }),
     };
     try {
       let res;
@@ -589,7 +601,15 @@ function BulkDialog({ driver, month, days, options, onClose, onSaved }: { driver
             <Label htmlFor="bulk-end" className="text-xs">Fim do turno</Label>
             <Input id="bulk-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
           </div>
-          <p className="text-xs text-slate-500 sm:col-span-2">O sistema confere a jornada, o descanso entre jornadas (11 h), as folgas (2 por semana a partir de 16/12/2026) e as horas da semana antes de gravar.</p>
+          <div className="space-y-1.5">
+            <Label htmlFor="bulk-break-start" className="text-xs">Almoço: início</Label>
+            <Input id="bulk-break-start" type="time" value={breakStart} onChange={(e) => setBreakStart(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bulk-break-end" className="text-xs">Almoço: fim</Label>
+            <Input id="bulk-break-end" type="time" value={breakEnd} onChange={(e) => setBreakEnd(e.target.value)} />
+          </div>
+          <p className="text-xs text-slate-500 sm:col-span-2">Almoço vazio: o sistema desconta o mínimo da lei (1 h acima de 6 h de turno). Confere a jornada, o descanso entre jornadas (11 h), as folgas (2 por semana a partir de 16/12/2026) e as horas da semana antes de gravar.</p>
           <div className="space-y-1.5">
             <Label htmlFor="bulk-vehicle" className="text-xs">Veículo</Label>
             <select id="bulk-vehicle" className={selectClass} value={vehicleId} onChange={(e) => { setVehicleId(e.target.value); setWorkFrontId(''); }}>

@@ -58,6 +58,15 @@ export class SaveAssignmentDto {
   @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
   shiftEnd?: string | null;
 
+  /** Horário de almoço (intervalo para refeição): "11:00" e "12:00". */
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakStart?: string | null;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakEnd?: string | null;
+
   /** Gravar mesmo fora da lei: quem pede assume o risco, com a justificativa em [riskNote]. */
   @IsOptional()
   @IsBoolean()
@@ -198,6 +207,15 @@ export class PlanShiftDto {
   @Min(1)
   @Max(50)
   need: number;
+
+  /** Almoço do turno (opcional): "11:00" e "12:00". */
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakStart?: string | null;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakEnd?: string | null;
 }
 
 /** Pessoa fixa: turno, escala e horário (sem horário, o do turno). */
@@ -581,6 +599,15 @@ export class BulkAssignmentDto {
   @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
   shiftEnd?: string | null;
 
+  /** Horário de almoço (intervalo para refeição): "11:00" e "12:00". */
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakStart?: string | null;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakEnd?: string | null;
+
   /** Gravar mesmo fora da lei: quem pede assume o risco, com a justificativa em [riskNote]. */
   @IsOptional()
   @IsBoolean()
@@ -848,11 +875,11 @@ export class AssignmentService {
   private async scheduleOf(driverId: string, from: string, to: string): Promise<Map<string, ScheduleDay>> {
     const rows = await this.prisma.assignment.findMany({
       where: { driverId, day: { gte: dayDate(from), lte: dayDate(to) } },
-      select: { day: true, shiftStart: true, shiftEnd: true },
+      select: { day: true, shiftStart: true, shiftEnd: true, breakStart: true, breakEnd: true },
     });
     return new Map(rows.map((r) => {
       const day = r.day.toISOString().slice(0, 10);
-      return [day, { day, start: r.shiftStart, end: r.shiftEnd }];
+      return [day, { day, start: r.shiftStart, end: r.shiftEnd, breakStart: r.breakStart, breakEnd: r.breakEnd }];
     }));
   }
 
@@ -915,7 +942,7 @@ export class AssignmentService {
         throw new ConflictException(`Este veículo já está com ${clash.driver.name} nesse dia${when}. Escolha outro veículo ou outro horário.`);
       }
     }
-    const legal = await this.legalGate(driver.id, new Map([[dto.day, { day: dto.day, start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null }]]), dto);
+    const legal = await this.legalGate(driver.id, new Map([[dto.day, { day: dto.day, start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null, breakStart: dto.breakStart ?? null, breakEnd: dto.breakEnd ?? null }]]), dto);
     const actor = await this.actorName(userId);
     const data = {
       vehicleId: dto.vehicleId ?? null,
@@ -924,6 +951,8 @@ export class AssignmentService {
       notes,
       shiftStart: dto.shiftStart ?? null,
       shiftEnd: dto.shiftEnd ?? null,
+      breakStart: dto.breakStart ?? null,
+      breakEnd: dto.breakEnd ?? null,
       riskAcceptedBy: legal.riskNote ? actor : null,
       riskAcceptedAt: legal.riskNote ? new Date() : null,
       riskNote: legal.riskNote,
@@ -1040,7 +1069,7 @@ export class AssignmentService {
       }
     }
     const legal = target.length
-      ? await this.legalGate(driverId, new Map(target.map((day) => [day, { day, start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null }])), dto)
+      ? await this.legalGate(driverId, new Map(target.map((day) => [day, { day, start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null, breakStart: dto.breakStart ?? null, breakEnd: dto.breakEnd ?? null }])), dto)
       : { errors: [], alerts: [], riskNote: null };
     const actor = await this.actorName(userId);
     const data = {
@@ -1050,6 +1079,8 @@ export class AssignmentService {
       notes,
       shiftStart: dto.shiftStart ?? null,
       shiftEnd: dto.shiftEnd ?? null,
+      breakStart: dto.breakStart ?? null,
+      breakEnd: dto.breakEnd ?? null,
       riskAcceptedBy: legal.riskNote ? actor : null,
       riskAcceptedAt: legal.riskNote ? new Date() : null,
       riskNote: legal.riskNote,
@@ -1082,6 +1113,8 @@ export class AssignmentService {
           workFrontId: true,
           notes: true,
           shiftEnd: true,
+          breakStart: true,
+          breakEnd: true,
           riskNote: true,
           riskAcceptedBy: true,
           destinationName: true,
@@ -1097,12 +1130,12 @@ export class AssignmentService {
       this.prisma.workFront.findMany({ where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, unitId: true } }),
       this.prisma.unit.findMany({ select: { id: true, name: true } }),
     ]);
-    type Cell = { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null };
+    type Cell = { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; breakStart: string | null; breakEnd: string | null; risk: string | null };
     const cells = new Map<string, Record<string, Cell>>();
     const schedule = new Map<string, ScheduleDay[]>();
     for (const row of rows) {
       const day = row.day.toISOString().slice(0, 10);
-      schedule.set(row.driverId, [...(schedule.get(row.driverId) ?? []), { day, start: row.shiftStart, end: row.shiftEnd }]);
+      schedule.set(row.driverId, [...(schedule.get(row.driverId) ?? []), { day, start: row.shiftStart, end: row.shiftEnd, breakStart: row.breakStart, breakEnd: row.breakEnd }]);
       if (day < first) continue;
       const byDay = cells.get(row.driverId) ?? {};
       byDay[day] = {
@@ -1114,6 +1147,8 @@ export class AssignmentService {
         destination: row.destinationName,
         start: row.shiftStart,
         end: row.shiftEnd,
+        breakStart: row.breakStart,
+        breakEnd: row.breakEnd,
         risk: row.riskNote ? `${row.riskAcceptedBy ?? 'Alguém'}: ${row.riskNote}` : null,
       };
       cells.set(row.driverId, byDay);
@@ -1239,7 +1274,7 @@ export class AssignmentService {
     const rows = scope.driverIds.length
       ? await this.prisma.assignment.findMany({
           where: this.scopeWhere(scope),
-          select: { day: true, driverId: true, vehicleId: true, workFrontId: true, destinationName: true, notes: true, shiftStart: true, shiftEnd: true, riskAcceptedBy: true, riskAcceptedAt: true, riskNote: true, updatedByName: true, autoGenerated: true },
+          select: { day: true, driverId: true, vehicleId: true, workFrontId: true, destinationName: true, notes: true, shiftStart: true, shiftEnd: true, breakStart: true, breakEnd: true, riskAcceptedBy: true, riskAcceptedAt: true, riskNote: true, updatedByName: true, autoGenerated: true },
         })
       : [];
     const data = rows.map((r) => ({ ...r, day: r.day.toISOString().slice(0, 10), riskAcceptedAt: r.riskAcceptedAt?.toISOString() ?? null }));
@@ -1288,7 +1323,7 @@ export class AssignmentService {
     const snap = await this.prisma.scheduleSnapshot.findFirst({ where: { id } });
     if (!snap) throw new NotFoundException('Cópia da escala não encontrada.');
     const scope = snap.scope as unknown as SnapshotScope;
-    type Row = { day: string; driverId: string; vehicleId: string | null; workFrontId: string | null; destinationName: string | null; notes: string | null; shiftStart: string | null; shiftEnd: string | null; riskAcceptedBy: string | null; riskAcceptedAt: string | null; riskNote: string | null; updatedByName: string | null; autoGenerated: boolean };
+    type Row = { day: string; driverId: string; vehicleId: string | null; workFrontId: string | null; destinationName: string | null; notes: string | null; shiftStart: string | null; shiftEnd: string | null; breakStart?: string | null; breakEnd?: string | null; riskAcceptedBy: string | null; riskAcceptedAt: string | null; riskNote: string | null; updatedByName: string | null; autoGenerated: boolean };
     const rows = snap.rows as unknown as Row[];
     // Só volta o que ainda existe: colaborador ativo; veículo e frente apagados ficam vazios.
     const [drivers, vehicles, fronts] = await Promise.all([
@@ -1382,7 +1417,7 @@ export class AssignmentService {
       const changes = new Map<string, ScheduleDay | null>();
       const locked = new Set(lockedOf(id).map((w) => w.day));
       for (const r of inRange) if (r.driverId === id && !locked.has(r.day.toISOString().slice(0, 10))) changes.set(r.day.toISOString().slice(0, 10), null);
-      for (const e of plan.entries) if (e.driverId === id) changes.set(e.day, { day: e.day, start: e.start, end: e.end });
+      for (const e of plan.entries) if (e.driverId === id) changes.set(e.day, { day: e.day, start: e.start, end: e.end, breakStart: e.breakStart ?? null, breakEnd: e.breakEnd ?? null });
       changesOf.set(id, changes);
       if (!changes.size) continue;
       const { errors } = newIssues(await this.scheduleOf(id, shiftDay(days[0], -7), lastDay), changes);
@@ -1392,9 +1427,9 @@ export class AssignmentService {
     const shiftKeyOf = (start: string) => dto.shifts.find((s) => s.start === start)?.key ?? null;
     const rows = ids.map((id) => {
       const member = dto.members.find((m) => m.driverId === id);
-      const cells: Record<string, { shiftKey: string | null; start: string; end: string; locked: boolean }> = {};
+      const cells: Record<string, { shiftKey: string | null; start: string; end: string; breakStart?: string | null; breakEnd?: string | null; locked: boolean }> = {};
       for (const w of lockedOf(id)) cells[w.day] = { shiftKey: shiftKeyOf(w.start), start: w.start, end: w.end, locked: true };
-      for (const e of plan.entries) if (e.driverId === id) cells[e.day] = { shiftKey: e.shiftKey, start: e.start, end: e.end, locked: false };
+      for (const e of plan.entries) if (e.driverId === id) cells[e.day] = { shiftKey: e.shiftKey, start: e.start, end: e.end, breakStart: e.breakStart ?? null, breakEnd: e.breakEnd ?? null, locked: false };
       const sundaysOff = range.filter((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 0 && !cells[d]).length;
       return { id, name: names.get(id) ?? '', relief: !member, shiftKey: member?.shiftKey ?? null, scale: member?.scale.toUpperCase() ?? null, workDays: Object.keys(cells).length, sundaysOff, cells };
     });
@@ -1447,6 +1482,8 @@ export class AssignmentService {
           day: dayDate(e.day),
           shiftStart: e.start,
           shiftEnd: e.end,
+          breakStart: e.breakStart ?? null,
+          breakEnd: e.breakEnd ?? null,
           ...refs.take(e.day, wanted, front.id),
           destinationName: last?.workFrontId === front.id ? last.destinationName ?? null : null,
           updatedByName: actor,

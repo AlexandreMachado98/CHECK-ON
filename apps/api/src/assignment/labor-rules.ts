@@ -21,6 +21,9 @@ export interface ScheduleDay {
   /** "07:00" e "16:00". Sem horário: o dia conta como trabalhado, mas sem conferir as horas. */
   start?: string | null;
   end?: string | null;
+  /** Horário de almoço (intervalo para refeição), ex.: "11:00" e "12:00". Sem ele, o mínimo da lei é descontado. */
+  breakStart?: string | null;
+  breakEnd?: string | null;
 }
 
 export interface Issue {
@@ -32,6 +35,12 @@ export interface Issue {
 
 /** Cada regra conferida: a lei, o que ela diz e o que a empresa arrisca ao descumprir. */
 export const RULES = {
+  INTERVALO_CURTO: {
+    title: 'Intervalo para refeição menor que o mínimo',
+    law: 'CLT, arts. 71 e 235-C, §2º',
+    rule: 'Jornada acima de 6 horas: intervalo de pelo menos 1 hora. Entre 4 e 6 horas: 15 minutos. O intervalo não conta como hora trabalhada.',
+    penalty: 'O tempo de intervalo que faltou é pago como hora extra, com acréscimo de 50% (CLT, art. 71, §4º).',
+  },
   FORA_DA_ESCALA: {
     title: 'Trabalho fora da escala cadastrada',
     law: 'Organização da escala (não é regra da lei)',
@@ -160,12 +169,23 @@ function shiftWindow(entry: ScheduleDay): { start: number; end: number } | null 
   return { start, end };
 }
 
-/** Horas trabalhadas no turno: tira o intervalo para refeição (1 h acima de 6 h; 15 min entre 4 h e 6 h). */
+/** Intervalo mínimo da lei (horas) para um turno de [total] horas: 1 h acima de 6 h; 15 min entre 4 h e 6 h. */
+export const minimumBreak = (total: number) => (total > 6 ? 1 : total > 4 ? 0.25 : 0);
+
+/** Duração do almoço informado (horas), ou null sem horário. Fim antes do início = passa da meia-noite. */
+export function breakHours(entry: ScheduleDay): number | null {
+  if (!entry.breakStart || !entry.breakEnd) return null;
+  let diff = minutes(entry.breakEnd) - minutes(entry.breakStart);
+  if (diff < 0) diff += 1440;
+  return diff / 60;
+}
+
+/** Horas trabalhadas no turno: tira o almoço informado (ou, sem ele, o mínimo da lei). */
 export function workedHours(entry: ScheduleDay): number | null {
   const w = shiftWindow(entry);
   if (!w) return null;
   const total = (w.end - w.start) / 3_600_000;
-  const pause = total > 6 ? 1 : total > 4 ? 0.25 : 0;
+  const pause = breakHours(entry) ?? minimumBreak(total);
   return Math.round((total - pause) * 100) / 100;
 }
 
@@ -192,6 +212,10 @@ export function checkSchedule(entries: ScheduleDay[], from: string, to: string, 
       withoutTime++;
       continue;
     }
+    const lunch = breakHours(e);
+    const w = shiftWindow(e)!;
+    const need = minimumBreak((w.end - w.start) / 3_600_000);
+    if (lunch != null && lunch < need) issues.push({ code: 'INTERVALO_CURTO', severity: 'ALERTA', day: e.day, message: `${fmt(e.day)}: almoço de ${Math.round(lunch * 60)} min (${e.breakStart}–${e.breakEnd}); o mínimo para esta jornada é ${need === 1 ? '1 h' : '15 min'}.` });
     if (h > 10) issues.push({ code: 'JORNADA_EXCEDIDA', severity: 'ERRO', day: e.day, message: `${fmt(e.day)}: ${hours(h)} de trabalho (${e.start}–${e.end}, já sem o intervalo). Acima de 10 h só com acordo coletivo e nunca acima de 12 h.` });
     else if (h > 8) issues.push({ code: 'JORNADA_EXTRA', severity: 'ALERTA', day: e.day, message: `${fmt(e.day)}: ${hours(h)} de trabalho (${hours(h - 8)} extras).` });
   }

@@ -15,9 +15,9 @@ import type { WorkScale } from './sheet';
 /** [shift]: a jornada mais usada da pessoa no mês. */
 interface Person { id: string; name: string; workScale?: string | null; isRelief?: boolean; scheduled: boolean; shift?: { start: string; end: string } | null }
 interface Front { id: string; name: string; unitId: string }
-type Shift = { key: string; start: string; end: string; need: number };
+type Shift = { key: string; start: string; end: string; need: number; breakStart?: string; breakEnd?: string };
 type Member = { shiftKey: string; scale: string; start: string; end: string };
-type Cell = { shiftKey: string | null; start: string; end: string; locked: boolean };
+type Cell = { shiftKey: string | null; start: string; end: string; breakStart?: string | null; breakEnd?: string | null; locked: boolean };
 type Preview = {
   saved: boolean;
   written?: number;
@@ -37,7 +37,7 @@ type Preview = {
 const KEYS = ['A', 'B', 'C', 'D'];
 /** Turnos prontos (o usuário cadastra só os que a frente usa; não precisam somar 24 h). */
 const PRESETS: { label: string; shifts: Omit<Shift, 'need'>[] }[] = [
-  { label: '1 turno (07:00–16:00)', shifts: [{ key: 'A', start: '07:00', end: '16:00' }] },
+  { label: '1 turno (07:00–16:00)', shifts: [{ key: 'A', start: '07:00', end: '16:00', breakStart: '11:00', breakEnd: '12:00' }] },
   { label: '3 turnos de 8 h', shifts: [{ key: 'A', start: '06:00', end: '14:00' }, { key: 'B', start: '14:00', end: '22:00' }, { key: 'C', start: '22:00', end: '06:00' }] },
   { label: '4 turnos de 6 h', shifts: [{ key: 'A', start: '06:00', end: '12:00' }, { key: 'B', start: '12:00', end: '18:00' }, { key: 'C', start: '18:00', end: '00:00' }, { key: 'D', start: '00:00', end: '06:00' }] },
   { label: '2 turnos de 12 h', shifts: [{ key: 'A', start: '06:00', end: '18:00' }, { key: 'B', start: '18:00', end: '06:00' }] },
@@ -155,7 +155,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
       workFrontId: frontId,
       ...(from ? { from } : {}),
       keepManual,
-      shifts,
+      shifts: shifts.map((s) => ({ key: s.key, start: s.start, end: s.end, need: s.need, ...(s.breakStart && s.breakEnd ? { breakStart: s.breakStart, breakEnd: s.breakEnd } : {}) })),
       members: Object.entries(members).map(([driverId, m]) => {
         const s = shiftByKey(m.shiftKey);
         return { driverId, shiftKey: m.shiftKey, scale: m.scale, ...(m.start !== s.start || m.end !== s.end ? { start: m.start, end: m.end } : {}) };
@@ -171,6 +171,8 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
     if (step === 1) {
       if (shifts.some((s) => !s.start || !s.end)) return 'Informe o início e o fim de cada turno.';
       if (shifts.some((s) => !(s.need >= 1))) return 'Cada turno precisa de pelo menos 1 pessoa.';
+      const half = shifts.find((s) => !!s.breakStart !== !!s.breakEnd);
+      if (half) return `Turno ${half.key}: informe o início e o fim do almoço (ou deixe os dois vazios).`;
     }
     if (step === 2 && !scale) return 'Escolha a escala.';
     if (step === 3) {
@@ -275,15 +277,22 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
               </div>
               <div className="overflow-x-auto rounded-lg border">
                 <table className="w-full text-sm">
-                  <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-3 py-2 text-left">Turno</th><th className="px-3 py-2 text-left">Início</th><th className="px-3 py-2 text-left">Fim</th><th className="px-3 py-2 text-left">Pessoas por dia</th><th className="px-3 py-2 text-left">Duração</th></tr></thead>
+                  <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-3 py-2 text-left">Turno</th><th className="px-3 py-2 text-left">Início</th><th className="px-3 py-2 text-left">Fim</th><th className="px-3 py-2 text-left">Almoço</th><th className="px-3 py-2 text-left">Pessoas por dia</th><th className="px-3 py-2 text-left">Duração</th></tr></thead>
                   <tbody>
                     {shifts.map((s) => (
                       <tr key={s.key} className="border-t">
                         <td className="px-3 py-1.5 font-semibold">{s.key}</td>
                         <td className="px-3 py-1.5"><Input type="time" aria-label={`Início do turno ${s.key}`} value={s.start} onChange={(e) => setShift(s.key, { start: e.target.value })} className="h-8 w-28" /></td>
                         <td className="px-3 py-1.5"><Input type="time" aria-label={`Fim do turno ${s.key}`} value={s.end} onChange={(e) => setShift(s.key, { end: e.target.value })} className="h-8 w-28" /></td>
+                        <td className="px-3 py-1.5">
+                          <span className="flex items-center gap-1">
+                            <Input type="time" aria-label={`Início do almoço do turno ${s.key}`} value={s.breakStart ?? ''} onChange={(e) => setShift(s.key, { breakStart: e.target.value })} className="h-8 w-28" />
+                            <span className="text-xs text-slate-400">–</span>
+                            <Input type="time" aria-label={`Fim do almoço do turno ${s.key}`} value={s.breakEnd ?? ''} onChange={(e) => setShift(s.key, { breakEnd: e.target.value })} className="h-8 w-28" />
+                          </span>
+                        </td>
                         <td className="px-3 py-1.5"><Input type="number" min={1} max={50} aria-label={`Pessoas por dia no turno ${s.key}`} value={s.need} onChange={(e) => setShift(s.key, { need: Number(e.target.value) })} className="h-8 w-20" /></td>
-                        <td className="px-3 py-1.5 text-slate-600">{hoursOf(s)} h</td>
+                        <td className="px-3 py-1.5 text-slate-600">{hoursOf(s)} h{s.breakStart && s.breakEnd ? ` (${hoursOf(s) - hoursOf({ start: s.breakStart, end: s.breakEnd })} h de trabalho)` : ''}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -295,7 +304,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
               </div>
               {(() => {
                 const total = shifts.reduce((sum, s) => sum + hoursOf(s), 0);
-                return <p className="text-xs text-slate-500">Os turnos cobrem {total} h por dia{total < 24 ? ' (fora deles a frente fica sem ninguém escalado; tudo bem se for assim)' : ''}. Cadastre só os turnos que a frente usa. Turno acima de 10 h só vale com acordo coletivo (a prévia aponta).</p>;
+                return <p className="text-xs text-slate-500">Os turnos cobrem {total} h por dia{total < 24 ? ' (fora deles a frente fica sem ninguém escalado; tudo bem se for assim)' : ''}. Cadastre só os turnos que a frente usa. Almoço vazio: o sistema desconta o mínimo da lei (1 h acima de 6 h). Turno acima de 10 h só vale com acordo coletivo (a prévia aponta).</p>;
               })()}
             </div>
           )}
@@ -433,7 +442,7 @@ function PreviewView({ preview: p, frontName }: { preview: Preview; frontName: s
                 <td className="sticky left-0 whitespace-nowrap bg-white px-2 py-1 font-medium text-slate-800">{r.name}<span className="ml-1 text-[10px] text-slate-500">{r.relief ? 'folguista' : `${r.shiftKey} · ${r.scale?.replace('X', 'x')}`}</span></td>
                 {p.days.map((d) => {
                   const c = r.cells[d];
-                  return <td key={d} className={`px-1 py-1 text-center ${c ? (r.relief ? 'bg-sky-100 text-sky-800' : 'bg-brand-50 text-brand-800') : 'text-slate-300'} ${c?.locked ? 'underline' : ''}`} title={c ? `${c.start}–${c.end}${c.locked ? ' (ajuste à mão)' : ''}` : 'Folga'}>{c ? c.shiftKey ?? '•' : '–'}</td>;
+                  return <td key={d} className={`px-1 py-1 text-center ${c ? (r.relief ? 'bg-sky-100 text-sky-800' : 'bg-brand-50 text-brand-800') : 'text-slate-300'} ${c?.locked ? 'underline' : ''}`} title={c ? `${c.start}–${c.end}${c.breakStart ? ` · almoço ${c.breakStart}–${c.breakEnd}` : ''}${c.locked ? ' (ajuste à mão)' : ''}` : 'Folga'}>{c ? c.shiftKey ?? '•' : '–'}</td>;
                 })}
                 <td className="px-2 py-1">{r.workDays}</td>
                 <td className="px-2 py-1">{r.sundaysOff}</td>
