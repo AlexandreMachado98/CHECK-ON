@@ -108,7 +108,9 @@ class Repository(
         return team
     }
 
-    // Escala e tratativas da gestão (precisam de internet).
+    // Frota, movimento do dia, escala e tratativas da gestão (precisam de internet).
+    suspend fun managerFleet() = api.managerFleet()
+    suspend fun dayMovement() = api.dayMovement()
     suspend fun scheduleWeek(start: String?) = api.scheduleWeek(start)
     suspend fun saveScheduleDay(payload: ScheduleSave) = api.saveScheduleDay(payload)
     suspend fun managerNcs(status: String) = api.managerNcs(status)
