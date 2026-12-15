@@ -271,11 +271,21 @@ object ScheduleRules {
     fun shiftWeek(day: String, weeks: Int): String = java.time.LocalDate.parse(day).plusDays(7L * weeks).toString()
 }
 
+/** Avisos do gestor (GET /mobile/gestao/alerts): NC grave, trabalho fora da escala e rota esquecida. */
+@Serializable
+data class ManagerAlerts(val serverTime: String, val items: List<ManagerAlertItem> = emptyList())
+
+@Serializable
+data class ManagerAlertItem(val id: String, val title: String, val text: String)
+
 /** Textos da aba Gestão (sem Android: testável na JVM). */
 object ManagerRules {
     val MANAGER_ROLES = setOf("ADMIN_EMPRESA", "GESTOR", "SUPERVISOR", "TST")
 
     fun isManager(role: String?): Boolean = role in MANAGER_ROLES
+
+    /** Aviso do gestor no formato dos avisos do celular (a chave "g:" não se mistura com as do motorista). */
+    fun toLocalAlert(item: ManagerAlertItem): LocalAlert = LocalAlert("g:${item.id}", item.title, item.text)
 
     /** "Checklists 7/10" e a porcentagem (null quando ninguém era esperado). */
     fun percent(done: Int, expected: Int): Int? = if (expected <= 0) null else (done * 100 / expected).coerceAtMost(100)

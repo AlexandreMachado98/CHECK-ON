@@ -193,6 +193,10 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
     }
 
     /** Avisos de NC desde [since] (ISO). Sem [since], só a hora do servidor (para começar a contar). */
+    /** Avisos do gestor desde [since] (sem ele, só a hora do servidor). */
+    suspend fun managerAlerts(since: String?): ManagerAlerts =
+        parse(ManagerAlerts.serializer(), authorized { it.url("$baseUrl/mobile/gestao/alerts" + (since?.let { s -> "?since=" + java.net.URLEncoder.encode(s, "UTF-8") } ?: "")).get() })
+
     suspend fun alerts(since: String?): AlertsResponse =
         parse(AlertsResponse.serializer(), authorized { it.url("$baseUrl/mobile/alerts" + (since?.let { s -> "?since=" + java.net.URLEncoder.encode(s, "UTF-8") } ?: "")).get() })
 

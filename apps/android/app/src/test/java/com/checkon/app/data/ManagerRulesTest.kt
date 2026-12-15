@@ -100,4 +100,12 @@ class ManagerRulesTest {
         assertEquals(7, panel.today.activeDrivers)
         assertEquals("1.240 km", ManagerRules.formatKm(panel.today.kmDriven))
     }
+
+    @Test
+    fun `avisos do gestor viram avisos do celular sem misturar com os do motorista`() {
+        val response = Api.parse(ManagerAlerts.serializer(), """{"serverTime":"2026-12-15T10:00:00Z","items":[{"id":"nc:n1","title":"NC crítica no ABC","text":"Freio","at":"x"}]}""")
+        val alert = ManagerRules.toLocalAlert(response.items[0])
+        assertEquals("g:nc:n1", alert.key)
+        assertEquals("NC crítica no ABC", alert.title)
+    }
 }

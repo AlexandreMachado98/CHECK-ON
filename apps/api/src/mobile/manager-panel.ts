@@ -1,4 +1,4 @@
-import { Controller, ForbiddenException, Get, Injectable, Req, UseGuards } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, Injectable, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -8,6 +8,8 @@ import { TodayService } from '../dashboard/today';
 import { ExpirationService } from '../expiration/expiration';
 import { ACTIVE_NC_STATUSES } from '../checklist/checklist-rules';
 import { dashboardTimeZone, startOfDayInTimeZone } from '../dashboard/time-zone';
+import { ncTitle } from './manager-actions';
+import { EXTRA_REASONS } from '../assignment/extra-shift';
 
 /** Quem vê a aba Gestão do app (o TST chega aqui como SUPERVISOR). */
 const MANAGER_ROLES = ['ADMIN_EMPRESA', 'GESTOR', 'SUPERVISOR'];
@@ -30,6 +32,46 @@ export class ManagerPanelService {
     private readonly today: TodayService,
     private readonly expirations: ExpirationService,
   ) {}
+
+  /**
+   * Avisos de gestão desde [since]: NC crítica ou alta nova (com o veículo bloqueado), aviso de trabalho fora da escala
+   * pendente e rota esquecida aberta. Sem [since], só devolve a hora do servidor (o app começa a contar dali).
+   */
+  async alerts(sinceIso?: string, now = new Date()) {
+    const serverTime = now.toISOString();
+    const since = sinceIso ? new Date(sinceIso) : null;
+    if (!since || Number.isNaN(since.getTime())) return { serverTime, items: [] };
+    // No máximo 3 dias para trás: celular desligado muito tempo não recebe uma enxurrada de avisos velhos.
+    const from = new Date(Math.max(since.getTime(), now.getTime() - 3 * 86_400_000));
+    const [ncs, extras, day] = await Promise.all([
+      this.prisma.nonConformity.findMany({
+        where: { createdAt: { gt: from }, severity: { in: ['CRITICAL', 'HIGH'] }, status: { in: ACTIVE_NC_STATUSES } },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: { id: true, severity: true, createdAt: true, reportCategory: true, item: { select: { text: true } }, answer: { select: { itemText: true } }, vehicle: { select: { plate: true, prefix: true, status: true } } },
+      }),
+      this.prisma.extraShift.findMany({
+        where: { status: 'PENDENTE', createdAt: { gt: from } },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: { id: true, createdAt: true, reason: true, authorizerName: true, driver: { select: { name: true } } },
+      }),
+      this.today.today(now),
+    ]);
+    const items = managerAlerts({
+      ncs: ncs.map((nc) => ({
+        id: nc.id,
+        severity: nc.severity,
+        createdAt: nc.createdAt,
+        text: ncTitle(nc),
+        vehicleLabel: nc.vehicle ? (nc.vehicle.prefix ? `${nc.vehicle.plate} · ${nc.vehicle.prefix}` : nc.vehicle.plate) : 'veículo',
+        vehicleBlocked: nc.vehicle?.status === 'BLOQUEADO',
+      })),
+      extraShifts: extras.map((x) => ({ id: x.id, createdAt: x.createdAt, driverName: x.driver.name, reasonLabel: EXTRA_REASONS[x.reason as keyof typeof EXTRA_REASONS] ?? x.reason, authorizerName: x.authorizerName })),
+      forgottenRoutes: day.forgottenRoutes,
+    });
+    return { serverTime, items };
+  }
 
   /** Indicadores da aba Gestão: o Painel do dia do portal, NCs por gravidade, vencimentos e a última semana. */
   async panel(now = new Date()) {
@@ -75,6 +117,37 @@ export class ManagerPanelService {
   }
 }
 
+export type ManagerAlert = { id: string; title: string; text: string; at: string };
+
+/** Avisos de gestão a partir dos dados do período (função pura, testável). */
+export function managerAlerts(input: {
+  ncs: { id: string; severity: string; createdAt: Date; text: string; vehicleLabel: string; vehicleBlocked: boolean }[];
+  extraShifts: { id: string; createdAt: Date; driverName: string; reasonLabel: string; authorizerName: string | null }[];
+  forgottenRoutes: { id: string; startedAt: string; driver: string; plate: string; place: string }[];
+}): ManagerAlert[] {
+  const items: ManagerAlert[] = [];
+  for (const nc of input.ncs) {
+    items.push({
+      id: `nc:${nc.id}`,
+      title: `${nc.severity === 'CRITICAL' ? 'NC crítica' : 'NC grave'} no ${nc.vehicleLabel}${nc.vehicleBlocked ? ' (bloqueado)' : ''}`,
+      text: nc.text,
+      at: nc.createdAt.toISOString(),
+    });
+  }
+  for (const x of input.extraShifts) {
+    items.push({
+      id: `extra:${x.id}`,
+      title: `${x.driverName} foi chamado para trabalhar`,
+      text: `${x.reasonLabel}${x.authorizerName ? `, liberado por ${x.authorizerName}` : ''}. Confirme ou recuse na aba Painel.`,
+      at: x.createdAt.toISOString(),
+    });
+  }
+  for (const r of input.forgottenRoutes) {
+    items.push({ id: `rota:${r.id}`, title: `Rota esquecida aberta: ${r.driver}`, text: `${r.plate} ${r.place}, aberta desde ${r.startedAt.slice(8, 10)}/${r.startedAt.slice(5, 7)}.`, at: r.startedAt });
+  }
+  return items;
+}
+
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...MANAGER_ROLES)
 @Controller('mobile/gestao')
@@ -85,5 +158,12 @@ export class ManagerPanelController {
   panel(@Req() req: Request) {
     assertManagerSession(req.user as { channel?: string | null });
     return this.service.panel();
+  }
+
+  /** Avisos para o celular do gestor (consulta de hora em hora do app). */
+  @Get('alerts')
+  alerts(@Query('since') since: string | undefined, @Req() req: Request) {
+    assertManagerSession(req.user as { channel?: string | null });
+    return this.service.alerts(since);
   }
 }
