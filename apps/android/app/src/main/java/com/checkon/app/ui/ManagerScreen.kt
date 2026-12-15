@@ -3,6 +3,7 @@ package com.checkon.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,7 +35,7 @@ private var lastPanel: ManagerPanel? = null
 /** Aba Gestão: supervisor, gestor, administrador e TST acompanham a operação do dia, como no Painel do dia do portal. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}, onSchedule: () -> Unit = {}, onMyWork: () -> Unit = {}, onFleet: () -> Unit = {}, onDay: () -> Unit = {}, onFuel: () -> Unit = {}, onExpirations: () -> Unit = {}, onPerformance: () -> Unit = {}, onRatings: () -> Unit = {}, onMaintenance: () -> Unit = {}, onSuggestions: () -> Unit = {}, onPeople: () -> Unit = {}, onVehicleKm: () -> Unit = {}) {
+fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, onExtras: () -> Unit = {}, onSchedule: () -> Unit = {}, onMyWork: () -> Unit = {}, onFleet: () -> Unit = {}, onDay: () -> Unit = {}, onFuel: () -> Unit = {}, onExpirations: () -> Unit = {}, onPerformance: () -> Unit = {}, onRatings: () -> Unit = {}, onMaintenance: () -> Unit = {}, onSuggestions: () -> Unit = {}, onPeople: () -> Unit = {}, onVehicleKm: () -> Unit = {}, onInspections: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var panel by remember { mutableStateOf(lastPanel) }
     var loading by remember { mutableStateOf(true) }
@@ -111,6 +112,12 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
                     Tile("Desempenho", "km, inspeções e notas", onClick = onPerformance),
                 )
             }
+            item {
+                TileRow(
+                    Tile("Inspeções", "histórico e as com problema", onClick = onInspections),
+                    Tile("Meu trabalho", "minhas inspeções e rotas", onClick = onMyWork),
+                )
+            }
             item { SectionTitle("Frota") }
             item {
                 TileRow(
@@ -140,7 +147,7 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
             item {
                 TileRow(
                     Tile("Sugestões", "pedidos dos passageiros", onClick = onSuggestions),
-                    Tile("Meu trabalho", "minhas inspeções e rotas", onClick = onMyWork),
+                    null,
                 )
             }
 
@@ -247,10 +254,10 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
 private data class Tile(val title: String, val hint: String, val badge: Int? = null, val danger: Boolean = false, val onClick: () -> Unit)
 
 @Composable
-private fun TileRow(left: Tile, right: Tile) {
+private fun TileRow(left: Tile, right: Tile?) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         TileCard(left, Modifier.weight(1f))
-        TileCard(right, Modifier.weight(1f))
+        if (right != null) TileCard(right, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
     }
 }
 

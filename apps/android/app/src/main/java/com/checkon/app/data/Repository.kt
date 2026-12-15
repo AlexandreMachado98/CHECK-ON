@@ -121,6 +121,7 @@ class Repository(
     suspend fun passengerRatings() = api.passengerRatings()
     suspend fun treatRating(id: String, payload: RatingTreatment) = api.treatRating(id, payload)
     suspend fun managerInspection(id: String) = api.managerInspection(id)
+    suspend fun managerInspections(days: Int, onlyProblems: Boolean) = api.managerInspections(days, onlyProblems)
     suspend fun managerFuel() = api.managerFuel()
     suspend fun managerExpirations() = api.managerExpirations()
     suspend fun dayMovement() = api.dayMovement()

@@ -10,12 +10,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.checkon.app.data.ApiException
+import com.checkon.app.data.InspectionRow
 import com.checkon.app.data.ManagerExpirations
 import com.checkon.app.data.ManagerFuel
 import com.checkon.app.data.ManagerInspection
@@ -147,6 +151,46 @@ fun ManagerFuelScreen(vm: AppViewModel) {
                     Text(v.label, fontWeight = FontWeight.Bold, color = Palette.Text)
                     Muted("${v.count} abastecimento${if (v.count == 1) "" else "s"} · ${ManagerRules.liters(v.liters)} · ${ManagerRules.money(v.totalCost)}")
                     Text(v.kmPerLiter?.let { "Consumo: " + "%.1f km/L".format(java.util.Locale.US, it).replace(".", ",") } ?: "Consumo: precisa de dois tanques cheios", color = Palette.Text, fontSize = 14.sp)
+                }
+            }
+        }
+    }
+}
+
+/** Histórico de inspeções: hoje, 7 ou 30 dias, todas ou só as com problema, busca por placa ou motorista. */
+@Composable
+fun ManagerInspectionsScreen(vm: AppViewModel, onInspection: (String) -> Unit) {
+    var days by rememberSaveable { mutableIntStateOf(7) }
+    var onlyProblems by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    key(days, onlyProblems) {
+        ManagerLoader<List<InspectionRow>>("Inspeções", { vm.repository.managerInspections(days, onlyProblems) }) { list ->
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1 to "Hoje", 7 to "7 dias", 30 to "30 dias").forEach { (d, l) -> FilterChip(selected = days == d, onClick = { days = d }, label = { Text(l) }) }
+                }
+            }
+            item { FilterChip(selected = onlyProblems, onClick = { onlyProblems = !onlyProblems }, label = { Text("Só com problema") }) }
+            item {
+                OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Placa ou motorista") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+            val q = query.trim().lowercase()
+            val shown = if (q.isEmpty()) list else list.filter { it.vehicle.lowercase().contains(q) || it.driver.lowercase().contains(q) }
+            item { Muted("${shown.size} inspeç${if (shown.size == 1) "ão" else "ões"}" + if (list.size >= 200) " (as 200 mais recentes)" else "") }
+            if (shown.isEmpty()) item { Muted("Nenhuma inspeção encontrada.") }
+            items(shown, key = { it.id }) { r ->
+                AppCard(accent = if (r.problems > 0) Palette.Danger else null, onClick = { onInspection(r.id) }) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(r.vehicle, fontWeight = FontWeight.Bold, color = Palette.Text, modifier = Modifier.weight(1f))
+                        Text(listOfNotNull(r.day?.let { TeamRules.dayBr(it) }, r.at).joinToString(" "), color = Palette.Muted, fontSize = 13.sp)
+                    }
+                    Muted(listOfNotNull(r.driver, r.template).joinToString(" · "))
+                    Text(
+                        if (r.problems > 0) "${r.problems} item${if (r.problems == 1) "" else "s"} fora do padrão" else "Tudo conforme",
+                        color = if (r.problems > 0) Palette.Danger else Palette.Primary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
         }
