@@ -971,7 +971,15 @@ export class AssignmentService {
         throw new ConflictException(`Este veículo já está com ${clash.driver.name} nesse dia${when}. Escolha outro veículo ou outro horário.`);
       }
     }
-    const legal = await this.legalGate(driver.id, new Map([[dto.day, { day: dto.day, start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null, breakStart: dto.breakStart ?? null, breakEnd: dto.breakEnd ?? null }]]), dto);
+    // Sem almoço no pedido (app): confere a lei com o almoço já gravado no dia.
+    const keptBreak = dto.breakStart === undefined && dto.breakEnd === undefined
+      ? await this.prisma.assignment.findFirst({ where: { driverId: driver.id, day: date }, select: { breakStart: true, breakEnd: true } })
+      : null;
+    const legal = await this.legalGate(
+      driver.id,
+      new Map([[dto.day, { day: dto.day, start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null, breakStart: dto.breakStart ?? keptBreak?.breakStart ?? null, breakEnd: dto.breakEnd ?? keptBreak?.breakEnd ?? null }]]),
+      dto,
+    );
     const actor = await this.actorName(userId);
     const data = {
       vehicleId: dto.vehicleId ?? null,
@@ -980,8 +988,8 @@ export class AssignmentService {
       notes,
       shiftStart: dto.shiftStart ?? null,
       shiftEnd: dto.shiftEnd ?? null,
-      breakStart: dto.breakStart ?? null,
-      breakEnd: dto.breakEnd ?? null,
+      // Almoço: só muda quando o pedido traz o campo (o app não mexe no almoço; o portal manda vazio para apagar).
+      ...(dto.breakStart !== undefined || dto.breakEnd !== undefined ? { breakStart: dto.breakStart ?? null, breakEnd: dto.breakEnd ?? null } : {}),
       riskAcceptedBy: legal.riskNote ? actor : null,
       riskAcceptedAt: legal.riskNote ? new Date() : null,
       riskNote: legal.riskNote,
@@ -1108,8 +1116,8 @@ export class AssignmentService {
       notes,
       shiftStart: dto.shiftStart ?? null,
       shiftEnd: dto.shiftEnd ?? null,
-      breakStart: dto.breakStart ?? null,
-      breakEnd: dto.breakEnd ?? null,
+      // Almoço: só muda quando o pedido traz o campo (o app não mexe no almoço; o portal manda vazio para apagar).
+      ...(dto.breakStart !== undefined || dto.breakEnd !== undefined ? { breakStart: dto.breakStart ?? null, breakEnd: dto.breakEnd ?? null } : {}),
       riskAcceptedBy: legal.riskNote ? actor : null,
       riskAcceptedAt: legal.riskNote ? new Date() : null,
       riskNote: legal.riskNote,
