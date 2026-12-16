@@ -84,9 +84,9 @@ class ManagerRulesTest {
     @Test
     fun `escala no app - siglas, horário e semana`() {
         assertEquals("F", ScheduleRules.code(ScheduleCell("2027-03-01")))
-        assertEquals("D", ScheduleRules.code(ScheduleCell("2027-03-01", off = false, start = "07:00", end = "16:00")))
-        assertEquals("N12", ScheduleRules.code(ScheduleCell("2027-03-01", off = false, start = "19:00", end = "07:00")))
-        assertEquals("T", ScheduleRules.code(ScheduleCell("2027-03-01", off = false, start = "06:00", end = "14:00")))
+        assertEquals("T", ScheduleRules.code(ScheduleCell("2027-03-01", off = false, start = "07:00", end = "16:00")))
+        assertEquals("T", ScheduleRules.code(ScheduleCell("2027-03-01", off = false, start = "19:00", end = "07:00")))
+        assertEquals("07–16", ScheduleRules.presetLabel("07:00" to "16:00"))
         assertTrue(ScheduleRules.validTime("23:59"))
         assertFalse(ScheduleRules.validTime("24:00"))
         assertFalse(ScheduleRules.validTime("7:00"))

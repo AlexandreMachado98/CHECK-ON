@@ -1,5 +1,7 @@
 package com.checkon.app.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -151,7 +153,7 @@ fun ManagerScheduleScreen(vm: AppViewModel, onTools: () -> Unit = {}) {
                     Banner("Escala", "$n motorista${if (n == 1) "" else "s"} com alerta nesta semana (lei, fora da escala ou domingos sem folga). Toque no ⚠ ao lado do nome.", if (severe) Tone.Danger else Tone.Warning)
                 }
             }
-            item { Muted("Toque num dia para mudar. D 07–16 · N 22–06 · D12 07–19 · N12 19–07 · T outro horário · F folga") }
+            item { Muted("Toque num dia para mudar. T trabalho · F folga") }
             if (w.drivers.size > 6) {
                 item {
                     OutlinedTextField(value = search, onValueChange = { search = it.take(40) }, label = { Text("Buscar pelo nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -227,7 +229,10 @@ private fun DayChip(weekday: String, cell: ScheduleCell, onClick: () -> Unit) {
     val bg = if (cell.off) Palette.Border else Palette.PrimarySoft
     Column(
         Modifier
-            .size(width = 46.dp, height = 58.dp)
+            // Altura livre: com a fonte do celular maior, a sigla não fica cortada.
+            .width(46.dp)
+            .heightIn(min = 58.dp)
+            .padding(vertical = 6.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
             .border(if (cell.risk) 2.dp else 0.dp, if (cell.risk) Palette.Danger else bg, RoundedCornerShape(10.dp))
@@ -301,7 +306,7 @@ private fun DayEditDialog(vm: AppViewModel, driver: TeamPerson, cell: ScheduleCe
                 if (!off) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ScheduleRules.PRESETS.forEach { (code, times) ->
-                            FilterChip(selected = startTime == times.first && endTime == times.second, onClick = { startTime = times.first; endTime = times.second }, label = { Text(code) })
+                            FilterChip(selected = startTime == times.first && endTime == times.second, onClick = { startTime = times.first; endTime = times.second }, label = { Text(ScheduleRules.presetLabel(times)) })
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -377,7 +382,7 @@ private fun CoverDialog(vm: AppViewModel, week: ScheduleWeek, onDismiss: () -> U
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ScheduleRules.PRESETS.forEach { (code, times) ->
-                        FilterChip(selected = startTime == times.first && endTime == times.second, onClick = { startTime = times.first; endTime = times.second }, label = { Text(code) })
+                        FilterChip(selected = startTime == times.first && endTime == times.second, onClick = { startTime = times.first; endTime = times.second }, label = { Text(ScheduleRules.presetLabel(times)) })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

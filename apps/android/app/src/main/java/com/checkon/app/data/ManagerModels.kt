@@ -265,11 +265,11 @@ object ScheduleRules {
 
     fun validTime(value: String): Boolean = TIME.matches(value)
 
-    /** Sigla da célula: o turno pronto (D, N, D12, N12), T para outro horário, F para folga. */
-    fun code(cell: ScheduleCell): String = when {
-        cell.off -> "F"
-        else -> PRESETS.firstOrNull { it.second.first == cell.start && it.second.second == cell.end }?.first ?: "T"
-    }
+    /** Sigla da célula, igual ao portal: T para dia de trabalho, F para folga. */
+    fun code(cell: ScheduleCell): String = if (cell.off) "F" else "T"
+
+    /** Rótulo do turno pronto pelo horário (ex.: 07–16). */
+    fun presetLabel(times: Pair<String, String>): String = "${times.first.take(2)}–${times.second.take(2)}"
 
     /** Primeiro dia de 7 dias antes ou depois (AAAA-MM-DD). */
     fun shiftWeek(day: String, weeks: Int): String = java.time.LocalDate.parse(day).plusDays(7L * weeks).toString()
