@@ -61,6 +61,12 @@ import com.checkon.app.ui.ManagerNcListScreen
 import com.checkon.app.ui.ManagerNcScreen
 import com.checkon.app.ui.ManagerExtraShiftsScreen
 import com.checkon.app.ui.ManagerScheduleScreen
+import com.checkon.app.ui.ScheduleToolsScreen
+import com.checkon.app.ui.SchedulePlanScreen
+import com.checkon.app.ui.MaintenancePlansScreen
+import com.checkon.app.ui.VehicleAdminScreen
+import com.checkon.app.ui.VehicleFormScreen
+import com.checkon.app.ui.EmployeeFormScreen
 import com.checkon.app.ui.ManagerFleetScreen
 import com.checkon.app.ui.ManagerDayScreen
 import com.checkon.app.ui.ManagerInspectionScreen
