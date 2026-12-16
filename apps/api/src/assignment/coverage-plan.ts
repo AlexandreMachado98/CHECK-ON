@@ -251,74 +251,131 @@ function reliefStates(reliefs: PlanRelief[]): ReliefState[] {
   });
 }
 
+/** Folgas de uma pessoa fixa: ciclo da escala, dias travados e as posições do ciclo que respeitam a lei. */
+type FixedPlan = { p: PlanPerson; shift: PlanShift; cycle: { on: number; off: number }; locked: Set<string>; legal: number[]; index: number };
+
+/** Simulações no máximo e tempo máximo (ms) ao procurar a combinação de folgas com menos furos (limite da API). */
+const MAX_TRIALS = 2500;
+const SEARCH_MS = 2500;
+
 export function planCoverage(input: { days: string[]; shifts: PlanShift[]; people: PlanPerson[]; reliefs: PlanRelief[] }): PlanResult {
   const { days, shifts } = input;
-  const coverage: Record<string, Record<string, number>> = {};
-  for (const d of days) coverage[d] = Object.fromEntries(shifts.map((s) => [s.key, 0]));
-  const count = (w: Worked, key: string | null) => {
-    if (key && coverage[w.day]) coverage[w.day][key] = (coverage[w.day][key] ?? 0) + 1;
-  };
+  const base: Record<string, Record<string, number>> = {};
+  for (const d of days) base[d] = Object.fromEntries(shifts.map((s) => [s.key, 0]));
   // Dias travados (de todos) já contam na cobertura.
-  for (const p of [...input.people, ...input.reliefs]) for (const w of p.locked ?? []) count(w, w.key !== undefined ? w.key : lockedShiftKey(shifts, w));
+  for (const p of [...input.people, ...input.reliefs]) {
+    for (const w of p.locked ?? []) {
+      const key = w.key !== undefined ? w.key : lockedShiftKey(shifts, w);
+      if (key && base[w.day]) base[w.day][key] = (base[w.day][key] ?? 0) + 1;
+    }
+  }
+  const clone = (c: Record<string, Record<string, number>>) => JSON.parse(JSON.stringify(c)) as Record<string, Record<string, number>>;
 
-  const entries: PlanEntry[] = [];
-  // Folgas já marcadas por dia (de todos os turnos): um folguista só cobre um turno por dia, então as folgas de
-  // turnos diferentes também são espalhadas.
+  // 1) Escolha rápida, turno por turno: cada pessoa fica na posição do ciclo que cobre mais dias ainda vazios e
+  //    espalha as folgas (um folguista só cobre um turno por dia).
+  const coverage = clone(base);
   const absent: Record<string, number> = Object.fromEntries(days.map((d) => [d, 0]));
-  // Pessoas fixas, turno por turno: cada uma escolhe a posição do ciclo que cobre mais dias ainda vazios.
+  const fixed: FixedPlan[] = [];
   for (const shift of shifts) {
-    const group = input.people.filter((p) => shiftOf(shifts, p.shiftKey).key === shift.key);
-    for (const p of group) {
+    for (const p of input.people.filter((x) => shiftOf(shifts, x.shiftKey).key === shift.key)) {
       const cycle = parseScale(p.scale) ?? { on: 5, off: 2 };
       const period = cycle.on + cycle.off;
       const history = new Set(p.history.map((w) => w.day));
       const locked = new Set((p.locked ?? []).map((w) => w.day));
+      const legal: number[] = [];
       let best = 0;
       let bestScore = -Infinity;
       for (let index = 0; index < period; index++) {
-        const legal = fitsHistory(days, cycle.on, cycle.off, index, history, { past: p.history, start: p.start || shift.start, end: p.end || shift.end });
+        const ok = fitsHistory(days, cycle.on, cycle.off, index, history, { past: p.history, start: p.start || shift.start, end: p.end || shift.end });
+        if (ok) legal.push(index);
         let gain = 0;
         for (const d of days) {
           if (locked.has(d)) continue;
           if (!cycleWorks(d, cycle.on, cycle.off, index)) gain -= 3 * absent[d];
           else gain += coverage[d][shift.key] < shift.need ? 10 : -10;
         }
-        const score = (legal ? 0 : -100_000) + gain + continuity(days[0], cycle.on, cycle.off, index, history);
+        const score = (ok ? 0 : -100_000) + gain + continuity(days[0], cycle.on, cycle.off, index, history);
         if (score > bestScore) {
           best = index;
           bestScore = score;
         }
       }
-      const start = p.start || shift.start;
-      const end = p.end || shift.end;
       for (const d of days) {
         if (locked.has(d)) continue;
-        if (!cycleWorks(d, cycle.on, cycle.off, best)) {
-          absent[d]++;
-          continue;
-        }
-        entries.push({ day: d, driverId: p.id, shiftKey: shift.key, start, end, relief: false, breakStart: p.breakStart ?? shift.breakStart ?? null, breakEnd: p.breakEnd ?? shift.breakEnd ?? null });
-        coverage[d][shift.key]++;
+        if (cycleWorks(d, cycle.on, cycle.off, best)) coverage[d][shift.key]++;
+        else absent[d]++;
       }
+      fixed.push({ p, shift, cycle, locked, legal: legal.length ? legal : [best], index: best });
     }
   }
 
-  // Folguistas nos buracos. Antes, guarda a cobertura só das fixas para testar folguistas a mais.
-  const fixedCoverage = JSON.parse(JSON.stringify(coverage)) as typeof coverage;
-  const relief = fillWithRelief(days, shifts, coverage, reliefStates(input.reliefs));
+  /** Dias das pessoas fixas e a cobertura delas, para as posições de ciclo atuais. */
+  const build = () => {
+    const cov = clone(base);
+    const list: PlanEntry[] = [];
+    for (const f of fixed) {
+      const start = f.p.start || f.shift.start;
+      const end = f.p.end || f.shift.end;
+      for (const d of days) {
+        if (f.locked.has(d) || !cycleWorks(d, f.cycle.on, f.cycle.off, f.index)) continue;
+        list.push({ day: d, driverId: f.p.id, shiftKey: f.shift.key, start, end, relief: false, breakStart: f.p.breakStart ?? f.shift.breakStart ?? null, breakEnd: f.p.breakEnd ?? f.shift.breakEnd ?? null });
+        cov[d][f.shift.key]++;
+      }
+    }
+    return { list, cov };
+  };
+  /** Vagas que ficam descobertas depois dos folguistas (quanto menos, melhor). */
+  const missingAfterRelief = () => fillWithRelief(days, shifts, build().cov, reliefStates(input.reliefs)).gaps.reduce((sum, g) => sum + g.missing, 0);
+
+  // 2) Se sobrou furo e há folguista: ajusta as folgas dos fixos para o folguista conseguir emendar uma cobertura
+  //    na outra (ex.: a folga de quem entra de madrugada antes da folga de quem sai às 22 h, por causa das 11 h de
+  //    descanso). Uma pessoa por vez, só posições dentro da lei, mantendo a que deixa menos furos.
+  if (input.reliefs.length && fixed.length) {
+    let current = missingAfterRelief();
+    let trials = 0;
+    const deadline = Date.now() + SEARCH_MS;
+    const timeLeft = () => trials < MAX_TRIALS && Date.now() < deadline;
+    for (let pass = 0; pass < 3 && current > 0 && timeLeft(); pass++) {
+      let improved = false;
+      for (const f of fixed) {
+        const keep = f.index;
+        let bestIndex = keep;
+        for (const index of f.legal) {
+          if (index === keep || !timeLeft()) continue;
+          f.index = index;
+          trials++;
+          const missing = missingAfterRelief();
+          if (missing < current) {
+            current = missing;
+            bestIndex = index;
+            improved = true;
+          }
+        }
+        f.index = bestIndex;
+        if (current === 0 || !timeLeft()) break;
+      }
+      if (!improved) break;
+    }
+  }
+
+  // 3) Escala final: fixos e folguistas.
+  const { list: entries, cov } = build();
+  const fixedCoverage = clone(cov);
+  const relief = fillWithRelief(days, shifts, cov, reliefStates(input.reliefs));
   entries.push(...relief.entries);
 
   let extraReliefNeeded: number | null = 0;
   if (relief.gaps.length) {
     extraReliefNeeded = null;
-    for (let extra = 1; extra <= MAX_EXTRA_RELIEF; extra++) {
+    const stop = Date.now() + SEARCH_MS;
+    for (let extra = 1; extra <= MAX_EXTRA_RELIEF && Date.now() < stop; extra++) {
       const virtual = Array.from({ length: extra }, (_, i) => ({ id: `extra-${i}`, history: [] as Worked[] }));
-      const trial = fillWithRelief(days, shifts, JSON.parse(JSON.stringify(fixedCoverage)), reliefStates([...input.reliefs, ...virtual]));
+      const trial = fillWithRelief(days, shifts, clone(fixedCoverage), reliefStates([...input.reliefs, ...virtual]));
       if (!trial.gaps.length) {
         extraReliefNeeded = extra;
         break;
       }
     }
   }
-  return { entries, gaps: relief.gaps, extraReliefNeeded, coverage };
+  return { entries, gaps: relief.gaps, extraReliefNeeded, coverage: cov };
 }
