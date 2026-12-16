@@ -163,10 +163,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Fechamento inesperado guardado: manda (melhor esforço) e apaga se a API recebeu. */
+    private fun sendPendingCrash() {
+        val crashes = (getApplication<Application>() as CheckOnApp).crashes
+        val report = crashes.pending() ?: return
+        viewModelScope.launch {
+            try {
+                repository.reportCrash(report)
+                crashes.clear()
+            } catch (_: ApiException) {
+                // Sem internet ou sessão: tenta de novo na próxima vez.
+            }
+        }
+    }
+
     /** Com internet: atualiza dados com mais de 15 minutos e envia a fila. */
     fun catchUp() {
         checkForUpdate()
         if (session.value == null || !_online.value) return
+        sendPendingCrash()
         val downloadedAt = _bootstrap.value?.downloadedAt ?: 0
         if (System.currentTimeMillis() - downloadedAt > 15 * 60 * 1000) refreshBootstrap()
         syncNow()

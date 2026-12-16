@@ -1,3 +1,4 @@
+import { ErrorLogModule } from './error-log/error-log';
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ClsModule } from 'nestjs-cls';
@@ -36,6 +37,7 @@ import { TenantInterceptor } from './tenant/tenant.interceptor';
 
 @Module({
   imports: [
+    ErrorLogModule,
     ClsModule.forRoot({
       global: true,
       middleware: { mount: true },

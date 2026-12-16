@@ -40,10 +40,10 @@ import {
   Fuel,
   CalendarClock,
   CalendarDays,
-  ChevronDown,
-} from 'lucide-react';
+  ChevronDown, Bug } from 'lucide-react';
 import { AppDownloadDialog } from '@/components/app-download';
 import { hardNavigate } from '@/lib/navigation';
+import { listenToWindowErrors } from '@/lib/report-error';
 
 // Menu por tarefa: o uso diário em cima; os cadastros que se configuram uma vez ficam num grupo recolhido no fim.
 const MENU_GROUPS: { title: string; collapsible?: boolean; items: { name: string; path: string; icon: typeof Building2 }[] }[] = [
@@ -51,6 +51,7 @@ const MENU_GROUPS: { title: string; collapsible?: boolean; items: { name: string
     title: 'PLATAFORMA',
     items: [
       { name: 'Empresas', path: '/dashboard/tenants', icon: Building2 },
+      { name: 'Erros do sistema', path: '/dashboard/erros', icon: Bug },
     ]
   },
   {
@@ -137,6 +138,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
   // Sem sessão (ou guardada corrompida): volta ao login. Lê direto do navegador, porque na
   // hidratação o useStoredUser ainda é null.
+  // Erros do navegador (fora do React) vão para "Erros do sistema".
+  useEffect(() => listenToWindowErrors(), []);
+
   useEffect(() => {
     if (getStoredUser()) return;
     localStorage.removeItem('user');

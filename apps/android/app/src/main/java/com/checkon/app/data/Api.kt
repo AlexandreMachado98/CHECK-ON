@@ -98,6 +98,15 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         authorized { it.url("$baseUrl/mobile/my-inspections/$id/km").put(body.toRequestBody(json)) }
     }
 
+    /** Manda o relato de um fechamento inesperado do app para "Erros do sistema". */
+    suspend fun reportCrash(report: CrashReport) {
+        val body = AppJson.encodeToString(
+            ClientErrorPayload.serializer(),
+            ClientErrorPayload(message = report.message, detail = report.detail, path = report.where, appVersion = report.appVersion),
+        )
+        authorized { it.url("$baseUrl/errors/client").post(body.toRequestBody(json)) }
+    }
+
     /** Emoji de perfil de quem está logado (vale também no portal e no crachá). */
     suspend fun setAvatar(avatar: String?) {
         val body = AppJson.encodeToString(AvatarPayload.serializer(), AvatarPayload(avatar))

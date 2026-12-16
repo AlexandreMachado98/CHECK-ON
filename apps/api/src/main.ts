@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { PrismaExceptionFilter } from './common/prisma-exception.filter';
 import { createValidationPipe } from './common/validation';
 import { ClientAbortFilter } from './common/client-abort.filter';
+import { ErrorLogService } from './error-log/error-log';
 import { corsOrigins, isProduction, storageDriver, validateEnvOnStartup } from './config/env';
 
 // O Prisma devolve BigInt (ex.: Tenant.storageUsed), que o JSON padrão não sabe serializar.
@@ -41,7 +42,8 @@ async function bootstrap() {
   }
 
   // O Nest consulta os filtros do último para o primeiro: Prisma primeiro, depois o geral.
-  app.useGlobalFilters(new ClientAbortFilter(app.get(HttpAdapterHost).httpAdapter), new PrismaExceptionFilter());
+  const errorLog = app.get(ErrorLogService);
+  app.useGlobalFilters(new ClientAbortFilter(app.get(HttpAdapterHost).httpAdapter, errorLog), new PrismaExceptionFilter(errorLog));
 
   app.useGlobalPipes(createValidationPipe());
 
