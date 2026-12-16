@@ -52,7 +52,7 @@ fun ThemeButton(settings: ThemeSettings, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ThemeDialog(current: ThemeMode, onSelect: (ThemeMode) -> Unit, onDismiss: () -> Unit) {
+internal fun ThemeDialog(current: ThemeMode, onSelect: (ThemeMode) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Tema do aplicativo") },

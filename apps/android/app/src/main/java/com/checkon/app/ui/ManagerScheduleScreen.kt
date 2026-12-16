@@ -49,6 +49,11 @@ import com.checkon.app.data.ScheduleWeek
 import com.checkon.app.data.TeamPerson
 import com.checkon.app.data.TeamRules
 import kotlinx.coroutines.launch
+import com.checkon.app.data.SchedulePublication
+import com.checkon.app.data.CoverCandidate
+import com.checkon.app.data.CoverRules
+import com.checkon.app.data.ManagerRules
+import androidx.compose.foundation.layout.padding
 
 /** Escala da equipe pelo app: semana a semana, toque num dia para mudar turno, veículo, frente ou dar folga. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,12 +67,17 @@ fun ManagerScheduleScreen(vm: AppViewModel) {
     var done by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Pair<TeamPerson, ScheduleCell>?>(null) }
     var search by remember { mutableStateOf("") }
+    // Escala do mês no app dos colaboradores (só aparece para eles depois de lançada).
+    var publication by remember { mutableStateOf<SchedulePublication?>(null) }
+    var publishing by remember { mutableStateOf(false) }
+    var covering by remember { mutableStateOf(false) }
 
     suspend fun refresh() {
         loading = true
         try {
             week = vm.repository.scheduleWeek(start)
             if (start == null) start = week?.days?.firstOrNull()?.day
+            publication = week?.days?.firstOrNull()?.day?.let { runCatching { vm.repository.schedulePublication(CoverRules.monthOf(it)) }.getOrNull() }
             error = null
         } catch (e: ApiException) {
             error = if (e.offline) "Sem internet. Puxe a tela para tentar de novo." else e.message
@@ -94,6 +104,43 @@ fun ManagerScheduleScreen(vm: AppViewModel) {
                     )
                     TextButton(onClick = { start = start?.let { ScheduleRules.shiftWeek(it, 1) } }) { Text("Próxima ›") }
                 }
+            }
+            publication?.let { pub ->
+                item {
+                    val month = "${pub.month.drop(5)}/${pub.month.take(4)}"
+                    AppCard(accent = if (!pub.enabled) null else if (pub.published) Palette.Primary else Palette.Warning) {
+                        Text(
+                            when {
+                                !pub.enabled -> "Função Escala desligada: o app dos colaboradores não mostra escala (liga nas configurações do portal)."
+                                pub.published -> "Escala de $month lançada no app${pub.publishedByName?.let { " por $it" } ?: ""}: os colaboradores veem turno e folga."
+                                else -> "Escala de $month ainda não lançada no app: os colaboradores não veem nada de escala."
+                            },
+                            color = Palette.Text,
+                            fontSize = 14.sp,
+                        )
+                        if (pub.enabled) {
+                            TextButton(
+                                enabled = !publishing,
+                                onClick = {
+                                    publishing = true
+                                    scope.launch {
+                                        try {
+                                            publication = vm.repository.setSchedulePublication(pub.month, !pub.published)
+                                            done = if (pub.published) "Escala de $month tirada do app." else "Escala de $month lançada no app."
+                                        } catch (e: ApiException) {
+                                            error = e.message
+                                        } finally {
+                                            publishing = false
+                                        }
+                                    }
+                                },
+                            ) { Text(if (pub.published) "Tirar do app" else "Lançar no app", fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+            }
+            item {
+                PrimaryButton("Cobrir falta", onClick = { covering = true }, modifier = Modifier.fillMaxWidth())
             }
             w.drivers.count { it.alerts.isNotEmpty() }.takeIf { it > 0 }?.let { n ->
                 item {
@@ -143,6 +190,15 @@ fun ManagerScheduleScreen(vm: AppViewModel) {
                     }
                 }
             }
+        }
+    }
+
+    if (covering) {
+        week?.let { w ->
+            CoverDialog(vm, w, onDismiss = { covering = false }, onPick = { person, cell ->
+                covering = false
+                editing = person to cell
+            })
         }
     }
 
@@ -283,4 +339,85 @@ private fun Picker(label: String, current: String, options: List<Pair<String?, S
             }
         }
     }
+}
+
+
+/**
+ * Cobrir falta: escolhe o dia e o horário; a lista mostra quem pode cobrir (de folga e dentro da lei primeiro, com
+ * alerta, fora da lei e quem já está escalado). Tocar em alguém abre o dia dele para salvar (com a conferência da lei).
+ */
+@Composable
+private fun CoverDialog(vm: AppViewModel, week: ScheduleWeek, onDismiss: () -> Unit, onPick: (TeamPerson, ScheduleCell) -> Unit) {
+    var day by remember { mutableStateOf(week.days.firstOrNull { it.day >= java.time.LocalDate.now().toString() }?.day ?: week.days.first().day) }
+    var startTime by remember { mutableStateOf("07:00") }
+    var endTime by remember { mutableStateOf("16:00") }
+    var list by remember { mutableStateOf<List<CoverCandidate>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    LaunchedEffect(day, startTime, endTime) {
+        if (!ScheduleRules.validTime(startTime) || !ScheduleRules.validTime(endTime)) return@LaunchedEffect
+        list = null
+        try {
+            list = vm.repository.coverCandidates(day, startTime, endTime).candidates
+            error = null
+        } catch (e: ApiException) {
+            error = if (e.offline) "Sem internet." else e.message
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Cobrir falta") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    week.days.forEach { d -> FilterChip(selected = day == d.day, onClick = { day = d.day }, label = { Text("${d.weekday} ${TeamRules.dayBr(d.day).take(5)}") }) }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ScheduleRules.PRESETS.forEach { (code, times) ->
+                        FilterChip(selected = startTime == times.first && endTime == times.second, onClick = { startTime = times.first; endTime = times.second }, label = { Text(code) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = startTime, onValueChange = { startTime = it.take(5) }, label = { Text("Início") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = endTime, onValueChange = { endTime = it.take(5) }, label = { Text("Fim") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                OutlinedTextField(value = query, onValueChange = { query = it.take(40) }, label = { Text("Buscar pelo nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp) }
+                val q = query.trim().lowercase()
+                val shown = list?.filter { q.isEmpty() || it.name.lowercase().contains(q) }
+                when {
+                    shown == null && error == null -> Muted("Buscando quem pode cobrir…")
+                    shown?.isEmpty() == true -> Muted("Ninguém encontrado.")
+                }
+                shown?.take(60)?.forEach { c ->
+                    val kind = CoverRules.kind(c)
+                    val color = when (kind) {
+                        CoverRules.Kind.FREE -> Palette.Primary
+                        CoverRules.Kind.ALERT -> Palette.Warning
+                        CoverRules.Kind.ILLEGAL -> Palette.Danger
+                        CoverRules.Kind.SCHEDULED -> Palette.Muted
+                    }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = kind != CoverRules.Kind.SCHEDULED) {
+                                onPick(TeamPerson(c.id, c.name, c.matricula), ScheduleCell(day = day, off = false, start = startTime, end = endTime))
+                            }
+                            .padding(vertical = 6.dp),
+                    ) {
+                        Text(c.name, fontWeight = FontWeight.Bold, color = Palette.Text)
+                        Text(
+                            CoverRules.label(kind) + (c.usualFront?.let { " · costuma ficar em $it" } ?: "") +
+                                (c.scheduled?.let { s -> " · ${s.start ?: ""}–${s.end ?: ""}${s.front?.let { " · $it" } ?: ""}" } ?: ""),
+                            color = color,
+                            fontSize = 13.sp,
+                        )
+                        (c.legal?.errors.orEmpty() + c.legal?.alerts.orEmpty()).firstOrNull()?.let { Text(it, color = color, fontSize = 12.sp) }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Fechar") } },
+    )
 }

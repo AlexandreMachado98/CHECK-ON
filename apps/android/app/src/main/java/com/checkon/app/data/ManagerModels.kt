@@ -499,7 +499,7 @@ data class MaintenanceOverview(val summary: Map<String, Int> = emptyMap(), val v
 data class MaintenanceVehicle(val id: String, val label: String, val mileage: Int = 0, val state: String, val plans: List<MaintenancePlanState> = emptyList())
 
 @Serializable
-data class MaintenancePlanState(val name: String, val state: String, val remainingKm: Int = 0, val dueKm: Int = 0, val remainingDays: Int? = null)
+data class MaintenancePlanState(val id: String? = null, val name: String, val state: String, val remainingKm: Int = 0, val dueKm: Int = 0, val remainingDays: Int? = null)
 
 /** Sugestões dos passageiros (GET /mobile/gestao/sugestoes). */
 @Serializable
@@ -736,6 +736,8 @@ data class RouteHistoryRow(
     val kmDriven: Int? = null,
     val status: String = "DONE",
     val route: String = "",
+    val originName: String? = null,
+    val destinationName: String? = null,
     val vehicle: String = "",
     val driver: String = "",
     val workFront: String? = null,
@@ -794,3 +796,83 @@ object ScheduleAlertRules {
     /** "2 alertas" / "1 alerta". */
     fun count(n: Int): String = if (n == 1) "1 alerta" else "$n alertas"
 }
+
+
+/** Escala do mês no app dos colaboradores (GET/PUT /mobile/gestao/escala/publicacao). */
+@Serializable
+data class SchedulePublication(
+    val month: String,
+    val enabled: Boolean = true,
+    val published: Boolean = false,
+    val publishedAt: String? = null,
+    val publishedByName: String? = null,
+)
+
+@Serializable
+data class SchedulePublicationPayload(val month: String, val published: Boolean)
+
+/** Quem pode cobrir um dia (GET /mobile/gestao/cobrir). */
+@Serializable
+data class CoverList(val candidates: List<CoverCandidate> = emptyList())
+
+@Serializable
+data class CoverCandidate(
+    val id: String,
+    val name: String,
+    val matricula: String? = null,
+    val jobTitle: String? = null,
+    val usualFront: String? = null,
+    val scheduled: CoverScheduled? = null,
+    val legal: CoverLegal? = null,
+)
+
+@Serializable
+data class CoverScheduled(val front: String? = null, val vehicle: String? = null, val destination: String? = null, val start: String? = null, val end: String? = null)
+
+@Serializable
+data class CoverLegal(val errors: List<String> = emptyList(), val alerts: List<String> = emptyList())
+
+/** Regras de quem pode cobrir: livre, com alerta, fora da lei ou já escalado. */
+object CoverRules {
+    enum class Kind { FREE, ALERT, ILLEGAL, SCHEDULED }
+
+    fun kind(c: CoverCandidate): Kind = when {
+        c.scheduled != null -> Kind.SCHEDULED
+        c.legal?.errors?.isNotEmpty() == true -> Kind.ILLEGAL
+        c.legal?.alerts?.isNotEmpty() == true -> Kind.ALERT
+        else -> Kind.FREE
+    }
+
+    fun label(k: Kind): String = when (k) {
+        Kind.FREE -> "De folga, dentro da lei"
+        Kind.ALERT -> "De folga, com alerta"
+        Kind.ILLEGAL -> "Fora da lei se escalar"
+        Kind.SCHEDULED -> "Já escalado no dia"
+    }
+
+    /** Mês "2026-12" de um dia "2026-12-16". */
+    fun monthOf(day: String): String = day.take(7)
+}
+
+/** Registrar manutenção feita (POST /mobile/gestao/manutencao/registro). */
+@Serializable
+data class MaintenanceRecordPayload(
+    val vehicleId: String,
+    val planId: String? = null,
+    val title: String? = null,
+    val performedAt: String,
+    val km: Int,
+    val workshop: String? = null,
+)
+
+/** Corrigir um trecho de rota inteiro (PUT /mobile/gestao/rotas/{id}). */
+@Serializable
+data class LegEditPayload(
+    val startKm: Int,
+    val endKm: Int? = null,
+    val startedAt: String,
+    val endedAt: String? = null,
+    val originName: String? = null,
+    val destinationName: String? = null,
+    val note: String,
+)

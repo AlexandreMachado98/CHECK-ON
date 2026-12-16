@@ -85,6 +85,8 @@ import com.checkon.app.ui.ThemeButton
 import com.checkon.app.ui.VehicleScreen
 import com.checkon.app.ui.VehiclesScreen
 import kotlinx.coroutines.launch
+import com.checkon.app.ui.ManagerDrawer
+import androidx.compose.material.icons.filled.Menu
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -155,6 +157,7 @@ private val TITLES = mapOf(
     "gestao/sugestoes" to "Sugestões dos passageiros",
     "gestao/colaboradores" to "Colaboradores",
     "gestao/km-veiculos" to "Km por veículo",
+    "gestao/senha" to "Trocar senha",
     "schedule" to "Minha escala",
 )
 
@@ -180,6 +183,25 @@ private fun AppNavigation(vm: AppViewModel) {
     val canGoBack = route != null && route != root && !route.startsWith("done")
     val tabs = if (manager) MANAGER_TABS else BOTTOM_TABS
 
+    // Menu lateral do gestor: todas as telas e as configurações do app.
+    val drawerState = androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
+    val drawerScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun goTo(target: String) {
+        drawerScope.launch { drawerState.close() }
+        if (target == route) return
+        nav.navigate(target) {
+            popUpTo(root) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    androidx.compose.material3.ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = manager && (drawerState.isOpen || route == root),
+        drawerContent = {
+            if (manager) ManagerDrawer(vm, route, onNavigate = ::goTo, onPassword = { goTo("gestao/senha") })
+        },
+    ) {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -191,6 +213,8 @@ private fun AppNavigation(vm: AppViewModel) {
                     if (canGoBack) {
                         // Passa pelo mesmo caminho do "voltar" do celular, para a tela poder interceptar (ex.: inspeção).
                         IconButton(onClick = { backDispatcher?.onBackPressed() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar") }
+                    } else if (manager) {
+                        IconButton(onClick = { drawerScope.launch { drawerState.open() } }) { Icon(Icons.Filled.Menu, contentDescription = "Menu") }
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Palette.Surface),
@@ -236,6 +260,7 @@ private fun AppNavigation(vm: AppViewModel) {
                 composable("gestao/nc/{id}") { back -> ManagerNcScreen(vm, back.arguments?.getString("id") ?: "") }
                 composable("gestao/extras") { ManagerExtraShiftsScreen(vm) }
                 composable("gestao/escala") { ManagerScheduleScreen(vm) }
+                composable("gestao/senha") { ChangePasswordScreen(vm, voluntary = true, onDone = { nav.popBackStack() }) }
                 composable("gestao/frota") { ManagerFleetScreen(vm, onVehicle = { nav.navigate("gestao/veiculo/$it") }) }
                 composable("gestao/veiculo/{id}") { back ->
                     ManagerVehicleScreen(vm, back.arguments?.getString("id") ?: "", onNc = { nav.navigate("gestao/nc/$it") }, onInspection = { nav.navigate("gestao/inspecao/$it") })
@@ -306,6 +331,7 @@ private fun AppNavigation(vm: AppViewModel) {
                 composable("queue") { QueueScreen(vm, onOpenInspection = { v, t -> nav.goHomeThen("inspection/$v/$t") }) }
             }
         }
+    }
     }
 }
 

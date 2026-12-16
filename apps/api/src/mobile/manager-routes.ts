@@ -64,7 +64,7 @@ export class FixMileageDto {
 
 type ReportRow = {
   id: string; tripId: string; day: string; startedAt: Date; endedAt: Date | null; startKm: number; endKm: number | null;
-  kmDriven: number | null; status: 'OPEN' | 'DONE'; routeLabel: string; editedByName: string | null; editNote: string | null;
+  kmDriven: number | null; status: 'OPEN' | 'DONE'; routeLabel: string; originName: string | null; destinationName: string | null; editedByName: string | null; editNote: string | null;
   vehicle: { id: string; plate: string; prefix: string | null }; workFront: { name: string } | null; driver: { id: string; name: string };
   checklist: { done: boolean };
 };
@@ -110,6 +110,8 @@ export class ManagerRoutesService {
         kmDriven: r.kmDriven,
         status: r.status,
         route: r.routeLabel,
+        originName: r.originName,
+        destinationName: r.destinationName,
         vehicle: r.vehicle.prefix ? `${r.vehicle.plate} · ${r.vehicle.prefix}` : r.vehicle.plate,
         driver: r.driver.name,
         workFront: r.workFront?.name ?? null,
