@@ -25,6 +25,7 @@ type Company = {
   contactEmail: string | null;
   phone: string | null;
   autoBlockCriticalNc: boolean;
+  scheduleEnabled?: boolean;
   sessionsRevokedAt: string | null;
   storageUsed: string | number;
   createdAt: string;
@@ -280,6 +281,30 @@ export default function SettingsPage() {
                           const next = !company.autoBlockCriticalNc;
                           if (!next && !(await confirmAction({ message: 'Desligar o bloqueio automático? Veículos com NC crítica poderão continuar rodando.', title: 'Desligar bloqueio automático', confirmLabel: 'Desligar', danger: true }))) return;
                           save({ autoBlockCriticalNc: next }, next ? 'Bloqueio automático ligado.' : 'Bloqueio automático desligado.');
+                        }}
+                      />
+                      <div className="w-11 h-6 bg-slate-200 rounded-full peer peer-disabled:opacity-50 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                    </label>
+                  </div>
+                  <div className="mt-6 flex items-start justify-between gap-4 border-t border-slate-100 pt-6">
+                    <div>
+                      <p className="font-medium text-slate-800">Função Escala no aplicativo</p>
+                      <p className="text-xs text-slate-500 mt-1 max-w-md">
+                        Ligado: a escala de um mês aparece no app dos colaboradores <strong>depois que o gestor clicar em &quot;Lançar no app&quot;</strong> na tela Escala.
+                        Desligado: o app não mostra nada de escala (turno do dia, folga, &quot;fui chamado para trabalhar&quot;), mesmo com meses lançados. A escala continua no portal.
+                      </p>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                      <input
+                        type="checkbox"
+                        className="sr-only peer"
+                        aria-label="Função Escala no aplicativo"
+                        checked={company.scheduleEnabled ?? true}
+                        disabled={!canEdit || saving}
+                        onChange={async () => {
+                          const next = !(company.scheduleEnabled ?? true);
+                          if (!next && !(await confirmAction({ message: 'Desligar a função Escala? Os colaboradores deixam de ver turno e folga no app (a escala continua no portal).', title: 'Desligar a escala no app', confirmLabel: 'Desligar', danger: true }))) return;
+                          save({ scheduleEnabled: next }, next ? 'Função Escala ligada: lance o mês na tela Escala para aparecer no app.' : 'Função Escala desligada: o app não mostra mais a escala.');
                         }}
                       />
                       <div className="w-11 h-6 bg-slate-200 rounded-full peer peer-disabled:opacity-50 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>

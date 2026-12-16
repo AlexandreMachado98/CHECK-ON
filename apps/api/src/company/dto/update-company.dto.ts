@@ -43,6 +43,11 @@ export class UpdateCompanyDto {
   @IsBoolean()
   autoBlockCriticalNc?: boolean;
 
+  /** Função Escala: desligada, o app do motorista não mostra nada de escala. */
+  @IsOptional()
+  @IsBoolean()
+  scheduleEnabled?: boolean;
+
   /** Código usado no login por matrícula (aplicativo e portal). */
   @IsOptional()
   @CompanyCodeField()

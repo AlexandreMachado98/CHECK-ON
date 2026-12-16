@@ -15,6 +15,7 @@ const COMPANY_SELECT = {
   contactEmail: true,
   phone: true,
   autoBlockCriticalNc: true,
+  scheduleEnabled: true,
   sessionsRevokedAt: true,
   storageUsed: true,
   createdAt: true,

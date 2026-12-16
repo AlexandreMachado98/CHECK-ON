@@ -18,6 +18,7 @@ import { CoverDialog, ExtraShiftsPanel } from './extra-shifts';
 import { ReliefDialog } from './relief';
 import { AutoDialog } from './auto';
 import { ClearDialog, RestoreDialog } from './clear-restore';
+import { PublicationBar } from './publication';
 import { localIsoToday } from '@/lib/electromechanical';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
@@ -201,6 +202,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         </div>
       </div>
 
+      <PublicationBar month={month} monthLabel={monthTitle(month).toLowerCase()} />
       {data && <ExtraShiftsPanel options={data} onChanged={() => void load()} />}
 
       {error && <p className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
