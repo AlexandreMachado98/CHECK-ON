@@ -986,3 +986,27 @@ model SubmissionIssue {
 
   @@index([tenantId, createdAt])
 }
+
+// Erros do sistema (API, portal e app), agrupados por assinatura: o mesmo erro repetido soma em [count].
+// Sem dados pessoais: só a mensagem técnica, a tela/rota e a versão. Fica fora do filtro por empresa
+// (o administrador da plataforma vê todos); [tenantId] é só referência.
+model ErrorEvent {
+  id          String    @id @default(uuid())
+  fingerprint String    @unique
+  source      String // API, PORTAL, APP
+  message     String
+  detail      String?
+  path        String?
+  method      String?
+  status      Int?
+  appVersion  String?
+  userAgent   String?
+  tenantId    String?
+  userId      String?
+  count       Int       @default(1)
+  firstSeenAt DateTime  @default(now())
+  lastSeenAt  DateTime  @default(now())
+  resolvedAt  DateTime?
+
+  @@index([lastSeenAt])
+}

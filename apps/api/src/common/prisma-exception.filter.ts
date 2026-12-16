@@ -1,6 +1,7 @@
+import type { ErrorLogService } from '../error-log/error-log';
 import { ArgumentsHost, Catch, ExceptionFilter, HttpStatus, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { Response } from 'express';
+import type { Response, Request as ExpressRequest } from 'express';
 
 /** Nome amigável dos campos únicos, para a mensagem de duplicidade. */
 const FIELD_LABELS: Record<string, string> = {
@@ -23,6 +24,8 @@ const FIELD_LABELS: Record<string, string> = {
 export class PrismaExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(PrismaExceptionFilter.name);
 
+  constructor(private readonly errors?: ErrorLogService) {}
+
   catch(error: Prisma.PrismaClientKnownRequestError, host: ArgumentsHost) {
     const response = host.switchToHttp().getResponse<Response>();
     const send = (status: number, message: string) =>
@@ -41,6 +44,11 @@ export class PrismaExceptionFilter implements ExceptionFilter {
         return send(HttpStatus.CONFLICT, 'Este registro está vinculado a outros dados e não pode ser alterado assim.');
       default:
         this.logger.error(`Erro do Prisma ${error.code}`, error.stack);
+        {
+          const request = host.switchToHttp().getRequest<ExpressRequest>();
+          const user = request.user as { id?: string; tenantId?: string } | undefined;
+          void this.errors?.record({ source: 'API', message: `Erro do Prisma ${error.code}: ${error.message}`, detail: error.stack ?? null, path: request.originalUrl, method: request.method, status: 500, tenantId: user?.tenantId ?? null, userId: user?.id ?? null });
+        }
         return send(HttpStatus.INTERNAL_SERVER_ERROR, 'Erro interno ao acessar os dados. Tente novamente.');
     }
   }

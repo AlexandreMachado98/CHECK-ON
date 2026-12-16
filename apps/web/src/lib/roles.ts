@@ -82,7 +82,7 @@ const SUPERVISOR_PATHS = [
 
 const PATHS_BY_ROLE: Record<string, string[]> = {
   // O super admin vê todas as telas (dados da empresa da plataforma) e, além delas, Empresas.
-  SUPER_ADMIN: [...COMPANY_PATHS, ...ADMIN_ONLY_PATHS, '/dashboard/tenants', ...ACCOUNT_PATHS],
+  SUPER_ADMIN: [...COMPANY_PATHS, ...ADMIN_ONLY_PATHS, '/dashboard/tenants', '/dashboard/erros', ...ACCOUNT_PATHS],
   ADMIN_EMPRESA: [...COMPANY_PATHS, ...ADMIN_ONLY_PATHS, ...ACCOUNT_PATHS],
   GESTOR: [...COMPANY_PATHS, ...ACCOUNT_PATHS],
   SUPERVISOR: [...SUPERVISOR_PATHS, ...ACCOUNT_PATHS],
