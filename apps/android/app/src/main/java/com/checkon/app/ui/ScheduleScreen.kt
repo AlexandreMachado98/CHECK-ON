@@ -87,7 +87,10 @@ fun ScheduleScreen(vm: AppViewModel) {
         error?.let { Banner("Escala indisponível", it, Tone.Warning) }
         if (week == null && loading) Muted("Carregando a escala…")
 
-        week?.let { w ->
+        if (week?.hidden == true) {
+            Banner("Escala ainda não lançada", "O gestor ainda não lançou a escala desta semana no aplicativo. Quando lançar, seus dias de trabalho e folgas aparecem aqui.", Tone.Info)
+        }
+        week?.takeIf { !it.hidden }?.let { w ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 w.days.forEachIndexed { i, d ->
                     val today = d.day == w.today

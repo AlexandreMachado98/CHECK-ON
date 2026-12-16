@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { legalRiskOf, useLegalRisk } from './legal';
-import { BASE_CODES } from './sheet';
+import { BASE_CODES, RETIRED_CODES } from './sheet';
 
 const selectClass = 'h-9 w-full rounded-md border border-input bg-white px-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
 const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', weekday: 'short', timeZone: 'UTC' });
@@ -173,10 +173,7 @@ export function ShiftDialog({ people, days, month, onClose, onSaved }: { people:
 
 const BASE_LABELS: Record<string, string> = {
   F: 'Folga',
-  T: 'Trabalho (sem horário informado)',
-  D: 'Turno diurno',
-  N: 'Turno noturno (maior parte entre 22 h e 5 h)',
-  DN: 'Turno diurno/noturno (vira a meia-noite)',
+  T: 'Trabalho (T1, T2... = horários da legenda de turnos)',
 };
 
 /** Legenda da escala: muda a descrição das siglas e acrescenta siglas próprias da empresa. Vale para todos os meses. */
@@ -185,7 +182,7 @@ export function LegendDialog({ legend, monthCodes, onClose, onSaved }: { legend:
   const initial = [
     ...BASE_CODES.map((code) => ({ code, label: saved.get(code) ?? BASE_LABELS[code], fixed: true })),
     ...monthCodes.filter((c) => !BASE_CODES.includes(c)).map((code) => ({ code, label: saved.get(code) ?? '', fixed: true })),
-    ...legend.filter((i) => !BASE_CODES.includes(i.code) && !monthCodes.includes(i.code)).map((i) => ({ ...i, fixed: false })),
+    ...legend.filter((i) => !BASE_CODES.includes(i.code) && !RETIRED_CODES.includes(i.code) && !monthCodes.includes(i.code)).map((i) => ({ ...i, fixed: false })),
   ];
   const [items, setItems] = useState(initial);
   const [saving, setSaving] = useState(false);

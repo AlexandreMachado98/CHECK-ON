@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ExtraShiftService } from './extra-shift';
 
-function build(opts: { scheduled?: number; any?: number; extra?: unknown; authorizer?: unknown; existing?: unknown } = {}) {
+function build(opts: { scheduled?: number; any?: number; extra?: unknown; authorizer?: unknown; existing?: unknown; published?: boolean } = {}) {
   const prisma = {
     user: {
       findFirst: vi.fn().mockImplementation(({ where }) => (where.role ? Promise.resolve(opts.authorizer ?? null) : Promise.resolve({ employeeId: 'emp-1', name: 'Ana' }))),
@@ -14,6 +14,9 @@ function build(opts: { scheduled?: number; any?: number; extra?: unknown; author
       update: vi.fn().mockResolvedValue({}),
     },
     workFront: { count: vi.fn().mockResolvedValue(1) },
+    // Escala lançada no app (padrão): função ligada e o mês publicado.
+    tenant: { findUnique: vi.fn().mockResolvedValue({ scheduleEnabled: true }) },
+    schedulePublication: { findFirst: vi.fn().mockResolvedValue(opts.published === false ? null : { id: 'p1' }) },
   };
   const cls = { get: vi.fn().mockReturnValue('tenant-1') };
   const assignments = { save: vi.fn().mockResolvedValue({}) };
@@ -55,5 +58,10 @@ describe('minha semana', () => {
     expect(mondayOf('2026-12-09')).toBe('2026-12-07');
     expect(mondayOf('2026-12-13')).toBe('2026-12-07');
     expect(mondayOf('2026-12-07')).toBe('2026-12-07');
+  });
+
+  it('sem a escala lançada no app, não mostra escalado nem folga', async () => {
+    const { service } = build({ any: 3, published: false });
+    expect(await service.workStatusFor('u1')).toBeNull();
   });
 });

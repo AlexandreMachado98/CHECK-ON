@@ -163,6 +163,8 @@ export class MobileService {
       driver,
       assignment,
       workStatus,
+      // O app só mostra a aba Escala do colaborador quando a escala do mês foi lançada.
+      scheduleVisible: showSchedule,
       templates,
       vehicles: vehicles.map((vehicle) => ({
         ...withEffectiveStatus(vehicle),

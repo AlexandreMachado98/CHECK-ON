@@ -31,7 +31,9 @@ const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const NO_UNIT = 'Sem contrato';
 /** Siglas padrão da legenda (a empresa pode trocar a descrição delas). */
-export const BASE_CODES = ['F', 'T', 'D', 'N', 'DN'];
+export const BASE_CODES = ['F', 'T'];
+/** Siglas antigas (D, N, DN): o dia de trabalho agora é sempre T. Ficam fora da legenda, mesmo se a empresa tiver salvo descrição para elas. */
+export const RETIRED_CODES = ['D', 'N', 'DN'];
 
 /** Horas do turno sem o intervalo (1 h acima de 6 h; 15 min entre 4 e 6 h), como na conferência da API. */
 export function hoursOf(cell: Pick<SheetCell, 'start' | 'end'>): number {
@@ -97,27 +99,19 @@ function scaleOf(days: string[], worked: Set<string>): string {
   return `${mostFrequent(onRuns.map((r) => String(r.size)))}X${mostFrequent(offRuns.map((r) => String(r.size)))}`;
 }
 
-/** Sigla de cada horário de turno: D (diurno), N (noturno), DN (misto); numerada quando há mais de um do mesmo tipo. */
+/** Sigla de cada horário de turno: T (trabalho); numerada (T1, T2...) quando o mês tem mais de um horário. */
 export function shiftCodes(rows: SheetRow[], days: string[]) {
-  const times = new Map<string, 'D' | 'N' | 'DN'>();
+  const times = new Set<string>();
   for (const r of rows) for (const d of days) {
     const c = r.days[d];
-    if (c?.start && c.end) times.set(`${c.start}-${c.end}`, periodOf(c.start, c.end));
+    if (c?.start && c.end) times.add(`${c.start}-${c.end}`);
   }
-  const sorted = [...times].sort((a, b) => a[0].localeCompare(b[0]));
-  const codes = new Map<string, string>();
-  for (const period of ['D', 'N', 'DN'] as const) {
-    const same = sorted.filter(([, p]) => p === period);
-    same.forEach(([key], i) => codes.set(key, same.length > 1 ? `${period}${i + 1}` : period));
-  }
-  return codes;
+  const sorted = [...times].sort((a, b) => a.localeCompare(b));
+  return new Map(sorted.map((key, i) => [key, sorted.length > 1 ? `T${i + 1}` : 'T']));
 }
 
 const COLORS: Record<string, { bg: string; fg: string }> = {
-  D: { bg: '#a5d15a', fg: '#1f2a10' },
   T: { bg: '#a5d15a', fg: '#1f2a10' },
-  N: { bg: '#1d5fa8', fg: '#ffffff' },
-  DN: { bg: '#e8873a', fg: '#1f1208' },
   F: { bg: '#c7ccd3', fg: '#1e293b' },
 };
 const colorOf = (code: string) => COLORS[code.replace(/\d+$/, '')] ?? COLORS.T;
@@ -415,16 +409,13 @@ export function ScheduleSheet({
           <p className="bg-[#15803d] px-2 py-0.5 text-center font-bold text-[#ffffff]">LEGENDA — SIGLAS</p>
           {[
             ['F', 'Folga'],
-            ['T', 'Trabalho (sem horário informado)'],
-            ['D', 'Turno diurno'],
-            ['N', 'Turno noturno (maior parte entre 22 h e 5 h)'],
-            ['DN', 'Turno diurno/noturno (vira a meia-noite)'],
+            ['T', 'Trabalho (T1, T2... = horários da legenda de turnos)'],
           ].map(([code, label]) => (
             <p key={code} className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">
               <span className="inline-block min-w-[2.6em] rounded-sm px-1 text-center font-bold" style={{ backgroundColor: colorOf(code).bg, color: colorOf(code).fg }}>{code}</span>{legendMap.get(code) ?? label}
             </p>
           ))}
-          {(data.legend ?? []).filter((i) => !BASE_CODES.includes(i.code) && ![...codes.values()].includes(i.code)).map((i) => (
+          {(data.legend ?? []).filter((i) => !BASE_CODES.includes(i.code) && !RETIRED_CODES.includes(i.code) && ![...codes.values()].includes(i.code)).map((i) => (
             <p key={i.code} className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">
               <span className="inline-block min-w-[2.6em] rounded-sm bg-slate-200 px-1 text-center font-bold text-slate-900">{i.code}</span>{i.label}
             </p>

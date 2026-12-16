@@ -127,6 +127,8 @@ data class Bootstrap(
     val driver: DriverInfo? = null,
     /** Escalado, de folga ou sem escala hoje, e o aviso de trabalho fora da escala. Nulo: sem colaborador ou API antiga. */
     val workStatus: WorkStatus? = null,
+    /** A escala do mês foi lançada no app pelo gestor (com a função Escala ligada). API antiga: mostra como antes. */
+    val scheduleVisible: Boolean = true,
     val templates: List<Template> = emptyList(),
     val vehicles: List<Vehicle> = emptyList(),
     val openNcs: List<OpenNc> = emptyList(),
@@ -505,6 +507,8 @@ data class WeekSchedule(
     val today: String,
     val from: String,
     val to: String,
+    /** Nenhum mês desta semana foi lançado no app pelo gestor: não mostra dia de trabalho nem folga. */
+    val hidden: Boolean = false,
     val days: List<WeekDay> = emptyList(),
     /** Horas de trabalho na semana (sem o intervalo) e o limite da lei para a semana. */
     val hours: Double = 0.0,
