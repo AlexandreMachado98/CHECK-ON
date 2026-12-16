@@ -1,4 +1,5 @@
 import { issueMessage, recordSubmissionIssue } from '../common/submission-issues';
+import { formVersionLabel } from '../template/template.service';
 import { plausibleMileage, raiseMileageWhere } from '../common/mileage';
 import {
   BadRequestException,
@@ -174,6 +175,7 @@ export class ChecklistExecutionService {
             templateId: template.id,
             templateVersion,
             templateName: template.name,
+            formVersion: formVersionLabel(template),
             vehicleId: vehicle.id,
             driverId: driver.id,
             status: 'COMPLETED',

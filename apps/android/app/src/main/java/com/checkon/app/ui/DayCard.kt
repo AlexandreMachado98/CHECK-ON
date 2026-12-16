@@ -43,14 +43,14 @@ import com.checkon.app.data.TodayAssignment
  * do turno) e o botão do próximo passo.
  */
 @Composable
-fun DayCard(day: DayRules.Day, assignment: TodayAssignment?, enabled: Boolean, onChecklist: () -> Unit, onRoute: () -> Unit) {
+fun DayCard(day: DayRules.Day, assignment: TodayAssignment?, enabled: Boolean, onChecklist: () -> Unit, onRoute: () -> Unit, scheduleVisible: Boolean = true) {
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             ProgressRing(day.done, 3)
             Column(Modifier.weight(1f)) {
                 Text(if (assignment != null) "SEU TURNO" else "SEU DIA", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Palette.PrimaryDark, letterSpacing = 1.sp)
                 val shift = assignment?.let { a -> if (a.shiftStart != null && a.shiftEnd != null) "${a.shiftStart}–${a.shiftEnd}" else null }
-                Text(shift ?: if (day.next == null) "Tudo feito" else "Sem escala hoje", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Palette.Text)
+                Text(shift ?: DayRules.title(day.next == null, scheduleVisible, java.time.LocalDate.now()), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Palette.Text)
                 val details = listOfNotNull(assignment?.vehicleLabel, assignment?.workFrontName ?: assignment?.destinationName)
                 if (details.isNotEmpty()) Muted(details.joinToString("\n"))
             }

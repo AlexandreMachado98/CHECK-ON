@@ -122,6 +122,7 @@ fun VehicleScreen(vm: AppViewModel, vehicleId: String, onStart: (vehicleId: Stri
                     Column {
                         Text(template.name, fontWeight = FontWeight.Bold, color = Palette.Text)
                         Muted(Rules.plural(template.allItems.size, "item", "itens") + (template.description?.let { " · $it" } ?: ""))
+                        com.checkon.app.data.formVersionText(template.formVersion, template.formUpdatedAt)?.let { Muted(it) }
                     }
                 }
             }

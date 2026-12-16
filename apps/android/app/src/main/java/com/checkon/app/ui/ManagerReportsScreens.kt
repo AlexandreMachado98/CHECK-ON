@@ -88,6 +88,7 @@ fun ManagerInspectionScreen(vm: AppViewModel, id: String, onDeleted: () -> Unit 
             AppCard(accent = if (c.problems > 0) Palette.Warning else null) {
                 Text("${c.vehicle.label} · ${c.day?.let { TeamRules.dayBr(it) } ?: ""} ${c.at ?: ""}".trim(), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Palette.Text)
                 Muted(listOfNotNull(c.driver?.name, c.template, c.odometerKm?.let { ManagerRules.formatKm(it) }).joinToString(" · "))
+                c.formVersion?.let { Muted("Formulário $it") }
                 Tag(if (c.problems > 0) "${c.problems} ite${if (c.problems == 1) "m" else "ns"} fora do padrão" else "Tudo conforme", if (c.problems > 0) Tone.Warning else Tone.Success)
                 c.signedName?.let { Muted("Assinado por $it") }
                 c.warning?.let { Text(it, color = Palette.Warning, fontSize = 13.sp) }

@@ -24,6 +24,21 @@ function canEditTemplate(template: { allUnits: boolean; units: { unitId: string 
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 
+/** Versão e data da revisão do formulário do cliente: só os campos enviados; texto vazio apaga (função pura). */
+export function formFields(data: { formVersion?: string | null; formUpdatedAt?: string | null }) {
+  const out: { formVersion?: string | null; formUpdatedAt?: Date | null } = {};
+  if (data.formVersion !== undefined) out.formVersion = data.formVersion?.trim() || null;
+  if (data.formUpdatedAt !== undefined) out.formUpdatedAt = data.formUpdatedAt ? new Date(`${data.formUpdatedAt}T00:00:00Z`) : null;
+  return out;
+}
+
+/** Texto da versão do formulário para o checklist feito (ex.: "Rev. 05 · 10/12/2026"), ou nulo (função pura). */
+export function formVersionLabel(t: { formVersion?: string | null; formUpdatedAt?: Date | null }): string | null {
+  const day = t.formUpdatedAt ? t.formUpdatedAt.toISOString().slice(0, 10).split('-').reverse().join('/') : null;
+  const parts = [t.formVersion?.trim() || null, day].filter(Boolean);
+  return parts.length ? parts.join(' · ') : null;
+}
+
 @Injectable()
 export class TemplateService {
   constructor(private readonly prisma: PrismaService) {}
@@ -114,6 +129,7 @@ export class TemplateService {
         description: data.description,
         isActive: false,
         askOdometer: data.askOdometer ?? true,
+        ...formFields(data),
         allUnits: units?.allUnits ?? true,
         units: { create: (units?.unitIds ?? []).map((unitId) => ({ unitId })) },
       } as any,
@@ -141,6 +157,7 @@ export class TemplateService {
         description: data.description,
         isActive: data.isActive,
         askOdometer: data.askOdometer,
+        ...formFields(data),
         ...(units
           ? { allUnits: units.allUnits, units: { deleteMany: {}, create: units.unitIds.map((unitId) => ({ unitId })) } }
           : {}),
@@ -174,6 +191,8 @@ export class TemplateService {
         description: source.description,
         isActive: false,
         askOdometer: source.askOdometer,
+        formVersion: source.formVersion,
+        formUpdatedAt: source.formUpdatedAt,
         version: 1,
         allUnits: units?.allUnits ?? true,
         units: { create: (units?.unitIds ?? []).map((unitId) => ({ unitId })) },

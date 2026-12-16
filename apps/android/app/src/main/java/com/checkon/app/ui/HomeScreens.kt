@@ -341,6 +341,7 @@ fun HomeScreen(
                 enabled = bootstrap != null,
                 onChecklist = { draft?.takeIf { draftAvailable }?.let { onResumeDraft(it.vehicleId, it.templateId) } ?: onNewInspection() },
                 onRoute = onRoute,
+                scheduleVisible = bootstrap?.scheduleVisible != false,
             )
             todayAssignment?.notes?.takeIf { it.isNotBlank() }?.let { Muted("Recado da escala: $it") }
             QuickActions(enabled = bootstrap != null, onInspection = onNewInspection, onDamage = onDamage, onFuel = onFuel, onRoute = onRoute)

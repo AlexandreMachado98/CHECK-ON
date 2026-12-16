@@ -41,6 +41,7 @@ export class ChecklistService {
           completedAt: true,
           syncedAt: true,
           templateName: true,
+          formVersion: true,
           template: { select: { id: true, name: true } },
           vehicle: { select: { id: true, plate: true, model: true, brand: true } },
           driver: { select: { id: true, name: true } },

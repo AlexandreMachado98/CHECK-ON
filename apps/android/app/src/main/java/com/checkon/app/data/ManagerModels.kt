@@ -361,6 +361,8 @@ data class ManagerInspection(
     val day: String? = null,
     val at: String? = null,
     val template: String? = null,
+    /** Versão do formulário do cliente quando a inspeção foi feita (ex.: "Rev. 05 · 10/12/2026"). */
+    val formVersion: String? = null,
     val vehicle: ManagerRef,
     val driver: ManagerPersonRef? = null,
     val odometerKm: Int? = null,
