@@ -36,9 +36,11 @@ export type PlanPerson = {
   history: Worked[];
   /** Dias travados no período (ajustes feitos à mão): ficam como estão. */
   locked?: Worked[];
+  /** Domingos seguidos trabalhados antes do início: quanto maior, mais prioridade para folgar no primeiro domingo. */
+  sundayDebt?: number;
 };
 /** Folguista; com [scale] (ex.: 4X2) segue o ritmo dela: no máximo [on] dias seguidos e [off] de folga entre sequências. */
-export type PlanRelief = { id: string; history: Worked[]; locked?: Worked[]; scale?: string | null };
+export type PlanRelief = { id: string; history: Worked[]; locked?: Worked[]; scale?: string | null; sundayDebt?: number };
 export type PlanEntry = { day: string; driverId: string; shiftKey: string; start: string; end: string; relief: boolean; breakStart?: string | null; breakEnd?: string | null };
 export type PlanGap = { day: string; shiftKey: string; missing: number };
 export type PlanResult = {
@@ -85,6 +87,35 @@ export function cycleWorks(day: string, on: number, off: number, index: number):
     return !Array.from({ length: off }, (_, k) => (offStart + k) % 7).includes(weekday);
   }
   return (epochDay(day) + index) % period < on;
+}
+
+export const isSunday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay() === 0;
+
+/**
+ * Domingos seguidos trabalhados antes de [from] (até [maxWeeks]): para quando acha um domingo de folga. Quem não tem
+ * nenhum dia na escala nesse tempo (novo ou afastado) não deve domingo: 0.
+ */
+export function sundayDebtOf(worked: Set<string>, from: string, maxWeeks = 8): number {
+  const start = addDays(from, -7 * maxWeeks);
+  if (![...worked].some((d) => d >= start && d < from)) return 0;
+  let d = addDays(from, -1);
+  while (!isSunday(d)) d = addDays(d, -1);
+  let debt = 0;
+  for (let k = 0; k < maxWeeks && worked.has(d); k++, d = addDays(d, -7)) debt++;
+  return debt;
+}
+
+/**
+ * Preferência por folga no domingo: quem está há [debt] domingos seguidos trabalhando ganha pontos se o ciclo der
+ * folga no primeiro domingo do período (até 30, menos que a cobertura de poucos dias); todos ganham um pouco por
+ * domingo de folga, para o domingo girar entre a equipe.
+ */
+function sundayBonus(days: string[], cycle: { on: number; off: number }, index: number, debt: number): number {
+  const sundays = days.filter(isSunday);
+  if (!sundays.length) return 0;
+  let bonus = sundays.filter((d) => !cycleWorks(d, cycle.on, cycle.off, index)).length;
+  if (debt > 0 && !cycleWorks(sundays[0], cycle.on, cycle.off, index)) bonus += Math.min(30, debt * 6);
+  return bonus;
 }
 
 /** Dias seguidos trabalhados terminando em [day] (inclusive), olhando o conjunto [worked]. */
@@ -181,7 +212,7 @@ function lockedShiftKey(shifts: PlanShift[], w: Worked): string | null {
   return shifts.find((s) => s.start === w.start)?.key ?? null;
 }
 
-type ReliefState = { id: string; worked: Map<string, Worked>; lastShift: string | null; count: number; locked: Set<string>; cycle: { on: number; off: number } | null };
+type ReliefState = { id: string; worked: Map<string, Worked>; lastShift: string | null; count: number; locked: Set<string>; cycle: { on: number; off: number } | null; sundayDebt: number };
 
 /** Distribui os furos entre os folguistas, dia a dia. Devolve as escalas deles e o que sobrou descoberto. */
 /** Horário do último dia trabalhado antes de [day] (para preferir o folguista que vem do mesmo horário). */
@@ -230,7 +261,8 @@ function fillWithRelief(days: string[], shifts: PlanShift[], coverage: Record<st
         const ranked = reliefs
           .map((r) => ({ r, n: reach(r), same: lastStartBefore(r.worked, day) === shift.start }))
           .filter((x) => x.n > 0)
-          .sort((a, b) => b.n - a.n || Number(b.same) - Number(a.same) || a.r.count - b.r.count);
+          // No domingo, entre quem consegue o mesmo tanto, vai primeiro quem não está devendo domingo de folga.
+          .sort((a, b) => b.n - a.n || Number(b.same) - Number(a.same) || (isSunday(day) ? a.r.sundayDebt - b.r.sundayDebt : 0) || a.r.count - b.r.count);
         const pick = ranked[0];
         if (!pick) break;
         for (const d of block.slice(0, pick.n)) assign(pick.r, d, shift);
@@ -247,7 +279,7 @@ function reliefStates(reliefs: PlanRelief[]): ReliefState[] {
     const worked = new Map<string, Worked>();
     for (const w of r.history) worked.set(w.day, w);
     for (const w of r.locked ?? []) worked.set(w.day, w);
-    return { id: r.id, worked, lastShift: null, count: 0, locked: new Set((r.locked ?? []).map((w) => w.day)), cycle: r.scale ? parseScale(r.scale) : null };
+    return { id: r.id, worked, lastShift: null, count: 0, locked: new Set((r.locked ?? []).map((w) => w.day)), cycle: r.scale ? parseScale(r.scale) : null, sundayDebt: r.sundayDebt ?? 0 };
   });
 }
 
@@ -294,7 +326,7 @@ export function planCoverage(input: { days: string[]; shifts: PlanShift[]; peopl
           if (!cycleWorks(d, cycle.on, cycle.off, index)) gain -= 3 * absent[d];
           else gain += coverage[d][shift.key] < shift.need ? 10 : -10;
         }
-        const score = (ok ? 0 : -100_000) + gain + continuity(days[0], cycle.on, cycle.off, index, history);
+        const score = (ok ? 0 : -100_000) + gain + continuity(days[0], cycle.on, cycle.off, index, history) + sundayBonus(days, cycle, index, p.sundayDebt ?? 0);
         if (score > bestScore) {
           best = index;
           bestScore = score;

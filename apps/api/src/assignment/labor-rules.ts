@@ -35,6 +35,12 @@ export interface Issue {
 
 /** Cada regra conferida: a lei, o que ela diz e o que a empresa arrisca ao descumprir. */
 export const RULES = {
+  DOMINGO_7_SEMANAS: {
+    title: 'Muitas semanas sem folga no domingo',
+    law: 'CLT, art. 67; Portaria MTE 417/1966 (escala de revezamento); Lei 10.101/2000, art. 6º (comércio: a cada 3 semanas)',
+    rule: 'Na escala de revezamento, a folga semanal precisa cair no domingo pelo menos uma vez a cada 7 semanas.',
+    penalty: 'Domingo trabalhado sem a folga correspondente é pago em dobro (Súmula 146 do TST); multa administrativa na fiscalização.',
+  },
   INTERVALO_CURTO: {
     title: 'Intervalo para refeição menor que o mínimo',
     law: 'CLT, arts. 71 e 235-C, §2º',
@@ -336,4 +342,22 @@ export function scaleRhythmIssues(scale: string | null | undefined, worked: stri
     }
   }
   return issues;
+}
+
+/**
+ * Domingos seguidos trabalhados: alerta quando alguém chega a [limit] semanas sem folga no domingo dentro do mês.
+ * [worked]: dias trabalhados (inclusive antes do mês, para contar a sequência que vem de trás).
+ */
+export function sundayStreakIssues(worked: string[], first: string, last: string, limit = 7): Issue[] {
+  const set = new Set(worked);
+  const back = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+  for (let n = 0, d = first; d <= last; n++, d = back(first, -n)) {
+    if (new Date(`${d}T12:00:00Z`).getUTCDay() !== 0 || !set.has(d)) continue;
+    let streak = 0;
+    for (let s = d; set.has(s) && streak < 52; s = back(s, 7)) streak++;
+    if (streak >= limit) {
+      return [{ code: 'DOMINGO_7_SEMANAS', severity: 'ALERTA', day: d, message: `${d.slice(8, 10)}/${d.slice(5, 7)}: ${streak} domingos seguidos de trabalho, sem folga no domingo (o máximo é ${limit - 1}).` }];
+    }
+  }
+  return [];
 }
