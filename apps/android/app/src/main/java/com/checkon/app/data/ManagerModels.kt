@@ -66,7 +66,7 @@ data class PanelExpirations(val counts: PanelExpirationCounts = PanelExpirationC
 data class PanelExpirationCounts(val expired: Int = 0, val soon: Int = 0)
 
 @Serializable
-data class PanelExpiration(val kind: String = "", val label: String, val subject: PanelSubject, val expiresAt: String, val daysLeft: Int, val state: String)
+data class PanelExpiration(val label: String, val subject: PanelSubject, val expiresAt: String, val daysLeft: Int, val state: String, val kind: String = "")
 
 @Serializable
 data class PanelSubject(val type: String, val name: String, val id: String = "")
