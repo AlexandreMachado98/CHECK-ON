@@ -10,6 +10,7 @@ import { assertManagerSession } from './manager-panel';
 import { nextDays, weekdayOf } from './team';
 import { dashboardTimeZone } from '../dashboard/time-zone';
 import { localDay } from '../route/route-rules';
+import { checkSchedule, scaleRhythmIssues, sundayStreakIssues, type Issue } from '../assignment/labor-rules';
 
 /** Quem edita a escala pelo app (o TST chega aqui como SUPERVISOR). */
 const MANAGER_ROLES = ['ADMIN_EMPRESA', 'GESTOR', 'SUPERVISOR'];
@@ -56,11 +57,13 @@ export class ManagerScheduleService {
       this.prisma.workFront.findMany({ where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, unitId: true } }),
     ]);
     const cell = new Map(rows.map((r) => [`${r.driverId}|${r.day.toISOString().slice(0, 10)}`, r]));
+    const alertsOf = await this.alerts(drivers, days[0], days[6]);
     return {
       scope,
       days: days.map((d) => ({ day: d, weekday: weekdayOf(d) })),
       drivers: drivers.map((d) => ({
         driver: d,
+        alerts: alertsOf.get(d.id) ?? [],
         days: days.map((day) => {
           const r = cell.get(`${d.id}|${day}`);
           return r
@@ -71,6 +74,39 @@ export class ManagerScheduleService {
       vehicles: vehicles.map((v) => ({ id: v.id, label: label(v), unitId: v.fleet.unitId })),
       fronts,
     };
+  }
+
+  /**
+   * Alertas da semana de cada motorista, os mesmos do portal: problemas da lei (jornada, descanso, folgas),
+   * ritmo fora da escala cadastrada e muitos domingos seguidos sem folga. Olha 8 semanas para trás.
+   */
+  private async alerts(drivers: { id: string; workScale: string | null }[], first: string, last: string) {
+    const out = new Map<string, { code: string; severity: string; message: string }[]>();
+    if (!drivers.length) return out;
+    const back = new Date(Date.parse(`${first}T00:00:00Z`) - 56 * 86_400_000);
+    const rows = await this.prisma.assignment.findMany({
+      where: { driverId: { in: drivers.map((d) => d.id) }, day: { gte: back, lte: new Date(`${last}T00:00:00Z`) } },
+      select: { driverId: true, day: true, shiftStart: true, shiftEnd: true, breakStart: true, breakEnd: true },
+    });
+    for (const d of drivers) {
+      const mine = rows
+        .filter((r) => r.driverId === d.id)
+        .map((r) => ({ day: r.day.toISOString().slice(0, 10), start: r.shiftStart, end: r.shiftEnd, breakStart: r.breakStart, breakEnd: r.breakEnd }))
+        .sort((a, b) => (a.day < b.day ? -1 : 1));
+      if (!mine.some((e) => e.day >= first)) continue;
+      const inWeek = mine.filter((e) => e.day >= first);
+      const before = mine.filter((e) => e.day < first);
+      const issues: Issue[] = [
+        // Da lei: só os graves (ERRO) da semana, para não encher a tela.
+        ...checkSchedule(inWeek, first, last, before).filter((i) => i.severity === 'ERRO'),
+        ...scaleRhythmIssues(d.workScale, inWeek.map((e) => e.day), first, last, before.slice(-14).map((e) => e.day)),
+        ...sundayStreakIssues(mine.map((e) => e.day), first, last),
+      ];
+      const seen = new Set<string>();
+      const list = issues.filter((i) => !seen.has(i.message) && seen.add(i.message)).map((i) => ({ code: i.code, severity: i.severity, message: i.message }));
+      if (list.length) out.set(d.id, list);
+    }
+    return out;
   }
 }
 
