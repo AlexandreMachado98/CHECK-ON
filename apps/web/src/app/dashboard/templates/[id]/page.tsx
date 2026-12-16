@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ArrowDown, ArrowLeft, ArrowUp, Trash2, Plus, CheckCircle2, Type, Hash, Camera, LayoutList, Settings2, Edit2, Activity, Lock, Gauge } from 'lucide-react';
 import { useUnits } from '@/components/unit-picker';
 import { TemplateUnitsDialog, TemplateUnitsLabel } from '@/components/template-units';
+import { TemplateFormVersion } from '@/components/template-form-version';
 import { seesAllUnits } from '@/lib/roles';
 import { notify, confirmAction } from '@/components/feedback';
 import { useStoredUser } from '@/lib/use-stored-user';
@@ -500,6 +501,15 @@ export default function TemplateBuilderPage() {
           </span>
         </span>
       </label>
+
+      <TemplateFormVersion
+        key={`${template.id}-${template.formVersion ?? ''}-${template.formUpdatedAt ?? ''}`}
+        templateId={template.id}
+        formVersion={template.formVersion}
+        formUpdatedAt={template.formUpdatedAt}
+        readOnly={readOnly}
+        onSaved={(v) => setTemplate({ ...template, ...v })}
+      />
 
       {/* Duas colunas a partir de 1024 px; no celular e no tablet, uma embaixo da outra. */}
       <div className="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-6 min-h-0">

@@ -430,6 +430,10 @@ model Template {
   allUnits    Boolean  @default(true)
   // Pede o km do veículo (hodômetro) no checklist do app; obrigatório no app quando ligado.
   askOdometer Boolean  @default(true)
+  // Versão do formulário do cliente (ex.: "Rev. 05") e data da revisão: o cliente atualiza a planilha e o
+  // modelo acompanha. Aparece no app, no portal e fica gravada em cada checklist feito.
+  formVersion   String?
+  formUpdatedAt DateTime? @db.Date
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -496,6 +500,8 @@ model Checklist {
   // Modelo como estava quando o checklist foi preenchido
   templateVersion Int?
   templateName    String?
+  // Versão do formulário do cliente quando o checklist foi enviado (ex.: "Rev. 05 · 10/12/2026").
+  formVersion     String?
 
   status       String    @default("IN_PROGRESS") // IN_PROGRESS, COMPLETED, SYNCED
   startedAt    DateTime  @default(now())

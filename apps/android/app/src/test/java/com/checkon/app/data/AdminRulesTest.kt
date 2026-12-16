@@ -52,4 +52,18 @@ class AdminRulesTest {
         assertTrue(AdminRules.emLabel("VENCIDA").contains("vencida"))
         assertTrue(AdminRules.expirationEditable("TREINAMENTO"))
     }
+
+    @Test
+    fun `dia sem escala lancada nao fala de escala`() {
+        val day = java.time.LocalDate.parse("2026-12-16")
+        assertEquals("Sem escala hoje", DayRules.title(false, true, day))
+        assertEquals("Quarta, 16/12", DayRules.title(false, false, day))
+        assertEquals("Tudo feito", DayRules.title(true, false, day))
+    }
+
+    @Test
+    fun `versao do formulario`() {
+        assertEquals("Formulário Rev. 05 · 10/12/2026", formVersionText("Rev. 05", "2026-12-10"))
+        assertNull(formVersionText(" ", null))
+    }
 }

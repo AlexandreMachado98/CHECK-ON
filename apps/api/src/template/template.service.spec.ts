@@ -175,3 +175,18 @@ describe('TemplateService — copiar para outro contrato', () => {
   });
 });
 
+
+describe('versão do formulário do cliente', () => {
+  it('grava só os campos enviados e apaga com texto vazio', async () => {
+    const { formFields } = await import('./template.service');
+    expect(formFields({})).toEqual({});
+    expect(formFields({ formVersion: ' Rev. 05 ', formUpdatedAt: '2026-12-10' })).toEqual({ formVersion: 'Rev. 05', formUpdatedAt: new Date('2026-12-10T00:00:00Z') });
+    expect(formFields({ formVersion: '', formUpdatedAt: '' })).toEqual({ formVersion: null, formUpdatedAt: null });
+  });
+
+  it('monta o texto gravado no checklist', async () => {
+    const { formVersionLabel } = await import('./template.service');
+    expect(formVersionLabel({ formVersion: 'Rev. 05', formUpdatedAt: new Date('2026-12-10T00:00:00Z') })).toBe('Rev. 05 · 10/12/2026');
+    expect(formVersionLabel({ formVersion: null, formUpdatedAt: null })).toBeNull();
+  });
+});

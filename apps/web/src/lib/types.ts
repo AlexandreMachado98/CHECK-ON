@@ -231,6 +231,9 @@ export interface Template {
   units?: UnitLink[];
   /** Pede o km do veículo no checklist do app (obrigatório quando ligado). */
   askOdometer?: boolean;
+  /** Versão do formulário do cliente (ex.: "Rev. 05") e data da revisão (AAAA-MM-DD). */
+  formVersion?: string | null;
+  formUpdatedAt?: string | null;
   /** Falso quando o modelo também vale para contratos que quem está logado não vê (só o admin altera). */
   canEdit?: boolean;
 }
@@ -259,6 +262,8 @@ export interface ChecklistAnswer {
 export interface Checklist {
   id: string;
   status: string;
+  /** Versão do formulário do cliente quando o checklist foi enviado (ex.: "Rev. 05 · 10/12/2026"). */
+  formVersion?: string | null;
   startedAt: string;
   completedAt?: string;
   syncedAt?: string | null;

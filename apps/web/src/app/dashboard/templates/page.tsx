@@ -1,5 +1,6 @@
 'use client';
 
+import { formVersionText } from '@/components/template-form-version';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -219,6 +220,7 @@ export default function TemplatesPage() {
                         <LayoutList className="h-4 w-4 text-slate-500 mr-2" />
                         {tpl.name}
                       </div>
+                      {formVersionText(tpl) && <div className="mt-0.5 text-xs text-slate-500">Formulário {formVersionText(tpl)}</div>}
                       {chooseUnit && <div className="mt-1"><TemplateUnitsLabel template={tpl} /></div>}
                       {/* Celular: a situação embaixo do nome (a coluna fica escondida). */}
                       <div className="mt-1 sm:hidden">

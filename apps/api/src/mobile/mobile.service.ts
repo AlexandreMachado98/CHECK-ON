@@ -102,6 +102,8 @@ export class MobileService {
           version: true,
           updatedAt: true,
           askOdometer: true,
+          formVersion: true,
+          formUpdatedAt: true,
           // Contratos do modelo: o app só oferece o checklist nos veículos desses contratos.
           allUnits: true,
           units: { select: { unitId: true } },

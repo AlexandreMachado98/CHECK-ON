@@ -133,7 +133,8 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   const templateName = checklist.templateName || checklist.template?.name || 'Checklist';
-  const version = checklist.templateVersion ? ` (versão ${checklist.templateVersion})` : '';
+  // Versão do formulário do cliente (ex.: "Rev. 05 · 10/12/2026"); sem ela, a versão interna do modelo.
+  const version = checklist.formVersion ? ` (formulário ${checklist.formVersion})` : checklist.templateVersion ? ` (versão ${checklist.templateVersion})` : '';
   doc.text(`${templateName}${version}`, MARGIN, 18);
   doc.setFont('helvetica', 'bold');
   doc.text('CHECK-ON', pageWidth - MARGIN, 11, { align: 'right' });

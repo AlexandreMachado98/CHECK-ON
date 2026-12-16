@@ -52,6 +52,9 @@ data class Template(
     val units: List<TemplateUnit> = emptyList(),
     /** Pede o km do veículo (obrigatório para concluir). Servidor antigo não informa: não pede. */
     val askOdometer: Boolean = false,
+    /** Versão do formulário do cliente (ex.: "Rev. 05") e data da revisão (AAAA-MM-DD). */
+    val formVersion: String? = null,
+    val formUpdatedAt: String? = null,
 ) {
     val allItems: List<TemplateItem> get() = categories.flatMap { it.items }
 }
@@ -74,6 +77,13 @@ data class EmStatus(
     val daysLeft: Int? = null,
     val releasedUntil: String? = null,
 )
+
+/** Texto da versão do formulário do cliente: "Formulário Rev. 05 · 10/12/2026", ou nulo (função pura). */
+fun formVersionText(version: String?, updatedAt: String?): String? {
+    val day = updatedAt?.take(10)?.split("-")?.takeIf { it.size == 3 }?.reversed()?.joinToString("/")
+    val parts = listOfNotNull(version?.trim()?.ifBlank { null }, day)
+    return if (parts.isEmpty()) null else "Formulário " + parts.joinToString(" · ")
+}
 
 @Serializable
 data class Vehicle(

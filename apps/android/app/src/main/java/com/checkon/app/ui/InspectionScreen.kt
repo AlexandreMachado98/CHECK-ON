@@ -350,6 +350,7 @@ fun InspectionScreen(
                 Column(Modifier.weight(1f)) {
                     Text(vehicle.label, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = Palette.Text)
                     Text(template.name, fontSize = 13.sp, color = Palette.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    com.checkon.app.data.formVersionText(template.formVersion, template.formUpdatedAt)?.let { Text(it, fontSize = 12.sp, color = Palette.Muted, maxLines = 1) }
                 }
                 TextButton(onClick = { pickingVehicle = true }) { Text("Trocar", color = Palette.Primary) }
                 TextButton(onClick = { confirmDiscard = true }) { Text("Descartar", color = Palette.Danger) }
