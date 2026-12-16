@@ -7,6 +7,7 @@ import { OPERATION_ROLES, PANEL_ROLES } from '../role/role-definitions';
 import { clientIp } from '../common/client-ip';
 import { SuggestionService } from './suggestion.service';
 import { HandleSuggestionDto, RateSuggestionDto, SubmitSuggestionDto } from './suggestion.dto';
+import { BulkDeleteDto } from '../common/bulk-delete.dto';
 
 /** Sugestões de melhoria no portal: gestores priorizam, arquivam e respondem; o supervisor consulta. */
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -31,6 +32,11 @@ export class SuggestionController {
   @Delete(':id')
   @Roles(...PANEL_ROLES)
   remove(@Param('id', ParseUUIDPipe) id: string) { return this.service.remove(id); }
+
+  /** Exclui várias sugestões de uma vez (dados de teste). Só administrador e gestor. */
+  @Post('bulk-delete')
+  @Roles(...PANEL_ROLES)
+  removeMany(@Body() dto: BulkDeleteDto) { return this.service.removeMany(dto.ids); }
 }
 
 /** Passageiro (sem login): enviar pela página do QR e acompanhar pelo link do protocolo. */

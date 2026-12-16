@@ -135,6 +135,9 @@ fun ManagerPerformanceScreen(vm: AppViewModel, onDriver: (String) -> Unit) {
 fun ManagerRatingsScreen(vm: AppViewModel) {
     var treating by remember { mutableStateOf<PassengerRating?>(null) }
     var version by remember { mutableIntStateOf(0) }
+    // Avaliação de teste: gestor e administrador excluem (sai da nota e dos alertas).
+    val canDelete = ManagerRules.isPanelManager(vm.session.value?.user?.role)
+    var deleting by remember { mutableStateOf<PassengerRating?>(null) }
     key(version) {
         ManagerLoader<PassengerRatings>("Avaliações", { vm.repository.passengerRatings() }) { r ->
             item {
@@ -156,8 +159,15 @@ fun ManagerRatingsScreen(vm: AppViewModel) {
                     if (a.tags.isNotEmpty()) Text(a.tags.joinToString(" · "), color = Palette.Text, fontSize = 13.sp)
                     a.comment?.let { Text("“$it”", color = Palette.Text, fontSize = 14.sp) }
                     a.treatment?.let { Muted("Tratativa${a.treatedBy?.let { b -> " ($b)" } ?: ""}: $it") }
+                    if (canDelete) TextButton(onClick = { deleting = a }) { Text("Excluir", color = Palette.Danger) }
                 }
             }
+        }
+    }
+    deleting?.let { a ->
+        ConfirmDeleteDialog("Excluir avaliação", "Excluir esta avaliação (${ManagerRules.stars(a.rating)} · ${a.driver?.name ?: "motorista não identificado"})? Ela sai da nota e dos alertas do motorista. Não tem como desfazer.", { vm.repository.admin.removeRating(a.id) }) { ok ->
+            deleting = null
+            if (ok) version++
         }
     }
     treating?.let { a ->

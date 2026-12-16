@@ -192,3 +192,13 @@ describe('Como estou dirigindo — lista do portal', () => {
     expect(prisma.drivingFeedback.findMany.mock.calls[0][0].where).not.toHaveProperty('vehicleId');
   });
 });
+
+describe('DrivingService.removeMany', () => {
+  it('exclui várias avaliações de uma vez, sem repetir ids', async () => {
+    const prisma = { drivingFeedback: { deleteMany: vi.fn().mockResolvedValue({ count: 2 }) } };
+    const { DrivingService: Service } = await import('./driving.service');
+    const r = await new Service(prisma as never).removeMany(['a', 'b', 'a']);
+    expect(r).toEqual({ removed: 2 });
+    expect(prisma.drivingFeedback.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['a', 'b'] } } });
+  });
+});

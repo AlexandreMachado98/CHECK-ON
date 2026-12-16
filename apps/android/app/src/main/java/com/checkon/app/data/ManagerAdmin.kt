@@ -345,4 +345,6 @@ class ManagerAdminApi(private val api: Api) {
     suspend fun removeTrip(tripId: String) { api.gestao("DELETE", "rotas/viagens/$tripId") }
     suspend fun updateNc(id: String, p: NcUpdatePayload) = send("PATCH", "ncs/$id", NcUpdatePayload.serializer(), p)
     suspend fun removeInspection(id: String) { api.gestao("DELETE", "inspecoes/$id") }
+    suspend fun removeRating(id: String) { api.gestao("DELETE", "avaliacoes/$id") }
+    suspend fun removeSuggestion(id: String) { api.gestao("DELETE", "sugestoes/$id") }
 }
