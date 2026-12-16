@@ -51,6 +51,7 @@ fun ManagerVehicleScreen(vm: AppViewModel, id: String, onNc: (String) -> Unit, o
                 Muted(listOfNotNull(v.model, v.fleet, ManagerRules.formatKm(v.mileage)).joinToString(" · "))
             }
         }
+        item { EmCard(vm, id, canFix) { reload++ } }
         item { SectionTitle("NCs abertas (${v.ncs.size})") }
         if (v.ncs.isEmpty()) item { Muted("Nenhuma NC aberta.") }
         items(v.ncs, key = { "n" + it.id }) { nc ->

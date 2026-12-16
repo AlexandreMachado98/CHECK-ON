@@ -5,6 +5,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 class AdminRulesTest {
     @Test
@@ -33,7 +36,20 @@ class AdminRulesTest {
     @Test
     fun `vencimentos editaveis e proximo mes`() {
         assertTrue(AdminRules.expirationEditable("CNH"))
-        assertFalse(AdminRules.expirationEditable("TREINAMENTO"))
+        assertFalse(AdminRules.expirationEditable("ELETROMECANICA"))
         assertEquals("2027-01", AdminRules.nextMonth("2026-12"))
+    }
+
+    @Test
+    fun `edicao apaga so os campos opcionais vazios`() {
+        val full = JsonObject(mapOf("name" to JsonPrimitive("Ana"), "phone" to JsonNull, "unitIds" to JsonNull))
+        assertEquals("{\"name\":\"Ana\",\"phone\":null}", AdminRules.patchBody(full, setOf("phone")))
+    }
+
+    @Test
+    fun `situacao da eletromecanica`() {
+        assertEquals("Sem laudo registrado", AdminRules.emLabel("SEM_REGISTRO"))
+        assertTrue(AdminRules.emLabel("VENCIDA").contains("vencida"))
+        assertTrue(AdminRules.expirationEditable("TREINAMENTO"))
     }
 }

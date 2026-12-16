@@ -3,6 +3,10 @@ package com.checkon.app.data
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.net.URLEncoder
 
 // ---- Acesso ----
@@ -47,9 +51,38 @@ data class EmployeeForm(
     val cnhExpiresAt: String? = null,
     val isActive: Boolean = true,
     val unitIds: List<String> = emptyList(),
+    val workScale: String? = null,
+    val isRelief: Boolean = false,
 )
 
-/** Corpo do cadastro/edição: campo vazio não é enviado (fica como está); [isActive] só na edição. */
+/** Escala de trabalho do cadastro (nulo: sem escala) e folguista. */
+@Serializable
+data class EmployeeScalePayload(val scale: String? = null, val relief: Boolean)
+
+/** Perfil e bloqueio de um acesso que já existe. */
+@Serializable
+data class AccessUpdatePayload(val roleId: String? = null, val isActive: Boolean? = null)
+
+// ---- Inspeção eletromecânica (laudo) ----
+@Serializable
+data class EmState(val state: String = "SEM_REGISTRO", val expiresAt: String? = null, val daysLeft: Int? = null, val releasedUntil: String? = null)
+
+@Serializable
+data class EmInspection(val id: String, val performedAt: String = "", val expiresAt: String = "", val provider: String? = null, val reportNumber: String? = null)
+
+@Serializable
+data class EmRelease(val id: String, val until: String = "", val reason: String = "")
+
+@Serializable
+data class EmVehicle(val em: EmState = EmState(), val releaseMaxDays: Int = 30, val inspections: List<EmInspection> = emptyList(), val releases: List<EmRelease> = emptyList())
+
+@Serializable
+data class EmInspectionPayload(val vehicleId: String, val performedAt: String, val expiresAt: String, val provider: String? = null, val reportNumber: String? = null)
+
+@Serializable
+data class EmReleasePayload(val until: String, val reason: String)
+
+/** Corpo do cadastro/edição: na edição, os campos opcionais vazios apagam o valor salvo; [isActive] só na edição. */
 @Serializable
 data class EmployeePayload(
     val name: String,
@@ -103,7 +136,7 @@ data class VehiclePayload(
 )
 
 @Serializable
-data class ExpirationPayload(val type: String, val id: String, val kind: String, val expiresAt: String)
+data class ExpirationPayload(val type: String, val id: String, val kind: String, val expiresAt: String, val refId: String? = null)
 
 // ---- Escala automática ----
 @Serializable
@@ -234,7 +267,23 @@ object AdminRules {
     fun plate(text: String): String? = text.uppercase().filter { it.isLetterOrDigit() }.takeIf { PLATE.matches(it) }
 
     /** Tipos de vencimento que o app corrige direto da lista (os demais ficam no portal). */
-    fun expirationEditable(kind: String) = kind in setOf("CNH", "INTEGRACAO_EMPRESA", "INTEGRACAO_CLIENTE", "CRLV", "SEGURO", "TACOGRAFO")
+    fun expirationEditable(kind: String) = kind in setOf("CNH", "INTEGRACAO_EMPRESA", "INTEGRACAO_CLIENTE", "CRLV", "SEGURO", "TACOGRAFO", "TREINAMENTO")
+
+    /** Situação da eletromecânica em palavras. */
+    fun emLabel(state: String) = when (state) {
+        "EM_DIA" -> "Eletromecânica em dia"
+        "VENCE_EM_BREVE" -> "Eletromecânica vence em breve"
+        "VENCIDA" -> "Eletromecânica vencida (veículo bloqueado)"
+        "LIBERADA" -> "Liberado provisoriamente"
+        else -> "Sem laudo registrado"
+    }
+
+    /**
+     * Corpo da edição (PATCH): os campos de [clearable] vazios vão como nulo, para apagar o valor salvo; os demais
+     * campos nulos não vão (ficam como estão).
+     */
+    fun patchBody(full: JsonObject, clearable: Set<String>): String =
+        JsonObject(full.filter { (k, v) -> v !is JsonNull || k in clearable }).toString()
 
     /** Mês seguinte a AAAA-MM. */
     fun nextMonth(month: String): String = java.time.YearMonth.parse(month).plusMonths(1).toString()
@@ -245,6 +294,12 @@ object AdminRules {
 
 /** Chamadas de administração do gestor pelo app (mobile/gestao/...). */
 class ManagerAdminApi(private val api: Api) {
+    /** Codifica com os nulos (a edição decide quais vão, em [AdminRules.patchBody]). */
+    private val withNulls = Json { ignoreUnknownKeys = true; explicitNulls = true; encodeDefaults = true }
+    private suspend fun <B> patch(path: String, ser: KSerializer<B>, body: B, clearable: Set<String>) {
+        api.gestao("PATCH", path, AdminRules.patchBody(withNulls.encodeToJsonElement(ser, body).jsonObject, clearable))
+    }
+
     private suspend fun <T> get(path: String, out: KSerializer<T>): T = Api.parse(out, api.gestao("GET", path))
     private suspend fun <B, T> send(method: String, path: String, inSer: KSerializer<B>, body: B, out: KSerializer<T>): T =
         Api.parse(out, api.gestao(method, path, AppJson.encodeToString(inSer, body)))
@@ -260,10 +315,18 @@ class ManagerAdminApi(private val api: Api) {
     suspend fun options() = get("cadastro/opcoes", AdminOptions.serializer())
     suspend fun employee(id: String) = get("cadastro/colaboradores/$id", EmployeeForm.serializer())
     suspend fun createEmployee(p: EmployeePayload) = send("POST", "cadastro/colaboradores", EmployeePayload.serializer(), p, CreatedId.serializer())
-    suspend fun updateEmployee(id: String, p: EmployeePayload) = send("PATCH", "cadastro/colaboradores/$id", EmployeePayload.serializer(), p)
+    suspend fun updateEmployee(id: String, p: EmployeePayload) =
+        patch("cadastro/colaboradores/$id", EmployeePayload.serializer(), p, setOf("phone", "admissionDate", "cnhNumber", "cnhCategory", "cnhExpiresAt"))
+    suspend fun setEmployeeScale(id: String, p: EmployeeScalePayload) = send("PUT", "cadastro/colaboradores/$id/escala", EmployeeScalePayload.serializer(), p)
+    suspend fun updateAccess(userId: String, p: AccessUpdatePayload) = send("PATCH", "acesso/$userId", AccessUpdatePayload.serializer(), p)
+    suspend fun emVehicle(vehicleId: String) = get("eletromecanica/$vehicleId", EmVehicle.serializer())
+    suspend fun emInspection(p: EmInspectionPayload) = send("POST", "eletromecanica", EmInspectionPayload.serializer(), p)
+    suspend fun emRelease(vehicleId: String, p: EmReleasePayload) = send("POST", "eletromecanica/$vehicleId/liberar", EmReleasePayload.serializer(), p)
+    suspend fun emEndRelease(vehicleId: String) { api.gestao("DELETE", "eletromecanica/$vehicleId/liberar") }
     suspend fun vehicles() = get("cadastro/veiculos", AdminVehicleList.serializer())
     suspend fun createVehicle(p: VehiclePayload) = send("POST", "cadastro/veiculos", VehiclePayload.serializer(), p, CreatedId.serializer())
-    suspend fun updateVehicle(id: String, p: VehiclePayload) = send("PATCH", "cadastro/veiculos/$id", VehiclePayload.serializer(), p)
+    suspend fun updateVehicle(id: String, p: VehiclePayload) =
+        patch("cadastro/veiculos/$id", VehiclePayload.serializer(), p, setOf("year", "crlvExpiresAt", "insuranceExpiresAt", "tachographExpiresAt"))
     suspend fun setExpiration(p: ExpirationPayload) = send("PUT", "vencimentos", ExpirationPayload.serializer(), p)
 
     suspend fun planTeam(month: String, fronts: List<String>) = get("escala/equipe?month=$month&frentes=${enc(fronts.joinToString(","))}", PlanTeam.serializer())
@@ -275,7 +338,7 @@ class ManagerAdminApi(private val api: Api) {
 
     suspend fun plans() = get("manutencao/planos", AdminPlanList.serializer())
     suspend fun createPlan(p: PlanFormPayload) = send("POST", "manutencao/planos", PlanFormPayload.serializer(), p)
-    suspend fun updatePlan(id: String, p: PlanFormPayload) = send("PATCH", "manutencao/planos/$id", PlanFormPayload.serializer(), p)
+    suspend fun updatePlan(id: String, p: PlanFormPayload) = patch("manutencao/planos/$id", PlanFormPayload.serializer(), p, setOf("intervalDays", "fleetId"))
     suspend fun removePlan(id: String) { api.gestao("DELETE", "manutencao/planos/$id") }
 
     suspend fun mergeTrips(ids: List<String>, dryRun: Boolean) = send("POST", "rotas/unificar", MergePayload.serializer(), MergePayload(ids, dryRun), MergePreview.serializer())

@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Injectable, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
-import { IsIn, IsOptional, IsUUID, Matches } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -24,6 +24,9 @@ import { UpdateNcDto } from '../nc/dto/update-nc.dto';
 import { RouteService } from '../route/route.service';
 import { MergeTripsDto } from '../route/route.dto';
 import { ChecklistService } from '../checklist/checklist.service';
+import { ElectromechanicalService } from '../electromechanical/em.service';
+import { CreateEmInspectionDto, ReleaseEmDto } from '../electromechanical/em.dto';
+import { UpdateUserDto } from '../user/dto/update-user.dto';
 import { assertManagerSession } from './manager-panel';
 
 /** Quem vê pelo app (o TST chega aqui como SUPERVISOR). */
@@ -44,11 +47,38 @@ export class ExpirationUpdateDto {
   @IsUUID('all', { message: 'Cadastro inválido.' })
   id: string;
 
-  @IsIn(['CNH', 'INTEGRACAO_EMPRESA', 'INTEGRACAO_CLIENTE', 'CRLV', 'SEGURO', 'TACOGRAFO'], { message: 'Este vencimento só pode ser alterado no portal.' })
+  @IsIn(['CNH', 'INTEGRACAO_EMPRESA', 'INTEGRACAO_CLIENTE', 'CRLV', 'SEGURO', 'TACOGRAFO', 'TREINAMENTO'], { message: 'Este vencimento só pode ser alterado no portal.' })
   kind: string;
+
+  /** Treinamento: o registro do treinamento (vem na lista de vencimentos). */
+  @IsOptional()
+  @IsUUID('all', { message: 'Treinamento inválido.' })
+  refId?: string;
 
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Data inválida. Use AAAA-MM-DD.' })
   expiresAt: string;
+}
+
+/** Escala de trabalho do cadastro (5X2, 4X2...; vazio: sem escala) e se a pessoa é folguista. */
+export class EmployeeScaleDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  scale?: string | null;
+
+  @IsBoolean()
+  relief: boolean;
+}
+
+/** Perfil e bloqueio de um acesso que já existe (a senha não muda aqui). */
+export class AccessUpdateDto {
+  @IsOptional()
+  @IsUUID('all', { message: 'Perfil inválido.' })
+  roleId?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
 }
 
 export class TeamQuery {
@@ -126,11 +156,32 @@ export class ManagerAdminService {
   async employee(id: string) {
     const e = await this.prisma.employee.findFirst({
       where: { id },
-      select: { id: true, name: true, matricula: true, jobTitle: true, phone: true, admissionDate: true, cnhNumber: true, cnhCategory: true, cnhExpiresAt: true, workScale: true, isActive: true, units: { select: { unitId: true } } },
+      select: { id: true, name: true, matricula: true, jobTitle: true, phone: true, admissionDate: true, cnhNumber: true, cnhCategory: true, cnhExpiresAt: true, workScale: true, isRelief: true, isActive: true, units: { select: { unitId: true } } },
     });
     if (!e) throw new BadRequestException('Colaborador não encontrado.');
     const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
     return { ...e, admissionDate: day(e.admissionDate), cnhExpiresAt: day(e.cnhExpiresAt), units: undefined, unitIds: e.units.map((u) => u.unitId) };
+  }
+
+  /**
+   * Marca ou desmarca o folguista (como o portal: quem deixa de ser folguista solta o grupo dele; quem passa a ser
+   * sai do grupo de outro folguista).
+   */
+  async setRelief(id: string, relief: boolean) {
+    const e = await this.prisma.employee.findFirst({ where: { id, isActive: true }, select: { id: true } });
+    if (!e) throw new BadRequestException('Colaborador não encontrado.');
+    await this.prisma.$transaction([
+      this.prisma.employee.update({ where: { id }, data: { isRelief: relief, reliefId: null } }),
+      ...(relief ? [] : [this.prisma.employee.updateMany({ where: { reliefId: id }, data: { reliefId: null } })]),
+    ]);
+  }
+
+  /** Nova validade de um treinamento do colaborador. */
+  async setTraining(employeeId: string, trainingId: string, expiresAt: string) {
+    const e = await this.prisma.employee.findFirst({ where: { id: employeeId }, select: { id: true } });
+    if (!e) throw new BadRequestException('Colaborador não encontrado.');
+    const r = await this.prisma.employeeTraining.updateMany({ where: { id: trainingId, employeeId }, data: { expiresAt: new Date(`${expiresAt}T12:00:00Z`), noExpiry: false } });
+    if (!r.count) throw new BadRequestException('Treinamento não encontrado.');
   }
 
   /** Veículos (ativos e inativos) com os campos do formulário do app. */
@@ -208,6 +259,7 @@ export class ManagerAdminController {
     private readonly ncs: NcService,
     private readonly routes: RouteService,
     private readonly checklists: ChecklistService,
+    private readonly em: ElectromechanicalService,
   ) {}
 
   // ---- Acesso ----
@@ -228,6 +280,13 @@ export class ManagerAdminController {
   resetPassword(@Param('userId', ParseUUIDPipe) userId: string, @Req() req: Request) {
     session(req);
     return this.users.resetPassword(userId, req.user as Requester);
+  }
+
+  @Patch('acesso/:userId')
+  async updateAccess(@Param('userId', ParseUUIDPipe) userId: string, @Body() dto: AccessUpdateDto, @Req() req: Request) {
+    session(req);
+    await this.users.update(userId, dto as UpdateUserDto, req.user as Requester);
+    return { ok: true };
   }
 
   // ---- Cadastros ----
@@ -258,6 +317,15 @@ export class ManagerAdminController {
     return { ok: true };
   }
 
+  /** Escala de trabalho e folguista do colaborador (o que o gerador da escala usa). */
+  @Put('cadastro/colaboradores/:id/escala')
+  async employeeScale(@Param('id', ParseUUIDPipe) id: string, @Body() dto: EmployeeScaleDto, @Req() req: Request) {
+    session(req);
+    await this.assignments.setScale({ driverIds: [id], scale: dto.scale || null } as never);
+    await this.service.setRelief(id, dto.relief);
+    return { ok: true };
+  }
+
   @Get('cadastro/veiculos')
   vehicleList(@Req() req: Request) {
     session(req);
@@ -274,7 +342,9 @@ export class ManagerAdminController {
   @Patch('cadastro/veiculos/:id')
   async updateVehicle(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateVehicleDto, @Req() req: Request) {
     session(req);
-    await this.vehicles.update(id, dto);
+    // Campo apagado no app chega vazio: grava sem valor.
+    const blank = (v: string | undefined) => (v === '' ? (null as unknown as string) : v);
+    await this.vehicles.update(id, { ...dto, prefix: blank(dto.prefix), brand: blank(dto.brand), model: blank(dto.model) });
     return { ok: true };
   }
 
@@ -282,10 +352,52 @@ export class ManagerAdminController {
   @Put('vencimentos')
   async expiration(@Body() dto: ExpirationUpdateDto, @Req() req: Request) {
     session(req);
+    if (dto.kind === 'TREINAMENTO') {
+      if (dto.type !== 'EMPLOYEE' || !dto.refId) throw new BadRequestException('Treinamento inválido.');
+      await this.service.setTraining(dto.id, dto.refId, dto.expiresAt);
+      return { ok: true };
+    }
     const field = (EXPIRATION_FIELDS[dto.type] as Record<string, string>)[dto.kind];
     if (!field) throw new BadRequestException('Este vencimento não é deste cadastro.');
     if (dto.type === 'EMPLOYEE') await this.employees.update(dto.id, { [field]: dto.expiresAt } as UpdateEmployeeDto);
     else await this.vehicles.update(dto.id, { [field]: dto.expiresAt } as UpdateVehicleDto);
+    return { ok: true };
+  }
+
+  // ---- Inspeção eletromecânica (laudo) ----
+  /** Situação da eletromecânica do veículo, laudos e liberações (supervisor também consulta, como no portal). */
+  @Get('eletromecanica/:vehicleId')
+  @Roles(...MANAGER_ROLES)
+  async emVehicle(@Param('vehicleId', ParseUUIDPipe) id: string, @Req() req: Request) {
+    session(req);
+    const r = await this.em.vehicle(id);
+    return {
+      em: r.em,
+      releaseMaxDays: r.releaseMaxDays,
+      inspections: r.inspections.slice(0, 10).map((i) => ({ id: i.id, performedAt: i.performedAt, expiresAt: i.expiresAt, provider: i.provider, reportNumber: i.reportNumber })),
+      releases: r.releases.slice(0, 5).map((x) => ({ id: x.id, until: x.until, reason: x.reason })),
+    };
+  }
+
+  @Post('eletromecanica')
+  async emCreate(@Body() dto: CreateEmInspectionDto, @Req() req: Request) {
+    session(req);
+    await this.em.create(dto, { id: userIdOf(req) });
+    return { ok: true };
+  }
+
+  @Post('eletromecanica/:vehicleId/liberar')
+  @HttpCode(HttpStatus.OK)
+  async emRelease(@Param('vehicleId', ParseUUIDPipe) id: string, @Body() dto: ReleaseEmDto, @Req() req: Request) {
+    session(req);
+    await this.em.release(id, dto, { id: userIdOf(req) });
+    return { ok: true };
+  }
+
+  @Delete('eletromecanica/:vehicleId/liberar')
+  async emEndRelease(@Param('vehicleId', ParseUUIDPipe) id: string, @Req() req: Request) {
+    session(req);
+    await this.em.endRelease(id);
     return { ok: true };
   }
 

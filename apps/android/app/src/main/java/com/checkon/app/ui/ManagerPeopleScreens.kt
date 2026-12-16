@@ -86,7 +86,7 @@ fun ManagerPeopleScreen(vm: AppViewModel, onPerson: (String) -> Unit, onNew: () 
                         val access = x.access
                         when {
                             access == null -> TextButton(onClick = { granting = x }) { Text("Liberar acesso") }
-                            access.userId != null && access.role != "Motorista" -> TextButton(onClick = { resetting = x }) { Text("Senha nova") }
+                            access.userId != null -> TextButton(onClick = { resetting = x }) { Text("Acesso") }
                         }
                     }
                 }
@@ -94,7 +94,7 @@ fun ManagerPeopleScreen(vm: AppViewModel, onPerson: (String) -> Unit, onNew: () 
         }
     } }
     granting?.let { x -> AccessDialog(vm, x) { changed -> granting = null; if (changed) reload++ } }
-    resetting?.let { x -> x.access?.userId?.let { uid -> ResetPasswordDialog(vm, x, uid) { resetting = null } } }
+    resetting?.let { x -> AccessEditDialog(vm, x) { changed -> resetting = null; if (changed) reload++ } }
 }
 
 /** Km por veículo em 7, 30 ou 90 dias: viagens, motoristas, litros, gasto e consumo. */

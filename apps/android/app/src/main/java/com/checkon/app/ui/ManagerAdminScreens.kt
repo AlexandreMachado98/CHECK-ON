@@ -48,6 +48,11 @@ import com.checkon.app.data.ApiException
 import com.checkon.app.data.ClearPayload
 import com.checkon.app.data.EmployeeForm
 import com.checkon.app.data.EmployeePayload
+import com.checkon.app.data.EmployeeScalePayload
+import com.checkon.app.data.AccessUpdatePayload
+import com.checkon.app.data.EmInspectionPayload
+import com.checkon.app.data.EmReleasePayload
+import com.checkon.app.data.EmVehicle
 import com.checkon.app.data.ExpirationPayload
 import com.checkon.app.data.FrontMovePayload
 import com.checkon.app.data.NcUpdatePayload
@@ -206,6 +211,202 @@ internal fun ResetPasswordDialog(vm: AppViewModel, person: Person, userId: Strin
     )
 }
 
+/**
+ * Acesso que já existe: trocar o perfil, bloquear/desbloquear e (gestor, supervisor, TST) gerar senha nova.
+ * Motorista entra só com o código da empresa e a matrícula: não tem senha.
+ */
+@Composable
+internal fun AccessEditDialog(vm: AppViewModel, person: Person, onDone: (Boolean) -> Unit) {
+    val access = person.access ?: return
+    val userId = access.userId ?: return
+    val scope = rememberCoroutineScope()
+    var roles by remember { mutableStateOf<List<AccessRole>>(emptyList()) }
+    var roleId by remember { mutableStateOf<String?>(null) }
+    var active by remember { mutableStateOf(access.active) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var resetting by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        try {
+            roles = vm.repository.admin.accessRoles()
+            roleId = roles.firstOrNull { it.label == access.role }?.id
+        } catch (e: ApiException) {
+            error = problemOf(e)
+        }
+    }
+    if (resetting) { ResetPasswordDialog(vm, person, userId) { resetting = false }; return }
+    val original = roles.firstOrNull { it.label == access.role }?.id
+    val driver = roles.firstOrNull { it.id == roleId }?.name == "MOTORISTA"
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDone(false) },
+        title = { Text("Acesso de ${person.name}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle("Perfil")
+                ChoiceChips(roles.map { it.id to it.label }, setOfNotNull(roleId)) { roleId = it }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (active) "Acesso liberado" else "Acesso bloqueado (não entra no app nem no portal)", color = Palette.Text, modifier = Modifier.weight(1f))
+                    Switch(checked = active, onCheckedChange = { active = it })
+                }
+                if (!driver && access.role != "Motorista") TextButton(onClick = { resetting = true }) { Text("Gerar senha nova") }
+                error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !saving && (roleId != original || active != access.active), onClick = {
+                saving = true
+                scope.launch {
+                    try {
+                        vm.repository.admin.updateAccess(userId, AccessUpdatePayload(roleId = roleId?.takeIf { it != original }, isActive = active.takeIf { it != access.active }))
+                        onDone(true)
+                    } catch (e: ApiException) {
+                        error = problemOf(e)
+                    } finally {
+                        saving = false
+                    }
+                }
+            }) { Text(if (saving) "Salvando..." else "Salvar") }
+        },
+        dismissButton = { TextButton(enabled = !saving, onClick = { onDone(false) }) { Text("Fechar") } },
+    )
+}
+
+// ---------------- Eletromecânica (laudo) ----------------
+
+/** Situação da eletromecânica na ficha do veículo, com laudo e liberação provisória (gestor e administrador). */
+@Composable
+internal fun EmCard(vm: AppViewModel, vehicleId: String, canEdit: Boolean, onChanged: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var data by remember { mutableStateOf<EmVehicle?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    var recording by remember { mutableStateOf(false) }
+    var releasing by remember { mutableStateOf(false) }
+    var ending by remember { mutableStateOf(false) }
+    LaunchedEffect(vehicleId, reload) { data = runCatching { vm.repository.admin.emVehicle(vehicleId) }.getOrNull() }
+    val d = data ?: return
+    val tone = when (d.em.state) { "VENCIDA" -> Palette.Danger; "VENCE_EM_BREVE", "LIBERADA" -> Palette.Warning; else -> null }
+    AppCard(accent = tone) {
+        Text(AdminRules.emLabel(d.em.state), fontWeight = FontWeight.Bold, color = Palette.Text)
+        Muted(
+            listOfNotNull(
+                d.em.expiresAt?.let { "laudo vale até ${TeamRules.dayBr(it)}" },
+                d.em.releasedUntil?.let { "liberado até ${TeamRules.dayBr(it)}" },
+                d.inspections.firstOrNull()?.provider,
+            ).joinToString(" · ").ifBlank { "Nenhum laudo registrado." },
+        )
+        if (canEdit) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { recording = true }) { Text("Registrar laudo") }
+                if (d.em.releasedUntil != null) TextButton(onClick = { ending = true }) { Text("Encerrar liberação") }
+                else if (d.em.state == "VENCIDA" || d.em.state == "VENCE_EM_BREVE") TextButton(onClick = { releasing = true }) { Text("Liberar provisoriamente") }
+            }
+        }
+    }
+    if (recording) EmInspectionDialog(vm, vehicleId) { ok -> recording = false; if (ok) { reload++; onChanged() } }
+    if (releasing) EmReleaseDialog(vm, vehicleId, d.releaseMaxDays) { ok -> releasing = false; if (ok) { reload++; onChanged() } }
+    if (ending) {
+        ConfirmDeleteDialog("Encerrar liberação", "Encerrar a liberação provisória? Com a eletromecânica vencida, o veículo volta a ficar bloqueado.", { vm.repository.admin.emEndRelease(vehicleId) }) { ok ->
+            ending = false
+            if (ok) scope.launch { reload++; onChanged() }
+        }
+    }
+}
+
+/** Novo laudo eletromecânico: data da inspeção, validade escrita no laudo, oficina e número. */
+@Composable
+internal fun EmInspectionDialog(vm: AppViewModel, vehicleId: String, onDone: (Boolean) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var performed by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+    var expires by remember { mutableStateOf("") }
+    var provider by remember { mutableStateOf("") }
+    var number by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDone(false) },
+        title = { Text("Laudo eletromecânico") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field("Feito em (AAAA-MM-DD)", performed, { performed = it }, max = 10)
+                Field("Vale até (AAAA-MM-DD, como no laudo)", expires, { expires = it }, max = 10)
+                Field("Oficina (opcional)", provider, { provider = it }, max = 120)
+                Field("Número do laudo (opcional)", number, { number = it }, max = 60)
+                error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !saving, onClick = {
+                val p = AdminRules.day(performed).getOrNull()
+                val e = AdminRules.day(expires).getOrNull()
+                error = when {
+                    p == null -> "Informe a data em que a inspeção foi feita (AAAA-MM-DD)."
+                    e == null -> "Informe a validade escrita no laudo (AAAA-MM-DD)."
+                    e <= p -> "A validade precisa ser depois da data da inspeção."
+                    else -> null
+                }
+                if (error != null || p == null || e == null) return@TextButton
+                saving = true
+                scope.launch {
+                    try {
+                        vm.repository.admin.emInspection(EmInspectionPayload(vehicleId, p, e, provider.trim().ifBlank { null }, number.trim().ifBlank { null }))
+                        onDone(true)
+                    } catch (ex: ApiException) {
+                        error = problemOf(ex)
+                    } finally {
+                        saving = false
+                    }
+                }
+            }) { Text(if (saving) "Salvando..." else "Registrar") }
+        },
+        dismissButton = { TextButton(enabled = !saving, onClick = { onDone(false) }) { Text("Cancelar") } },
+    )
+}
+
+/** Liberação provisória com a eletromecânica vencida: até quando e por quê. */
+@Composable
+private fun EmReleaseDialog(vm: AppViewModel, vehicleId: String, maxDays: Int, onDone: (Boolean) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var until by remember { mutableStateOf(java.time.LocalDate.now().plusDays(7).toString()) }
+    var reason by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDone(false) },
+        title = { Text("Liberar provisoriamente") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Muted("No máximo $maxDays dias. Quem libera assume a responsabilidade.")
+                Field("Liberado até (AAAA-MM-DD)", until, { until = it }, max = 10)
+                Field("Por que pode circular", reason, { reason = it }, max = 1000)
+                error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !saving, onClick = {
+                val u = AdminRules.day(until).getOrNull()
+                error = when {
+                    u == null -> "Data inválida (use AAAA-MM-DD)."
+                    reason.trim().length < 10 -> "Explique por que o veículo pode circular (pelo menos 10 caracteres)."
+                    else -> null
+                }
+                if (error != null || u == null) return@TextButton
+                saving = true
+                scope.launch {
+                    try {
+                        vm.repository.admin.emRelease(vehicleId, EmReleasePayload(u, reason.trim()))
+                        onDone(true)
+                    } catch (ex: ApiException) {
+                        error = problemOf(ex)
+                    } finally {
+                        saving = false
+                    }
+                }
+            }) { Text(if (saving) "Salvando..." else "Liberar") }
+        },
+        dismissButton = { TextButton(enabled = !saving, onClick = { onDone(false) }) { Text("Cancelar") } },
+    )
+}
+
 // ---------------- Colaborador ----------------
 
 /** Cadastro rápido de colaborador: nome, matrícula, função, telefone, admissão, CNH, contratos e ativo. */
@@ -224,6 +425,9 @@ fun EmployeeFormScreen(vm: AppViewModel, id: String?, onDone: () -> Unit) {
     var cnhExpires by remember { mutableStateOf("") }
     var active by remember { mutableStateOf(true) }
     val units = remember { mutableStateListOf<String>() }
+    var scale by remember { mutableStateOf<String?>(null) }
+    var relief by remember { mutableStateOf(false) }
+    var loadedScale by remember { mutableStateOf<Pair<String?, Boolean>>(null to false) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     LaunchedEffect(id) {
@@ -236,6 +440,7 @@ fun EmployeeFormScreen(vm: AppViewModel, id: String?, onDone: () -> Unit) {
                 admission = e.admissionDate.orEmpty(); cnhNumber = e.cnhNumber.orEmpty(); cnhCategory = e.cnhCategory.orEmpty()
                 cnhExpires = e.cnhExpiresAt.orEmpty(); active = e.isActive
                 units.clear(); units.addAll(e.unitIds)
+                scale = e.workScale; relief = e.isRelief; loadedScale = e.workScale to e.isRelief
             } else if (o.units.size == 1) {
                 units.add(o.units.first().id)
             }
@@ -261,6 +466,12 @@ fun EmployeeFormScreen(vm: AppViewModel, id: String?, onDone: () -> Unit) {
             SectionTitle("Contratos")
             ChoiceChips(list.map { it.id to it.name }, units.toSet()) { u -> if (u in units) units.remove(u) else units.add(u) }
         }
+        SectionTitle("Escala de trabalho")
+        ChoiceChips(listOf("" to "Sem escala") + options?.scales.orEmpty().map { it.code to it.code.replace("X", "x") }, setOf(scale ?: "")) { scale = it.ifBlank { null } }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Folguista (cobre as folgas da equipe)", color = Palette.Text, modifier = Modifier.weight(1f))
+            Switch(checked = relief, onCheckedChange = { relief = it })
+        }
         if (id != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Ativo (desligado some das listas e da escala)", color = Palette.Text, modifier = Modifier.weight(1f))
@@ -277,7 +488,8 @@ fun EmployeeFormScreen(vm: AppViewModel, id: String?, onDone: () -> Unit) {
             if (error != null) return@PrimaryButton
             val payload = EmployeePayload(
                 name = name.trim(),
-                matricula = matricula.ifBlank { null },
+                // Na edição, matrícula vazia apaga (vai como texto vazio); no cadastro, não vai.
+                matricula = if (id != null) matricula.trim() else matricula.ifBlank { null },
                 jobTitle = jobTitle.trim().ifBlank { null },
                 phone = phone.ifBlank { null },
                 admissionDate = dates[0].getOrNull(),
@@ -290,7 +502,8 @@ fun EmployeeFormScreen(vm: AppViewModel, id: String?, onDone: () -> Unit) {
             saving = true
             scope.launch {
                 try {
-                    if (id == null) vm.repository.admin.createEmployee(payload) else vm.repository.admin.updateEmployee(id, payload)
+                    val saved = if (id == null) vm.repository.admin.createEmployee(payload).id else id.also { vm.repository.admin.updateEmployee(it, payload) }
+                    if ((scale to relief) != loadedScale) vm.repository.admin.setEmployeeScale(saved, EmployeeScalePayload(scale, relief))
                     onDone()
                 } catch (e: ApiException) {
                     error = problemOf(e)
@@ -391,9 +604,10 @@ fun VehicleFormScreen(vm: AppViewModel, id: String?, onDone: () -> Unit) {
             val payload = VehiclePayload(
                 plate = p,
                 fleetId = fleetId!!,
-                prefix = prefix.trim().ifBlank { null },
-                brand = brand.trim().ifBlank { null },
-                model = model.trim().ifBlank { null },
+                // Na edição, vazio apaga (vai como texto vazio); no cadastro, não vai.
+                prefix = if (id != null) prefix.trim() else prefix.trim().ifBlank { null },
+                brand = if (id != null) brand.trim() else brand.trim().ifBlank { null },
+                model = if (id != null) model.trim() else model.trim().ifBlank { null },
                 year = year.toIntOrNull(),
                 crlvExpiresAt = dates[0].getOrNull(),
                 insuranceExpiresAt = dates[1].getOrNull(),
@@ -441,7 +655,7 @@ internal fun ExpirationDateDialog(vm: AppViewModel, item: PanelExpiration, onDon
                 saving = true
                 scope.launch {
                     try {
-                        vm.repository.admin.setExpiration(ExpirationPayload(item.subject.type, item.subject.id, item.kind, d))
+                        vm.repository.admin.setExpiration(ExpirationPayload(item.subject.type, item.subject.id, item.kind, d, item.refId))
                         onDone("${item.label} de ${item.subject.name}: nova validade ${TeamRules.dayBr(d)}.")
                     } catch (e: ApiException) {
                         error = problemOf(e)

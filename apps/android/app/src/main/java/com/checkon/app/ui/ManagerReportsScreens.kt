@@ -230,13 +230,20 @@ fun ManagerExpirationsScreen(vm: AppViewModel) {
         val shown = e.items.filter { filter == "TODOS" || it.state == filter }
         if (shown.isEmpty()) item { Muted("Nada vencido ou a vencer nos próximos 60 dias.") }
         items(shown, key = { it.label + it.subject.name + it.expiresAt }) { x ->
-            val editable = canEdit && x.subject.id.isNotEmpty() && AdminRules.expirationEditable(x.kind)
+            val laudo = canEdit && x.kind == "ELETROMECANICA" && x.subject.id.isNotEmpty()
+            val editable = laudo || (canEdit && x.subject.id.isNotEmpty() && AdminRules.expirationEditable(x.kind) && (x.kind != "TREINAMENTO" || x.refId != null))
             AppCard(accent = if (x.daysLeft < 0) Palette.Danger else if (x.daysLeft <= 15) Palette.Warning else null, onClick = if (editable) ({ editing = x }) else null) {
                 Text("${x.label} · ${x.subject.name}", fontWeight = FontWeight.Bold, color = Palette.Text)
                 Muted("${if (x.subject.type == "VEHICLE") "Veículo" else "Colaborador"} · ${TeamRules.dayBr(x.expiresAt)} · ${ManagerRules.expirationLine(x)}")
-                if (editable) Text("Toque para informar a nova validade.", color = Palette.Primary, fontSize = 13.sp)
+                if (editable) Text(if (laudo) "Toque para registrar o novo laudo." else "Toque para informar a nova validade.", color = Palette.Primary, fontSize = 13.sp)
             }
         }
     } }
-    editing?.let { x -> ExpirationDateDialog(vm, x) { msg -> editing = null; if (msg != null) { done = msg; reload++ } } }
+    editing?.let { x ->
+        if (x.kind == "ELETROMECANICA") {
+            EmInspectionDialog(vm, x.subject.id) { ok -> editing = null; if (ok) { done = "Laudo eletromecânico de ${x.subject.name} registrado."; reload++ } }
+        } else {
+            ExpirationDateDialog(vm, x) { msg -> editing = null; if (msg != null) { done = msg; reload++ } }
+        }
+    }
 }
