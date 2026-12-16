@@ -200,7 +200,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
         if (!note) return;
         r = (await api.post<Preview>('/assignments/plan', body({ confirm: true, acceptRisk: true, riskNote: note }))).data;
       }
-      notify(`Escala de ${monthLabel} gravada: ${r.written ?? 0} dias de trabalho para ${r.rows.length} pessoas${r.gaps.length ? `. Atenção: ${r.gaps.length} horários ficaram descobertos.` : ', sem horário descoberto.'}`, r.gaps.length ? 'info' : 'success');
+      notify(`Escala de ${monthLabel} gravada: ${r.written ?? 0} dias de trabalho para ${r.rows.length} pessoas${!withRelief || !reliefIds.length ? ' (sem folguista: nas folgas, o horário fica sem ninguém).' : r.gaps.length ? `. Atenção: ${r.gaps.length} horários ficaram descobertos.` : ', sem horário descoberto.'}`, r.gaps.length && withRelief && reliefIds.length ? 'info' : 'success');
       onSaved();
     } catch (err) {
       setError(apiErrorMessage(err, 'Não foi possível gravar a escala.'));
@@ -359,14 +359,14 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
             </div>
           )}
 
-          {step === 3 && preview && <PreviewView preview={preview} frontName={frontName} />}
+          {step === 3 && preview && <PreviewView preview={preview} frontName={frontName} noRelief={!withRelief || !reliefIds.length} />}
         </div>
 
         {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
         <DialogFooter className="gap-2">
           <Button type="button" variant="outline" onClick={step === 0 ? onClose : () => { setError(''); setStep(step - 1); }} disabled={busy}>{step === 0 ? 'Cancelar' : 'Voltar'}</Button>
           {step < 3 && <Button type="button" onClick={() => void next()} disabled={busy}>{busy ? 'Montando…' : step === 2 ? 'Ver prévia' : 'Continuar'}</Button>}
-          {step === 3 && <Button type="button" onClick={() => void confirm()} disabled={busy}>{busy ? 'Gravando…' : preview?.critical ? 'Gravar mesmo com furos' : 'Confirmar e gravar'}</Button>}
+          {step === 3 && <Button type="button" onClick={() => void confirm()} disabled={busy}>{busy ? 'Gravando…' : preview?.critical && withRelief && reliefIds.length ? 'Gravar mesmo com furos' : 'Confirmar e gravar'}</Button>}
         </DialogFooter>
       </DialogContent>
       {legal.dialog}
@@ -375,7 +375,7 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
 }
 
 /** Prévia: alertas, cobertura de cada turno por dia e a grade pessoa × dia. */
-function PreviewView({ preview: p, frontName }: { preview: Preview; frontName: string }) {
+function PreviewView({ preview: p, frontName, noRelief = false }: { preview: Preview; frontName: string; noRelief?: boolean }) {
   const gapsByDay = new Map<string, number>();
   for (const g of p.gaps) gapsByDay.set(g.day, (gapsByDay.get(g.day) ?? 0) + g.missing);
   const missing = p.gaps.reduce((sum, g) => sum + g.missing, 0);
@@ -394,7 +394,13 @@ function PreviewView({ preview: p, frontName }: { preview: Preview; frontName: s
   };
   return (
     <div className="space-y-3">
-      {p.critical ? (
+      {p.critical && noRelief ? (
+        // Sem folguista por escolha: as folgas ficam sem cobertura, o que é esperado (não é erro).
+        <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+          <p className="font-semibold">Escala sem folguista: nos dias de folga de cada motorista o horário dele fica sem ninguém ({missing} {missing === 1 ? 'vez' : 'vezes'} no período, em {gapsByDay.size} dia{gapsByDay.size === 1 ? '' : 's'}).</p>
+          <p>As folgas estão espalhadas e dentro da lei.{p.extraReliefNeeded ? ` Para cobrir todas, seriam necessários ${p.extraReliefNeeded} folguista${p.extraReliefNeeded === 1 ? '' : 's'}.` : ''}</p>
+        </div>
+      ) : p.critical ? (
         <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">
           <p className="font-semibold">Situação crítica: {missing} horário{missing === 1 ? '' : 's'} descoberto{missing === 1 ? '' : 's'} em {gapsByDay.size} dia{gapsByDay.size === 1 ? '' : 's'}.</p>
           <p>{p.extraReliefNeeded ? `Precisa de mais ${p.extraReliefNeeded} folguista${p.extraReliefNeeded === 1 ? '' : 's'} para não ter furo.` : 'Nem 10 folguistas a mais resolvem: aumente a equipe fixa ou reveja os horários.'}</p>
@@ -443,7 +449,7 @@ function PreviewView({ preview: p, frontName }: { preview: Preview; frontName: s
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-slate-500">Horários: {hours.map((h, i) => `${String.fromCharCode(65 + i)} = ${h}`).join(' · ')}{multi ? ` · Frentes: ${p.fronts.map((f, i) => `${i + 1} = ${f.name}`).join(' · ')}` : ''} · – = folga · azul = folguista · linha do horário: vermelho = descoberto, amarelo = gente a mais. Nada foi gravado ainda.</p>
+      <p className="text-xs text-slate-500">Horários: {hours.map((h, i) => `${String.fromCharCode(65 + i)} = ${h}`).join(' · ')}{multi ? ` · Frentes: ${p.fronts.map((f, i) => `${i + 1} = ${f.name}`).join(' · ')}` : ''} · – = folga · azul = folguista · linha do horário: vermelho = {noRelief ? 'ninguém (folga)' : 'descoberto'}, amarelo = gente a mais. Nada foi gravado ainda.</p>
     </div>
   );
 }
