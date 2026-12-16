@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.checkon.app.data.ApiException
 import com.checkon.app.data.ScheduleCell
+import com.checkon.app.data.ScheduleAlertRules
 import com.checkon.app.data.ScheduleRules
 import com.checkon.app.data.ScheduleSave
 import com.checkon.app.data.ScheduleWeek
@@ -94,6 +95,12 @@ fun ManagerScheduleScreen(vm: AppViewModel) {
                     TextButton(onClick = { start = start?.let { ScheduleRules.shiftWeek(it, 1) } }) { Text("Próxima ›") }
                 }
             }
+            w.drivers.count { it.alerts.isNotEmpty() }.takeIf { it > 0 }?.let { n ->
+                item {
+                    val severe = w.drivers.any { ScheduleAlertRules.isSevere(it.alerts) }
+                    Banner("Escala", "$n motorista${if (n == 1) "" else "s"} com alerta nesta semana (lei, fora da escala ou domingos sem folga). Toque no ⚠ ao lado do nome.", if (severe) Tone.Danger else Tone.Warning)
+                }
+            }
             item { Muted("Toque num dia para mudar. D 07–16 · N 22–06 · D12 07–19 · N12 19–07 · T outro horário · F folga") }
             if (w.drivers.size > 6) {
                 item {
@@ -102,10 +109,31 @@ fun ManagerScheduleScreen(vm: AppViewModel) {
             }
             val q = search.trim().lowercase()
             items(w.drivers.filter { q.isEmpty() || it.driver.name.lowercase().contains(q) }, key = { it.driver.id }) { row ->
-                AppCard {
+                val severe = ScheduleAlertRules.isSevere(row.alerts)
+                var open by remember(row.driver.id) { mutableStateOf(false) }
+                AppCard(accent = if (row.alerts.isEmpty()) null else if (severe) Palette.Danger else Palette.Warning) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AvatarBadge(row.driver.avatar, row.driver.name, size = 28.dp)
-                        Text(row.driver.name, fontWeight = FontWeight.Bold, color = Palette.Text)
+                        Text(row.driver.name, fontWeight = FontWeight.Bold, color = Palette.Text, modifier = Modifier.weight(1f))
+                        // Alertas da semana (lei, fora da escala, domingos): toque para ver.
+                        if (row.alerts.isNotEmpty()) {
+                            Text(
+                                "⚠ ${ScheduleAlertRules.count(row.alerts.size)}",
+                                color = if (severe) Palette.Danger else Palette.Warning,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                modifier = Modifier.clickable { open = !open },
+                            )
+                        }
+                    }
+                    if (open) {
+                        row.alerts.forEach { a ->
+                            Text(
+                                "${ScheduleAlertRules.title(a.code)}: ${a.message}",
+                                color = if (a.severity == "ERRO") Palette.Danger else Palette.Warning,
+                                fontSize = 13.sp,
+                            )
+                        }
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         row.days.forEachIndexed { i, cell ->

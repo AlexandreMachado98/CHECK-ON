@@ -216,7 +216,11 @@ data class ScheduleWeek(
 data class ScheduleWeekDay(val day: String, val weekday: String)
 
 @Serializable
-data class ScheduleRow(val driver: TeamPerson, val days: List<ScheduleCell> = emptyList())
+data class ScheduleRow(val driver: TeamPerson, val days: List<ScheduleCell> = emptyList(), val alerts: List<ScheduleAlert> = emptyList())
+
+/** Alerta da semana de um motorista (lei, ritmo fora da escala, domingos seguidos sem folga). */
+@Serializable
+data class ScheduleAlert(val code: String = "", val severity: String = "ALERTA", val message: String = "")
 
 @Serializable
 data class ScheduleCell(
@@ -766,4 +770,27 @@ object KmFixRules {
     fun clock(iso: String?): String = iso?.let {
         runCatching { java.time.Instant.parse(it).atZone(java.time.ZoneId.systemDefault()).toLocalTime().toString().take(5) }.getOrNull()
     } ?: ""
+}
+
+
+/** Regras dos alertas da escala no app. */
+object ScheduleAlertRules {
+    /** Título curto do alerta para a lista. */
+    fun title(code: String): String = when (code) {
+        "FORA_DA_ESCALA" -> "Fora da escala cadastrada"
+        "DOMINGO_7_SEMANAS" -> "Muitos domingos sem folga"
+        "SEM_FOLGA_7_DIAS" -> "7 dias seguidos sem folga"
+        "INTERJORNADA" -> "Descanso menor que 11 h"
+        "DSR_35H" -> "Folga com menos de 35 h"
+        "JORNADA_EXCEDIDA" -> "Jornada acima do limite"
+        "FOLGAS_SEMANAIS" -> "Menos de 2 folgas na semana"
+        "INTERVALO_CURTO" -> "Almoço curto"
+        else -> "Atenção na escala"
+    }
+
+    /** Lei quebrada (vermelho) ou só atenção (amarelo). */
+    fun isSevere(alerts: List<ScheduleAlert>): Boolean = alerts.any { it.severity == "ERRO" }
+
+    /** "2 alertas" / "1 alerta". */
+    fun count(n: Int): String = if (n == 1) "1 alerta" else "$n alertas"
 }
