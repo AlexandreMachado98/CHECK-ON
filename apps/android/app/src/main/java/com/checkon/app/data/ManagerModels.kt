@@ -66,10 +66,10 @@ data class PanelExpirations(val counts: PanelExpirationCounts = PanelExpirationC
 data class PanelExpirationCounts(val expired: Int = 0, val soon: Int = 0)
 
 @Serializable
-data class PanelExpiration(val label: String, val subject: PanelSubject, val expiresAt: String, val daysLeft: Int, val state: String)
+data class PanelExpiration(val label: String, val subject: PanelSubject, val expiresAt: String, val daysLeft: Int, val state: String, val kind: String = "", val refId: String? = null)
 
 @Serializable
-data class PanelSubject(val type: String, val name: String)
+data class PanelSubject(val type: String, val name: String, val id: String = "")
 
 @Serializable
 data class PanelWeek(val kmDriven: Int = 0, val trips: Int = 0, val checklists: Int = 0, val fuelLiters: Double = 0.0, val fuelCost: Double? = null)
@@ -550,7 +550,7 @@ data class Person(
 data class PersonCnh(val category: String? = null, val expiresAt: String? = null, val state: String = "SEM_DATA")
 
 @Serializable
-data class PersonAccess(val role: String, val active: Boolean = true)
+data class PersonAccess(val role: String, val active: Boolean = true, val userId: String? = null)
 
 /** Km por veículo (GET /mobile/gestao/km-veiculos?dias=7|30|90). */
 @Serializable

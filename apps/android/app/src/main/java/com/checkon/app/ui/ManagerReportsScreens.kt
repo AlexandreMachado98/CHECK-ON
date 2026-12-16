@@ -1,5 +1,7 @@
 package com.checkon.app.ui
 
+import com.checkon.app.data.PanelExpiration
+import com.checkon.app.data.AdminRules
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,10 +70,20 @@ internal fun <T> ManagerLoader(title: String, load: suspend () -> T, content: an
 
 /** Inspeção completa: os itens fora do padrão primeiro, com observação e foto; depois os conformes. */
 @Composable
-fun ManagerInspectionScreen(vm: AppViewModel, id: String) {
+fun ManagerInspectionScreen(vm: AppViewModel, id: String, onDeleted: () -> Unit = {}) {
     var viewing by remember { mutableStateOf<String?>(null) }
     var showAll by rememberSaveable { mutableStateOf(false) }
+    // Inspeção lançada por engano: gestor e administrador excluem (com as NCs abertas por ela), como no portal.
+    val canDelete = ManagerRules.isPanelManager(vm.session.value?.user?.role)
+    var deleting by remember { mutableStateOf(false) }
+    if (deleting) {
+        ConfirmDeleteDialog("Excluir inspeção", "Excluir esta inspeção com respostas, fotos, assinatura e as NCs abertas por ela? Não tem como desfazer.", { vm.repository.admin.removeInspection(id) }) { ok ->
+            deleting = false
+            if (ok) onDeleted()
+        }
+    }
     ManagerLoader<ManagerInspection>("Inspeção", { vm.repository.managerInspection(id) }) { c ->
+        if (canDelete) item { TextButton(onClick = { deleting = true }) { Text("Excluir esta inspeção", color = Palette.Danger) } }
         item {
             AppCard(accent = if (c.problems > 0) Palette.Warning else null) {
                 Text("${c.vehicle.label} · ${c.day?.let { TeamRules.dayBr(it) } ?: ""} ${c.at ?: ""}".trim(), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Palette.Text)
@@ -201,7 +213,13 @@ fun ManagerInspectionsScreen(vm: AppViewModel, onInspection: (String) -> Unit) {
 @Composable
 fun ManagerExpirationsScreen(vm: AppViewModel) {
     var filter by rememberSaveable { mutableStateOf("TODOS") }
-    ManagerLoader<ManagerExpirations>("Vencimentos", { vm.repository.managerExpirations() }) { e ->
+    // Gestor e administrador corrigem a data direto da lista (renovou a CNH, o CRLV...).
+    val canEdit = ManagerRules.isPanelManager(vm.session.value?.user?.role)
+    var reload by remember { mutableIntStateOf(0) }
+    var editing by remember { mutableStateOf<PanelExpiration?>(null) }
+    var done by remember { mutableStateOf<String?>(null) }
+    key(reload) { ManagerLoader<ManagerExpirations>("Vencimentos", { vm.repository.managerExpirations() }) { e ->
+        done?.let { msg -> item { Banner("Pronto", msg, Tone.Success, onDismiss = { done = null }) } }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = filter == "TODOS", onClick = { filter = "TODOS" }, label = { Text("Todos (${e.items.size})") })
@@ -212,10 +230,20 @@ fun ManagerExpirationsScreen(vm: AppViewModel) {
         val shown = e.items.filter { filter == "TODOS" || it.state == filter }
         if (shown.isEmpty()) item { Muted("Nada vencido ou a vencer nos próximos 60 dias.") }
         items(shown, key = { it.label + it.subject.name + it.expiresAt }) { x ->
-            AppCard(accent = if (x.daysLeft < 0) Palette.Danger else if (x.daysLeft <= 15) Palette.Warning else null) {
+            val laudo = canEdit && x.kind == "ELETROMECANICA" && x.subject.id.isNotEmpty()
+            val editable = laudo || (canEdit && x.subject.id.isNotEmpty() && AdminRules.expirationEditable(x.kind) && (x.kind != "TREINAMENTO" || x.refId != null))
+            AppCard(accent = if (x.daysLeft < 0) Palette.Danger else if (x.daysLeft <= 15) Palette.Warning else null, onClick = if (editable) ({ editing = x }) else null) {
                 Text("${x.label} · ${x.subject.name}", fontWeight = FontWeight.Bold, color = Palette.Text)
                 Muted("${if (x.subject.type == "VEHICLE") "Veículo" else "Colaborador"} · ${TeamRules.dayBr(x.expiresAt)} · ${ManagerRules.expirationLine(x)}")
+                if (editable) Text(if (laudo) "Toque para registrar o novo laudo." else "Toque para informar a nova validade.", color = Palette.Primary, fontSize = 13.sp)
             }
+        }
+    } }
+    editing?.let { x ->
+        if (x.kind == "ELETROMECANICA") {
+            EmInspectionDialog(vm, x.subject.id) { ok -> editing = null; if (ok) { done = "Laudo eletromecânico de ${x.subject.name} registrado."; reload++ } }
+        } else {
+            ExpirationDateDialog(vm, x) { msg -> editing = null; if (msg != null) { done = msg; reload++ } }
         }
     }
 }

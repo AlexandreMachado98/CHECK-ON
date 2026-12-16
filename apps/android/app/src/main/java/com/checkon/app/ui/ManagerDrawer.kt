@@ -1,5 +1,6 @@
 package com.checkon.app.ui
 
+import com.checkon.app.data.ManagerRules
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,7 +56,7 @@ import com.checkon.app.data.WorkStatusRules
 import kotlinx.coroutines.launch
 
 /** Item do menu lateral: título, ícone e a rota da tela. */
-private data class DrawerEntry(val label: String, val icon: ImageVector, val route: String)
+private data class DrawerEntry(val label: String, val icon: ImageVector, val route: String, val panelOnly: Boolean = false)
 
 /** Telas do gestor no menu lateral, nos mesmos grupos do painel. */
 private val DRAWER_GROUPS: List<Pair<String, List<DrawerEntry>>> = listOf(
@@ -73,6 +74,7 @@ private val DRAWER_GROUPS: List<Pair<String, List<DrawerEntry>>> = listOf(
         DrawerEntry("Frota", Icons.Filled.DirectionsCar, "gestao/frota"),
         DrawerEntry("Km por veículo", Icons.Filled.Speed, "gestao/km-veiculos"),
         DrawerEntry("Manutenção", Icons.Filled.Build, "gestao/manutencao"),
+        DrawerEntry("Cadastro de veículos", Icons.Filled.DirectionsCar, "gestao/veiculos", panelOnly = true),
         DrawerEntry("Abastecimentos", Icons.Filled.LocalGasStation, "gestao/abastecimentos"),
     ),
     "Qualidade e pessoas" to listOf(
@@ -114,7 +116,7 @@ fun ManagerDrawer(vm: AppViewModel, current: String?, onNavigate: (String) -> Un
             DRAWER_GROUPS.forEach { (title, entries) ->
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Palette.Border)
                 Text(title.uppercase(), color = Palette.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                entries.forEach { e ->
+                entries.filter { !it.panelOnly || ManagerRules.isPanelManager(user?.role) }.forEach { e ->
                     NavigationDrawerItem(
                         label = { Text(e.label) },
                         icon = { Icon(e.icon, contentDescription = null) },

@@ -58,7 +58,7 @@ import androidx.compose.foundation.layout.padding
 /** Escala da equipe pelo app: semana a semana, toque num dia para mudar turno, veículo, frente ou dar folga. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ManagerScheduleScreen(vm: AppViewModel) {
+fun ManagerScheduleScreen(vm: AppViewModel, onTools: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var start by rememberSaveable { mutableStateOf<String?>(null) }
     var week by remember { mutableStateOf<ScheduleWeek?>(null) }
@@ -141,6 +141,9 @@ fun ManagerScheduleScreen(vm: AppViewModel) {
             }
             item {
                 PrimaryButton("Cobrir falta", onClick = { covering = true }, modifier = Modifier.fillMaxWidth())
+            }
+            if (ManagerRules.isPanelManager(vm.session.value?.user?.role)) {
+                item { SecondaryButton("Gerar, limpar ou restaurar a escala do mês", onClick = onTools, modifier = Modifier.fillMaxWidth()) }
             }
             w.drivers.count { it.alerts.isNotEmpty() }.takeIf { it > 0 }?.let { n ->
                 item {

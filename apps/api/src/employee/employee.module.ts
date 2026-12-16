@@ -6,5 +6,6 @@ import { PublicBadgeController } from './public-badge.controller';
 @Module({
   controllers: [EmployeeController, PublicBadgeController],
   providers: [EmployeeService],
+  exports: [EmployeeService],
 })
 export class EmployeeModule {}

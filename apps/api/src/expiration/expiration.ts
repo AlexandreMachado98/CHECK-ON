@@ -28,6 +28,8 @@ export interface ExpirationItem {
   expiresAt: string;
   daysLeft: number;
   state: 'VENCIDO' | 'VENCE_EM_BREVE';
+  /** Treinamento: id do registro (para corrigir a validade). */
+  refId?: string;
 }
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -98,7 +100,7 @@ export class ExpirationService {
           cnhExpiresAt: true,
           companyIntegrationExpiresAt: true,
           clientIntegrationExpiresAt: true,
-          trainings: { where: { expiresAt: due }, select: { name: true, expiresAt: true } },
+          trainings: { where: { expiresAt: due }, select: { id: true, name: true, expiresAt: true } },
         },
         take: 2000,
       }),
@@ -118,7 +120,10 @@ export class ExpirationService {
       push(expirationItem('CNH', subject, e.cnhExpiresAt, today, days, timeZone));
       push(expirationItem('INTEGRACAO_EMPRESA', subject, e.companyIntegrationExpiresAt, today, days, timeZone, false));
       push(expirationItem('INTEGRACAO_CLIENTE', subject, e.clientIntegrationExpiresAt, today, days, timeZone, false));
-      for (const t of e.trainings) push(expirationItem('TREINAMENTO', subject, t.expiresAt, today, days, timeZone, false, `Treinamento: ${t.name}`));
+      for (const t of e.trainings) {
+        const item = expirationItem('TREINAMENTO', subject, t.expiresAt, today, days, timeZone, false, `Treinamento: ${t.name}`);
+        push(item && { ...item, refId: t.id });
+      }
     }
     for (const v of vehicles) {
       const subject = { type: 'VEHICLE' as const, id: v.id, name: v.prefix ? `${v.plate} · ${v.prefix}` : v.plate };

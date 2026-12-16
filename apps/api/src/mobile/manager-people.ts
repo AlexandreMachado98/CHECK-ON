@@ -47,7 +47,7 @@ export class ManagerPeopleService {
       where: { isActive: true },
       orderBy: { name: 'asc' },
       take: 500,
-      select: { id: true, name: true, matricula: true, avatar: true, phone: true, jobTitle: true, workScale: true, isRelief: true, cnhCategory: true, cnhExpiresAt: true, user: { select: { isActive: true, role: { select: { name: true } } } } },
+      select: { id: true, name: true, matricula: true, avatar: true, phone: true, jobTitle: true, workScale: true, isRelief: true, cnhCategory: true, cnhExpiresAt: true, user: { select: { id: true, isActive: true, role: { select: { name: true } } } } },
     });
     return {
       items: rows.map((e) => {
@@ -62,7 +62,7 @@ export class ManagerPeopleService {
           workScale: e.workScale,
           relief: e.isRelief,
           cnh: { category: e.cnhCategory, expiresAt: cnh, state: cnhState(cnh, today) },
-          access: e.user ? { role: ROLE_LABELS[e.user.role.name] ?? e.user.role.name, active: e.user.isActive } : null,
+          access: e.user ? { userId: e.user.id, role: ROLE_LABELS[e.user.role.name] ?? e.user.role.name, active: e.user.isActive } : null,
         };
       }),
     };

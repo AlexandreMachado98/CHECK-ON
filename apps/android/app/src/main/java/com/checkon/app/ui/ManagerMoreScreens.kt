@@ -54,7 +54,7 @@ private fun maintenanceTone(state: String): Tone = when (state) {
 
 /** Manutenção preventiva: os veículos com manutenção vencida ou próxima primeiro, com os planos de cada um. */
 @Composable
-fun ManagerMaintenanceScreen(vm: AppViewModel, onVehicle: (String) -> Unit) {
+fun ManagerMaintenanceScreen(vm: AppViewModel, onVehicle: (String) -> Unit, onPlans: () -> Unit = {}) {
     // Gestor e administrador registram a manutenção feita (como no portal); supervisor e TST acompanham.
     val canRecord = ManagerRules.isPanelManager(vm.session.value?.user?.role)
     var reload by remember { mutableIntStateOf(0) }
@@ -62,11 +62,12 @@ fun ManagerMaintenanceScreen(vm: AppViewModel, onVehicle: (String) -> Unit) {
     var done by remember { mutableStateOf<String?>(null) }
     key(reload) { ManagerLoader<MaintenanceOverview>("Manutenção", { vm.repository.maintenanceOverview() }) { m ->
         done?.let { msg -> item { Banner("Pronto", msg, Tone.Success, onDismiss = { done = null }) } }
+        if (canRecord) item { SecondaryButton("Planos de manutenção (criar e editar)", onClick = onPlans, modifier = Modifier.fillMaxWidth()) }
         item {
             val s = m.summary
             Muted("Vencidas: ${s["VENCIDA"] ?: 0} · Próximas: ${s["PROXIMA"] ?: 0} · Em dia: ${s["EM_DIA"] ?: 0}" + ((s["SEM_KM"] ?: 0).let { if (it > 0) " · Sem km: $it" else "" }))
         }
-        if (m.vehicles.isEmpty()) item { Muted("Nenhum plano de manutenção cadastrado. Os planos são criados no portal, em Manutenção.") }
+        if (m.vehicles.isEmpty()) item { Muted("Nenhum plano de manutenção cadastrado. Crie o primeiro em Planos de manutenção.") }
         items(m.vehicles, key = { it.id }) { v ->
             AppCard(accent = when (v.state) { "VENCIDA" -> Palette.Danger; "PROXIMA" -> Palette.Warning; else -> null }, onClick = { onVehicle(v.id) }) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

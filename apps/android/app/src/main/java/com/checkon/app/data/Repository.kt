@@ -13,6 +13,9 @@ class Repository(
     private val store: LocalStore,
     val photos: Photos,
 ) {
+    /** Administração pelo app do gestor (acesso, cadastros, escala automática...). */
+    val admin = ManagerAdminApi(api)
+
     private val _queue = MutableStateFlow<List<QueuedInspection>>(emptyList())
     val queue: StateFlow<List<QueuedInspection>> = _queue
     private val _syncing = MutableStateFlow(false)

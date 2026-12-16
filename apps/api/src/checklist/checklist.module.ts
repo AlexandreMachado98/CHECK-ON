@@ -6,6 +6,6 @@ import { ChecklistController } from './checklist.controller';
 @Module({
   controllers: [ChecklistController],
   providers: [ChecklistService, ChecklistExecutionService],
-  exports: [ChecklistExecutionService],
+  exports: [ChecklistExecutionService, ChecklistService],
 })
 export class ChecklistModule {}

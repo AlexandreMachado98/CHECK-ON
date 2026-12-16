@@ -189,6 +189,12 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         authorized { it.url("$baseUrl/mobile/gestao/rotas/$id/fechar").put(body.toRequestBody(json)) }
     }
 
+    /** Chamada às rotas de administração do gestor (mobile/gestao/...): devolve o texto da resposta. */
+    suspend fun gestao(method: String, path: String, body: String? = null): String = authorized {
+        val payload = body?.toRequestBody(json) ?: if (method == "GET" || method == "DELETE") null else "{}".toRequestBody(json)
+        it.url("$baseUrl/mobile/gestao/$path").method(method, payload)
+    }
+
     suspend fun people(): PeopleList = parse(PeopleList.serializer(), authorized { it.url("$baseUrl/mobile/gestao/colaboradores").get() })
 
     suspend fun vehicleKm(days: Int): VehicleKmReport = parse(VehicleKmReport.serializer(), authorized { it.url("$baseUrl/mobile/gestao/km-veiculos?dias=$days").get() })
