@@ -31,6 +31,8 @@ model Tenant {
   phone               String?
   // NC crítica ativa bloqueia o veículo automaticamente (desligado: o veículo fica em "Atenção")
   autoBlockCriticalNc Boolean   @default(true)
+  // Função Escala: desligada, o app do motorista não mostra nada de escala.
+  scheduleEnabled     Boolean   @default(true)
   // "Revogar todas as sessões": tokens emitidos antes deste instante deixam de valer
   sessionsRevokedAt   DateTime?
   // Assinatura (controlada pelo DDS Master): TESTE, MENSAL ou ANUAL.
@@ -71,6 +73,7 @@ model Tenant {
   assignments        Assignment[]
   extraShifts        ExtraShift[]
   scheduleSnapshots  ScheduleSnapshot[]
+  schedulePublications SchedulePublication[]
   fuelRecords        FuelRecord[]
   workFronts         WorkFront[]
   jobFunctions       JobFunction[]
@@ -1009,4 +1012,16 @@ model ErrorEvent {
   resolvedAt  DateTime?
 
   @@index([lastSeenAt])
+}
+
+// Escala lançada no app: o motorista só vê a escala (turno do dia, folga) dos meses lançados pelo gestor.
+model SchedulePublication {
+  id              String   @id @default(uuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  month           String
+  publishedByName String?
+  publishedAt     DateTime @default(now())
+
+  @@unique([tenantId, month])
 }

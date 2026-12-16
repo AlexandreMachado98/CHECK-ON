@@ -523,3 +523,12 @@ export class CopyAssignmentsDto {
   @Matches(DAY_PATTERN, { message: DAY_MESSAGE })
   to: string;
 }
+
+/** Lançar (ou tirar) a escala de um mês no app dos colaboradores. */
+export class SchedulePublicationDto {
+  @Matches(MONTH_PATTERN, { message: 'Mês inválido. Use AAAA-MM.' })
+  month: string;
+
+  @IsBoolean()
+  published: boolean;
+}

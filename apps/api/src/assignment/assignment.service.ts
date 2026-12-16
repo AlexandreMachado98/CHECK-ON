@@ -6,7 +6,7 @@ import { dashboardTimeZone } from '../dashboard/time-zone';
 import { localDay } from '../route/route-rules';
 import { parseScale, planCoverage, sundayDebtOf } from './coverage-plan';
 import { PRINT_NOTES, RULES, WORK_SCALES, checkSchedule, scaleRhythmIssues, sundayStreakIssues, monthLimit, rulesFor, scaleOf, type Issue, type ScheduleDay } from './labor-rules';
-import { AutoScheduleDto, BulkAssignmentDto, ClearScheduleDto, ContinueMonthDto, CopyAssignmentsDto, LegendDto, PlanMemberDto, PlanMonthDto, SaveAssignmentDto, ShiftMonthDto, VehicleMonthDto, WorkFrontMonthDto, WorkScaleDto } from './assignment.dto';
+import { SchedulePublicationDto, AutoScheduleDto, BulkAssignmentDto, ClearScheduleDto, ContinueMonthDto, CopyAssignmentsDto, LegendDto, PlanMemberDto, PlanMonthDto, SaveAssignmentDto, ShiftMonthDto, VehicleMonthDto, WorkFrontMonthDto, WorkScaleDto } from './assignment.dto';
 import { CYCLES, DAY_MS, MAX_SNAPSHOTS, PatternDay, SCALE_PERIOD, SnapshotScope, clean, continuingIndex, dayDate, daysInRange, detectPeriod, isAutoWorkDay, legendItems, monthDays, monthRange, newIssues, realization, shiftDay, shiftsOverlap, sourceDay, vehicleLabel } from './schedule-utils';
 
 @Injectable()
@@ -1178,5 +1178,33 @@ export class AssignmentService {
       shiftStart: row.shiftStart,
       shiftEnd: row.shiftEnd,
     };
+  }
+
+  /** Situação da escala do mês no app: função Escala ligada na empresa e se o mês já foi lançado. */
+  async publication(month: string) {
+    const tenantId = this.requireTenant();
+    const [tenant, pub] = await Promise.all([
+      this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { scheduleEnabled: true } }),
+      this.prisma.schedulePublication.findFirst({ where: { month }, select: { publishedAt: true, publishedByName: true } }),
+    ]);
+    return { month, enabled: tenant?.scheduleEnabled ?? true, published: !!pub, publishedAt: pub?.publishedAt ?? null, publishedByName: pub?.publishedByName ?? null };
+  }
+
+  /** Lança (ou tira) a escala do mês no app: só depois de lançada o colaborador vê turno e folga. */
+  async setPublication(dto: SchedulePublicationDto, userId: string) {
+    const tenantId = this.requireTenant();
+    if (dto.published) {
+      const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { scheduleEnabled: true } });
+      if (!tenant?.scheduleEnabled) throw new BadRequestException('A função Escala está desligada nas configurações da empresa: ligue antes de lançar no app.');
+      const actor = await this.actorName(userId);
+      await this.prisma.schedulePublication.upsert({
+        where: { tenantId_month: { tenantId, month: dto.month } },
+        create: { tenantId, month: dto.month, publishedByName: actor },
+        update: { publishedByName: actor, publishedAt: new Date() },
+      });
+    } else {
+      await this.prisma.schedulePublication.deleteMany({ where: { month: dto.month } });
+    }
+    return this.publication(dto.month);
   }
 }
