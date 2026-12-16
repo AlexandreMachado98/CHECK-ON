@@ -11,6 +11,7 @@ import { dashboardTimeZone } from '../dashboard/time-zone';
 import { localDay } from '../route/route-rules';
 import { AssignmentModule, AssignmentService, clean, dayDate } from './assignment';
 import { weeklyLimit, workedHours } from './labor-rules';
+import { scheduleVisibleInApp } from '../company/company-settings';
 
 /**
  * Trabalho fora da escala: o colaborador está de folga (ou sem escala) e foi chamado para trabalhar, por exemplo para
@@ -125,6 +126,8 @@ export class ExtraShiftService {
     const account = await this.prisma.user.findFirst({ where: { id: userId }, select: { employeeId: true, employee: { select: { supervisorId: true } } } });
     if (!account?.employeeId) return null;
     const day = localDay(now, dashboardTimeZone());
+    // Escala não lançada no app (ou função desligada): nada de "escalado" ou "folga" para o colaborador.
+    if (!(await scheduleVisibleInApp(this.prisma as never, this.cls.get<string>('tenantId'), day))) return null;
     const date = dayDate(day);
     const from = new Date(date.getTime() - 31 * 86_400_000);
     // Quem já vem marcado em "Quem liberou?": o login do supervisor responsável pelo colaborador, se tiver.
@@ -164,11 +167,17 @@ export class ExtraShiftService {
     const today = localDay(now, dashboardTimeZone());
     const from = mondayOf(start ?? today);
     const days = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(`${from}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10));
-    const rows = await this.prisma.assignment.findMany({
-      where: { driverId: account.employeeId, day: { gte: dayDate(days[0]), lte: dayDate(days[6]) } },
-      select: { day: true, shiftStart: true, shiftEnd: true, destinationName: true, notes: true, vehicle: { select: { plate: true, prefix: true } }, workFront: { select: { name: true } } },
-    });
-    const byDay = new Map(rows.map((r) => [r.day.toISOString().slice(0, 10), r]));
+    // Só os meses lançados no app pelo gestor (com a função Escala ligada) aparecem para o colaborador.
+    const tenantId = this.cls.get<string>('tenantId');
+    const visible = new Set<string>();
+    for (const m of new Set(days.map((d) => d.slice(0, 7)))) if (await scheduleVisibleInApp(this.prisma as never, tenantId, `${m}-01`)) visible.add(m);
+    const rows = visible.size
+      ? await this.prisma.assignment.findMany({
+          where: { driverId: account.employeeId, day: { gte: dayDate(days[0]), lte: dayDate(days[6]) } },
+          select: { day: true, shiftStart: true, shiftEnd: true, destinationName: true, notes: true, vehicle: { select: { plate: true, prefix: true } }, workFront: { select: { name: true } } },
+        })
+      : [];
+    const byDay = new Map(rows.filter((r) => visible.has(r.day.toISOString().slice(0, 7))).map((r) => [r.day.toISOString().slice(0, 10), r]));
     let hours = 0;
     const list = days.map((day) => {
       const r = byDay.get(day);
@@ -185,7 +194,7 @@ export class ExtraShiftService {
         notes: r.notes,
       };
     });
-    return { today, from: days[0], to: days[6], days: list, hours: Math.round(hours * 10) / 10, limit: weeklyLimit(days[0]) };
+    return { today, from: days[0], to: days[6], hidden: visible.size === 0, days: list, hours: Math.round(hours * 10) / 10, limit: weeklyLimit(days[0]) };
   }
 
   /** Aviso do app: "fui chamado para trabalhar hoje", com quem liberou. Repetir o envio só atualiza o aviso. */

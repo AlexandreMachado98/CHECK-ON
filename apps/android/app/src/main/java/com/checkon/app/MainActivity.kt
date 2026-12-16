@@ -193,7 +193,9 @@ private fun AppNavigation(vm: AppViewModel) {
     val manager = ManagerRules.isManager(sessionNow?.user?.role)
     val root = if (manager) "gestao" else "home"
     val canGoBack = route != null && route != root && !route.startsWith("done")
-    val tabs = if (manager) MANAGER_TABS else BOTTOM_TABS
+    // Aba Escala do colaborador só quando o gestor lançou a escala do mês no app.
+    val bootstrapNow by vm.bootstrap.collectAsState()
+    val tabs = if (manager) MANAGER_TABS else BOTTOM_TABS.filter { it.first != "schedule" || bootstrapNow?.scheduleVisible != false }
 
     // Menu lateral do gestor: todas as telas e as configurações do app.
     val drawerState = androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
