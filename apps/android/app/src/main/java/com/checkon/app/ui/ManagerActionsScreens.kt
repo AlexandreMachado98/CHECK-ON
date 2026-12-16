@@ -154,6 +154,7 @@ fun ManagerNcScreen(vm: AppViewModel, id: String) {
     var saved by remember { mutableStateOf<String?>(null) }
     var viewing by remember { mutableStateOf<String?>(null) }
     var confirmVehicle by remember { mutableStateOf<String?>(null) }
+    var changingSeverity by remember { mutableStateOf(false) }
 
     suspend fun refresh() {
         loading = true
@@ -167,6 +168,17 @@ fun ManagerNcScreen(vm: AppViewModel, id: String) {
         }
     }
     LaunchedEffect(id) { refresh() }
+    if (changingSeverity) {
+        nc?.let { d ->
+            NcSeverityDialog(vm, d.id, d.severity) { changed ->
+                changingSeverity = false
+                if (changed) {
+                    saved = "Gravidade da NC alterada."
+                    scope.launch { refresh() }
+                }
+            }
+        }
+    }
 
     val takePhoto = rememberPhotoTaker(vm, onAdded = { if (photos.size < 3) photos.add(it) }, onFailed = { error = it })
 
@@ -203,9 +215,10 @@ fun ManagerNcScreen(vm: AppViewModel, id: String) {
             item {
                 AppCard(accent = if (d.severity == "CRITICAL") Palette.Danger else null) {
                     Text(d.title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Palette.Text)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Tag(ManagerRules.severityLabel(d.severity), severityTone(d.severity))
                         Tag(ManagerRules.ncStatusLabel(d.status), if (d.status == "RESOLVED" || d.status == "CLOSED") Tone.Success else Tone.Info)
+                        TextButton(onClick = { changingSeverity = true }) { Text("Mudar gravidade") }
                     }
                     Muted(listOfNotNull("desde ${TeamRules.dayBr(d.since)}", d.reportedBy?.let { "por $it" }, if (d.occurrences > 1) "${d.occurrences} ocorrências" else null).joinToString(" · "))
                     d.description?.let { Text(it, color = Palette.Text, fontSize = 14.sp) }

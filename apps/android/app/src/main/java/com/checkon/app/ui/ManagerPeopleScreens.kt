@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -23,15 +24,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.checkon.app.data.ManagerRules
 import com.checkon.app.data.PeopleList
+import com.checkon.app.data.Person
 import com.checkon.app.data.TeamRules
 import com.checkon.app.data.VehicleKmReport
 
 /** Colaboradores: busca, função, telefone, CNH e acesso; toque abre a ficha (escala, rota de hoje, inspeções). */
 @Composable
-fun ManagerPeopleScreen(vm: AppViewModel, onPerson: (String) -> Unit) {
+fun ManagerPeopleScreen(vm: AppViewModel, onPerson: (String) -> Unit, onNew: () -> Unit = {}, onEdit: (String) -> Unit = {}) {
     var search by remember { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("TODOS") }
-    ManagerLoader<PeopleList>("Colaboradores", { vm.repository.people() }) { p ->
+    // Gestor e administrador: cadastram, editam, liberam acesso e geram senha nova (como no portal).
+    val canAdmin = ManagerRules.isPanelManager(vm.session.value?.user?.role)
+    var reload by remember { mutableIntStateOf(0) }
+    var granting by remember { mutableStateOf<Person?>(null) }
+    var resetting by remember { mutableStateOf<Person?>(null) }
+    key(reload) { ManagerLoader<PeopleList>("Colaboradores", { vm.repository.people() }) { p ->
+        if (canAdmin) item { PrimaryButton("Novo colaborador", onClick = onNew, modifier = Modifier.fillMaxWidth()) }
         item {
             OutlinedTextField(value = search, onValueChange = { search = it.take(40) }, label = { Text("Buscar pelo nome ou matrícula") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }
@@ -72,9 +80,21 @@ fun ManagerPeopleScreen(vm: AppViewModel, onPerson: (String) -> Unit) {
                     Tag(x.access?.let { if (it.active) it.role else "acesso bloqueado" } ?: "sem acesso", if (x.access?.active == true) Tone.Info else Tone.Muted)
                 }
                 ManagerRules.formatPhone(x.phone)?.let { Text(it, color = Palette.Text, fontSize = 14.sp) }
+                if (canAdmin) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { onEdit(x.id) }) { Text("Editar") }
+                        val access = x.access
+                        when {
+                            access == null -> TextButton(onClick = { granting = x }) { Text("Liberar acesso") }
+                            access.userId != null && access.role != "Motorista" -> TextButton(onClick = { resetting = x }) { Text("Senha nova") }
+                        }
+                    }
+                }
             }
         }
-    }
+    } }
+    granting?.let { x -> AccessDialog(vm, x) { changed -> granting = null; if (changed) reload++ } }
+    resetting?.let { x -> x.access?.userId?.let { uid -> ResetPasswordDialog(vm, x, uid) { resetting = null } } }
 }
 
 /** Km por veículo em 7, 30 ou 90 dias: viagens, motoristas, litros, gasto e consumo. */

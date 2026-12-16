@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +50,11 @@ fun ManagerRoutesScreen(vm: AppViewModel) {
     var closing by remember { mutableStateOf<RouteHistoryRow?>(null) }
     var fixing by remember { mutableStateOf<RouteHistoryRow?>(null) }
     val canEdit = ManagerRules.isPanelManager(vm.session.value?.user?.role)
+    // Seleção de viagens (ida e volta) para unificar duplicadas ou excluir uma lançada por engano.
+    var selecting by remember { mutableStateOf(false) }
+    val selected = remember { mutableStateListOf<String>() }
+    var merging by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<String?>(null) }
     key(days, status, reload) {
         ManagerLoader<RouteHistory>("Rotas", { vm.repository.routeHistory(days, status) }) { h ->
             item {
@@ -80,6 +86,16 @@ fun ManagerRoutesScreen(vm: AppViewModel) {
                     }
                 }
             }
+            if (canEdit) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = selecting, onClick = { selecting = !selecting; selected.clear() }, label = { Text(if (selecting) "Selecionando viagens" else "Unificar ou excluir viagens") })
+                        if (selecting && selected.size >= 2) TextButton(onClick = { merging = true }) { Text("Unificar (${selected.size})") }
+                        if (selecting && selected.size == 1) TextButton(onClick = { deleting = selected.first() }) { Text("Excluir", color = Palette.Danger) }
+                    }
+                }
+                if (selecting) item { Muted("Toque nas viagens: 2 ou mais para unificar (duplicadas), 1 para excluir.") }
+            }
             item {
                 OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Placa, motorista ou destino") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
@@ -89,9 +105,14 @@ fun ManagerRoutesScreen(vm: AppViewModel) {
             if (shown.isEmpty()) item { Muted("Nenhuma rota encontrada.") }
             items(shown, key = { it.id }) { r ->
                 val open = r.status == "OPEN"
+                val picked = r.tripId in selected
                 AppCard(
-                    accent = if (open) Palette.Warning else null,
-                    onClick = if (!canEdit) null else ({ if (open) { closing = r } else { fixing = r } }),
+                    accent = if (picked) Palette.Primary else if (open) Palette.Warning else null,
+                    onClick = when {
+                        !canEdit -> null
+                        selecting -> ({ if (picked) selected.remove(r.tripId) else selected.add(r.tripId); Unit })
+                        else -> ({ if (open) { closing = r } else { fixing = r } })
+                    },
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(r.route.ifBlank { "Rota" }, fontWeight = FontWeight.Bold, color = Palette.Text, modifier = Modifier.weight(1f))
@@ -121,6 +142,66 @@ fun ManagerRoutesScreen(vm: AppViewModel) {
             if (changed) reload++
         }
     }
+    if (merging) {
+        MergeTripsDialog(vm, selected.toList()) { changed ->
+            merging = false
+            if (changed) { selected.clear(); selecting = false; reload++ }
+        }
+    }
+    deleting?.let { trip ->
+        ConfirmDeleteDialog("Excluir viagem", "Excluir a viagem (ida e volta) com os km registrados? Não tem como desfazer.", { vm.repository.admin.removeTrip(trip) }) { ok ->
+            deleting = null
+            if (ok) { selected.clear(); selecting = false; reload++ }
+        }
+    }
+}
+
+/** Unifica viagens duplicadas: mostra como fica (prévia) e grava ao confirmar. */
+@Composable
+private fun MergeTripsDialog(vm: AppViewModel, tripIds: List<String>, onDone: (Boolean) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var preview by remember { mutableStateOf<com.checkon.app.data.MergePreview?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(tripIds) {
+        try {
+            preview = vm.repository.admin.mergeTrips(tripIds, dryRun = true)
+        } catch (e: ApiException) {
+            error = e.message
+        }
+    }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDone(false) },
+        title = { Text("Unificar viagens") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val p = preview
+                if (p != null) {
+                    Muted("Fica assim (${p.removed} trecho(s) duplicado(s) saem):")
+                    p.legs.forEach { l -> Text("${l.label} · ${l.kmDriven?.let { ManagerRules.formatKm(it) } ?: "em rota"}", color = Palette.Text, fontSize = 14.sp) }
+                } else if (error == null) {
+                    Muted("Conferindo...")
+                }
+                error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && preview != null, onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        vm.repository.admin.mergeTrips(tripIds, dryRun = false)
+                        onDone(true)
+                    } catch (e: ApiException) {
+                        error = e.message
+                    } finally {
+                        busy = false
+                    }
+                }
+            }) { Text(if (busy) "Unificando..." else "Unificar") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = { onDone(false) }) { Text("Cancelar") } },
+    )
 }
 
 /** Corrige o km de saída e de chegada de um trecho encerrado (com motivo). */

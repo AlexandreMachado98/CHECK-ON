@@ -26,9 +26,14 @@ import { VehicleModule } from '../vehicle/vehicle.module';
 import { TodayService } from '../dashboard/today';
 import { ExpirationService } from '../expiration/expiration';
 
+import { ManagerAdminController, ManagerAdminService } from './manager-admin';
+import { UserModule } from '../user/user.module';
+import { RoleModule } from '../role/role.module';
+import { EmployeeModule } from '../employee/employee.module';
+import { ChecklistModule } from '../checklist/checklist.module';
 @Module({
-  imports: [MaintenanceModule, AssignmentModule, ExtraShiftModule, NcModule, VehicleModule, DrivingModule, SuggestionModule, RouteModule],
-  controllers: [MobileController, AppVersionController, MyInspectionsController, FieldReportsController, FuelRecordsController, TeamController, TeamDriverController, ManagerPanelController, ManagerActionsController, ManagerScheduleController, ManagerFleetController, ManagerReportsController, ManagerInsightsController, ManagerMoreController, ManagerPeopleController, ManagerRoutesController, ManagerFieldController],
-  providers: [MobileService, MyInspectionsService, FieldReportsService, TeamService, TeamDriverService, ManagerPanelService, ManagerActionsService, ManagerScheduleService, ManagerFleetService, ManagerReportsService, ManagerInsightsService, ManagerMoreService, ManagerPeopleService, ManagerRoutesService, TodayService, ExpirationService, { provide: AppVersionService, useFactory: () => new AppVersionService() }],
+  imports: [UserModule, RoleModule, EmployeeModule, ChecklistModule, MaintenanceModule, AssignmentModule, ExtraShiftModule, NcModule, VehicleModule, DrivingModule, SuggestionModule, RouteModule],
+  controllers: [MobileController, AppVersionController, MyInspectionsController, FieldReportsController, FuelRecordsController, TeamController, TeamDriverController, ManagerPanelController, ManagerActionsController, ManagerScheduleController, ManagerFleetController, ManagerReportsController, ManagerInsightsController, ManagerMoreController, ManagerPeopleController, ManagerRoutesController, ManagerFieldController, ManagerAdminController],
+  providers: [MobileService, MyInspectionsService, FieldReportsService, TeamService, TeamDriverService, ManagerPanelService, ManagerActionsService, ManagerScheduleService, ManagerFleetService, ManagerReportsService, ManagerInsightsService, ManagerMoreService, ManagerPeopleService, ManagerRoutesService, ManagerAdminService, TodayService, ExpirationService, { provide: AppVersionService, useFactory: () => new AppVersionService() }],
 })
 export class MobileModule {}
