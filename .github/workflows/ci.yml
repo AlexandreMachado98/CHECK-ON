@@ -109,6 +109,7 @@ jobs:
       - name: Banco de teste (migrations e dados iniciais)
         working-directory: apps/api
         run: |
+          npx prisma generate
           npx prisma migrate deploy
           npx prisma db seed
       - name: Build da API e do portal
