@@ -26,7 +26,7 @@ type Preview = {
   days: string[];
   shifts: { key: string; letter: string; front: string; frontIndex: number; start: string; end: string; need: number }[];
   fronts: { id: string; name: string }[];
-  rows: { id: string; name: string; relief: boolean; shiftKey: string | null; front: string | null; scale: string | null; workDays: number; sundaysOff: number; cells: Record<string, Cell> }[];
+  rows: { id: string; name: string; relief: boolean; shiftKey: string | null; front: string | null; scale: string | null; workDays: number; sundaysOff: number; sundayDebt?: number; firstSundayOff?: boolean | null; cells: Record<string, Cell> }[];
   coverage: Record<string, Record<string, number>>;
   gaps: { day: string; shiftKey: string; missing: number; front: string; letter: string }[];
   critical: boolean;
@@ -433,7 +433,15 @@ function PreviewView({ preview: p, frontName, noRelief = false }: { preview: Pre
                   return <td key={d} className={`px-1 py-1 text-center ${c ? (r.relief ? 'bg-sky-100 text-sky-800' : 'bg-brand-50 text-brand-800') : 'text-slate-300'} ${c?.locked ? 'underline' : ''}`} title={c ? `${c.front ? `${c.front} · ` : ''}${c.start}–${c.end}${c.breakStart ? ` · almoço ${c.breakStart}–${c.breakEnd}` : ''}${c.locked ? ' (ajuste à mão)' : ''}` : 'Folga'}>{c ? `${code(c.start, c.end)}${multi && c.front ? frontTag(c.front) : ''}` : '–'}</td>;
                 })}
                 <td className="px-2 py-1">{r.workDays}</td>
-                <td className="px-2 py-1">{r.sundaysOff}</td>
+                <td className="whitespace-nowrap px-2 py-1">
+                  {r.sundaysOff}
+                  {/* Quem vinha sem folga no domingo: quantos seguidos e se o primeiro domingo do mês ficou de folga. */}
+                  {!!r.sundayDebt && r.sundayDebt >= 2 && (
+                    <span className={`ml-1 rounded px-1 text-[10px] font-semibold ${r.firstSundayOff ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`} title={`Vinha de ${r.sundayDebt} domingos seguidos trabalhando`}>
+                      {r.firstSundayOff ? `devia ${r.sundayDebt} · folga no 1º dom.` : `devia ${r.sundayDebt} · sem folga no 1º dom.`}
+                    </span>
+                  )}
+                </td>
               </tr>
             ))}
             {p.shifts.map((s) => (

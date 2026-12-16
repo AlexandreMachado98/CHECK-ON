@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, cycleWorks, parseScale, planCoverage, type PlanEntry, type PlanShift } from './coverage-plan';
-import { checkSchedule, scaleRhythmIssues } from './labor-rules';
+import { addDays, cycleWorks, parseScale, planCoverage, sundayDebtOf, type PlanEntry, type PlanShift } from './coverage-plan';
+import { checkSchedule, scaleRhythmIssues, sundayStreakIssues } from './labor-rules';
 
 const month = (first: string, n: number) => Array.from({ length: n }, (_, i) => addDays(first, i));
 const DAY: PlanShift = { key: 'A', start: '06:00', end: '18:00', need: 1 };
@@ -181,6 +181,24 @@ describe('Folguista emendando coberturas', () => {
     const sched = out.entries.filter((e) => e.driverId === 'sebastiao').map((e) => ({ day: e.day, start: e.start, end: e.end }));
     const errors = checkSchedule(sched as never, days[0], days[days.length - 1]).filter((i: { severity: string }) => i.severity === 'ERRO');
     expect(errors).toEqual([]);
+  });
+});
+
+describe('Folga no domingo', () => {
+  it('conta os domingos seguidos trabalhados antes do mês (para quem não é novo)', () => {
+    const worked = new Set(month('2026-11-01', 30).filter((d) => d !== '2026-11-08'));
+    expect(sundayDebtOf(worked, '2026-12-01')).toBe(3); // 15, 22 e 29/11 trabalhados; 08/11 de folga
+    expect(sundayDebtOf(new Set(), '2026-12-01')).toBe(0);
+  });
+  it('quem está devendo domingo folga no primeiro domingo do mês, se não abrir furo', () => {
+    const days = month('2026-12-01', 31);
+    const out = planCoverage({ days, shifts: [{ ...DAY, need: 1 }], people: [{ ...person('a1', '5X2', 'A'), sundayDebt: 6 }], reliefs: [] });
+    expect(out.entries.some((e) => e.day === '2026-12-06')).toBe(false);
+  });
+  it('alerta com 7 domingos seguidos sem folga', () => {
+    const worked = month('2026-10-01', 92);
+    expect(sundayStreakIssues(worked, '2026-12-01', '2026-12-31').map((i) => i.code)).toEqual(['DOMINGO_7_SEMANAS']);
+    expect(sundayStreakIssues(month('2026-12-01', 31), '2026-12-01', '2026-12-31')).toEqual([]);
   });
 });
 
