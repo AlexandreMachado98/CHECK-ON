@@ -38,7 +38,8 @@ import kotlinx.coroutines.launch
  * mesmo, sem precisar ir ao portal. Depois de salvar, o app abre normalmente.
  */
 @Composable
-fun ChangePasswordScreen(vm: AppViewModel) {
+/** [voluntary]: aberta pelo menu (troca de senha normal), e não no primeiro acesso com senha provisória. */
+fun ChangePasswordScreen(vm: AppViewModel, voluntary: Boolean = false, onDone: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var current by remember { mutableStateOf("") }
     var next by remember { mutableStateOf("") }
@@ -55,6 +56,7 @@ fun ChangePasswordScreen(vm: AppViewModel) {
         scope.launch {
             try {
                 vm.repository.changePassword(current, next)
+                if (voluntary) onDone()
             } catch (e: ApiException) {
                 error = e.message
             } finally {
@@ -73,12 +75,15 @@ fun ChangePasswordScreen(vm: AppViewModel) {
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
-        Text("Crie a sua senha", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Text)
-        Muted("${if (name.isNotEmpty()) "$name, a" else "A"} senha que você recebeu é provisória. Crie a sua senha definitiva: ela vale no app e no portal.")
+        Text(if (voluntary) "Trocar senha" else "Crie a sua senha", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Text)
+        Muted(
+            if (voluntary) "Digite a senha atual e a nova. A nova senha vale no app e no portal."
+            else "${if (name.isNotEmpty()) "$name, a" else "A"} senha que você recebeu é provisória. Crie a sua senha definitiva: ela vale no app e no portal.",
+        )
         OutlinedTextField(
             value = current,
             onValueChange = { current = it.take(200) },
-            label = { Text("Senha provisória") },
+            label = { Text(if (voluntary) "Senha atual" else "Senha provisória") },
             singleLine = true,
             visualTransformation = transformation,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
@@ -105,7 +110,7 @@ fun ChangePasswordScreen(vm: AppViewModel) {
         )
         TextButton(onClick = { show = !show }) { Text(if (show) "Ocultar senhas" else "Mostrar senhas") }
         error?.let { Banner("Não foi possível salvar", it, Tone.Danger) }
-        PrimaryButton("Salvar senha e entrar", onClick = ::submit, loading = saving)
-        TextButton(onClick = { vm.logout() }, modifier = Modifier.fillMaxWidth()) { Text("Sair") }
+        PrimaryButton(if (voluntary) "Salvar nova senha" else "Salvar senha e entrar", onClick = ::submit, loading = saving)
+        if (!voluntary) TextButton(onClick = { vm.logout() }, modifier = Modifier.fillMaxWidth()) { Text("Sair") }
     }
 }

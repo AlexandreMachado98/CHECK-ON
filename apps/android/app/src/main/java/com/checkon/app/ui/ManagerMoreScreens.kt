@@ -41,6 +41,9 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import com.checkon.app.data.MaintenanceVehicle
+import com.checkon.app.data.MaintenancePlanState
+import com.checkon.app.data.MaintenanceRecordPayload
 
 private fun maintenanceTone(state: String): Tone = when (state) {
     "VENCIDA" -> Tone.Danger
@@ -52,7 +55,13 @@ private fun maintenanceTone(state: String): Tone = when (state) {
 /** Manutenção preventiva: os veículos com manutenção vencida ou próxima primeiro, com os planos de cada um. */
 @Composable
 fun ManagerMaintenanceScreen(vm: AppViewModel, onVehicle: (String) -> Unit) {
-    ManagerLoader<MaintenanceOverview>("Manutenção", { vm.repository.maintenanceOverview() }) { m ->
+    // Gestor e administrador registram a manutenção feita (como no portal); supervisor e TST acompanham.
+    val canRecord = ManagerRules.isPanelManager(vm.session.value?.user?.role)
+    var reload by remember { mutableIntStateOf(0) }
+    var recording by remember { mutableStateOf<Pair<MaintenanceVehicle, MaintenancePlanState?>?>(null) }
+    var done by remember { mutableStateOf<String?>(null) }
+    key(reload) { ManagerLoader<MaintenanceOverview>("Manutenção", { vm.repository.maintenanceOverview() }) { m ->
+        done?.let { msg -> item { Banner("Pronto", msg, Tone.Success, onDismiss = { done = null }) } }
         item {
             val s = m.summary
             Muted("Vencidas: ${s["VENCIDA"] ?: 0} · Próximas: ${s["PROXIMA"] ?: 0} · Em dia: ${s["EM_DIA"] ?: 0}" + ((s["SEM_KM"] ?: 0).let { if (it > 0) " · Sem km: $it" else "" }))
@@ -73,11 +82,85 @@ fun ManagerMaintenanceScreen(vm: AppViewModel, onVehicle: (String) -> Unit) {
                         p.remainingKm <= 0 -> "venceu há ${ManagerRules.formatKm(-p.remainingKm)}"
                         else -> "faltam ${ManagerRules.formatKm(p.remainingKm)}"
                     } + (p.remainingDays?.let { d -> if (d <= 0) " · prazo vencido" else " · $d dia${if (d == 1) "" else "s"}" } ?: "")
-                    Text("${p.name}: $due", color = if (p.state == "VENCIDA") Palette.Danger else Palette.Text, fontSize = 14.sp)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${p.name}: $due", color = if (p.state == "VENCIDA") Palette.Danger else Palette.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        if (canRecord && p.id != null) TextButton(onClick = { recording = v to p }) { Text("Feita") }
+                    }
                 }
+                if (canRecord) TextButton(onClick = { recording = v to null }) { Text("Registrar outra manutenção") }
+            }
+        }
+    } }
+    recording?.let { (vehicle, plan) ->
+        MaintenanceRecordDialog(vm, vehicle, plan) { saved ->
+            recording = null
+            if (saved != null) {
+                done = saved
+                reload++
             }
         }
     }
+}
+
+/** Registra a manutenção feita (do plano, que reinicia o ciclo, ou avulsa): data, km do painel e oficina. */
+@Composable
+private fun MaintenanceRecordDialog(vm: AppViewModel, vehicle: MaintenanceVehicle, plan: MaintenancePlanState?, onDone: (String?) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var title by remember { mutableStateOf("") }
+    var day by remember { mutableStateOf(LocalDate.now().toString()) }
+    var km by remember { mutableStateOf(if (vehicle.mileage > 0) vehicle.mileage.toString() else "") }
+    var workshop by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDone(null) },
+        title = { Text(plan?.name ?: "Outra manutenção") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Muted(vehicle.label + (plan?.let { " · reinicia o ciclo do plano" } ?: ""))
+                if (plan == null) OutlinedTextField(value = title, onValueChange = { title = it.take(120) }, label = { Text("O que foi feito") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = day, onValueChange = { day = it.take(10) }, label = { Text("Data (AAAA-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = km, onValueChange = { v -> km = v.filter { it.isDigit() }.take(7) }, label = { Text("Km do painel") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = workshop, onValueChange = { workshop = it.take(120) }, label = { Text("Oficina (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !saving, onClick = {
+                val kmValue = km.toIntOrNull()
+                val date = runCatching { LocalDate.parse(day) }.getOrNull()
+                error = when {
+                    plan == null && title.trim().length < 3 -> "Escreva o que foi feito."
+                    date == null -> "Data inválida (ex.: 2026-12-16)."
+                    date.isAfter(LocalDate.now()) -> "A data não pode ser no futuro."
+                    kmValue == null -> "Informe o km do painel."
+                    else -> null
+                }
+                if (error != null || kmValue == null || date == null) return@TextButton
+                saving = true
+                scope.launch {
+                    try {
+                        vm.repository.recordMaintenance(
+                            MaintenanceRecordPayload(
+                                vehicleId = vehicle.id,
+                                planId = plan?.id,
+                                title = if (plan == null) title.trim() else null,
+                                performedAt = date.toString(),
+                                km = kmValue,
+                                workshop = workshop.trim().ifBlank { null },
+                            ),
+                        )
+                        onDone("${plan?.name ?: title.trim()} registrada em ${vehicle.label}.")
+                    } catch (e: ApiException) {
+                        error = e.message
+                    } finally {
+                        saving = false
+                    }
+                }
+            }) { Text(if (saving) "Salvando..." else "Registrar") }
+        },
+        dismissButton = { TextButton(enabled = !saving, onClick = { onDone(null) }) { Text("Cancelar") } },
+    )
 }
 
 /** Sugestões dos passageiros (90 dias). Gestor e administrador respondem; supervisor e TST acompanham. */

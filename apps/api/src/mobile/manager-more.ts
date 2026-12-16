@@ -54,7 +54,7 @@ export class ManagerMoreService {
           label: label(v),
           mileage: (v as { mileage?: number }).mileage ?? 0,
           state: v.state,
-          plans: v.plans.map((p) => ({ name: p.planName, state: p.state, remainingKm: p.remainingKm, dueKm: p.dueKm, remainingDays: p.remainingDays })),
+          plans: v.plans.map((p) => ({ id: (p as { planId?: string }).planId ?? null, name: p.planName, state: p.state, remainingKm: p.remainingKm, dueKm: p.dueKm, remainingDays: p.remainingDays })),
         })),
     };
   }

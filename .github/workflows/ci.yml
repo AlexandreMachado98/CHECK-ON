@@ -78,3 +78,58 @@ jobs:
         working-directory: apps/web
       - name: Build
         run: npm run build --workspace=web
+
+  e2e:
+    name: Portal no navegador
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Banco de teste só deste job (apagado no fim).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: checkon
+          POSTGRES_PASSWORD: checkon
+          POSTGRES_DB: checkon
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U checkon" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://checkon:checkon@localhost:5432/checkon
+      DIRECT_URL: postgresql://checkon:checkon@localhost:5432/checkon
+      NEXT_PUBLIC_API_URL: http://localhost:3333
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      - name: Banco de teste (migrations e dados iniciais)
+        working-directory: apps/api
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+          npx prisma db seed
+      - name: Build da API e do portal
+        run: |
+          npm run build --workspace=api
+          npm run build --workspace=web
+      - name: Subir API e portal
+        run: |
+          (cd apps/api && node dist/main > ../../api.log 2>&1 &)
+          (cd apps/web && npx next start -p 3000 > ../../web.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://localhost:3000/login && curl -s -o /dev/null http://localhost:3333/auth/me && break; sleep 2; done
+      # Playwright só para este job (fora do package-lock): a biblioteca e o Chromium.
+      - name: Navegador
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Testes do portal
+        run: node --test --test-concurrency=1 apps/web/e2e/*.test.mjs
+      - name: Logs (se falhar)
+        if: failure()
+        run: |
+          echo "=== API ==="; tail -n 80 api.log || true
+          echo "=== Portal ==="; tail -n 40 web.log || true

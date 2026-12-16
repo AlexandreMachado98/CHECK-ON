@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.checkon.app.data.ApiException
 import com.checkon.app.data.FixLegKmPayload
 import com.checkon.app.data.FixMileagePayload
+import com.checkon.app.data.LegEditPayload
 import com.checkon.app.data.KmFixRules
 import com.checkon.app.data.ManagerRules
 import com.checkon.app.data.RouteHistory
@@ -103,7 +104,7 @@ fun ManagerRoutesScreen(vm: AppViewModel) {
                     )
                     if (!r.checklist) Text("Sem checklist do veículo nesse dia", color = Palette.Danger, fontSize = 13.sp)
                     r.edited?.let { Text("Corrigido por $it", color = Palette.Muted, fontSize = 12.sp) }
-                    if (canEdit) Text(if (open) "Toque para fechar a rota esquecida." else "Toque para corrigir o km.", color = Palette.Primary, fontSize = 13.sp)
+                    if (canEdit) Text(if (open) "Toque para fechar a rota esquecida." else "Toque para corrigir o trecho (km, horários, origem e destino).", color = Palette.Primary, fontSize = 13.sp)
                 }
             }
         }
@@ -115,7 +116,7 @@ fun ManagerRoutesScreen(vm: AppViewModel) {
         }
     }
     fixing?.let { r ->
-        FixLegKmDialog(vm, r) { changed ->
+        LegEditDialog(vm, r) { changed ->
             fixing = null
             if (changed) reload++
         }
@@ -197,6 +198,99 @@ fun FixMileageDialog(vm: AppViewModel, vehicleId: String, label: String, current
                 scope.launch {
                     try {
                         vm.repository.fixMileage(vehicleId, FixMileagePayload(value, note.trim()))
+                        onDone(true)
+                    } catch (ex: ApiException) {
+                        error = ex.message
+                    } finally {
+                        saving = false
+                    }
+                }
+            }) { Text(if (saving) "Salvando..." else "Salvar") }
+        },
+        dismissButton = { TextButton(enabled = !saving, onClick = { onDone(false) }) { Text("Cancelar") } },
+    )
+}
+
+
+/** "2026-12-16T10:30:00Z" -> ("2026-12-16", "07:30") no fuso do celular. */
+private fun localParts(iso: String?): Pair<String, String> =
+    iso?.let { runCatching { java.time.Instant.parse(it).atZone(java.time.ZoneId.systemDefault()) }.getOrNull() }
+        ?.let { it.toLocalDate().toString() to it.toLocalTime().withSecond(0).withNano(0).toString().take(5) }
+        ?: ("" to "")
+
+/** Dia + hora locais -> instante ISO para a API (ou null se inválidos). */
+private fun toIso(day: String, time: String): String? = runCatching {
+    java.time.LocalDateTime.of(java.time.LocalDate.parse(day), java.time.LocalTime.parse(time)).atZone(java.time.ZoneId.systemDefault()).toInstant().toString()
+}.getOrNull()
+
+/** Corrige o trecho inteiro (km, horários, origem e destino), com motivo — as mesmas regras do portal. */
+@Composable
+fun LegEditDialog(vm: AppViewModel, leg: RouteHistoryRow, onDone: (Boolean) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val (sDay, sTime) = localParts(leg.startedAt)
+    val (eDay, eTime) = localParts(leg.endedAt)
+    var startDay by remember { mutableStateOf(sDay) }
+    var startTime by remember { mutableStateOf(sTime) }
+    var endDay by remember { mutableStateOf(eDay) }
+    var endTime by remember { mutableStateOf(eTime) }
+    var startKm by remember { mutableStateOf(leg.startKm.toString()) }
+    var endKm by remember { mutableStateOf(leg.endKm?.toString() ?: "") }
+    var origin by remember { mutableStateOf(leg.originName.orEmpty()) }
+    var destination by remember { mutableStateOf(leg.destinationName.orEmpty()) }
+    var note by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDone(false) },
+        title = { Text("Corrigir trecho") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Muted("${leg.driver} · ${leg.vehicle}")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = startDay, onValueChange = { startDay = it.take(10) }, label = { Text("Saída: dia") }, singleLine = true, modifier = Modifier.weight(1.3f))
+                    OutlinedTextField(value = startTime, onValueChange = { startTime = it.take(5) }, label = { Text("Hora") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = endDay, onValueChange = { endDay = it.take(10) }, label = { Text("Chegada: dia") }, singleLine = true, modifier = Modifier.weight(1.3f))
+                    OutlinedTextField(value = endTime, onValueChange = { endTime = it.take(5) }, label = { Text("Hora") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = startKm, onValueChange = { v -> startKm = v.filter { it.isDigit() }.take(7) }, label = { Text("Km saída") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = endKm, onValueChange = { v -> endKm = v.filter { it.isDigit() }.take(7) }, label = { Text("Km chegada") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                }
+                OutlinedTextField(value = origin, onValueChange = { origin = it.take(120) }, label = { Text("Origem") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = destination, onValueChange = { destination = it.take(120) }, label = { Text("Destino") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = note, onValueChange = { note = it.take(300) }, label = { Text("Motivo (ex.: motorista digitou errado)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !saving, onClick = {
+                val s = startKm.toIntOrNull()
+                val e = endKm.toIntOrNull()
+                val startedAt = toIso(startDay, startTime)
+                val endedAt = toIso(endDay, endTime)
+                error = when {
+                    startedAt == null -> "Saída inválida (ex.: 2026-12-16 e 07:30)."
+                    endedAt == null -> "Chegada inválida (ex.: 2026-12-16 e 17:30)."
+                    else -> KmFixRules.legProblem(s, e, note)
+                }
+                if (error != null || s == null || e == null || startedAt == null || endedAt == null) return@TextButton
+                saving = true
+                scope.launch {
+                    try {
+                        vm.repository.editLeg(
+                            leg.id,
+                            LegEditPayload(
+                                startKm = s,
+                                endKm = e,
+                                startedAt = startedAt,
+                                endedAt = endedAt,
+                                originName = origin.trim().ifBlank { null },
+                                destinationName = destination.trim().ifBlank { null },
+                                note = note.trim(),
+                            ),
+                        )
                         onDone(true)
                     } catch (ex: ApiException) {
                         error = ex.message

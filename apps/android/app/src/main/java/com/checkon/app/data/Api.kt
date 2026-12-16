@@ -161,6 +161,29 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         authorized { it.url("$baseUrl/mobile/gestao/veiculos/$id/km").put(body.toRequestBody(json)) }
     }
 
+    suspend fun schedulePublication(month: String): SchedulePublication =
+        parse(SchedulePublication.serializer(), authorized { it.url("$baseUrl/mobile/gestao/escala/publicacao?month=$month").get() })
+
+    suspend fun setSchedulePublication(month: String, published: Boolean): SchedulePublication {
+        val body = AppJson.encodeToString(SchedulePublicationPayload.serializer(), SchedulePublicationPayload(month, published))
+        return parse(SchedulePublication.serializer(), authorized { it.url("$baseUrl/mobile/gestao/escala/publicacao").put(body.toRequestBody(json)) })
+    }
+
+    suspend fun coverCandidates(day: String, start: String?, end: String?): CoverList {
+        val query = "dia=$day" + (start?.let { "&inicio=$it" } ?: "") + (end?.let { "&fim=$it" } ?: "")
+        return parse(CoverList.serializer(), authorized { it.url("$baseUrl/mobile/gestao/cobrir?$query").get() })
+    }
+
+    suspend fun recordMaintenance(payload: MaintenanceRecordPayload) {
+        val body = AppJson.encodeToString(MaintenanceRecordPayload.serializer(), payload)
+        authorized { it.url("$baseUrl/mobile/gestao/manutencao/registro").post(body.toRequestBody(json)) }
+    }
+
+    suspend fun editLeg(id: String, payload: LegEditPayload) {
+        val body = AppJson.encodeToString(LegEditPayload.serializer(), payload)
+        authorized { it.url("$baseUrl/mobile/gestao/rotas/$id").put(body.toRequestBody(json)) }
+    }
+
     suspend fun closeLeg(id: String, payload: CloseLegPayload) {
         val body = AppJson.encodeToString(CloseLegPayload.serializer(), payload)
         authorized { it.url("$baseUrl/mobile/gestao/rotas/$id/fechar").put(body.toRequestBody(json)) }
