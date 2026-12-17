@@ -467,12 +467,12 @@ data class DriverPerformance(
     val inspections: Int = 0,
     val inspectionsWithProblems: Int = 0,
     val ratings: Int = 0,
-    val ratingAverage: Double? = null,
 )
 
 /** Avaliações dos passageiros dos últimos 30 dias (GET /mobile/gestao/avaliacoes). */
 @Serializable
-data class PassengerRatings(val average: Double? = null, val count: Int = 0, val alerts: Int = 0, val items: List<PassengerRating> = emptyList())
+/** A média de estrelas não vem para o app: fica só no portal, para o gestor. */
+data class PassengerRatings(val count: Int = 0, val alerts: Int = 0, val items: List<PassengerRating> = emptyList())
 
 @Serializable
 data class PassengerRating(
