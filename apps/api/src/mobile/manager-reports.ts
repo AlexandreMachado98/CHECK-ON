@@ -49,7 +49,7 @@ export class ManagerReportsService {
         vehicle: { select: { id: true, plate: true, prefix: true } },
         driver: { select: { id: true, name: true } },
         answers: {
-          select: { id: true, itemText: true, categoryName: true, itemIsCritical: true, isCompliant: true, notApplicable: true, textValue: true, numberValue: true, observations: true, photoUrl: true },
+          select: { id: true, itemText: true, categoryName: true, itemIsCritical: true, isCompliant: true, notApplicable: true, textValue: true, numberValue: true, observations: true, photoUrl: true, photoUrls: true },
         },
       },
     });
@@ -78,6 +78,8 @@ export class ManagerReportsService {
         observations: a.observations,
         // "photoUrl": a API devolve o endereço público da foto.
         photoUrl: a.photoUrl,
+        // Até 3 fotos do item (a primeira é a mesma de photoUrl).
+        photoUrls: a.photoUrls.length ? a.photoUrls : a.photoUrl ? [a.photoUrl] : [],
       })),
     };
   }

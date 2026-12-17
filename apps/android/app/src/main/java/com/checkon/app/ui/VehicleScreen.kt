@@ -170,7 +170,7 @@ fun VehicleScreen(vm: AppViewModel, vehicleId: String, onStart: (vehicleId: Stri
                 TextButton(onClick = {
                     pendingDraft = null
                     scope.launch {
-                        draft.answers.values.forEach { vm.repository.photos.delete(it.localPhoto) }
+                        draft.answers.values.forEach { a -> Rules.localPhotos(a).forEach { vm.repository.photos.delete(it) } }
                         vm.repository.saveDraft(null)
                         onStart(vehicle.id, template.id)
                     }

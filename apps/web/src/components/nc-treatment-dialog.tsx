@@ -5,7 +5,7 @@ import { format } from 'date-fns';
 import { ArrowRight, Camera, CircleDot, ImagePlus, Loader2, Repeat, ShieldAlert, Smartphone, Truck, UserRound, X, type LucideIcon } from 'lucide-react';
 import api from '@/lib/api';
 import { shrinkImage } from '@/lib/image';
-import { apiErrorMessage, type NC, type NCStatus } from '@/lib/types';
+import { answerPhotoList, apiErrorMessage, type NC, type NCStatus } from '@/lib/types';
 import { NC_STATUS, NcSeverityBadge, VEHICLE_STATUS } from '@/lib/status';
 import { notify } from '@/components/feedback';
 import { Button } from '@/components/ui/button';
@@ -121,7 +121,7 @@ export function NcTreatmentDialog({ nc, onClose, onSaved }: { nc: NC | null; onC
   const hadPhoto = (detail?.actions ?? []).some((a) => a.photoUrls.length > 0);
   const needsPhoto = resolving && critical && !hadPhoto && photos.length === 0;
   const needsText = resolving && !text.trim();
-  const before = [current.answer?.photoUrl, ...(current.report?.photos ?? []).map((p) => p.photoUrl), ...(detail?.recurrences ?? []).map((r) => r.photoUrl)].filter((u): u is string => !!u);
+  const before = [...(current.answer ? answerPhotoList(current.answer) : []), ...(current.report?.photos ?? []).map((p) => p.photoUrl), ...(detail?.recurrences ?? []).map((r) => r.photoUrl)].filter((u): u is string => !!u);
 
   async function addPhotos(files: FileList | null) {
     if (!files?.length) return;

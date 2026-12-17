@@ -247,6 +247,8 @@ export interface ChecklistAnswer {
   textValue?: string | null;
   numberValue?: number | null;
   photoUrl?: string | null;
+  /** Até 3 fotos do item (a primeira é a mesma de photoUrl). */
+  photoUrls?: string[];
   observations?: string | null;
   /** NC ativa à qual esta resposta foi agrupada (reincidência). */
   recurrentNcId?: string | null;
@@ -367,4 +369,10 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
   // Erro gerado no próprio painel (ex.: resposta inesperada da API): a mensagem já está em português.
   if (error instanceof Error && !(error as { isAxiosError?: boolean }).isAxiosError) return error.message || fallback;
   return fallback;
+}
+
+/** Fotos do item do checklist (até 3): photoUrls, ou só photoUrl nos checklists antigos. */
+export function answerPhotoList(answer: { photoUrl?: string | null; photoUrls?: string[] | null }): string[] {
+  const list = answer.photoUrls?.length ? answer.photoUrls : answer.photoUrl ? [answer.photoUrl] : [];
+  return [...new Set(list.filter(Boolean))];
 }

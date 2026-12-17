@@ -540,4 +540,44 @@ class RulesTest {
         assertEquals("", Rules.dayBr(null))
         assertEquals("10/03/2027", Rules.dayBr("2027-03-10T00:00:00.000Z"))
     }
+
+    @Test
+    fun `ate 3 fotos por item`() {
+        var a = Answer("a", isCompliant = false)
+        a = Rules.addPhoto(a, "/1.jpg")
+        a = Rules.addPhoto(a, "/2.jpg")
+        a = Rules.addPhoto(a, "/3.jpg")
+        a = Rules.addPhoto(a, "/4.jpg") // passa do limite: não entra
+        assertEquals(listOf("/1.jpg", "/2.jpg", "/3.jpg"), Rules.localPhotos(a))
+        val semPrimeira = Rules.removePhoto(a, "/1.jpg")
+        assertEquals("/2.jpg", semPrimeira.localPhoto)
+        assertEquals(listOf("/2.jpg", "/3.jpg"), Rules.localPhotos(semPrimeira))
+        assertTrue(Rules.localPhotos(Rules.withoutPhotos(a)).isEmpty())
+    }
+
+    @Test
+    fun `envio manda todas as fotos do item e nenhum caminho local`() {
+        val payload = SubmitPayload(
+            clientId = "c", templateId = "t", templateVersion = 1, vehicleId = "v", startedAt = "s", completedAt = "e",
+            answers = listOf(Answer("a", isCompliant = false, localPhoto = "/1.jpg", photoUrl = "u1", extraLocalPhotos = listOf("/2.jpg"), extraPhotoUrls = listOf("u2"))),
+        )
+        val sent = SyncEngine.toApiPayload(payload).answers[0]
+        assertEquals(listOf("u1", "u2"), sent.photoUrls)
+        assertEquals(null, sent.localPhoto)
+        assertEquals(null, sent.extraLocalPhotos)
+        assertEquals(null, sent.extraPhotoUrls)
+    }
+
+    @Test
+    fun `fotos 2 e 3 apagadas do celular`() {
+        val a = Answer("a", isCompliant = false, localPhoto = "/1.jpg", extraLocalPhotos = listOf("/2.jpg", "/3.jpg"), extraPhotoUrls = listOf("u2"))
+        // /2 já subiu (fica), /3 sumiu sem subir (sai).
+        val kept = Rules.keepPhotosStillUsable(a) { it == "/1.jpg" }
+        assertEquals(listOf("/2.jpg"), kept.extraLocalPhotos)
+        assertEquals(listOf("u2"), kept.extraPhotoUrls)
+        // Sem a primeira (nem enviada): a segunda sobe para o lugar dela.
+        val moved = Rules.keepPhotosStillUsable(a.copy(extraPhotoUrls = null)) { it == "/2.jpg" }
+        assertEquals("/2.jpg", moved.localPhoto)
+        assertEquals(null, moved.extraLocalPhotos)
+    }
 }

@@ -36,6 +36,8 @@ export class PhotoUrlInterceptor implements NestInterceptor {
     for (const key of Object.keys(record)) {
       const item = record[key];
       if (PHOTO_KEYS.has(key) && typeof item === 'string' && item) record[key] = this.storage.displayUrl(item, base);
+      // Lista de fotos do item do checklist (até 3).
+      else if (key === 'photoUrls' && Array.isArray(item)) record[key] = item.map((u) => (typeof u === 'string' && u ? this.storage.displayUrl(u, base) : u));
       else if (item && typeof item === 'object') record[key] = this.rewrite(item, base, depth + 1);
     }
     return record;

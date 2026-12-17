@@ -3,7 +3,7 @@
 import { ErrorState, ClearFilters } from '@/components/page-states';
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
-import { apiErrorMessage, type Checklist, type ChecklistAnswer, type PageResult } from '@/lib/types';
+import { apiErrorMessage, type Checklist, type ChecklistAnswer, type PageResult, answerPhotoList } from '@/lib/types';
 import { Pagination } from '@/components/pagination';
 import { useDebounced } from '@/lib/use-debounced';
 import { Button } from '@/components/ui/button';
@@ -495,19 +495,24 @@ function AnswerValue({ answer }: { answer: ChecklistAnswer }) {
   const parts: string[] = [];
   if (answer.numberValue !== null && answer.numberValue !== undefined) parts.push(answer.numberValue.toLocaleString('pt-BR'));
   if (answer.textValue) parts.push(answer.textValue);
-  if (parts.length === 0 && !answer.photoUrl) return null;
+  const photos = answerPhotoList(answer);
+  if (parts.length === 0 && !photos.length) return null;
   return (
     <div className="mt-1 text-sm text-slate-700">
       {parts.join(' · ')}
-      {answer.photoUrl && (
-        <a href={answer.photoUrl} target="_blank" rel="noreferrer" className="mt-2 block w-fit" title="Abrir foto em tamanho real">
-          <img
-            src={photoAtWidth(answer.photoUrl, 320)}
-            alt={`Foto do item ${answer.item?.text ?? ''}`}
-            loading="lazy"
-            className="h-24 w-32 rounded-md border border-slate-200 object-cover"
-          />
-        </a>
+      {photos.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {photos.map((url, i) => (
+            <a key={url} href={url} target="_blank" rel="noreferrer" className="block w-fit" title="Abrir foto em tamanho real">
+              <img
+                src={photoAtWidth(url, 320)}
+                alt={`Foto ${i + 1} do item ${answer.item?.text ?? ''}`}
+                loading="lazy"
+                className="h-24 w-32 rounded-md border border-slate-200 object-cover"
+              />
+            </a>
+          ))}
+        </div>
       )}
     </div>
   );

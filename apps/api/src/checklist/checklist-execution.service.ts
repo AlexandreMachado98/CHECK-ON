@@ -150,11 +150,12 @@ export class ChecklistExecutionService {
         const itemsById = new Map(items.map((item) => [item.id, item]));
         const { errors, answers } = validateAnswers(items, dto.answers);
         for (const answer of answers) {
-          if (answer.photoUrl && !this.storage.isChecklistPhotoUrl(answer.photoUrl, tenantId)) {
+          if (answer.photoUrls.some((url) => !this.storage.isChecklistPhotoUrl(url, tenantId))) {
             errors.push(`A foto do item "${itemsById.get(answer.itemId)?.text}" não foi enviada por esta plataforma. Envie a foto novamente.`);
-          } else if (answer.photoUrl) {
+          } else if (answer.photoUrls.length) {
             // O app pode devolver o endereço de exibição (/fotos/...): grava sempre o do armazenamento.
-            answer.photoUrl = this.storage.canonicalUrl(answer.photoUrl);
+            answer.photoUrls = answer.photoUrls.map((url) => this.storage.canonicalUrl(url));
+            answer.photoUrl = answer.photoUrls[0];
           }
         }
         // Assinatura: mesma regra das fotos (só imagem enviada por esta plataforma, desta empresa).

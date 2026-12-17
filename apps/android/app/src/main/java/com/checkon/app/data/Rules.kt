@@ -16,6 +16,49 @@ object Rules {
 
     fun hasPhoto(answer: Answer?): Boolean = !answer?.photoUrl.isNullOrBlank() || !answer?.localPhoto.isNullOrBlank()
 
+    /** Máximo de fotos por item (igual à API). */
+    const val MAX_PHOTOS = 3
+
+    /** Fotos do item guardadas no celular, na ordem (a primeira é [Answer.localPhoto]). */
+    fun localPhotos(answer: Answer?): List<String> = listOfNotNull(answer?.localPhoto) + answer?.extraLocalPhotos.orEmpty()
+
+    /** Mais uma foto no item (até [MAX_PHOTOS]): a primeira vai em localPhoto, as outras na lista. */
+    fun addPhoto(answer: Answer, path: String): Answer =
+        if (answer.localPhoto == null) answer.copy(localPhoto = path, photoUrl = null)
+        else answer.copy(extraLocalPhotos = (answer.extraLocalPhotos.orEmpty() + path).take(MAX_PHOTOS - 1), extraPhotoUrls = null)
+
+    /** Tira uma foto do item; a seguinte sobe para o lugar dela. */
+    fun removePhoto(answer: Answer, path: String): Answer {
+        val rest = localPhotos(answer) - path
+        return answer.copy(localPhoto = rest.firstOrNull(), photoUrl = null, extraLocalPhotos = rest.drop(1).ifEmpty { null }, extraPhotoUrls = null)
+    }
+
+    /**
+     * Foto apagada do celular: continua valendo se já foi enviada (o endereço fica); a que nem subiu sai, e a
+     * pessoa tira de novo. Sem a primeira, a seguinte sobe para o lugar dela.
+     */
+    fun keepPhotosStillUsable(answer: Answer, fileExists: (String) -> Boolean): Answer {
+        val first = answer.localPhoto
+        val firstUrl = answer.photoUrl
+        val extras = answer.extraLocalPhotos.orEmpty()
+        val urls = answer.extraPhotoUrls.orEmpty()
+        val keptExtras = extras.indices.filter { i -> i < urls.size || fileExists(extras[i]) }
+        var result = answer.copy(
+            localPhoto = first?.takeIf(fileExists),
+            extraLocalPhotos = keptExtras.map { extras[it] }.ifEmpty { null },
+            extraPhotoUrls = keptExtras.filter { it < urls.size }.map { urls[it] }.ifEmpty { null },
+        )
+        if (result.localPhoto == null && firstUrl == null && !result.extraLocalPhotos.isNullOrEmpty()) {
+            val next = result.extraLocalPhotos!!
+            val nextUrls = result.extraPhotoUrls.orEmpty()
+            result = result.copy(localPhoto = next.first(), photoUrl = nextUrls.firstOrNull(), extraLocalPhotos = next.drop(1).ifEmpty { null }, extraPhotoUrls = nextUrls.drop(1).ifEmpty { null })
+        }
+        return result
+    }
+
+    /** A resposta sem nenhuma foto (troca de veículo, respostas reaproveitadas). */
+    fun withoutPhotos(answer: Answer): Answer = answer.copy(localPhoto = null, photoUrl = null, extraLocalPhotos = null, extraPhotoUrls = null, photoUrls = null)
+
     fun isNotApplicable(answer: Answer?): Boolean = answer?.notApplicable == true
 
     fun isAnswered(item: TemplateItem, answer: Answer?): Boolean {
@@ -144,7 +187,7 @@ object Rules {
     ): Pair<Draft, List<String>> {
         val itemIds = template.allItems.map { it.id }.toSet()
         val kept = item.payload.answers.filter { it.itemId in itemIds }
-            .map { answer -> if (answer.localPhoto != null && !fileExists(answer.localPhoto)) answer.copy(localPhoto = null) else answer }
+            .map { answer -> keepPhotosStillUsable(answer, fileExists) }
         val draft = Draft(
             clientId = newClientId,
             vehicleId = item.payload.vehicleId,
@@ -155,8 +198,8 @@ object Rules {
             startedAt = now.toString(),
             answers = kept.associateBy { it.itemId },
         )
-        val keptPhotos = kept.mapNotNull { it.localPhoto }.toSet()
-        val dropped = item.payload.answers.mapNotNull { it.localPhoto }.filter { it !in keptPhotos } +
+        val keptPhotos = kept.flatMap { localPhotos(it) }.toSet()
+        val dropped = item.payload.answers.flatMap { localPhotos(it) }.filter { it !in keptPhotos } +
             listOfNotNull(item.payload.signatureLocal)
         return draft to dropped
     }
@@ -284,6 +327,8 @@ object Rules {
                 observations = answer.observations?.trim()?.takeIf { it.isNotEmpty() },
                 localPhoto = answer.localPhoto,
                 photoUrl = answer.photoUrl,
+                extraLocalPhotos = answer.extraLocalPhotos,
+                extraPhotoUrls = answer.extraPhotoUrls,
             )
         }
 
@@ -405,7 +450,7 @@ object Rules {
     fun moveDraft(draft: Draft, vehicle: Vehicle): Draft = draft.copy(
         vehicleId = vehicle.id,
         vehicleLabel = vehicle.label,
-        answers = draft.answers.mapValues { (_, answer) -> answer.copy(localPhoto = null, photoUrl = null) },
+        answers = draft.answers.mapValues { (_, answer) -> withoutPhotos(answer) },
         signature = emptyList(),
         odometerKm = null,
     )
@@ -431,7 +476,7 @@ object Rules {
             startedAt = now.toString(),
             answers = last.answers
                 .filter { it.itemId in itemIds }
-                .associate { it.itemId to it.copy(localPhoto = null, photoUrl = null) },
+                .associate { it.itemId to withoutPhotos(it) },
         )
     }
 
@@ -453,7 +498,7 @@ object Rules {
     }
 
     /** Fotos da inspeção em andamento guardadas no celular. */
-    fun draftPhotos(draft: Draft): List<String> = draft.answers.values.mapNotNull { it.localPhoto }
+    fun draftPhotos(draft: Draft): List<String> = draft.answers.values.flatMap { localPhotos(it) }
 
     /** Contratos dos veículos (id → nome), na ordem do nome. Vazio se o servidor não informa. */
     fun vehicleUnits(vehicles: List<Vehicle>): List<Pair<String, String>> =

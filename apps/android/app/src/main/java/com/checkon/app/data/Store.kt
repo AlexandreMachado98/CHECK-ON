@@ -123,8 +123,8 @@ class LocalStore(context: Context) {
             val queue = read(file(user, "outbox.json"), queueSerializer) ?: emptyList()
             val draft = read(file(user, "draft.json"), Draft.serializer())
             val field = read(file(user, "field.json"), fieldSerializer) ?: emptyList()
-            queue.flatMap { item -> item.payload.answers.mapNotNull { it.localPhoto } + listOfNotNull(item.payload.signatureLocal) } +
-                (draft?.answers?.values?.mapNotNull { it.localPhoto } ?: emptyList()) +
+            queue.flatMap { item -> item.payload.answers.flatMap { Rules.localPhotos(it) } + listOfNotNull(item.payload.signatureLocal) } +
+                (draft?.answers?.values?.flatMap { Rules.localPhotos(it) } ?: emptyList()) +
                 field.flatMap { it.localPhotos }
         }
     }

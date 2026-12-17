@@ -100,12 +100,12 @@ export class ManagerActionsService {
         reportText: true,
         reportedByName: true,
         reportPhotoUrls: true,
-        answer: { select: { itemText: true, observations: true, photoUrl: true, checklist: { select: { completedAt: true, driver: { select: { name: true } } } } } },
+        answer: { select: { itemText: true, observations: true, photoUrl: true, photoUrls: true, checklist: { select: { completedAt: true, driver: { select: { name: true } } } } } },
         actions: { orderBy: { createdAt: 'asc' }, select: { id: true, userName: true, fromStatus: true, toStatus: true, text: true, photoUrls: true, createdAt: true } },
       },
     });
     if (!nc) throw new NotFoundException('NC não encontrada.');
-    const photos = [nc.answer?.photoUrl, ...(nc.reportPhotoUrls ?? [])].filter((url): url is string => !!url);
+    const photos = [...new Set([nc.answer?.photoUrl, ...(nc.answer?.photoUrls ?? []), ...(nc.reportPhotoUrls ?? [])].filter((url): url is string => !!url))];
     return {
       ...this.slim(nc, timeZone),
       description: nc.reportText ?? nc.answer?.observations ?? nc.notes ?? null,

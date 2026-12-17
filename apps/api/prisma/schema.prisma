@@ -548,6 +548,8 @@ model ChecklistAnswer {
   textValue     String?
   numberValue   Float?
   photoUrl      String?
+  // Até 3 fotos do item (a primeira também fica em photoUrl, para quem lê só uma).
+  photoUrls     String[]  @default([])
   observations  String?
 
   // Cópia da pergunta no momento da resposta: editar o modelo não altera o histórico

@@ -202,8 +202,9 @@ fun InspectionScreen(
             // Se o app foi reaberto, espera o rascunho carregar antes de aplicar a foto.
             val loaded = snapshotFlow { draft }.filterNotNull().first()
             if (finished != null) {
-                repository.photos.delete(loaded.answers[itemId]?.localPhoto)
-                update(itemId) { it.copy(localPhoto = finished, photoUrl = null) }
+                // Até 3 fotos por item: com o limite cheio, a foto nova não entra.
+                if (Rules.localPhotos(loaded.answers[itemId]).size >= Rules.MAX_PHOTOS) repository.photos.delete(finished)
+                else update(itemId) { Rules.addPhoto(it, finished) }
             } else {
                 // A câmera disse que tirou, mas não sobrou foto legível (quase sempre falta de espaço).
                 photoNotSaved = true
@@ -401,9 +402,9 @@ fun InspectionScreen(
                 onChange = { id, change -> update(id, change) },
                 answerOf = { id -> draft?.answers?.get(id) },
                 onPhoto = ::takePhoto,
-                onRemovePhoto = { id ->
-                    repository.photos.delete(current.answers[id]?.localPhoto)
-                    update(id) { it.copy(localPhoto = null, photoUrl = null) }
+                onRemovePhoto = { id, path ->
+                    repository.photos.delete(path)
+                    update(id) { Rules.removePhoto(it, path) }
                 },
                 onFinish = {
                     // Km, assinatura e "Concluir" ficam no fim da lista.
@@ -442,9 +443,9 @@ fun InspectionScreen(
                         processingPhoto = processingPhoto == row.id,
                         onChange = { change -> update(row.id, change) },
                         onPhoto = { takePhoto(row.id) },
-                        onRemovePhoto = {
-                            repository.photos.delete(current.answers[row.id]?.localPhoto)
-                            update(row.id) { it.copy(localPhoto = null, photoUrl = null) }
+                        onRemovePhoto = { path ->
+                            repository.photos.delete(path)
+                            update(row.id) { Rules.removePhoto(it, path) }
                         },
                     )
                 }
@@ -603,7 +604,7 @@ fun InspectionScreen(
                 TextButton(onClick = {
                     confirmDiscard = false
                     scope.launch {
-                        current.answers.values.forEach { repository.photos.delete(it.localPhoto) }
+                        current.answers.values.forEach { a -> Rules.localPhotos(a).forEach { repository.photos.delete(it) } }
                         draft = null
                         repository.saveDraft(null)
                         onDiscarded()
@@ -634,7 +635,7 @@ private fun InspectionCards(
     onChange: (String, (Answer) -> Answer) -> Unit,
     answerOf: (String) -> Answer?,
     onPhoto: (String) -> Unit,
-    onRemovePhoto: (String) -> Unit,
+    onRemovePhoto: (String, String) -> Unit,
     onFinish: () -> Unit,
 ) {
     val view = LocalView.current
@@ -699,7 +700,7 @@ private fun InspectionCards(
                 processingPhoto = processingPhoto == item.id,
                 onChange = { change -> answer(item, change) },
                 onPhoto = { onPhoto(item.id) },
-                onRemovePhoto = { onRemovePhoto(item.id) },
+                onRemovePhoto = { path -> onRemovePhoto(item.id, path) },
             )
         }
 
@@ -764,7 +765,7 @@ private fun ItemCard(
     processingPhoto: Boolean,
     onChange: ((Answer) -> Answer) -> Unit,
     onPhoto: () -> Unit,
-    onRemovePhoto: () -> Unit,
+    onRemovePhoto: (String) -> Unit,
 ) {
     val na = Rules.isNotApplicable(answer)
     val view = LocalView.current
@@ -850,17 +851,31 @@ private fun ItemCard(
         }
 
         if (Rules.showsPhoto(item, answer)) {
-            val path = answer?.localPhoto
-            if (path != null && File(path).exists()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PhotoThumb(path, onOpen = { viewing = path })
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SecondaryButton("Tirar outra", onClick = onPhoto, loading = processingPhoto)
-                        TextButton(onClick = onRemovePhoto, modifier = Modifier.fillMaxWidth()) { Text("Remover foto", color = Palette.Text) }
+            // Até 3 fotos por item: cada uma com o botão de tirar; mais uma enquanto couber.
+            val paths = Rules.localPhotos(answer).filter { File(it).exists() }
+            if (paths.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    paths.forEach { path ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            PhotoThumb(path, onOpen = { viewing = path })
+                            TextButton(onClick = { onRemovePhoto(path) }) { Text("Remover", color = Palette.Text, fontSize = 13.sp) }
+                        }
                     }
                 }
+            }
+            if (paths.size < Rules.MAX_PHOTOS) {
+                SecondaryButton(
+                    when {
+                        paths.isEmpty() && failed -> "Fotografar o problema"
+                        paths.isEmpty() -> "Tirar foto"
+                        else -> "Adicionar foto (${paths.size}/${Rules.MAX_PHOTOS})"
+                    },
+                    onClick = onPhoto,
+                    icon = Icons.Filled.CameraAlt,
+                    loading = processingPhoto,
+                )
             } else {
-                SecondaryButton(if (failed) "Fotografar o problema" else "Tirar foto", onClick = onPhoto, icon = Icons.Filled.CameraAlt, loading = processingPhoto)
+                Muted("Limite de ${Rules.MAX_PHOTOS} fotos neste item. Remova uma para tirar outra.")
             }
         }
 

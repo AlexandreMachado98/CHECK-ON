@@ -167,7 +167,7 @@ fun QueueScreen(vm: AppViewModel, onOpenInspection: (vehicleId: String, template
         if (pending > 0) PrimaryButton(if (syncing) Rules.syncingText(syncProgress) else "Enviar agora ($pending)", onClick = vm::syncNow, loading = syncing, enabled = online)
         if (queue.isEmpty()) Muted("Tudo enviado. Nenhuma inspeção guardada neste celular.", Modifier.fillMaxWidth().padding(top = 8.dp))
         queue.forEach { item ->
-            val photos = item.payload.answers.count { it.localPhoto != null }
+            val photos = item.payload.answers.sumOf { Rules.localPhotos(it).size }
             AppCard(accent = if (item.state == "REJECTED") Palette.Danger else Palette.Warning) {
                 Text("${item.vehicleLabel} · ${item.templateName}", fontWeight = FontWeight.Bold, color = Palette.Text)
                 Muted("Feita em ${formatDateTime(item.payload.completedAt)}" + if (photos > 0) " · ${Rules.plural(photos, "foto", "fotos")}" else "")
