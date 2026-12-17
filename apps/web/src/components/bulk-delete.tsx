@@ -7,22 +7,31 @@ import { apiErrorMessage } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { confirmAction, notify } from '@/components/feedback';
 
+/** Marca ou desmarca um item (função pura: devolve um conjunto novo). */
+export function toggleIn(set: Set<string>, id: string): Set<string> {
+  const next = new Set(set);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
+}
+
 /** Seleção de itens da lista para excluir vários de uma vez (dados de teste, por exemplo). */
 export function useBulkSelection() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const toggle = (id: string) =>
-    setSelected((s) => {
-      const next = new Set(s);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  return { selected, setSelected, toggle, clear: () => setSelected(new Set()) };
+  return { selected, setSelected };
 }
 
-/** Caixa de seleção de um item da lista. */
-export function SelectBox({ checked, label, onChange }: { checked: boolean; label: string; onChange: () => void }) {
-  return <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-rose-700" checked={checked} onChange={onChange} aria-label={label} />;
+/** Caixa de seleção de um item da lista (marca e desmarca o [id] no conjunto [selected]). */
+export function SelectBox({ id, selected, setSelected, label }: { id: string; selected: Set<string>; setSelected: (s: Set<string>) => void; label: string }) {
+  return (
+    <input
+      type="checkbox"
+      className="mt-1 h-4 w-4 shrink-0 accent-rose-700"
+      checked={selected.has(id)}
+      onChange={() => setSelected(toggleIn(selected, id))}
+      aria-label={label}
+    />
+  );
 }
 
 /**

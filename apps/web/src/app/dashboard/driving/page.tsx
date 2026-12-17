@@ -131,7 +131,7 @@ export default function DrivingPage() {
   const [treating, setTreating] = useState<DrivingFeedbackItem | null>(null);
   const manager = canManage(useStoredUser()?.role);
   // Excluir várias de uma vez (dados de teste): só gestor e administrador.
-  const bulk = useBulkSelection();
+  const { selected: picked, setSelected: setPicked } = useBulkSelection();
 
   async function remove(item: DrivingFeedbackItem) {
     const when = format(new Date(item.createdAt), 'dd/MM/yyyy HH:mm');
@@ -167,7 +167,9 @@ export default function DrivingPage() {
     [days, status, alertsOnly, driver, vehicleId],
   );
 
-  useEffect(() => { void load(); }, [load]);
+  // Depois de excluir várias, a lista recarrega por aqui (a barra não chama o load direto: o React Compiler não preserva a memorização).
+  const [reloadKey, setReloadKey] = useState(0);
+  useEffect(() => { void load(); }, [load, reloadKey]);
   // Veículos para o filtro; se não carregar, o filtro some e a tela segue funcionando.
   useEffect(() => {
     api.get<Vehicle[]>('/vehicles').then((res) => setVehicles(res.data.filter((v) => v.isActive))).catch(() => setVehicles([]));
@@ -325,18 +327,18 @@ export default function DrivingPage() {
               {manager && (
                 <BulkDeleteBar
                   visibleIds={items.map((i) => i.id)}
-                  selected={bulk.selected}
-                  setSelected={bulk.setSelected}
+                  selected={picked}
+                  setSelected={setPicked}
                   endpoint="/driving-feedback/bulk-delete"
                   noun={{ one: 'avaliação', many: 'avaliações' }}
                   warning="Elas saem da nota e dos alertas dos motoristas."
-                  onDone={() => { setLoading(true); void load(); }}
+                  onDone={() => setReloadKey((k) => k + 1)}
                 />
               )}
               <ul className="divide-y">
                 {items.map((item) => (
                   <li key={item.id} className={`flex flex-col gap-2 p-4 sm:flex-row ${item.alert && item.status !== 'TRATADA' ? 'bg-rose-50/50' : ''}`}>
-                    {manager && <SelectBox checked={bulk.selected.has(item.id)} label={`Marcar avaliação de ${item.driver?.name ?? 'motorista não identificado'}`} onChange={() => bulk.toggle(item.id)} />}
+                    {manager && <SelectBox id={item.id} selected={picked} setSelected={setPicked} label={`Marcar avaliação de ${format(new Date(item.createdAt), 'dd/MM HH:mm')}`} />}
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Stars value={item.rating} />

@@ -169,7 +169,7 @@ function ActionDialog({ item, action, onClose, onDone }: { item: SuggestionItem;
 export default function SuggestionsPage() {
   const manager = canManage(useStoredUser()?.role);
   // Excluir várias de uma vez (dados de teste): só gestor e administrador.
-  const bulk = useBulkSelection();
+  const { selected: picked, setSelected: setPicked } = useBulkSelection();
   const [days, setDays] = useState('90');
   const [tab, setTab] = useState<Status | 'ALL'>('RECEBIDA');
   const [data, setData] = useState<Overview | null>(null);
@@ -320,8 +320,8 @@ export default function SuggestionsPage() {
             {manager && (
               <BulkDeleteBar
                 visibleIds={items.map((i) => i.id)}
-                selected={bulk.selected}
-                setSelected={bulk.setSelected}
+                selected={picked}
+                setSelected={setPicked}
                 endpoint="/suggestions/bulk-delete"
                 noun={{ one: 'sugestão', many: 'sugestões' }}
                 warning="Elas saem da lista e da nota da empresa, e os links de acompanhamento dos passageiros deixam de funcionar."
@@ -331,7 +331,7 @@ export default function SuggestionsPage() {
             <ul className="divide-y">
               {items.map((item) => (
                 <li key={item.id} className="flex flex-col gap-3 p-4 lg:flex-row">
-                  {manager && <SelectBox checked={bulk.selected.has(item.id)} label={`Marcar ${item.protocol}`} onChange={() => bulk.toggle(item.id)} />}
+                  {manager && <SelectBox id={item.id} selected={picked} setSelected={setPicked} label={`Marcar ${item.protocol}`} />}
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-bold text-slate-900">{item.protocol}</span>
