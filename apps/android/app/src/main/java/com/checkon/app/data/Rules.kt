@@ -33,6 +33,29 @@ object Rules {
         return answer.copy(localPhoto = rest.firstOrNull(), photoUrl = null, extraLocalPhotos = rest.drop(1).ifEmpty { null }, extraPhotoUrls = null)
     }
 
+    /**
+     * Foto apagada do celular: continua valendo se já foi enviada (o endereço fica); a que nem subiu sai, e a
+     * pessoa tira de novo. Sem a primeira, a seguinte sobe para o lugar dela.
+     */
+    fun keepPhotosStillUsable(answer: Answer, fileExists: (String) -> Boolean): Answer {
+        val first = answer.localPhoto
+        val firstUrl = answer.photoUrl
+        val extras = answer.extraLocalPhotos.orEmpty()
+        val urls = answer.extraPhotoUrls.orEmpty()
+        val keptExtras = extras.indices.filter { i -> i < urls.size || fileExists(extras[i]) }
+        var result = answer.copy(
+            localPhoto = first?.takeIf(fileExists),
+            extraLocalPhotos = keptExtras.map { extras[it] }.ifEmpty { null },
+            extraPhotoUrls = keptExtras.filter { it < urls.size }.map { urls[it] }.ifEmpty { null },
+        )
+        if (result.localPhoto == null && firstUrl == null && !result.extraLocalPhotos.isNullOrEmpty()) {
+            val next = result.extraLocalPhotos!!
+            val nextUrls = result.extraPhotoUrls.orEmpty()
+            result = result.copy(localPhoto = next.first(), photoUrl = nextUrls.firstOrNull(), extraLocalPhotos = next.drop(1).ifEmpty { null }, extraPhotoUrls = nextUrls.drop(1).ifEmpty { null })
+        }
+        return result
+    }
+
     /** A resposta sem nenhuma foto (troca de veículo, respostas reaproveitadas). */
     fun withoutPhotos(answer: Answer): Answer = answer.copy(localPhoto = null, photoUrl = null, extraLocalPhotos = null, extraPhotoUrls = null, photoUrls = null)
 
@@ -164,13 +187,7 @@ object Rules {
     ): Pair<Draft, List<String>> {
         val itemIds = template.allItems.map { it.id }.toSet()
         val kept = item.payload.answers.filter { it.itemId in itemIds }
-            .map { answer ->
-                val files = localPhotos(answer)
-                val existing = files.filter(fileExists)
-                // Foto apagada do celular: fica só o que ainda existe (e sobe de novo no próximo envio).
-                if (existing.size == files.size) answer
-                else withoutPhotos(answer).copy(localPhoto = existing.firstOrNull(), extraLocalPhotos = existing.drop(1).ifEmpty { null })
-            }
+            .map { answer -> keepPhotosStillUsable(answer, fileExists) }
         val draft = Draft(
             clientId = newClientId,
             vehicleId = item.payload.vehicleId,

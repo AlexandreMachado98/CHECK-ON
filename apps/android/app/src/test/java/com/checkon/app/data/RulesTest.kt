@@ -567,4 +567,17 @@ class RulesTest {
         assertEquals(null, sent.extraLocalPhotos)
         assertEquals(null, sent.extraPhotoUrls)
     }
+
+    @Test
+    fun `fotos 2 e 3 apagadas do celular`() {
+        val a = Answer("a", isCompliant = false, localPhoto = "/1.jpg", extraLocalPhotos = listOf("/2.jpg", "/3.jpg"), extraPhotoUrls = listOf("u2"))
+        // /2 já subiu (fica), /3 sumiu sem subir (sai).
+        val kept = Rules.keepPhotosStillUsable(a) { it == "/1.jpg" }
+        assertEquals(listOf("/2.jpg"), kept.extraLocalPhotos)
+        assertEquals(listOf("u2"), kept.extraPhotoUrls)
+        // Sem a primeira (nem enviada): a segunda sobe para o lugar dela.
+        val moved = Rules.keepPhotosStillUsable(a.copy(extraPhotoUrls = null)) { it == "/2.jpg" }
+        assertEquals("/2.jpg", moved.localPhoto)
+        assertEquals(null, moved.extraLocalPhotos)
+    }
 }
