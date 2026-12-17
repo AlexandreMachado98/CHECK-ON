@@ -28,6 +28,7 @@ const NC_LIST_INCLUDE = {
       id: true,
       checklistId: true,
       photoUrl: true,
+      photoUrls: true,
       observations: true,
       // Cópia da pergunta no momento da resposta (o item pode ter mudado depois).
       itemText: true,

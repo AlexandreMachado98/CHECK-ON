@@ -4,7 +4,7 @@
 // empresa e pelos contratos de quem está logado). As bibliotecas só são carregadas
 // quando a pessoa pede o PDF. Fotos entram reduzidas, para o arquivo não ficar pesado.
 
-import type { Checklist, ChecklistAnswer } from './types';
+import { answerPhotoList, type Checklist, type ChecklistAnswer } from './types';
 import { NC_SEVERITY, NC_STATUS } from './status';
 import { photoAtWidth } from './photo-url';
 import { formatKm } from './utils';
@@ -62,7 +62,7 @@ export function answerLabel(answer: ChecklistAnswer): string {
   }
   if (answer.numberValue !== null && answer.numberValue !== undefined) parts.push(answer.numberValue.toLocaleString('pt-BR'));
   if (answer.textValue) parts.push(answer.textValue);
-  if (answer.photoUrl) parts.push('Foto (ver página de fotos)');
+  if (answerPhotoList(answer).length) parts.push(answerPhotoList(answer).length > 1 ? `${answerPhotoList(answer).length} fotos (ver página de fotos)` : 'Foto (ver página de fotos)');
   return parts.join(' · ');
 }
 
@@ -273,9 +273,13 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
   y += signatureBlock + 4;
 
   // ── Fotos ──
-  const withPhotos = answers.filter((answer) => answer.photoUrl);
+  // Cada foto do item (até 3) ocupa um quadro, com a legenda do item.
+  const withPhotos = answers.flatMap((answer) => {
+    const list = answerPhotoList(answer);
+    return list.map((url, i) => ({ answer, url, label: list.length > 1 ? ` (foto ${i + 1} de ${list.length})` : '' }));
+  });
   if (withPhotos.length) {
-    const photos = await Promise.all(withPhotos.map((answer) => loadPhoto(photoAtWidth(answer.photoUrl as string, 900))));
+    const photos = await Promise.all(withPhotos.map((p) => loadPhoto(photoAtWidth(p.url, 900))));
     const columnWidth = (contentWidth - 6) / 2;
     const boxHeight = 62;
     doc.addPage();
@@ -285,7 +289,7 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
     doc.setTextColor(...TEXT);
     doc.text('Fotos', MARGIN, y + 4);
     y += 10;
-    withPhotos.forEach((answer, index) => {
+    withPhotos.forEach(({ answer, label }, index) => {
       const column = index % 2;
       if (column === 0 && index > 0) y += boxHeight + 12;
       if (column === 0 && y + boxHeight + 10 > pageHeight - 16) {
@@ -310,7 +314,7 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
       doc.setTextColor(...TEXT);
-      const caption = doc.splitTextToSize(`${answer.itemText || answer.item?.text || 'Item'} · ${answerLabel(answer).replace(' · Foto (ver página de fotos)', '').replace('Foto (ver página de fotos)', 'Foto')}`, columnWidth);
+      const caption = doc.splitTextToSize(`${answer.itemText || answer.item?.text || 'Item'}${label} · ${answerLabel(answer).replace(/ · (\d+ fotos|Foto) \(ver página de fotos\)/, '').replace(/(\d+ fotos|Foto) \(ver página de fotos\)/, 'Foto')}`, columnWidth);
       doc.text(caption.slice(0, 2), x, y + boxHeight + 4);
     });
   }

@@ -135,6 +135,7 @@ export class ChecklistService {
         answers: {
           select: {
             photoUrl: true,
+            photoUrls: true,
             nonConformity: { select: { status: true, actions: { select: { photoUrls: true } } } },
           },
         },
@@ -145,7 +146,7 @@ export class ChecklistService {
     const photos = [
       ...(record.signatureUrl ? [record.signatureUrl] : []),
       ...record.answers.flatMap((answer) => [
-        ...(answer.photoUrl ? [answer.photoUrl] : []),
+        ...new Set([...(answer.photoUrl ? [answer.photoUrl] : []), ...answer.photoUrls]),
         ...(answer.nonConformity?.actions.flatMap((action) => action.photoUrls) ?? []),
       ]),
     ];

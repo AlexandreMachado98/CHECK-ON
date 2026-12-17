@@ -397,7 +397,7 @@ class Repository(
                     vehicleId = item.payload.vehicleId,
                     vehicleLabel = item.vehicleLabel,
                     completedAt = item.payload.completedAt,
-                    answers = item.payload.answers.map { it.copy(localPhoto = null, photoUrl = null) },
+                    answers = item.payload.answers.map { Rules.withoutPhotos(it) },
                 ),
             )
         } catch (e: java.io.IOException) {
@@ -425,7 +425,7 @@ class Repository(
         val id = userId() ?: return
         _queue.setFor(id, store.updateQueue(id) { queue ->
             queue.firstOrNull { it.clientId == clientId }?.payload?.let { payload ->
-                payload.answers.forEach { photos.delete(it.localPhoto) }
+                payload.answers.forEach { a -> Rules.localPhotos(a).forEach { photos.delete(it) } }
                 photos.delete(payload.signatureLocal)
             }
             queue.filter { it.clientId != clientId }

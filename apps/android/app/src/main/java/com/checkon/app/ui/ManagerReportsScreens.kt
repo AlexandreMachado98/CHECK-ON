@@ -103,7 +103,13 @@ fun ManagerInspectionScreen(vm: AppViewModel, id: String, onDeleted: () -> Unit 
                 a.category?.let { Muted(it) }
                 a.value?.let { Text("Resposta: $it", color = Palette.Text, fontSize = 14.sp) }
                 a.observations?.let { Text(it, color = Palette.Text, fontSize = 14.sp) }
-                a.photoUrl?.let { url -> RemoteImage(url, 96.dp) { viewing = url } }
+                // Até 3 fotos do item (inspeções antigas têm só photoUrl).
+                val photos = a.photoUrls.ifEmpty { listOfNotNull(a.photoUrl) }
+                if (photos.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        photos.forEach { url -> RemoteImage(url, 96.dp) { viewing = url } }
+                    }
+                }
             }
         }
         if (others.isNotEmpty()) {

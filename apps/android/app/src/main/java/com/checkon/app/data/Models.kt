@@ -166,6 +166,12 @@ data class Answer(
     val localPhoto: String? = null,
     /** Endereço da foto depois de enviada (POST /checklists/photos). */
     val photoUrl: String? = null,
+    /** Fotos 2 e 3 ainda no celular (caminhos). Não vão para a API. */
+    val extraLocalPhotos: List<String>? = null,
+    /** Endereços das fotos 2 e 3 já enviadas, na ordem de [extraLocalPhotos]. Vão para a API dentro de [photoUrls]. */
+    val extraPhotoUrls: List<String>? = null,
+    /** Todas as fotos enviadas do item (até 3): é o que a API lê. Preenchido só na hora do envio. */
+    val photoUrls: List<String>? = null,
 )
 
 /** Inspeção em andamento: salva a cada resposta. */

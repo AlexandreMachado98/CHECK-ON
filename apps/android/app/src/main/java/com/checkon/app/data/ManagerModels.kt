@@ -389,6 +389,8 @@ data class ManagerAnswer(
     val value: String? = null,
     val observations: String? = null,
     val photoUrl: String? = null,
+    /** Até 3 fotos do item (a primeira é a mesma de [photoUrl]). */
+    val photoUrls: List<String> = emptyList(),
 )
 
 /** Abastecimentos dos últimos 30 dias (GET /mobile/gestao/abastecimentos). */

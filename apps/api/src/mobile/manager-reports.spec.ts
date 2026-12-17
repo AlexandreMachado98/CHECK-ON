@@ -10,7 +10,7 @@ describe('Relatórios do gestor no app', () => {
   });
 
   it('inspeção: itens fora do padrão primeiro, depois conformes e por último os "não se aplica"', async () => {
-    const a = (id: string, isCompliant: boolean, notApplicable = false) => ({ id, itemText: id, categoryName: null, itemIsCritical: false, isCompliant, notApplicable, textValue: null, numberValue: null, observations: null, photoUrl: null });
+    const a = (id: string, isCompliant: boolean, notApplicable = false) => ({ id, itemText: id, categoryName: null, itemIsCritical: false, isCompliant, notApplicable, textValue: null, numberValue: null, observations: null, photoUrl: null, photoUrls: [] as string[] });
     const prisma = {
       checklist: {
         findFirst: vi.fn().mockResolvedValue({
