@@ -1,5 +1,6 @@
 'use client';
 
+import { BulkDeleteBar, SelectBox, useBulkSelection } from '@/components/bulk-delete';
 import { ErrorBanner } from '@/components/page-states';
 import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
@@ -167,6 +168,8 @@ function ActionDialog({ item, action, onClose, onDone }: { item: SuggestionItem;
 
 export default function SuggestionsPage() {
   const manager = canManage(useStoredUser()?.role);
+  // Excluir várias de uma vez (dados de teste): só gestor e administrador.
+  const { selected: picked, setSelected: setPicked } = useBulkSelection();
   const [days, setDays] = useState('90');
   const [tab, setTab] = useState<Status | 'ALL'>('RECEBIDA');
   const [data, setData] = useState<Overview | null>(null);
@@ -313,9 +316,22 @@ export default function SuggestionsPage() {
           {!items.length ? (
             <p className="px-6 py-10 text-center text-sm text-slate-500">{loading ? 'Carregando...' : search && data?.items.length ? 'Nenhuma sugestão para a busca.' : tab === 'RECEBIDA' ? 'Nenhuma sugestão esperando avaliação.' : 'Nenhuma sugestão nesta situação.'}</p>
           ) : (
+            <>
+            {manager && (
+              <BulkDeleteBar
+                visibleIds={items.map((i) => i.id)}
+                selected={picked}
+                setSelected={setPicked}
+                endpoint="/suggestions/bulk-delete"
+                noun={{ one: 'sugestão', many: 'sugestões' }}
+                warning="Elas saem da lista e da nota da empresa, e os links de acompanhamento dos passageiros deixam de funcionar."
+                onDone={() => { setLoading(true); void load(); }}
+              />
+            )}
             <ul className="divide-y">
               {items.map((item) => (
                 <li key={item.id} className="flex flex-col gap-3 p-4 lg:flex-row">
+                  {manager && <SelectBox id={item.id} selected={picked} setSelected={setPicked} label={`Marcar ${item.protocol}`} />}
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-bold text-slate-900">{item.protocol}</span>
@@ -373,11 +389,12 @@ export default function SuggestionsPage() {
                 </li>
               ))}
             </ul>
+            </>
           )}
         </CardContent>
       </Card>
 
-      {acting && <ActionDialog item={acting.item} action={acting.action} onClose={() => setActing(null)} onDone={load} />}
+      {acting && <ActionDialog item={acting.item} action={acting.action} onClose={() => setActing(null)} onDone={() => { setLoading(true); void load(); }} />}
     </>
   );
 }

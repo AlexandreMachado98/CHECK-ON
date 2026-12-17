@@ -182,6 +182,12 @@ export class DrivingService {
     return { ok: true };
   }
 
+  /** Várias de uma vez: só as da empresa (o filtro de empresa vale na consulta). */
+  async removeMany(ids: string[]) {
+    const r = await this.prisma.drivingFeedback.deleteMany({ where: { id: { in: [...new Set(ids)] } } });
+    return { removed: r.count };
+  }
+
   async treat(id: string, dto: TreatDrivingFeedbackDto, actor: Actor) {
     const item = await this.prisma.drivingFeedback.findFirst({ where: { id }, select: { id: true } });
     if (!item) throw new NotFoundException('Avaliação não encontrada.');

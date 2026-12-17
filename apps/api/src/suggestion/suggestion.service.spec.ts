@@ -97,3 +97,12 @@ describe('Nota da empresa', () => {
     for (let i = 0; i < 50; i++) expect(newProtocol().slice(3)).toMatch(/^[^O0I1L]{6}$/);
   });
 });
+
+describe('SuggestionService.removeMany', () => {
+  it('exclui várias sugestões de uma vez, sem repetir ids', async () => {
+    const prisma = { suggestion: { deleteMany: vi.fn().mockResolvedValue({ count: 3 }) } };
+    const r = await new SuggestionService(prisma as never).removeMany(['a', 'b', 'c', 'c']);
+    expect(r).toEqual({ removed: 3 });
+    expect(prisma.suggestion.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['a', 'b', 'c'] } } });
+  });
+});

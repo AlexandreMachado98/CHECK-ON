@@ -6,6 +6,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { OPERATION_ROLES, PANEL_ROLES } from '../role/role-definitions';
 import { DrivingService } from './driving.service';
 import { PassengerQrDto, TreatDrivingFeedbackDto } from './dto/driving.dto';
+import { BulkDeleteDto } from '../common/bulk-delete.dto';
 
 /** "Como estou dirigindo" no portal: só gestores (o supervisor também trata, como nas NCs). */
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -31,6 +32,11 @@ export class DrivingController {
   @Delete(':id')
   @Roles(...PANEL_ROLES)
   remove(@Param('id', ParseUUIDPipe) id: string) { return this.service.remove(id); }
+
+  /** Exclui várias avaliações de uma vez (dados de teste). Só administrador e gestor. */
+  @Post('bulk-delete')
+  @Roles(...PANEL_ROLES)
+  removeMany(@Body() dto: BulkDeleteDto) { return this.service.removeMany(dto.ids); }
 
   /** Códigos do QR do passageiro para imprimir (cria os que faltam; rotate troca). */
   @Post('passenger-qr')

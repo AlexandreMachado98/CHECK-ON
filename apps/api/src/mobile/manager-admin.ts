@@ -24,6 +24,8 @@ import { UpdateNcDto } from '../nc/dto/update-nc.dto';
 import { RouteService } from '../route/route.service';
 import { MergeTripsDto } from '../route/route.dto';
 import { ChecklistService } from '../checklist/checklist.service';
+import { DrivingService } from '../driving/driving.service';
+import { SuggestionService } from '../suggestion/suggestion.service';
 import { ElectromechanicalService } from '../electromechanical/em.service';
 import { CreateEmInspectionDto, ReleaseEmDto } from '../electromechanical/em.dto';
 import { UpdateUserDto } from '../user/dto/update-user.dto';
@@ -260,6 +262,8 @@ export class ManagerAdminController {
     private readonly routes: RouteService,
     private readonly checklists: ChecklistService,
     private readonly em: ElectromechanicalService,
+    private readonly driving: DrivingService,
+    private readonly suggestions: SuggestionService,
   ) {}
 
   // ---- Acesso ----
@@ -496,6 +500,21 @@ export class ManagerAdminController {
   async updateNc(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateNcDto, @Req() req: Request) {
     session(req);
     await this.ncs.update(id, dto, userIdOf(req));
+    return { ok: true };
+  }
+
+  /** Avaliação ou sugestão de teste: sai da nota e das contas (não tem como desfazer). */
+  @Delete('avaliacoes/:id')
+  async removeRating(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    session(req);
+    await this.driving.remove(id);
+    return { ok: true };
+  }
+
+  @Delete('sugestoes/:id')
+  async removeSuggestion(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    session(req);
+    await this.suggestions.remove(id);
     return { ok: true };
   }
 

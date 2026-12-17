@@ -142,6 +142,12 @@ export class SuggestionService {
     return { ok: true };
   }
 
+  /** Várias de uma vez: só as da empresa (o filtro de empresa vale na consulta). */
+  async removeMany(ids: string[]) {
+    const r = await this.prisma.suggestion.deleteMany({ where: { id: { in: [...new Set(ids)] } } });
+    return { removed: r.count };
+  }
+
   async handle(id: string, dto: HandleSuggestionDto, actor: Actor) {
     const s = await this.prisma.suggestion.findFirst({ where: { id }, select: { id: true, status: true, prioritizedAt: true } });
     if (!s) throw new NotFoundException('Sugestão não encontrada.');

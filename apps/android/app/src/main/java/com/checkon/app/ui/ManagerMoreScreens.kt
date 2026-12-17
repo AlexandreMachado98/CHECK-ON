@@ -171,6 +171,7 @@ fun ManagerSuggestionsScreen(vm: AppViewModel) {
     var handling by remember { mutableStateOf<PassengerSuggestion?>(null) }
     var version by remember { mutableIntStateOf(0) }
     var filter by rememberSaveable { mutableStateOf("ABERTAS") }
+    var deleting by remember { mutableStateOf<PassengerSuggestion?>(null) }
     key(version) {
         ManagerLoader<SuggestionList>("Sugestões", { vm.repository.suggestionList() }) { s ->
             item {
@@ -192,8 +193,16 @@ fun ManagerSuggestionsScreen(vm: AppViewModel) {
                     Muted(listOfNotNull(TeamRules.dayBr(x.day), x.vehicle, x.unit, x.priority?.let { "prioridade ${it.lowercase()}" }, x.dueDate?.let { "prazo ${TeamRules.dayBr(it)}" }).joinToString(" · "))
                     x.response?.let { Text("Resposta: $it", color = Palette.Text, fontSize = 13.sp) }
                     x.rating?.let { Muted("Nota do passageiro: ${ManagerRules.stars(it)}") }
+                    // Sugestão de teste: gestor e administrador excluem (sai da lista e da nota da empresa).
+                    if (canHandle) TextButton(onClick = { deleting = x }) { Text("Excluir", color = Palette.Danger) }
                 }
             }
+        }
+    }
+    deleting?.let { x ->
+        ConfirmDeleteDialog("Excluir sugestão", "Excluir ${x.protocol}? Ela sai da lista e da nota da empresa, e o link de acompanhamento do passageiro deixa de funcionar. Não tem como desfazer.", { vm.repository.admin.removeSuggestion(x.id) }) { ok ->
+            deleting = null
+            if (ok) version++
         }
     }
     handling?.let { x ->
