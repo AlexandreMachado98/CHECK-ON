@@ -115,7 +115,7 @@ export class DrivingService {
   // ── Gestão (portal) ───────────────────────────────────────────────────────
 
   /** Avaliações do período, com o ranking por motorista. Só as dos veículos dos contratos de quem pede. */
-  async list(query: { days?: string; status?: string; alerts?: string; driverId?: string; vehicleId?: string }) {
+  async list(query: { days?: string; status?: string; alerts?: string; driverId?: string; vehicleId?: string }, opts: { averages: boolean } = { averages: true }) {
     const days = [7, 30, 90, 365].includes(Number(query.days)) ? Number(query.days) : 30;
     const since = new Date(Date.now() - days * DAY_MS);
     const period = { createdAt: { gte: since } };
@@ -161,12 +161,20 @@ export class DrivingService {
       .sort((a, b) => b.openAlerts - a.openAlerts || a.average - b.average || b.count - a.count);
     return {
       days,
-      summary: { count: totals._count._all, average: Math.round((totals._avg.rating ?? 0) * 10) / 10, openAlerts },
-      drivers,
+      // Média de estrelas (geral e por motorista): só para gestor e administrador.
+      averages: opts.averages,
+      summary: { count: totals._count._all, average: opts.averages ? Math.round((totals._avg.rating ?? 0) * 10) / 10 : null, openAlerts },
+      drivers: opts.averages ? drivers : [],
       items: items.map(({ deviceHash: _hidden, ...item }) => item),
       tags: DRIVING_TAGS,
       tagGroups: TAG_GROUPS,
     };
+  }
+
+  /** Média de estrelas de cada motorista com todas as avaliações recebidas (para a lista de colaboradores). */
+  async driversAverage() {
+    const rows = await this.prisma.drivingFeedback.groupBy({ by: ['driverId'], where: { driverId: { not: null } }, _avg: { rating: true }, _count: { _all: true } });
+    return rows.map((r) => ({ driverId: r.driverId as string, average: Math.round((r._avg.rating ?? 0) * 10) / 10, count: r._count._all }));
   }
 
   /** Contagem para o painel: alertas sem tratativa. */

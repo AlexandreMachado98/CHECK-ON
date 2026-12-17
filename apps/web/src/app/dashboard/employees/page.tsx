@@ -1,5 +1,6 @@
 'use client';
 
+import { DriverRatingLine, useDriverAverages } from '@/components/driver-rating';
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { matchesSearch } from '@/lib/search';
@@ -641,6 +642,8 @@ export default function EmployeesPage() {
   const [issued, setIssued] = useState<{ name: string; credentials: AccessCredentials } | null>(null);
   // Supervisor consulta: não cadastra, não edita e não cria acessos.
   const manager = canManage(useStoredUser()?.role);
+  // Média de estrelas dos passageiros por motorista: só gestor e administrador.
+  const ratings = useDriverAverages(manager);
   const { custom: customFunctions, options: functions, reload: reloadFunctions } = useJobFunctions();
   const [functionsOpen, setFunctionsOpen] = useState(false);
   const [appOpen, setAppOpen] = useState(false);
@@ -962,6 +965,7 @@ export default function EmployeesPage() {
                           <Avatar emoji={employee.avatar} name={employee.name} className="h-10 w-10 text-xl" />
                           <div className="min-w-0">
                             <p className="truncate font-semibold text-slate-900">{employee.name}</p>
+                            {manager && <DriverRatingLine value={ratings.get(employee.id)} />}
                             <p className="mt-0.5 hidden truncate text-xs text-slate-500 md:block">{employee.departmentName || 'Setor não informado'}</p>
                             {/* Celular e tablet: matrícula e função aqui (as colunas ficam escondidas). */}
                             <p className="mt-0.5 truncate text-xs text-slate-500 md:hidden">

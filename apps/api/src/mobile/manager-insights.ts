@@ -36,8 +36,8 @@ export function driverPerformance(input: {
         trips: legs.length,
         inspections: checks.length,
         inspectionsWithProblems: checks.filter((c) => c.problems > 0).length,
+        // A média de estrelas do motorista fica só no portal, para o gestor (não vai para o app).
         ratings: ratings.length,
-        ratingAverage: ratings.length ? Math.round((ratings.reduce((s, r) => s + r.rating, 0) / ratings.length) * 10) / 10 : null,
       };
     })
     .sort((a, b) => b.kmDriven - a.kmDriven || b.inspections - a.inspections || a.driver.name.localeCompare(b.driver.name));
@@ -145,8 +145,8 @@ export class ManagerInsightsService {
     }));
     const pending = (i: (typeof items)[number]) => (i.alert && i.status !== 'TRATADA' ? 0 : 1);
     items.sort((a, b) => pending(a) - pending(b));
-    const average = rows.length ? Math.round((rows.reduce((s, r) => s + r.rating, 0) / rows.length) * 10) / 10 : null;
-    return { average, count: rows.length, alerts: items.filter((i) => i.alert && i.status !== 'TRATADA').length, items };
+    // Sem média de estrelas no app: ela fica só no portal, para o gestor.
+    return { count: rows.length, alerts: items.filter((i) => i.alert && i.status !== 'TRATADA').length, items };
   }
 }
 

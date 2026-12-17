@@ -120,7 +120,6 @@ fun ManagerPerformanceScreen(vm: AppViewModel, onDriver: (String) -> Unit) {
                             Text(r.driver.name, fontWeight = FontWeight.Bold, color = Palette.Text)
                             Muted("${ManagerRules.formatKm(r.kmDriven)} · ${r.trips} trecho${if (r.trips == 1) "" else "s"} · ${r.inspections} inspeç${if (r.inspections == 1) "ão" else "ões"}")
                         }
-                        r.ratingAverage?.let { Text("★ ${"%.1f".format(java.util.Locale.US, it).replace(".", ",")}", fontWeight = FontWeight.Bold, color = Palette.Text) }
                     }
                     if (r.inspectionsWithProblems > 0) Text("${r.inspectionsWithProblems} inspeç${if (r.inspectionsWithProblems == 1) "ão" else "ões"} com itens fora do padrão", color = Palette.Warning, fontSize = 13.sp)
                     if (r.kmDriven == 0 && r.inspections == 0) Muted("Sem atividade no período.")
@@ -143,7 +142,6 @@ fun ManagerRatingsScreen(vm: AppViewModel) {
             item {
                 Muted(
                     "Últimos 30 dias: ${r.count} avaliaç${if (r.count == 1) "ão" else "ões"}" +
-                        (r.average?.let { " · média ★ " + "%.1f".format(java.util.Locale.US, it).replace(".", ",") } ?: "") +
                         (if (r.alerts > 0) " · ${r.alerts} pedindo tratativa" else ""),
                 )
             }

@@ -29,7 +29,9 @@ export interface DriverRanking {
 
 export interface DrivingOverview {
   days: number;
-  summary: { count: number; average: number; openAlerts: number };
+  /** Falso para supervisor e TST: a média de estrelas (geral e por motorista) é só do gestor e do administrador. */
+  averages?: boolean;
+  summary: { count: number; average: number | null; openAlerts: number };
   drivers: DriverRanking[];
   items: DrivingFeedbackItem[];
   tags: Record<string, string>;

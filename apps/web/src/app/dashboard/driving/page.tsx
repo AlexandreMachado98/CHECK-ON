@@ -130,6 +130,8 @@ export default function DrivingPage() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [treating, setTreating] = useState<DrivingFeedbackItem | null>(null);
   const manager = canManage(useStoredUser()?.role);
+  // Média de estrelas (geral e por motorista): só gestor e administrador (a API também esconde dos demais).
+  const showAverages = manager;
   // Excluir várias de uma vez (dados de teste): só gestor e administrador.
   const { selected: picked, setSelected: setPicked } = useBulkSelection();
 
@@ -222,15 +224,15 @@ export default function DrivingPage() {
             <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{loading || !summary ? '—' : summary.count}</p>
           </CardContent>
         </Card>
-        <Card className="shadow-sm">
+        {showAverages && <Card className="shadow-sm">
           <CardContent className="p-4">
             <p className="text-sm font-medium text-slate-600">Nota média</p>
             <div className="mt-1 flex items-center gap-2">
-              <span className="text-2xl font-bold tabular-nums text-slate-900">{loading || !summary || !summary.count ? '—' : summary.average.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}</span>
-              {summary && summary.count > 0 && <Stars value={summary.average} />}
+              <span className="text-2xl font-bold tabular-nums text-slate-900">{loading || !summary || !summary.count || summary.average == null ? '—' : summary.average.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}</span>
+              {summary && summary.count > 0 && summary.average != null && <Stars value={summary.average} />}
             </div>
           </CardContent>
-        </Card>
+        </Card>}
         <button type="button" onClick={() => { setAlertsOnly(true); setStatus('OPEN'); }} className="text-left">
           <Card className={`h-full shadow-sm transition-colors hover:border-rose-300 ${summary?.openAlerts ? 'border-rose-200 bg-rose-50' : ''}`}>
             <CardContent className="p-4">
@@ -243,7 +245,7 @@ export default function DrivingPage() {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-5">
-        <Card className="shadow-sm xl:col-span-2">
+        {showAverages && <Card className="shadow-sm xl:col-span-2">
           <CardHeader className="border-b"><CardTitle className="text-base font-semibold text-slate-800">Motoristas</CardTitle></CardHeader>
           <CardContent className="p-0">
             {!data?.drivers.length ? (
@@ -277,9 +279,9 @@ export default function DrivingPage() {
               </Table>
             )}
           </CardContent>
-        </Card>
+        </Card>}
 
-        <Card className="shadow-sm xl:col-span-3">
+        <Card className={`shadow-sm ${showAverages ? 'xl:col-span-3' : 'xl:col-span-5'}`}>
           <CardHeader className="flex flex-col gap-3 border-b sm:flex-row sm:items-center sm:justify-between">
             <CardTitle className="text-base font-semibold text-slate-800">Avaliações</CardTitle>
             <div className="flex flex-wrap items-center gap-2">

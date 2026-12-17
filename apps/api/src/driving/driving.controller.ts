@@ -8,6 +8,9 @@ import { DrivingService } from './driving.service';
 import { PassengerQrDto, TreatDrivingFeedbackDto } from './dto/driving.dto';
 import { BulkDeleteDto } from '../common/bulk-delete.dto';
 
+/** Quem vê a média de estrelas dos motoristas: gestor e administrador (PANEL_ROLES). */
+export const canSeeAverages = (role?: string) => !!role && (PANEL_ROLES as readonly string[]).includes(role);
+
 /** "Como estou dirigindo" no portal: só gestores (o supervisor também trata, como nas NCs). */
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...OPERATION_ROLES)
@@ -15,10 +18,16 @@ import { BulkDeleteDto } from '../common/bulk-delete.dto';
 export class DrivingController {
   constructor(private readonly service: DrivingService) {}
 
+  /** Supervisor e TST tratam as avaliações, mas a média de estrelas de cada motorista é só do gestor e do administrador. */
   @Get()
-  list(@Query() query: { days?: string; status?: string; alerts?: string; driverId?: string; vehicleId?: string }) {
-    return this.service.list(query);
+  list(@Query() query: { days?: string; status?: string; alerts?: string; driverId?: string; vehicleId?: string }, @Req() req: Request) {
+    return this.service.list(query, { averages: canSeeAverages((req.user as { role?: string }).role) });
   }
+
+  /** Média de estrelas de cada motorista (todas as avaliações): só gestor e administrador, no portal. */
+  @Get('drivers-average')
+  @Roles(...PANEL_ROLES)
+  driversAverage() { return this.service.driversAverage(); }
 
   @Get('summary')
   summary() { return this.service.summary(); }

@@ -202,3 +202,20 @@ describe('DrivingService.removeMany', () => {
     expect(prisma.drivingFeedback.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['a', 'b'] } } });
   });
 });
+
+describe('média de estrelas dos motoristas', () => {
+  it('só gestor e administrador veem a média', async () => {
+    const { canSeeAverages } = await import('./driving.controller');
+    expect(canSeeAverages('GESTOR')).toBe(true);
+    expect(canSeeAverages('ADMIN_EMPRESA')).toBe(true);
+    expect(canSeeAverages('SUPERVISOR')).toBe(false);
+    expect(canSeeAverages('TST')).toBe(false);
+    expect(canSeeAverages(undefined)).toBe(false);
+  });
+
+  it('média de cada motorista com todas as avaliações', async () => {
+    const prisma = { drivingFeedback: { groupBy: vi.fn().mockResolvedValue([{ driverId: 'a', _avg: { rating: 4.333 }, _count: { _all: 3 } }]) } };
+    const { DrivingService: Service } = await import('./driving.service');
+    expect(await new Service(prisma as never).driversAverage()).toEqual([{ driverId: 'a', average: 4.3, count: 3 }]);
+  });
+});
