@@ -105,7 +105,7 @@ const MENU_GROUPS: { title: string; collapsible?: boolean; items: { name: string
     ]
   },
   {
-    title: 'ESG',
+    title: 'AUDITORIA',
     items: [
       { name: 'Materialidade ESG', path: '/dashboard/esg', icon: Leaf },
     ]
