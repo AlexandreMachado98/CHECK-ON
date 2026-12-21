@@ -5,15 +5,20 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RateLimiter } from '../common/rate-limit';
 import { StorageService } from '../storage/storage.service';
 import {
-  ACTION_STATUSES, Band, CONSULTATION_METHODS, DEFAULT_BANDS, DEFAULT_GROUPS, PILLARS, STATUS_LABELS,
-  bandsProblem, consolidate, normalizeTopicRow, plainKey, suggestTopics,
+  ACTION_STATUSES, AnswerRow, Band, CONSULTATION_METHODS, DEFAULT_BANDS, DEFAULT_GROUPS, PILLARS, STATUS_LABELS,
+  answerValueOk, bandsProblem, consolidate, dimension, normalizeTopicRow, plainKey, questionImportProblems, suggestTopics,
+  type QuestionOption,
 } from './esg-rules';
 import type {
-  ActionPlanDto, ActionPlanPatchDto, ConsultationDto, GroupDto, GroupPatchDto, PublicResponseDto, SettingsDto, SurveyDto, TopicDto, ValidationDto,
+  ActionPlanDto, ActionPlanPatchDto, ConsultationDto, GroupDto, GroupPatchDto, PublicResponseDto, QuestionImportDto, QuestionLinkDto, SettingsDto, SurveyDto, TopicDto, ValidationDto,
 } from './esg.dto';
 
 type Actor = { id: string };
-type SurveyConfig = { groupId: string; topicIds: string[] }[];
+/** Seção de um público: temas (questionário por temas) ou foco e inclusão (questionário importado). */
+type SectionCfg = { groupId: string; topicIds: string[]; focus?: string | null; sourceId?: string | null; include?: boolean; label?: string | null };
+type SurveyConfig = SectionCfg[];
+const included = (config: unknown) => ((config as SurveyConfig) ?? []).filter((c) => c.include !== false);
+const QUESTION_SNAPSHOT = { externalId: true, groupId: true, groupName: true, order: true, text: true, topicCodes: true, topicIds: true, linkValidated: true, dimensions: true, options: true, required: true, active: true } as const;
 
 const DAY_MS = 86_400_000;
 /** Envio público: tentativas por IP numa janela (proteção contra robôs). */
@@ -170,8 +175,8 @@ export class EsgService {
   async removeTopic(id: string, actor: Actor) {
     const t = await this.prisma.esgTopic.findFirst({ where: { id } });
     if (!t) throw new NotFoundException('Tema não encontrado.');
-    const answered = await this.prisma.esgAnswer.count({ where: { topicId: id } });
-    if (answered) throw new ConflictException('Este tema já foi avaliado em questionários: não pode ser excluído (as respostas são evidência).');
+    const answered = (await this.prisma.esgAnswer.count({ where: { topicId: id } })) + (await this.prisma.esgQuestion.count({ where: { topicIds: { has: id } } }));
+    if (answered) throw new ConflictException('Este tema já foi avaliado ou está ligado a perguntas de questionários: não pode ser excluído (as respostas são evidência).');
     await this.prisma.esgTopic.delete({ where: { id } });
     await this.log(actor, 'Tema', id, 'EXCLUIR', `${t.code} ${t.name}`);
     return { ok: true };
@@ -212,16 +217,16 @@ export class EsgService {
     const rows = await this.prisma.esgSurvey.findMany({
       where: year ? { referenceYear: year } : {},
       orderBy: { createdAt: 'desc' },
-      include: { _count: { select: { responses: true } } },
+      include: { _count: { select: { responses: true, questions: { where: { active: true } } } } },
     });
-    return rows.map(({ _count, ...s }) => ({ ...s, responses: _count.responses }));
+    return rows.map(({ _count, ...s }) => ({ ...s, responses: _count.responses, questions: _count.questions }));
   }
 
   async survey(id: string) {
-    const s = await this.prisma.esgSurvey.findFirst({ where: { id }, include: { _count: { select: { responses: true } }, versions: { orderBy: { version: 'desc' }, select: { version: true, createdAt: true } } } });
+    const s = await this.prisma.esgSurvey.findFirst({ where: { id }, include: { _count: { select: { responses: true, questions: { where: { active: true } } } }, versions: { orderBy: { version: 'desc' }, select: { version: true, createdAt: true } } } });
     if (!s) throw new NotFoundException('Questionário não encontrado.');
     const { _count, ...rest } = s;
-    return { ...rest, responses: _count.responses };
+    return { ...rest, responses: _count.responses, questions: _count.questions };
   }
 
   /** Públicos e temas do questionário: só públicos e temas desta empresa e do ano do questionário. */
@@ -255,8 +260,16 @@ export class EsgService {
     };
   }
 
-  private snapshot(s: { title: string; description: string | null; referenceYear: number; unitName: string | null; anonymous: boolean; requireJustification: boolean; requireAllTopics: boolean; startsAt: Date | null; endsAt: Date | null; config: unknown }) {
-    return { title: s.title, description: s.description, referenceYear: s.referenceYear, unitName: s.unitName, anonymous: s.anonymous, requireJustification: s.requireJustification, requireAllTopics: s.requireAllTopics, startsAt: s.startsAt, endsAt: s.endsAt, config: s.config };
+  private snapshot(s: { title: string; description: string | null; referenceYear: number; unitName: string | null; anonymous: boolean; requireJustification: boolean; requireAllTopics: boolean; startsAt: Date | null; endsAt: Date | null; config: unknown; kind?: string }) {
+    return { title: s.title, description: s.description, referenceYear: s.referenceYear, unitName: s.unitName, anonymous: s.anonymous, requireJustification: s.requireJustification, requireAllTopics: s.requireAllTopics, startsAt: s.startsAt, endsAt: s.endsAt, config: s.config, kind: s.kind ?? 'TEMAS' };
+  }
+
+  /** Retrato da versão (com as perguntas, no questionário importado) para o histórico. */
+  private async versionSnapshot(s: Parameters<EsgService['snapshot']>[0] & { id: string }) {
+    const base = this.snapshot(s);
+    if (s.kind !== 'PERGUNTAS') return base;
+    const questions = await this.prisma.esgQuestion.findMany({ where: { surveyId: s.id }, orderBy: [{ groupName: 'asc' }, { order: 'asc' }], select: QUESTION_SNAPSHOT });
+    return { ...base, questions };
   }
 
   async createSurvey(dto: SurveyDto, actor: Actor) {
@@ -271,14 +284,21 @@ export class EsgService {
   /** Alterar um questionário já respondido cria uma nova versão; as respostas antigas ficam ligadas à versão delas. */
   async updateSurvey(id: string, dto: SurveyDto, actor: Actor) {
     const current = await this.survey(id);
-    const config = await this.validConfig(dto.groups, dto.referenceYear);
+    let config: SurveyConfig;
+    if (current.kind === 'PERGUNTAS') {
+      // Questionário importado: as perguntas vêm do arquivo; aqui só se marca quais públicos participam.
+      if (dto.referenceYear !== current.referenceYear) throw new BadRequestException('O ano de um questionário importado não muda: importe de novo no outro ano.');
+      config = ((current.config as SurveyConfig) ?? []).map((c) => ({ ...c, include: dto.groups.some((g) => g.groupId === c.groupId) }));
+      if (!config.some((c) => c.include)) throw new BadRequestException('Marque pelo menos um público.');
+    } else config = await this.validConfig(dto.groups, dto.referenceYear);
     if (current.responses > 0 && dto.referenceYear !== current.referenceYear) throw new ConflictException('O questionário já tem respostas: o ano de referência não pode mudar. Duplique para outro ano.');
     const data = this.surveyData(dto, config);
     const newVersion = current.responses > 0 ? current.version + 1 : current.version;
+    const before = await this.versionSnapshot(current);
     const updated = await this.prisma.$transaction(async (tx) => {
       if (newVersion !== current.version) {
         // A versão que recebeu as respostas fica guardada antes da mudança.
-        await tx.esgSurveyVersion.upsert({ where: { surveyId_version: { surveyId: id, version: current.version } }, create: { surveyId: id, version: current.version, snapshot: this.snapshot(current) as never }, update: {} });
+        await tx.esgSurveyVersion.upsert({ where: { surveyId_version: { surveyId: id, version: current.version } }, create: { surveyId: id, version: current.version, snapshot: before as never }, update: {} });
       }
       return tx.esgSurvey.update({ where: { id }, data: { ...data, version: newVersion } as never });
     });
@@ -288,8 +308,12 @@ export class EsgService {
 
   async duplicateSurvey(id: string, actor: Actor) {
     const s = await this.survey(id);
+    const questions = s.kind === 'PERGUNTAS' ? await this.prisma.esgQuestion.findMany({ where: { surveyId: id, active: true }, select: QUESTION_SNAPSHOT }) : [];
     const copy = await this.prisma.esgSurvey.create({
-      data: { ...this.snapshot(s), title: `${s.title} (cópia)`.slice(0, 200), config: s.config as never, publicToken: randomBytes(18).toString('base64url'), createdByName: await this.actorName(actor) } as never,
+      data: {
+        ...this.snapshot(s), title: `${s.title} (cópia)`.slice(0, 200), config: s.config as never, publicToken: randomBytes(18).toString('base64url'), createdByName: await this.actorName(actor),
+        ...(questions.length ? { questions: { create: questions.map((q) => ({ ...q, options: q.options as never, tenantId: s.tenantId })) } } : {}),
+      } as never,
     });
     await this.log(actor, 'Questionário', copy.id, 'DUPLICAR', `${s.title} → ${copy.title}`);
     return copy;
@@ -299,16 +323,20 @@ export class EsgService {
     const s = await this.survey(id);
     const config = (s.config as SurveyConfig) ?? [];
     if (action === 'publish' || action === 'reopen') {
-      if (!config.length || !config.some((g) => g.topicIds.length)) throw new BadRequestException('Escolha pelo menos um público e os temas dele antes de publicar.');
+      if (s.kind === 'PERGUNTAS') {
+        const groupIds = included(config).map((c) => c.groupId);
+        if (!(await this.prisma.esgQuestion.count({ where: { surveyId: id, active: true, groupId: { in: groupIds } } }))) throw new BadRequestException('Nenhuma pergunta nos públicos marcados.');
+      } else if (!config.length || !config.some((g) => g.topicIds.length)) throw new BadRequestException('Escolha pelo menos um público e os temas dele antes de publicar.');
       if (s.endsAt && s.endsAt < new Date()) throw new BadRequestException('O prazo de encerramento já passou: altere o prazo antes de publicar.');
     }
     const next = action === 'close' ? 'CLOSED' : 'PUBLISHED';
     if (action === 'publish' && s.status !== 'DRAFT') throw new BadRequestException('Só um rascunho pode ser publicado.');
     if (action === 'close' && s.status !== 'PUBLISHED') throw new BadRequestException('Só um questionário publicado pode ser encerrado.');
     if (action === 'reopen' && s.status !== 'CLOSED') throw new BadRequestException('Só um questionário encerrado pode ser reaberto.');
+    const snap = next === 'PUBLISHED' ? await this.versionSnapshot(s) : null;
     await this.prisma.$transaction(async (tx) => {
-      if (next === 'PUBLISHED') {
-        await tx.esgSurveyVersion.upsert({ where: { surveyId_version: { surveyId: id, version: s.version } }, create: { surveyId: id, version: s.version, snapshot: this.snapshot(s) as never }, update: {} });
+      if (snap) {
+        await tx.esgSurveyVersion.upsert({ where: { surveyId_version: { surveyId: id, version: s.version } }, create: { surveyId: id, version: s.version, snapshot: snap as never }, update: {} });
       }
       await tx.esgSurvey.update({ where: { id }, data: { status: next, ...(next === 'PUBLISHED' ? { publishedAt: s.publishedAt ?? new Date(), closedAt: null } : { closedAt: new Date() }) } });
     });
@@ -373,8 +401,9 @@ export class EsgService {
   async publicView(token: string) {
     const s = await this.publicSurvey(token);
     const closed = this.openProblem(s);
-    const base = { companyName: s.tenant.name, title: s.title, description: s.description, anonymous: s.anonymous, requireJustification: s.requireJustification, requireAllTopics: s.requireAllTopics, unitName: s.unitName, endsAt: s.endsAt, closed };
+    const base = { kind: s.kind, companyName: s.tenant.name, title: s.title, description: s.description, anonymous: s.anonymous, requireJustification: s.requireJustification, requireAllTopics: s.requireAllTopics, unitName: s.unitName, endsAt: s.endsAt, closed };
     if (closed) return { ...base, groups: [] };
+    if (s.kind === 'PERGUNTAS') return { ...base, groups: await this.publicSections(s) };
     const config = (s.config as SurveyConfig) ?? [];
     const groups = await this.prisma.esgStakeholderGroup.findMany({ where: { tenantId: s.tenantId, id: { in: config.map((c) => c.groupId) }, active: true }, orderBy: [{ order: 'asc' }, { name: 'asc' }], select: { id: true, name: true } });
     const topicIds = [...new Set(config.flatMap((c) => c.topicIds))];
@@ -391,6 +420,22 @@ export class EsgService {
     };
   }
 
+  /** Seções do questionário importado: só os públicos marcados e ativos, cada um com as perguntas dele. */
+  private async publicSections(s: { id: string; tenantId: string; config: unknown }) {
+    const cfg = included(s.config);
+    const groups = await this.prisma.esgStakeholderGroup.findMany({ where: { tenantId: s.tenantId, id: { in: cfg.map((c) => c.groupId) }, active: true }, orderBy: [{ order: 'asc' }, { name: 'asc' }], select: { id: true, name: true } });
+    const questions = await this.prisma.esgQuestion.findMany({ where: { tenantId: s.tenantId, surveyId: s.id, active: true, groupId: { in: groups.map((g) => g.id) } }, orderBy: [{ order: 'asc' }, { externalId: 'asc' }], select: { id: true, groupId: true, text: true, dimensions: true, options: true, required: true } });
+    // Mesma ordem dos públicos no arquivo importado.
+    const position = (id: string) => cfg.findIndex((c) => c.groupId === id);
+    return [...groups].sort((a, b) => position(a.id) - position(b.id)).map((g) => ({
+      id: g.id,
+      // Nome da seção como veio do arquivo (ex.: "Clientes – Suzano"), ligado ao cadastro do público.
+      name: cfg.find((c) => c.groupId === g.id)?.label || g.name,
+      focus: cfg.find((c) => c.groupId === g.id)?.focus ?? null,
+      questions: questions.filter((q) => q.groupId === g.id).map(({ groupId: _g, ...q }) => q),
+    })).filter((g) => g.questions.length);
+  }
+
   async publicSubmit(token: string, dto: PublicResponseDto, ip: string | undefined) {
     const ipKey = `esg-ip:${ip ?? 'desconhecido'}`;
     if (await this.ipLimiter.isBlocked(ipKey)) throw new HttpException('Muitos envios deste aparelho. Tente de novo mais tarde.', HttpStatus.TOO_MANY_REQUESTS);
@@ -400,27 +445,22 @@ export class EsgService {
     const s = await this.publicSurvey(token);
     const closed = this.openProblem(s);
     if (closed) throw new BadRequestException(closed);
+    if (s.kind === 'PERGUNTAS') return this.submitQuestions(s, dto);
     const config = (s.config as SurveyConfig) ?? [];
     const groupCfg = config.find((c) => c.groupId === dto.groupId);
     const group = groupCfg ? await this.prisma.esgStakeholderGroup.findFirst({ where: { tenantId: s.tenantId, id: dto.groupId, active: true } }) : null;
     if (!groupCfg || !group) throw new BadRequestException('Escolha um dos públicos deste questionário.');
     const allowed = new Set(groupCfg.topicIds);
-    const answers = dto.answers.filter((a) => allowed.has(a.topicId));
+    const answers = dto.answers.filter((a) => a.topicId && allowed.has(a.topicId));
     if (answers.length !== dto.answers.length) throw new BadRequestException('Algum tema não faz parte das perguntas do seu público.');
     if (new Set(answers.map((a) => a.topicId)).size !== answers.length) throw new BadRequestException('Um tema foi respondido duas vezes.');
     if (s.requireAllTopics && answers.length !== allowed.size) throw new BadRequestException('Responda todos os temas (use NA quando não souber avaliar).');
     if (!answers.length) throw new BadRequestException('Avalie pelo menos um tema.');
     if (s.requireJustification && answers.some((a) => (a.impact != null || a.financial != null) && !clean(a.justification))) throw new BadRequestException('Escreva a justificativa de cada tema avaliado.');
-    const name = s.anonymous ? null : clean(dto.respondentName, 150);
-    const contact = s.anonymous ? null : clean(dto.respondentContact, 150);
-    if (!s.anonymous && !name) throw new BadRequestException('Informe o seu nome: este questionário é identificado.');
+    if (answers.some((a) => !a.topicId)) throw new BadRequestException('Informe o tema de cada resposta.');
     // Duplicidade: o mesmo aparelho (hash, sem dado pessoal) e, no identificado, o mesmo nome e contato.
-    const deviceHash = createHash('sha256').update(`${s.id}:${dto.deviceId}`).digest('hex');
-    if (await this.prisma.esgResponse.count({ where: { tenantId: s.tenantId, surveyId: s.id, deviceHash } })) throw new ConflictException('Este aparelho já enviou resposta para este questionário. Obrigado!');
-    if (name && (await this.prisma.esgResponse.count({ where: { tenantId: s.tenantId, surveyId: s.id, respondentName: { equals: name, mode: 'insensitive' }, respondentContact: contact } }))) {
-      throw new ConflictException('Já existe uma resposta com este nome e contato. Obrigado!');
-    }
-    const topics = await this.prisma.esgTopic.findMany({ where: { tenantId: s.tenantId, id: { in: answers.map((a) => a.topicId) } }, select: { id: true, code: true, name: true, pillar: true } });
+    const { name, contact, deviceHash } = await this.respondent(s, dto);
+    const topics = await this.prisma.esgTopic.findMany({ where: { tenantId: s.tenantId, id: { in: answers.map((a) => a.topicId!) } }, select: { id: true, code: true, name: true, pillar: true } });
     const byId = new Map(topics.map((t) => [t.id, t]));
     const created = await this.prisma.esgResponse.create({
       data: {
@@ -437,8 +477,59 @@ export class EsgService {
         deviceHash,
         answers: {
           create: answers.map((a) => {
-            const t = byId.get(a.topicId)!;
+            const t = byId.get(a.topicId!)!;
             return { tenantId: s.tenantId, topicId: t.id, topicCode: t.code, topicName: t.name, pillar: t.pillar, impact: a.impact ?? null, financial: a.financial ?? null, justification: clean(a.justification, 1000) };
+          }),
+        },
+      },
+      select: { id: true, submittedAt: true },
+    });
+    return { ok: true, protocol: created.id.slice(0, 8).toUpperCase(), submittedAt: created.submittedAt };
+  }
+
+  /** Identificação e duplicidade (mesmo aparelho; no identificado, mesmo nome e contato). */
+  private async respondent(s: { id: string; tenantId: string; anonymous: boolean }, dto: PublicResponseDto) {
+    const name = s.anonymous ? null : clean(dto.respondentName, 150);
+    const contact = s.anonymous ? null : clean(dto.respondentContact, 150);
+    if (!s.anonymous && !name) throw new BadRequestException('Informe o seu nome: este questionário é identificado.');
+    const deviceHash = createHash('sha256').update(`${s.id}:${dto.deviceId}`).digest('hex');
+    if (await this.prisma.esgResponse.count({ where: { tenantId: s.tenantId, surveyId: s.id, deviceHash } })) throw new ConflictException('Este aparelho já enviou resposta para este questionário. Obrigado!');
+    if (name && (await this.prisma.esgResponse.count({ where: { tenantId: s.tenantId, surveyId: s.id, respondentName: { equals: name, mode: 'insensitive' }, respondentContact: contact } }))) {
+      throw new ConflictException('Já existe uma resposta com este nome e contato. Obrigado!');
+    }
+    return { name, contact, deviceHash };
+  }
+
+  /** Resposta do questionário importado: só as perguntas do público escolhido, nas alternativas de cada pergunta. */
+  private async submitQuestions(s: { id: string; tenantId: string; anonymous: boolean; version: number; unitName: string | null; config: unknown }, dto: PublicResponseDto) {
+    const cfg = included(s.config).find((c) => c.groupId === dto.groupId);
+    const group = cfg ? await this.prisma.esgStakeholderGroup.findFirst({ where: { tenantId: s.tenantId, id: dto.groupId, active: true } }) : null;
+    if (!cfg || !group) throw new BadRequestException('Escolha um dos públicos deste questionário.');
+    const questions = await this.prisma.esgQuestion.findMany({ where: { tenantId: s.tenantId, surveyId: s.id, groupId: group.id, active: true } });
+    const byId = new Map(questions.map((q) => [q.id, q]));
+    if (dto.answers.some((a) => !a.questionId || !byId.has(a.questionId))) throw new BadRequestException('Alguma pergunta não faz parte do questionário do seu público.');
+    if (new Set(dto.answers.map((a) => a.questionId)).size !== dto.answers.length) throw new BadRequestException('Uma pergunta foi respondida duas vezes.');
+    for (const a of dto.answers) {
+      const q = byId.get(a.questionId!)!;
+      const options = q.options as QuestionOption[];
+      const asks = (d: string) => q.dimensions.includes(d);
+      if ((asks('IMPACTO') && !answerValueOk(a.impact, options)) || (asks('FINANCEIRA') && !answerValueOk(a.financial, options))) throw new BadRequestException(`Responda as duas escalas da pergunta ${q.externalId} com uma das alternativas.`);
+      if ((!asks('IMPACTO') && a.impact != null) || (!asks('FINANCEIRA') && a.financial != null)) throw new BadRequestException(`A pergunta ${q.externalId} não tem essa escala.`);
+    }
+    const answered = new Set(dto.answers.map((a) => a.questionId));
+    const missing = questions.filter((q) => q.required && !answered.has(q.id));
+    if (missing.length) throw new BadRequestException(`Responda as perguntas obrigatórias (${missing.map((q) => q.externalId).slice(0, 5).join(', ')}).`);
+    if (!dto.answers.length) throw new BadRequestException('Responda pelo menos uma pergunta.');
+    const who = await this.respondent(s, dto);
+    const created = await this.prisma.esgResponse.create({
+      data: {
+        tenantId: s.tenantId, surveyId: s.id, surveyVersion: s.version, groupId: group.id, groupName: cfg.label || group.name,
+        unitName: clean(dto.unitName, 150) ?? s.unitName, respondentName: who.name, respondentContact: who.contact,
+        suggestions: clean(dto.suggestions), newTopics: clean(dto.newTopics), deviceHash: who.deviceHash,
+        answers: {
+          create: dto.answers.map((a) => {
+            const q = byId.get(a.questionId!)!;
+            return { tenantId: s.tenantId, questionId: q.id, topicCode: q.externalId, topicName: q.text.slice(0, 2000), pillar: '', impact: q.dimensions.includes('IMPACTO') ? a.impact ?? null : null, financial: q.dimensions.includes('FINANCEIRA') ? a.financial ?? null : null, justification: clean(a.justification, 1000) };
           }),
         },
       },
@@ -451,17 +542,32 @@ export class EsgService {
 
   /** Consolidação por tema no ano (ou num questionário): médias ponderadas pelos públicos, sem NA. */
   async results(year: number, surveyId?: string) {
-    const [settings, topics, groups, answers] = await Promise.all([
+    const responseWhere = { survey: { referenceYear: year }, ...(surveyId ? { surveyId } : {}) };
+    const [settings, topics, groups, answers, questionAnswers] = await Promise.all([
       this.settings(),
       this.topics(year),
       this.groups(),
       this.prisma.esgAnswer.findMany({
-        where: { response: { survey: { referenceYear: year }, ...(surveyId ? { surveyId } : {}) } },
+        where: { questionId: null, response: responseWhere },
         select: { topicId: true, impact: true, financial: true, response: { select: { groupId: true } } },
+      }),
+      // Perguntas importadas: só entram nos temas depois que a gestão valida o vínculo pergunta → temas.
+      this.prisma.esgAnswer.findMany({
+        where: { question: { linkValidated: true }, response: responseWhere },
+        select: { impact: true, financial: true, response: { select: { groupId: true } }, question: { select: { topicIds: true, dimensions: true } } },
       }),
     ]);
     const weights = new Map(groups.map((g) => [g.id, g.weight]));
-    const stats = consolidate(topics.map((t) => t.id), answers.map((a) => ({ topicId: a.topicId, groupId: a.response.groupId, impact: a.impact, financial: a.financial })), weights, { bands: settings.bands, limit: settings.materialityLimit, minValid: settings.minValidAnswers });
+    const rows: AnswerRow[] = [
+      ...answers.map((a) => ({ topicId: a.topicId, groupId: a.response.groupId, impact: a.impact, financial: a.financial })),
+      ...questionAnswers.flatMap((a) => a.question!.topicIds.map((topicId) => ({
+        topicId,
+        groupId: a.response.groupId,
+        impact: a.question!.dimensions.includes('IMPACTO') ? a.impact : undefined,
+        financial: a.question!.dimensions.includes('FINANCEIRA') ? a.financial : undefined,
+      }))),
+    ];
+    const stats = consolidate(topics.map((t) => t.id), rows, weights, { bands: settings.bands, limit: settings.materialityLimit, minValid: settings.minValidAnswers });
     const byTopic = new Map(stats.map((s) => [s.topicId, s]));
     return {
       year,
@@ -474,19 +580,38 @@ export class EsgService {
 
   /** Visão geral do ano: totais, participação, temas mais relevantes, por pilar, cobertura e comparação com o ano anterior. */
   async overview(year: number) {
-    const [res, surveys, prev, responses, groups] = await Promise.all([
+    const [res, surveys, prev, responses, groups, questions, allAnswers] = await Promise.all([
       this.results(year),
       this.prisma.esgSurvey.findMany({ where: { referenceYear: year }, select: { id: true, status: true, config: true } }),
       this.results(year - 1).catch(() => null),
       this.prisma.esgResponse.groupBy({ by: ['groupName'], where: { survey: { referenceYear: year } }, _count: { _all: true } }),
       this.groups(),
+      this.prisma.esgQuestion.findMany({ where: { survey: { referenceYear: year }, active: true }, select: { groupId: true, topicIds: true, topicCodes: true } }),
+      this.prisma.esgAnswer.findMany({ where: { response: { survey: { referenceYear: year } } }, select: { impact: true, financial: true, response: { select: { groupName: true } }, question: { select: { dimensions: true } } }, take: 100_000 }),
     ]);
     const topics = res.topics;
     const relevance = (t: (typeof topics)[number]) => Math.max(t.impact.average ?? 0, t.financial.average ?? 0);
     const coverage = groups.map((g) => {
-      const ids = new Set(surveys.flatMap((s) => ((s.config as SurveyConfig) ?? []).filter((c) => c.groupId === g.id).flatMap((c) => c.topicIds)));
+      const ids = new Set([
+        ...surveys.flatMap((s) => ((s.config as SurveyConfig) ?? []).filter((c) => c.groupId === g.id).flatMap((c) => c.topicIds)),
+        ...questions.filter((q) => q.groupId === g.id).flatMap((q) => q.topicIds),
+      ]);
       return { groupId: g.id, name: g.name, active: g.active, topics: ids.size };
     });
+    // Temas da matriz que nenhum questionário do ano consultou (nem por tema, nem por pergunta ligada ou código citado).
+    const consulted = new Set([...surveys.flatMap((s) => ((s.config as SurveyConfig) ?? []).flatMap((c) => c.topicIds)), ...questions.flatMap((q) => q.topicIds)]);
+    const citedCodes = new Set(questions.flatMap((q) => q.topicCodes.map((c) => c.trim().toUpperCase())));
+    const uncoveredTopics = topics.filter((t) => !consulted.has(t.id) && !citedCodes.has(t.code.trim().toUpperCase())).map((t) => ({ id: t.id, code: t.code, name: t.name }));
+    // Comparativo entre públicos: todas as notas dadas por cada público (NA à parte, sem nota zero).
+    const one = { bands: res.settings.bands, limit: res.settings.materialityLimit, minValid: 1 };
+    const groupComparison = responses.map((r) => {
+      const mine = allAnswers.filter((a) => a.response.groupName === r.groupName);
+      const dim = (key: 'impact' | 'financial', d: string) => dimension(mine.filter((a) => !a.question || a.question.dimensions.includes(d)).map((a) => ({ value: a[key], weight: 1 })), one);
+      const impact = dim('impact', 'IMPACTO');
+      const financial = dim('financial', 'FINANCEIRA');
+      const total = impact.valid + impact.na + financial.valid + financial.na;
+      return { group: r.groupName, respondents: r._count._all, impact: impact.average, financial: financial.average, valid: impact.valid + financial.valid, naPct: total ? Math.round(((impact.na + financial.na) / total) * 1000) / 10 : null };
+    }).sort((a, b) => b.respondents - a.respondents);
     const pillar = (Object.keys(PILLARS) as (keyof typeof PILLARS)[]).map((p) => {
       const list = topics.filter((t) => t.pillar === p);
       const avg = (vals: (number | null)[]) => { const v = vals.filter((x): x is number => x != null); return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100 : null; };
@@ -509,6 +634,9 @@ export class EsgService {
       pendingTopics: topics.filter((t) => t.status === 'PENDENTE').map((t) => ({ id: t.id, code: t.code, name: t.name })),
       pillars: pillar,
       coverage,
+      uncoveredTopics,
+      groupComparison,
+      ranking: topics.filter((t) => t.status !== 'PENDENTE').sort((a, b) => relevance(b) - relevance(a)).map((t, i) => ({ rank: i + 1, id: t.id, code: t.code, name: t.name, impact: t.impact.average, financial: t.financial.average, status: t.status })),
       comparison: prev && prev.topics.length
         ? topics.map((t) => {
             const before = prev.topics.find((p) => p.code === t.code);
@@ -523,12 +651,163 @@ export class EsgService {
     const t = await this.prisma.esgTopic.findFirst({ where: { id: topicId } });
     if (!t) throw new NotFoundException('Tema não encontrado.');
     const answers = await this.prisma.esgAnswer.findMany({
-      where: { topicId, response: { survey: { referenceYear: year } } },
+      where: { OR: [{ topicId }, { question: { linkValidated: true, topicIds: { has: topicId } } }], response: { survey: { referenceYear: year } } },
       orderBy: { response: { submittedAt: 'desc' } },
       take: 500,
-      select: { impact: true, financial: true, justification: true, response: { select: { groupName: true, submittedAt: true, survey: { select: { title: true } } } } },
+      select: { impact: true, financial: true, justification: true, questionId: true, topicCode: true, response: { select: { groupName: true, submittedAt: true, survey: { select: { title: true } } } } },
     });
-    return { topic: t, answers: answers.map((a) => ({ impact: a.impact, financial: a.financial, justification: a.justification, group: a.response.groupName, survey: a.response.survey.title, submittedAt: a.response.submittedAt })) };
+    return { topic: t, answers: answers.map((a) => ({ impact: a.impact, financial: a.financial, justification: a.justification, question: a.questionId ? a.topicCode : null, group: a.response.groupName, survey: a.response.survey.title, submittedAt: a.response.submittedAt })) };
+  }
+
+  // ── Questionário importado (CSV) ───────────────────────────────────────────
+
+  /**
+   * Grava o questionário interpretado do CSV (a prévia do portal já foi conferida pelo gestor). Sem surveyId cria um
+   * novo (barra nome repetido no ano); com surveyId e confirmação, substitui as perguntas: as respondidas que saíram
+   * ficam guardadas fora do formulário, e o questionário com respostas ganha nova versão. Notas da matriz não mudam.
+   */
+  async importQuestions(dto: QuestionImportDto, actor: Actor) {
+    const tenantId = this.tenant();
+    const groups = await this.groups();
+    const problems = questionImportProblems(dto.sections, dto.questions, new Set(groups.map((g) => g.id)));
+    if (problems.length) throw new BadRequestException(problems.slice(0, 8).join(' '));
+    const target = dto.surveyId ? await this.survey(dto.surveyId) : null;
+    if (target) {
+      if (target.kind !== 'PERGUNTAS') throw new BadRequestException('Só um questionário importado por CSV recebe nova importação.');
+      if (target.referenceYear !== dto.referenceYear) throw new BadRequestException('A reimportação precisa ser no mesmo ano do questionário.');
+      if (!dto.confirmReplace) throw new ConflictException('Confirme a substituição das perguntas do questionário existente.');
+    } else {
+      const same = await this.prisma.esgSurvey.findFirst({ where: { referenceYear: dto.referenceYear, title: { equals: dto.title.trim(), mode: 'insensitive' } }, select: { title: true } });
+      if (same) throw new ConflictException(`Já existe o questionário "${same.title}" em ${dto.referenceYear}. Escolha atualizar esse questionário ou mude o nome.`);
+    }
+    const sections = dto.sections.filter((x) => x.include);
+    const topics = await this.topics(dto.referenceYear);
+    const byCode = new Map(topics.map((t) => [t.code.trim().toUpperCase(), t.id]));
+    const actorName = await this.actorName(actor);
+    const existing = target ? await this.prisma.esgQuestion.findMany({ where: { surveyId: target.id }, include: { _count: { select: { answers: true } } } }) : [];
+    const newVersion = target && target.responses > 0 ? target.version + 1 : target?.version ?? 1;
+    const before = target && newVersion !== target.version ? await this.versionSnapshot(target) : null;
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Públicos: o escolhido na prévia, o de mesmo nome no cadastro, ou um novo cadastro (nunca apaga nenhum).
+      const byName = new Map(groups.map((g) => [plainKey(g.name.trim()), { id: g.id, name: g.name }]));
+      const createdGroups: string[] = [];
+      const sectionGroup = new Map<string, { id: string; name: string }>();
+      for (const sec of sections) {
+        let g = sec.groupId ? groups.find((x) => x.id === sec.groupId) ?? null : byName.get(plainKey(sec.name.trim())) ?? null;
+        if (!g) {
+          g = await tx.esgStakeholderGroup.create({ data: { name: sec.name.trim().slice(0, 120), order: groups.length + createdGroups.length } as never, select: { id: true, name: true } });
+          createdGroups.push(g.name);
+          byName.set(plainKey(g.name), g);
+        }
+        sectionGroup.set(sec.key, { id: g.id, name: g.name });
+      }
+      if (new Set([...sectionGroup.values()].map((g) => g.id)).size !== sectionGroup.size) throw new BadRequestException('Dois públicos do arquivo ficaram ligados ao mesmo cadastro de parte interessada.');
+
+      const rows = dto.questions.filter((q) => sectionGroup.has(q.sectionKey)).map((q) => {
+        const codes = [...new Set(q.topicCodes.map((c) => c.trim()).filter(Boolean))];
+        const ids = [...new Set(codes.map((c) => byCode.get(c.toUpperCase())).filter((x): x is string => !!x))];
+        const g = sectionGroup.get(q.sectionKey)!;
+        const label = sections.find((x) => x.key === q.sectionKey)!.name.trim().slice(0, 120) || g.name;
+        return {
+          externalId: q.externalId.trim(), groupId: g.id, groupName: label, order: q.order, text: q.text.trim(), topicCodes: codes, topicIds: ids,
+          // Um só código conhecido: vínculo direto. Vários códigos ou nenhum: a gestão confere antes de entrar nos temas.
+          linkValidated: codes.length === 1 && ids.length === 1, linkValidatedByName: null as string | null,
+          dimensions: [...new Set(q.dimensions)], options: q.options.map((o) => ({ value: o.value, label: o.label.trim() })), required: q.required,
+        };
+      });
+      const config: SurveyConfig = sections.map((sec) => ({ groupId: sectionGroup.get(sec.key)!.id, topicIds: [], focus: clean(sec.focus, 1000), sourceId: sec.key, include: true, label: sec.name.trim().slice(0, 120) || null }));
+      const fields = { ...this.surveyData({ ...dto, groups: [] } as SurveyDto, config), kind: 'PERGUNTAS', requireJustification: false, requireAllTopics: false };
+
+      if (!target) {
+        const created = await tx.esgSurvey.create({ data: { ...fields, publicToken: randomBytes(18).toString('base64url'), createdByName: actorName, questions: { create: rows.map((r) => ({ ...r, tenantId })) } } as never, select: { id: true, title: true } });
+        return { survey: created, created: rows.length, updated: 0, archived: 0, removed: 0, createdGroups, rows };
+      }
+      if (before) await tx.esgSurveyVersion.upsert({ where: { surveyId_version: { surveyId: target.id, version: target.version } }, create: { surveyId: target.id, version: target.version, snapshot: before as never }, update: {} });
+      const old = new Map(existing.map((q) => [q.externalId, q]));
+      let created = 0, updated = 0, archived = 0, removed = 0;
+      for (const r of rows) {
+        const prev = old.get(r.externalId);
+        if (!prev) { await tx.esgQuestion.create({ data: { ...r, tenantId, surveyId: target.id } as never }); created++; continue; }
+        // Mesmos códigos: mantém o vínculo que a gestão já conferiu.
+        const sameCodes = [...prev.topicCodes].sort().join('|') === [...r.topicCodes].sort().join('|');
+        await tx.esgQuestion.update({ where: { id: prev.id }, data: { ...r, ...(sameCodes ? { topicIds: prev.topicIds, linkValidated: prev.linkValidated, linkValidatedByName: prev.linkValidatedByName } : {}), active: true } });
+        updated++;
+      }
+      const keep = new Set(rows.map((r) => r.externalId));
+      for (const q of existing.filter((x) => !keep.has(x.externalId))) {
+        if (q._count.answers) { await tx.esgQuestion.update({ where: { id: q.id }, data: { active: false } }); archived++; }
+        else { await tx.esgQuestion.delete({ where: { id: q.id } }); removed++; }
+      }
+      const saved = await tx.esgSurvey.update({ where: { id: target.id }, data: { ...fields, version: newVersion } as never, select: { id: true, title: true } });
+      return { survey: saved, created, updated, archived, removed, createdGroups, rows };
+    });
+    const unknownCodes = [...new Set(result.rows.flatMap((r) => r.topicCodes).filter((c) => !byCode.has(c.toUpperCase())))];
+    const pendingLinks = result.rows.filter((r) => !r.linkValidated).length;
+    await this.log(actor, 'Questionário', result.survey.id, target ? 'REIMPORTAR' : 'IMPORTAR', `${result.survey.title}: ${result.rows.length} perguntas em ${sections.length} públicos (${result.created} novas, ${result.updated} atualizadas, ${result.archived} guardadas com respostas, ${result.removed} retiradas)${result.createdGroups.length ? `; públicos cadastrados: ${result.createdGroups.join(', ')}` : ''}`);
+    const { rows: _rows, ...summary } = result;
+    return { ...summary, questions: result.rows.length, unknownCodes, pendingLinks, newVersion: target ? newVersion !== target.version : false };
+  }
+
+  /** Perguntas do questionário importado, por público, com vínculos e indicadores (médias sem NA, % de NA). */
+  async surveyQuestions(id: string) {
+    const s = await this.survey(id);
+    if (s.kind !== 'PERGUNTAS') throw new BadRequestException('Este questionário é por temas, sem perguntas importadas.');
+    const [questions, settings, answers, respondents, topics, groups] = await Promise.all([
+      this.prisma.esgQuestion.findMany({ where: { surveyId: id }, orderBy: [{ order: 'asc' }, { externalId: 'asc' }] }),
+      this.settings(),
+      this.prisma.esgAnswer.findMany({ where: { response: { surveyId: id }, questionId: { not: null } }, select: { questionId: true, impact: true, financial: true } }),
+      this.prisma.esgResponse.groupBy({ by: ['groupId'], where: { surveyId: id }, _count: { _all: true } }),
+      this.prisma.esgTopic.findMany({ where: { referenceYear: s.referenceYear }, orderBy: { code: 'asc' }, select: { id: true, code: true, name: true, pillar: true } }),
+      this.groups(),
+    ]);
+    const opts = { bands: settings.bands, limit: settings.materialityLimit, minValid: settings.minValidAnswers };
+    const cfg = (s.config as SurveyConfig) ?? [];
+    return {
+      survey: { id: s.id, title: s.title, status: s.status, publicToken: s.publicToken, referenceYear: s.referenceYear, version: s.version, responses: s.responses },
+      sections: cfg.map((c) => ({
+        groupId: c.groupId,
+        name: c.label || (groups.find((g) => g.id === c.groupId)?.name ?? questions.find((q) => q.groupId === c.groupId)?.groupName ?? '—'),
+        registryName: groups.find((g) => g.id === c.groupId)?.name ?? null,
+        groupActive: groups.find((g) => g.id === c.groupId)?.active ?? false,
+        focus: c.focus ?? null,
+        include: c.include !== false,
+        respondents: respondents.find((r) => r.groupId === c.groupId)?._count._all ?? 0,
+        questions: questions.filter((q) => q.groupId === c.groupId && q.active).length,
+      })),
+      questions: questions.map((q) => {
+        const mine = answers.filter((a) => a.questionId === q.id);
+        return {
+          ...q,
+          answers: mine.length,
+          impact: q.dimensions.includes('IMPACTO') ? dimension(mine.map((a) => ({ value: a.impact, weight: 1 })), opts) : null,
+          financial: q.dimensions.includes('FINANCEIRA') ? dimension(mine.map((a) => ({ value: a.financial, weight: 1 })), opts) : null,
+        };
+      }),
+      topics,
+    };
+  }
+
+  /** Vínculo pergunta → temas da matriz, conferido pela gestão (só validado entra na média dos temas). */
+  async updateQuestionLinks(id: string, dto: QuestionLinkDto, actor: Actor) {
+    const q = await this.prisma.esgQuestion.findFirst({ where: { id }, include: { survey: { select: { referenceYear: true } } } });
+    if (!q) throw new NotFoundException('Pergunta não encontrada.');
+    const ids = [...new Set(dto.topicIds)];
+    if (ids.length && (await this.prisma.esgTopic.count({ where: { id: { in: ids }, referenceYear: q.survey.referenceYear } })) !== ids.length) throw new BadRequestException(`Algum tema não é de ${q.survey.referenceYear}.`);
+    if (dto.validated && !ids.length) throw new BadRequestException('Escolha pelo menos um tema antes de validar o vínculo.');
+    const name = dto.validated ? await this.actorName(actor) : null;
+    const updated = await this.prisma.esgQuestion.update({ where: { id }, data: { topicIds: ids, linkValidated: dto.validated, linkValidatedByName: name } });
+    await this.log(actor, 'Pergunta', id, dto.validated ? 'VALIDAR VÍNCULO' : 'ALTERAR VÍNCULO', `${q.externalId}: ${ids.length} tema(s)${dto.validated ? ' (validado)' : ' (pendente)'}`);
+    return updated;
+  }
+
+  /** Valida de uma vez os vínculos escolhidos (só os que já têm tema). */
+  async validateLinks(surveyId: string, questionIds: string[], actor: Actor) {
+    await this.survey(surveyId);
+    const name = await this.actorName(actor);
+    const r = await this.prisma.esgQuestion.updateMany({ where: { surveyId, id: { in: questionIds }, linkValidated: false, topicIds: { isEmpty: false } }, data: { linkValidated: true, linkValidatedByName: name } });
+    await this.log(actor, 'Pergunta', null, 'VALIDAR VÍNCULO', `${r.count} vínculo(s) validados no questionário ${surveyId}`);
+    return { validated: r.count };
   }
 
   // ── Outros métodos de consulta e evidências ────────────────────────────────
@@ -659,11 +938,15 @@ export class EsgService {
       this.prisma.tenant.findFirst({ where: { id: this.tenant() }, select: { name: true, cnpj: true } }),
       this.overview(year),
       this.results(year),
-      this.prisma.esgSurvey.findMany({ where: { referenceYear: year }, orderBy: { createdAt: 'asc' }, include: { _count: { select: { responses: true } } } }),
+      this.prisma.esgSurvey.findMany({ where: { referenceYear: year }, orderBy: { createdAt: 'asc' }, include: { _count: { select: { responses: true, questions: { where: { active: true } } } } } }),
       this.consultations(year),
       this.validations(year),
       this.actions(year),
     ]);
+    // Indicadores por pergunta dos questionários importados (médias sem NA, % de NA, vínculo com a matriz).
+    const imported = surveys.filter((s) => s.kind === 'PERGUNTAS').map((s) => s.id);
+    const questionStats = imported.length ? await Promise.all(imported.map((id) => this.surveyQuestions(id))) : [];
+    const groupNames = new Map((await this.groups()).map((g) => [g.id, g.name]));
     const responses = overview.totals.responses;
     const applied = surveys.filter((s) => s.status !== 'DRAFT');
     const starts = applied.map((s) => s.publishedAt ?? s.startsAt).filter((d): d is Date => !!d).sort((a, b) => a.getTime() - b.getTime());
@@ -686,7 +969,18 @@ export class EsgService {
       weights: results.weights,
       totals: overview.totals,
       participation: overview.participation,
-      surveys: surveys.map((s) => ({ title: s.title, status: s.status, anonymous: s.anonymous, unitName: s.unitName, publishedAt: s.publishedAt, closedAt: s.closedAt, endsAt: s.endsAt, version: s.version, responses: s._count.responses, groups: ((s.config as SurveyConfig) ?? []).length })),
+      surveys: surveys.map((s) => ({
+        title: s.title, kind: s.kind, status: s.status, anonymous: s.anonymous, unitName: s.unitName, publishedAt: s.publishedAt, closedAt: s.closedAt, endsAt: s.endsAt, version: s.version,
+        responses: s._count.responses, questions: s._count.questions, groups: included(s.config).length,
+        groupNames: included(s.config).map((c) => c.label || (groupNames.get(c.groupId) ?? '—')),
+      })),
+      questions: questionStats.flatMap((q) => q.questions.filter((x) => x.active).map((x) => ({
+        survey: q.survey.title, externalId: x.externalId, group: x.groupName, text: x.text, topicCodes: x.topicCodes, linkValidated: x.linkValidated,
+        answers: x.answers, impact: x.impact, financial: x.financial,
+      }))),
+      participationBySurvey: questionStats.map((q) => ({ survey: q.survey.title, sections: q.sections.filter((x) => x.include).map((x) => ({ name: x.name, respondents: x.respondents, questions: x.questions })) })),
+      groupComparison: overview.groupComparison,
+      uncoveredTopics: overview.uncoveredTopics,
       topics: results.topics,
       priorities: material,
       consultations,

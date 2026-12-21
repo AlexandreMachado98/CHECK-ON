@@ -86,6 +86,7 @@ model Tenant {
   esgActionPlans       EsgActionPlan[]
   esgSettings          EsgSettings?
   esgLogs              EsgAuditLog[]
+  esgQuestions         EsgQuestion[]
 }
 
 // ---------------------------------------------------------
@@ -1109,7 +1110,9 @@ model EsgSurvey {
   requireAllTopics     Boolean   @default(true)
   startsAt             DateTime?
   endsAt               DateTime?
-  /// Públicos e temas de cada público: [{ groupId, topicIds: [] }]
+  /// TEMAS (cada público avalia temas da matriz) ou PERGUNTAS (perguntas importadas por CSV, por público)
+  kind                 String    @default("TEMAS")
+  /// Públicos e temas de cada público: [{ groupId, topicIds: [], focus?, sourceId? }]
   config               Json      @default("[]")
   version              Int       @default(1)
   publicToken          String    @unique
@@ -1121,6 +1124,7 @@ model EsgSurvey {
 
   responses EsgResponse[]
   versions  EsgSurveyVersion[]
+  questions EsgQuestion[]
 
   @@index([tenantId, referenceYear])
 }
@@ -1164,12 +1168,15 @@ model EsgResponse {
 
 /// Nota de um tema numa resposta: impacto e financeira de 1 a 5; nulo = NA (não entra na média).
 model EsgAnswer {
-  id            String      @id @default(uuid())
+  id            String       @id @default(uuid())
   tenantId      String
   responseId    String
-  response      EsgResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  response      EsgResponse  @relation(fields: [responseId], references: [id], onDelete: Cascade)
   topicId       String?
-  topic         EsgTopic?   @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  topic         EsgTopic?    @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  /// Pergunta respondida (questionário importado); topicCode/topicName guardam o id e o texto da época.
+  questionId    String?
+  question      EsgQuestion? @relation(fields: [questionId], references: [id], onDelete: SetNull)
   topicCode     String
   topicName     String
   pillar        String
@@ -1179,6 +1186,42 @@ model EsgAnswer {
 
   @@index([tenantId, topicId])
   @@index([responseId])
+  @@index([questionId])
+}
+
+/// Pergunta de um questionário importado por CSV, direcionada a um público, ligada a temas da matriz.
+model EsgQuestion {
+  id                  String    @id @default(uuid())
+  tenantId            String
+  tenant              Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  surveyId            String
+  survey              EsgSurvey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  groupId             String
+  groupName           String
+  /// pergunta_id do arquivo (único no questionário)
+  externalId          String
+  order               Int
+  text                String
+  /// Códigos informados no arquivo (temas_codigos)
+  topicCodes          String[]  @default([])
+  /// Temas da matriz ligados à pergunta; só entram na consolidação dos temas quando linkValidated
+  topicIds            String[]  @default([])
+  linkValidated       Boolean   @default(false)
+  linkValidatedByName String?
+  /// IMPACTO e/ou FINANCEIRA
+  dimensions          String[]  @default(["IMPACTO", "FINANCEIRA"])
+  /// [{ value: "1".."5" | "NA", label }]
+  options             Json      @default("[]")
+  required            Boolean   @default(false)
+  /// Pergunta retirada numa reimportação mas com respostas: fica guardada, fora do formulário.
+  active              Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  answers EsgAnswer[]
+
+  @@unique([surveyId, externalId])
+  @@index([tenantId, surveyId])
 }
 
 /// Outros métodos de consulta (atas, auditorias, requisitos contratuais, entrevistas, documentos), com anexos.

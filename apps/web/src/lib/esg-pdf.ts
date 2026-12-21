@@ -5,6 +5,9 @@
 
 import { PILLARS, PILLAR_COLORS, STATUS_LABELS, dayBr, score, type EsgSettings, type Pillar, type TopicResult } from './esg';
 
+type QStats = { average: number | null; valid: number; na: number };
+export const naPctOf = (d: QStats | null) => (d && d.valid + d.na ? Math.round((d.na / (d.valid + d.na)) * 1000) / 10 : null);
+
 export interface EsgReport {
   organization: { name: string; cnpj: string | null } | null;
   year: number;
@@ -14,7 +17,11 @@ export interface EsgReport {
   weights: { groupId: string; name: string; weight: number }[];
   totals: { responses: number; groupsConsulted: number; surveys?: number; topics?: number; [k: string]: unknown };
   participation: { group: string; responses: number }[];
-  surveys: { title: string; status: string; anonymous: boolean; unitName: string | null; publishedAt: string | null; closedAt: string | null; endsAt: string | null; version: number; responses: number; groups: number }[];
+  surveys: { title: string; kind?: string; status: string; anonymous: boolean; unitName: string | null; publishedAt: string | null; closedAt: string | null; endsAt: string | null; version: number; responses: number; groups: number; questions?: number; groupNames?: string[] }[];
+  questions?: { survey: string; externalId: string; group: string; text: string; topicCodes: string[]; linkValidated: boolean; answers: number; impact: QStats | null; financial: QStats | null }[];
+  participationBySurvey?: { survey: string; sections: { name: string; respondents: number; questions: number }[] }[];
+  groupComparison?: { group: string; respondents: number; impact: number | null; financial: number | null; valid: number; naPct: number | null }[];
+  uncoveredTopics?: { id: string; code: string; name: string }[];
   topics: TopicResult[];
   priorities: TopicResult[];
   consultations: { id: string; groupName: string | null; method: string; title: string; description: string | null; date: string; attachmentUrls: string[] }[];
@@ -97,9 +104,10 @@ export async function downloadEsgReportPdf(r: EsgReport): Promise<void> {
   // ── Metodologia ──
   heading('Metodologia');
   const m = r.methodology;
-  note(`Escala de 1 a 5 para impacto (materialidade de impacto) e efeito financeiro (materialidade financeira); respostas "Não se aplica" ficam fora das médias. Tema material a partir de ${score(m.materialityLimit)}; mínimo de ${m.minValidAnswers} avaliações válidas por dimensão (abaixo disso: dados insuficientes, sem classificação). Faixas: ${m.bands.map((b) => `${b.label} a partir de ${score(b.from)}`).join('; ')}. Pesos por público: ${r.weights.map((w) => `${w.name} ${score(w.weight)}`).join('; ') || '—'}.`);
+  note(`Escala de 1 a 5 para impacto (materialidade de impacto) e efeito financeiro (materialidade financeira); respostas "NA – Não sei avaliar" ficam fora das médias e tema sem resposta não recebe nota. Tema material a partir de ${score(m.materialityLimit)}; mínimo de ${m.minValidAnswers} avaliações válidas por dimensão (abaixo disso: dados insuficientes, sem classificação). Faixas: ${m.bands.map((b) => `${b.label} a partir de ${score(b.from)}`).join('; ')}. Pesos por público: ${r.weights.map((w) => `${w.name} ${score(w.weight)}`).join('; ') || '—'}.`);
   if (m.methodology) note(m.methodology);
-  note('Os resultados consolidados subsidiam a validação da gestão e não a substituem.');
+  if (r.questions?.length) note('Questionários importados: cada público responde só as perguntas dele. A nota de uma pergunta entra na média dos temas vinculados apenas depois que a gestão valida o vínculo (pergunta ligada a vários temas exige essa validação).');
+  note('Consulta de percepção, sem respostas certas ou erradas. Os resultados consolidados subsidiam a validação da gestão e não a substituem; as avaliações originais da matriz não são alteradas.');
 
   // ── Públicos e questionários ──
   heading('Partes interessadas e participação');
@@ -107,8 +115,19 @@ export async function downloadEsgReportPdf(r: EsgReport): Promise<void> {
   heading('Questionários aplicados');
   tbl({
     ...table, startY: y, head: [['Questionário', 'Situação', 'Publicado', 'Encerrado/prazo', 'Versão', 'Respostas']],
-    body: r.surveys.length ? r.surveys.map((s) => [`${s.title}${s.unitName ? ` · ${s.unitName}` : ''}${s.anonymous ? ' (anônimo)' : ''}`, SURVEY_LABEL[s.status] ?? s.status, dayBr(s.publishedAt), dayBr(s.closedAt ?? s.endsAt), String(s.version), String(s.responses)]) : [['Nenhum questionário', '', '', '', '', '']],
+    body: r.surveys.length ? r.surveys.map((s) => [
+      `${s.title}${s.unitName ? ` · ${s.unitName}` : ''}${s.anonymous ? ' (anônimo)' : ''}${s.kind === 'PERGUNTAS' ? ` · ${s.questions ?? 0} perguntas importadas` : ''}${s.groupNames?.length ? `\nPúblicos: ${s.groupNames.join(', ')}` : ''}`,
+      SURVEY_LABEL[s.status] ?? s.status, dayBr(s.publishedAt), dayBr(s.closedAt ?? s.endsAt), String(s.version), String(s.responses),
+    ]) : [['Nenhum questionário', '', '', '', '', '']],
   });
+  for (const p of r.participationBySurvey ?? []) {
+    heading(`Participação por público — ${p.survey}`);
+    tbl({ ...table, startY: y, head: [['Público', 'Perguntas', 'Participantes']], body: p.sections.map((x) => [x.name, String(x.questions), String(x.respondents)]) });
+  }
+  if (r.groupComparison?.length) {
+    heading('Comparativo entre públicos');
+    tbl({ ...table, startY: y, head: [['Público', 'Participantes', 'Média impacto', 'Média financeira', 'NA']], body: r.groupComparison.map((g) => [g.group, String(g.respondents), score(g.impact), score(g.financial), g.naPct == null ? '—' : `${score(g.naPct)}%`]) });
+  }
 
   // ── Matriz ──
   const size = 90;
@@ -159,6 +178,19 @@ export async function downloadEsgReportPdf(r: EsgReport): Promise<void> {
     body: r.topics.length ? r.topics.map((t) => [t.code, t.name, PILLARS[t.pillar], dim(t.impact), dim(t.financial), STATUS_LABELS[t.status]]) : [['', 'Nenhum tema cadastrado', '', '', '', '']],
     columnStyles: { 0: { cellWidth: 16 } },
   });
+  if (r.questions?.length) {
+    heading('Resultados por pergunta');
+    const q = (d: QStats | null) => (d ? `${score(d.average)} (${d.valid}; NA ${score(naPctOf(d))}%)` : '—');
+    tbl({
+      ...table, startY: y, head: [['Pergunta', 'Público', 'Texto', 'Temas', 'Impacto', 'Financeira']],
+      body: r.questions.map((x) => [x.externalId, x.group, x.text, `${x.topicCodes.join(', ') || '—'}${x.linkValidated ? '' : ' (vínculo pendente)'}`, q(x.impact), q(x.financial)]),
+      columnStyles: { 0: { cellWidth: 18 }, 2: { cellWidth: 60 } },
+    });
+  }
+  if (r.uncoveredTopics) {
+    heading('Temas da matriz não contemplados na consulta');
+    note(r.uncoveredTopics.length ? r.uncoveredTopics.map((t) => `${t.code} ${t.name}`).join('; ') : 'Todos os temas cadastrados aparecem em algum questionário.');
+  }
   heading('Temas prioritários');
   tbl({ ...table, startY: y, head: [['Código', 'Tema', 'Situação']], body: r.priorities.length ? r.priorities.map((t) => [t.code, t.name, STATUS_LABELS[t.status]]) : [['', 'Nenhum tema acima do limite com dados suficientes', '']] });
 

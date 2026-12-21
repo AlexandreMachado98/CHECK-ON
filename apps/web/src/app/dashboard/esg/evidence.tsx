@@ -5,7 +5,8 @@ import { FileDown, FileSpreadsheet } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { csvSafe, downloadCsv } from '@/lib/csv';
-import { downloadEsgReportPdf, type EsgReport } from '@/lib/esg-pdf';
+import { downloadEsgReportPdf, naPctOf, type EsgReport } from '@/lib/esg-pdf';
+import { downloadXlsx, type XlsxValue } from '@/lib/esg-excel';
 import { PILLARS, STATUS_LABELS, dayBr, score } from '@/lib/esg';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -56,6 +57,46 @@ export function EsgEvidence({ year }: { year: number }) {
     try { await downloadEsgReportPdf(report); } catch { notify('Não foi possível gerar o PDF.'); } finally { setPdfBusy(false); }
   }
 
+  /** Planilha Excel (.xlsx) com uma aba por assunto do relatório. */
+  async function excel() {
+    if (!report) return;
+    const r = report;
+    const n = (v: number | null | undefined): XlsxValue => (v == null ? null : v);
+    const v = r.validations[0];
+    try {
+      await downloadXlsx(`materialidade-esg-${year}`, [
+        { name: 'Resumo', rows: [
+          ['Item', 'Valor'],
+          ['Organização', `${r.organization?.name ?? ''}${r.organization?.cnpj ? ` · CNPJ ${r.organization.cnpj}` : ''}`],
+          ['Ano de referência', year],
+          ['Período da consulta', r.period.from ? `${dayBr(r.period.from)} a ${dayBr(r.period.to)}` : 'Sem questionário publicado'],
+          ['Participantes (respostas)', r.totals.responses],
+          ['Públicos consultados', r.totals.groupsConsulted],
+          ['Metodologia', `Escala 1 a 5; NA fora das médias; limite ${r.methodology.materialityLimit}; mínimo de ${r.methodology.minValidAnswers} válidas${r.methodology.methodology ? `; ${r.methodology.methodology}` : ''}`],
+          ['Validação da gestão', v ? `${v.responsibleName}${v.responsibleRole ? ` (${v.responsibleRole})` : ''} em ${dayBr(v.validatedAt)}: ${v.decision}` : 'Não registrada'],
+          ['Gerado em', new Date(r.generatedAt).toLocaleString('pt-BR')],
+        ] },
+        { name: 'Critérios de auditoria', rows: [['Critério', 'Resposta', 'Evidência'], ...r.criteria.map((c) => [c.question, c.answer, c.evidence])] },
+        { name: 'Questionários', rows: [['Questionário', 'Tipo', 'Situação', 'Públicos', 'Perguntas', 'Respostas', 'Versão'], ...r.surveys.map((s) => [s.title, s.kind === 'PERGUNTAS' ? 'Importado (CSV)' : 'Por temas', s.status, (s.groupNames ?? []).join(', '), n(s.questions), s.responses, s.version])] },
+        { name: 'Temas', rows: [
+          ['Código', 'Tema', 'Pilar', 'Média impacto', 'Válidas impacto', 'NA impacto', 'Faixa impacto', 'Média financeira', 'Válidas financeira', 'NA financeira', 'Faixa financeira', 'Situação'],
+          ...r.topics.map((t) => [t.code, t.name, PILLARS[t.pillar], n(t.impact.average), t.impact.valid, t.impact.na, t.impact.insufficient ? 'Dados insuficientes' : t.impact.band, n(t.financial.average), t.financial.valid, t.financial.na, t.financial.insufficient ? 'Dados insuficientes' : t.financial.band, STATUS_LABELS[t.status]]),
+        ] },
+        { name: 'Perguntas', rows: [
+          ['Questionário', 'pergunta_id', 'Público', 'Pergunta', 'Temas (códigos)', 'Vínculo validado', 'Respostas', 'Média impacto', 'Válidas impacto', '% NA impacto', 'Média financeira', 'Válidas financeira', '% NA financeira'],
+          ...(r.questions ?? []).map((q) => [q.survey, q.externalId, q.group, q.text, q.topicCodes.join('|'), q.linkValidated ? 'sim' : 'não', q.answers, n(q.impact?.average), n(q.impact?.valid), n(naPctOf(q.impact)), n(q.financial?.average), n(q.financial?.valid), n(naPctOf(q.financial))]),
+        ] },
+        { name: 'Públicos', rows: [['Público', 'Participantes', 'Média impacto', 'Média financeira', '% NA'], ...(r.groupComparison ?? []).map((g) => [g.group, g.respondents, n(g.impact), n(g.financial), n(g.naPct)])] },
+        { name: 'Prioritários', rows: [['Código', 'Tema', 'Situação'], ...r.priorities.map((t) => [t.code, t.name, STATUS_LABELS[t.status]])] },
+        { name: 'Não contemplados', rows: [['Código', 'Tema'], ...(r.uncoveredTopics ?? []).map((t) => [t.code, t.name])] },
+        { name: 'Evidências', rows: [['Data', 'Método', 'Registro', 'Público', 'Anexos'], ...r.consultations.map((c) => [dayBr(c.date), r.methods[c.method] ?? c.method, c.title, c.groupName ?? '', c.attachmentUrls.length])] },
+        { name: 'Planos de ação', rows: [['Tema', 'Ação', 'Responsável', 'Prazo', 'Situação', 'Evidência'], ...r.actions.map((a) => [a.topic?.code ?? '', a.description, a.owner ?? '', dayBr(a.dueDate), a.statusLabel, a.evidence ?? ''])] },
+      ]);
+    } catch {
+      notify('Não foi possível gerar a planilha Excel.');
+    }
+  }
+
   function spreadsheet() {
     if (!report) return;
     const dim = (d: EsgReport['topics'][number]['impact']) => [d.average == null ? '' : score(d.average), String(d.valid), String(d.na), d.insufficient ? 'Dados insuficientes' : d.band ?? ''];
@@ -79,7 +120,8 @@ export function EsgEvidence({ year }: { year: number }) {
           <CardTitle>Critérios de auditoria — {year}</CardTitle>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => void pdf()} disabled={pdfBusy}><FileDown className="mr-1 h-4 w-4" />{pdfBusy ? 'Gerando…' : 'Relatório em PDF'}</Button>
-            <Button variant="outline" onClick={spreadsheet}><FileSpreadsheet className="mr-1 h-4 w-4" />Planilha (Excel/CSV)</Button>
+            <Button variant="outline" onClick={() => void excel()}><FileSpreadsheet className="mr-1 h-4 w-4" />Excel (.xlsx)</Button>
+            <Button variant="outline" onClick={spreadsheet}><FileDown className="mr-1 h-4 w-4" />CSV</Button>
           </div>
         </CardHeader>
         <CardContent>

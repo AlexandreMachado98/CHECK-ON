@@ -11,7 +11,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#047857' };
 
 // Questionário de materialidade ESG aberto pelo link, QR Code ou WhatsApp (sem login).
-export default async function PublicSurveyPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function PublicSurveyPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ publico?: string | string[] }> }) {
   const { token } = await params;
-  return <SurveyForm token={token} />;
+  const { publico } = await searchParams;
+  // ?publico=<id>: link específico de um público (abre direto nas perguntas dele).
+  const group = typeof publico === 'string' && /^[0-9a-f-]{36}$/i.test(publico) ? publico : undefined;
+  return <SurveyForm token={token} initialGroup={group} />;
 }

@@ -9,7 +9,7 @@ import { MAX_IMAGE_BYTES } from '../storage/storage.service';
 import { clientIp } from '../common/client-ip';
 import { EsgService } from './esg.service';
 import {
-  ActionPlanDto, ActionPlanPatchDto, ConsultationDto, FromPrioritiesDto, GroupDto, GroupPatchDto, PublicResponseDto, SettingsDto, SurveyDto, TopicDto, TopicImportDto, ValidationDto, YearQuery,
+  ActionPlanDto, ActionPlanPatchDto, ConsultationDto, FromPrioritiesDto, GroupDto, GroupPatchDto, PublicResponseDto, QuestionImportDto, QuestionLinkDto, SettingsDto, SurveyDto, TopicDto, TopicImportDto, ValidateLinksDto, ValidationDto, YearQuery,
 } from './esg.dto';
 
 /**
@@ -53,6 +53,10 @@ export class EsgController {
   @Get('topics/:id/detail') topicDetail(@Param('id', ParseUUIDPipe) id: string, @Query() q: YearQuery) { return this.esg.topicDetail(id, yearOf(q)); }
 
   @Get('surveys') surveys(@Query() q: YearQuery) { return this.esg.surveys(q.year ? Number(q.year) : undefined); }
+  @Post('surveys/import') importQuestions(@Body() dto: QuestionImportDto, @Req() req: Request) { return this.esg.importQuestions(dto, actor(req)); }
+  @Get('surveys/:id/questions') surveyQuestions(@Param('id', ParseUUIDPipe) id: string) { return this.esg.surveyQuestions(id); }
+  @Post('surveys/:id/questions/validate-links') @HttpCode(HttpStatus.OK) validateLinks(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ValidateLinksDto, @Req() req: Request) { return this.esg.validateLinks(id, dto.questionIds, actor(req)); }
+  @Patch('questions/:id/links') updateLinks(@Param('id', ParseUUIDPipe) id: string, @Body() dto: QuestionLinkDto, @Req() req: Request) { return this.esg.updateQuestionLinks(id, dto, actor(req)); }
   @Get('surveys/:id') survey(@Param('id', ParseUUIDPipe) id: string) { return this.esg.survey(id); }
   @Post('surveys') createSurvey(@Body() dto: SurveyDto, @Req() req: Request) { return this.esg.createSurvey(dto, actor(req)); }
   @Put('surveys/:id') updateSurvey(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SurveyDto, @Req() req: Request) { return this.esg.updateSurvey(id, dto, actor(req)); }

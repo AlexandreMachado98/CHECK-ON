@@ -4,7 +4,7 @@ import { ClsServiceManager } from 'nestjs-cls';
 import { UNIT_SCOPE_KEY, UnitScope, unitScopeFilter, withUnitScope } from '../common/unit-scope';
 
 // Modelos que possuem tenantId obrigatório
-const MODELS_WITH_TENANT = ['Role', 'User', 'Employee', 'Unit', 'Department', 'Fleet', 'Vehicle', 'Checklist', 'Template', 'TemplateCategory', 'TemplateItem', 'ChecklistAnswer', 'NonConformity', 'NcAction', 'MaintenancePlan', 'MaintenanceRecord', 'DrivingFeedback', 'Suggestion', 'ElectromechanicalInspection', 'ElectromechanicalRelease', 'RouteLeg', 'WorkFront', 'JobFunction', 'FuelRecord', 'Assignment', 'ExtraShift', 'SubmissionIssue', 'ScheduleSnapshot', 'SchedulePublication', 'EsgTopic', 'EsgStakeholderGroup', 'EsgSurvey', 'EsgResponse', 'EsgAnswer', 'EsgConsultation', 'EsgValidation', 'EsgActionPlan', 'EsgSettings', 'EsgAuditLog'];
+const MODELS_WITH_TENANT = ['Role', 'User', 'Employee', 'Unit', 'Department', 'Fleet', 'Vehicle', 'Checklist', 'Template', 'TemplateCategory', 'TemplateItem', 'ChecklistAnswer', 'NonConformity', 'NcAction', 'MaintenancePlan', 'MaintenanceRecord', 'DrivingFeedback', 'Suggestion', 'ElectromechanicalInspection', 'ElectromechanicalRelease', 'RouteLeg', 'WorkFront', 'JobFunction', 'FuelRecord', 'Assignment', 'ExtraShift', 'SubmissionIssue', 'ScheduleSnapshot', 'SchedulePublication', 'EsgTopic', 'EsgStakeholderGroup', 'EsgSurvey', 'EsgResponse', 'EsgAnswer', 'EsgConsultation', 'EsgValidation', 'EsgActionPlan', 'EsgSettings', 'EsgAuditLog', 'EsgQuestion'];
 
 // Toda operação que lê ou altera registros existentes recebe o filtro de tenant.
 // groupBy/aggregate e as variantes *OrThrow também, para nenhuma consulta escapar do isolamento.

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Copy, Download, Pencil, Plus, Share2, Trash2 } from 'lucide-react';
+import { Copy, Download, FileUp, ListChecks, Pencil, Plus, Share2, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { csvSafe, downloadCsv } from '@/lib/csv';
@@ -13,6 +13,8 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
+import { QuestionImportDialog, downloadQuestionTemplate } from './question-import';
+import { QuestionsDialog } from './questions';
 import { PILLARS, STATUS_LABELS, SURVEY_STATUS, dayBr, score, surveyUrl, whatsappShare, type EsgGroup, type EsgResults, type EsgSurvey, type EsgTopic } from '@/lib/esg';
 
 type Form = {
@@ -42,7 +44,7 @@ export function ShareDialog({ survey, onClose }: { survey: EsgSurvey; onClose: (
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Compartilhar questionário</DialogTitle>
-          <DialogDescription>Quem recebe responde pelo celular, sem criar conta. {survey.status !== 'PUBLISHED' && <strong className="text-amber-700">Publique o questionário para receber respostas.</strong>}</DialogDescription>
+          <DialogDescription>Quem recebe responde pelo celular, sem criar conta. {survey.kind === 'PERGUNTAS' && 'Links por público ficam em Perguntas. '}{survey.status !== 'PUBLISHED' && <strong className="text-amber-700">Publique o questionário para receber respostas.</strong>}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-center gap-3">
           <div className="rounded-lg border bg-white p-3"><QRCodeSVG value={url} size={200} level="M" includeMargin /></div>
@@ -68,6 +70,8 @@ export function EsgSurveys({ year }: { year: number }) {
   const [form, setForm] = useState<Form>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState<EsgSurvey | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [questionsOf, setQuestionsOf] = useState<string | null>(null);
 
   const load = useCallback(() => Promise.all([
     api.get<EsgSurvey[]>('/esg/surveys', { params: { year } }),
@@ -81,7 +85,7 @@ export function EsgSurveys({ year }: { year: number }) {
     setEditing(s);
     setForm(s === 'new' ? emptyForm() : {
       title: s.title, description: s.description ?? '', unitName: s.unitName ?? '', anonymous: s.anonymous, requireJustification: s.requireJustification, requireAllTopics: s.requireAllTopics,
-      startsAt: s.startsAt?.slice(0, 10) ?? '', endsAt: s.endsAt?.slice(0, 10) ?? '', groups: Object.fromEntries(s.config.map((c) => [c.groupId, c.topicIds])),
+      startsAt: s.startsAt?.slice(0, 10) ?? '', endsAt: s.endsAt?.slice(0, 10) ?? '', groups: Object.fromEntries(s.config.filter((c) => c.include !== false).map((c) => [c.groupId, c.topicIds])),
     });
   };
 
@@ -95,6 +99,8 @@ export function EsgSurveys({ year }: { year: number }) {
     }
   }
 
+  const importedEdit = editing !== 'new' && editing?.kind === 'PERGUNTAS';
+
   async function save() {
     if (form.title.trim().length < 3) { notify('Informe o título.'); return; }
     if (editing !== 'new' && editing && editing.responses > 0 && !(await confirmAction({ title: 'Questionário já respondido', message: `Ao salvar, o questionário passa para a versão ${editing.version + 1}. As ${editing.responses} respostas recebidas continuam ligadas à versão ${editing.version}.`, confirmLabel: 'Salvar nova versão' }))) return;
@@ -104,7 +110,8 @@ export function EsgSurveys({ year }: { year: number }) {
         title: form.title.trim(), description: form.description.trim() || null, referenceYear: editing !== 'new' && editing ? editing.referenceYear : year, unitName: form.unitName.trim() || null,
         anonymous: form.anonymous, requireJustification: form.requireJustification, requireAllTopics: form.requireAllTopics,
         startsAt: form.startsAt || null, endsAt: form.endsAt || null,
-        groups: Object.entries(form.groups).filter(([, ids]) => ids.length).map(([groupId, topicIds]) => ({ groupId, topicIds })),
+        // Importado: só a escolha dos públicos que participam (as perguntas vêm do arquivo).
+        groups: Object.entries(form.groups).filter(([, ids]) => importedEdit || ids.length).map(([groupId, topicIds]) => ({ groupId, topicIds })),
       };
       if (editing === 'new') await api.post('/esg/surveys', body);
       else if (editing) await api.put(`/esg/surveys/${editing.id}`, body);
@@ -145,10 +152,14 @@ export function EsgSurveys({ year }: { year: number }) {
     <div className="space-y-4">
       {error && <ErrorBanner message={error} onRetry={() => void load()} />}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-slate-600">Escolha os públicos e os temas de cada um. Nenhum público é obrigatório. O respondente não vê as notas da gestão.</p>
-        <Button onClick={() => open('new')} disabled={!topics.length}><Plus className="mr-1.5 h-4 w-4" />Novo questionário</Button>
+        <p className="text-sm text-slate-600">Crie por temas da matriz ou importe as perguntas de um CSV. Nenhum público é obrigatório. O respondente não vê as notas da gestão.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => open('new')} disabled={!topics.length}><Plus className="mr-1.5 h-4 w-4" />Criar questionário</Button>
+          <Button variant="outline" onClick={() => setImporting(true)}><FileUp className="mr-1.5 h-4 w-4" />Importar CSV</Button>
+          <Button variant="outline" onClick={downloadQuestionTemplate}><Download className="mr-1.5 h-4 w-4" />Baixar modelo CSV</Button>
+        </div>
       </div>
-      {!topics.length && <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Cadastre ou importe os temas de {year} em Matriz de materialidade antes de criar o questionário.</p>}
+      {!topics.length && <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Para criar por temas, cadastre ou importe os temas de {year} em Matriz de materialidade. A importação de perguntas por CSV funciona sem eles (o vínculo com a matriz pode ser feito depois).</p>}
       {!surveys.length ? <p className="text-sm text-slate-500">Nenhum questionário em {year}.</p> : surveys.map((s) => (
         <Card key={s.id} className="shadow-sm">
           <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-start lg:justify-between">
@@ -156,18 +167,21 @@ export function EsgSurveys({ year }: { year: number }) {
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-semibold text-slate-900">{s.title}</p>
                 <span className={`rounded-md border px-2 py-0.5 text-xs ${SURVEY_STATUS[s.status]?.badge}`}>{SURVEY_STATUS[s.status]?.label ?? s.status}</span>
-                <span className="text-xs text-slate-500">versão {s.version} · {s.anonymous ? 'anônimo' : 'identificado'}</span>
+                <span className="text-xs text-slate-500">versão {s.version} · {s.anonymous ? 'anônimo' : 'identificado'}{s.kind === 'PERGUNTAS' ? ' · importado (CSV)' : ''}</span>
               </div>
               <p className="text-xs text-slate-600">
-                {s.config.length} público(s) · {new Set(s.config.flatMap((c) => c.topicIds)).size} tema(s) · {s.responses} resposta(s)
+                {s.kind === 'PERGUNTAS'
+                  ? `${s.config.filter((c) => c.include !== false).length} público(s) · ${s.questions} pergunta(s)`
+                  : `${s.config.length} público(s) · ${new Set(s.config.flatMap((c) => c.topicIds)).size} tema(s)`} · {s.responses} resposta(s)
                 {s.unitName ? ` · ${s.unitName}` : ''} · {s.startsAt ? `de ${dayBr(s.startsAt)} ` : ''}{s.endsAt ? `até ${dayBr(s.endsAt)}` : 'sem prazo'}
               </p>
-              <p className="text-xs text-slate-500">{s.config.map((c) => groups.find((g) => g.id === c.groupId)?.name).filter(Boolean).join(' · ')}</p>
+              <p className="text-xs text-slate-500">{s.config.filter((c) => c.include !== false).map((c) => c.label || groups.find((g) => g.id === c.groupId)?.name).filter(Boolean).join(' · ')}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               {s.status === 'DRAFT' && <Button size="sm" onClick={() => void act(s, 'publish')}>Publicar</Button>}
               {s.status === 'PUBLISHED' && <Button size="sm" variant="outline" onClick={() => void act(s, 'close')}>Encerrar</Button>}
               {s.status === 'CLOSED' && <Button size="sm" variant="outline" onClick={() => void act(s, 'reopen')}>Reabrir</Button>}
+              {s.kind === 'PERGUNTAS' && <Button size="sm" variant="outline" onClick={() => setQuestionsOf(s.id)}><ListChecks className="mr-1.5 h-4 w-4" />Perguntas e links</Button>}
               <Button size="sm" variant="outline" onClick={() => setSharing(s)}><Share2 className="mr-1.5 h-4 w-4" />Compartilhar</Button>
               <Button size="sm" variant="outline" onClick={() => open(s)}><Pencil className="mr-1.5 h-4 w-4" />Editar</Button>
               <Button size="sm" variant="outline" onClick={() => void act(s, 'duplicate')}><Copy className="mr-1.5 h-4 w-4" />Duplicar</Button>
@@ -184,7 +198,7 @@ export function EsgSurveys({ year }: { year: number }) {
           <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
             <DialogHeader>
               <DialogTitle>{editing === 'new' ? `Novo questionário (${year})` : `Editar — ${editing.title}`}</DialogTitle>
-              <DialogDescription>As perguntas mudam conforme o público escolhido pelo respondente. Cada tema tem duas notas: impacto e financeira (1 a 5 ou NA).</DialogDescription>
+              <DialogDescription>{importedEdit ? 'Questionário importado: dados gerais, período e públicos participantes.' : 'As perguntas mudam conforme o público escolhido pelo respondente. Cada tema tem duas notas: impacto e financeira (1 a 5 ou NA).'}</DialogDescription>
             </DialogHeader>
             <div className="space-y-3">
               <div><Label htmlFor="s-title">Título *</Label><Input id="s-title" maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
@@ -196,10 +210,22 @@ export function EsgSurveys({ year }: { year: number }) {
               </div>
               <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
                 <label className="flex items-center gap-2"><input type="checkbox" checked={form.anonymous} onChange={(e) => setForm({ ...form, anonymous: e.target.checked })} />Resposta anônima</label>
-                <label className="flex items-center gap-2"><input type="checkbox" checked={form.requireAllTopics} onChange={(e) => setForm({ ...form, requireAllTopics: e.target.checked })} />Todos os temas obrigatórios (NA permitido)</label>
-                <label className="flex items-center gap-2"><input type="checkbox" checked={form.requireJustification} onChange={(e) => setForm({ ...form, requireJustification: e.target.checked })} />Justificativa obrigatória</label>
+                {!importedEdit && <label className="flex items-center gap-2"><input type="checkbox" checked={form.requireAllTopics} onChange={(e) => setForm({ ...form, requireAllTopics: e.target.checked })} />Todos os temas obrigatórios (NA permitido)</label>}
+                {!importedEdit && <label className="flex items-center gap-2"><input type="checkbox" checked={form.requireJustification} onChange={(e) => setForm({ ...form, requireJustification: e.target.checked })} />Justificativa obrigatória</label>}
               </div>
-              <div className="space-y-3">
+              {importedEdit && (
+                <div className="space-y-2 rounded-lg border p-3">
+                  <p className="text-sm font-medium text-slate-800">Públicos que participam desta aplicação</p>
+                  <p className="text-xs text-slate-500">Desmarcar tira o público do formulário; o cadastro dele e as perguntas continuam. Para mudar perguntas, reimporte o CSV.</p>
+                  {editing.config.map((c) => (
+                    <label key={c.groupId} className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={c.groupId in form.groups} onChange={(e) => setForm((f) => { const next = { ...f.groups }; if (e.target.checked) next[c.groupId] = []; else delete next[c.groupId]; return { ...f, groups: next }; })} />
+                      {c.label || groups.find((g) => g.id === c.groupId)?.name || '—'}
+                    </label>
+                  ))}
+                </div>
+              )}
+              {!importedEdit && <div className="space-y-3">
                 <p className="text-sm font-medium text-slate-800">Públicos participantes e temas de cada um</p>
                 {activeGroups.map((g) => {
                   const chosen = form.groups[g.id] ?? [];
@@ -234,7 +260,7 @@ export function EsgSurveys({ year }: { year: number }) {
                   );
                 })}
                 {!activeGroups.length && <p className="text-sm text-slate-500">Nenhum público ativo. Ative em Partes interessadas.</p>}
-              </div>
+              </div>}
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setEditing(null)}>Cancelar</Button>
@@ -244,6 +270,8 @@ export function EsgSurveys({ year }: { year: number }) {
         </Dialog>
       )}
       {sharing && <ShareDialog survey={sharing} onClose={() => setSharing(null)} />}
+      {importing && <QuestionImportDialog year={year} groups={groups} topics={topics} surveys={surveys} onClose={() => setImporting(false)} onImported={() => { setImporting(false); void load(); }} />}
+      {questionsOf && <QuestionsDialog surveyId={questionsOf} onClose={() => { setQuestionsOf(null); void load(); }} />}
     </div>
   );
 }
