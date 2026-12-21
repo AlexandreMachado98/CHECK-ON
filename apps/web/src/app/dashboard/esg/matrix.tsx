@@ -1,0 +1,282 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { FileUp, Pencil, Plus, Trash2 } from 'lucide-react';
+import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/types';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { confirmAction, notify } from '@/components/feedback';
+import { ErrorBanner } from '@/components/page-states';
+import { SheetImportDialog, type SheetImportConfig } from '@/components/sheet-import';
+import { PILLARS, PILLAR_COLORS, STATUS_BADGES, STATUS_LABELS, dimensionText, score, type EsgGroup, type EsgResults, type EsgTopic, type Pillar, type TopicResult } from '@/lib/esg';
+
+/**
+ * Matriz de dupla materialidade: X = financeira, Y = impacto; cada ponto é um tema (cor do pilar).
+ * Só entram os temas com dados suficientes nas duas dimensões; as linhas tracejadas são o limite.
+ */
+export function MatrixChart({ topics, limit, onSelect, selectedId }: { topics: TopicResult[]; limit: number; onSelect?: (t: TopicResult) => void; selectedId?: string | null }) {
+  const W = 520, H = 420, P = 44;
+  const plotted = topics.filter((t) => !t.impact.insufficient && !t.financial.insufficient && t.impact.average != null && t.financial.average != null);
+  const x = (v: number) => P + ((v - 1) / 4) * (W - P - 16);
+  const y = (v: number) => H - P - ((v - 1) / 4) * (H - P - 16);
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full max-w-[640px]" role="img" aria-label="Matriz de dupla materialidade">
+        <rect x={x(limit)} y={16} width={W - 16 - x(limit)} height={y(limit) - 16} fill="#fef2f2" />
+        {[1, 2, 3, 4, 5].map((v) => (
+          <g key={v}>
+            <line x1={x(v)} x2={x(v)} y1={16} y2={H - P} stroke="#e2e8f0" />
+            <line x1={P} x2={W - 16} y1={y(v)} y2={y(v)} stroke="#e2e8f0" />
+            <text x={x(v)} y={H - P + 16} textAnchor="middle" fontSize="11" fill="#475569">{v}</text>
+            <text x={P - 10} y={y(v) + 4} textAnchor="end" fontSize="11" fill="#475569">{v}</text>
+          </g>
+        ))}
+        <line x1={x(limit)} x2={x(limit)} y1={16} y2={H - P} stroke="#e11d48" strokeDasharray="5 4" />
+        <line x1={P} x2={W - 16} y1={y(limit)} y2={y(limit)} stroke="#e11d48" strokeDasharray="5 4" />
+        <text x={(W + P) / 2} y={H - 6} textAnchor="middle" fontSize="12" fill="#0f172a" fontWeight="600">Materialidade financeira</text>
+        <text x={12} y={(H - P) / 2} textAnchor="middle" fontSize="12" fill="#0f172a" fontWeight="600" transform={`rotate(-90 12 ${(H - P) / 2})`}>Materialidade de impacto</text>
+        {plotted.map((t) => (
+          <g key={t.id} onClick={() => onSelect?.(t)} className={onSelect ? 'cursor-pointer' : undefined}>
+            <circle cx={x(t.financial.average!)} cy={y(t.impact.average!)} r={selectedId === t.id ? 9 : 7} fill={PILLAR_COLORS[t.pillar].dot} fillOpacity={0.85} stroke={selectedId === t.id ? '#0f172a' : '#fff'} strokeWidth={2}>
+              <title>{`${t.code} — ${t.name}\nImpacto ${score(t.impact.average)} · Financeira ${score(t.financial.average)}`}</title>
+            </circle>
+            <text x={x(t.financial.average!) + 9} y={y(t.impact.average!) - 8} fontSize="10" fill="#334155">{t.code}</text>
+          </g>
+        ))}
+      </svg>
+      <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-700">
+        {(Object.keys(PILLARS) as Pillar[]).map((p) => (
+          <span key={p} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: PILLAR_COLORS[p].dot }} />{PILLARS[p]}</span>
+        ))}
+        <span className="flex items-center gap-1.5"><span className="inline-block h-0 w-4 border-t-2 border-dashed border-rose-600" />Limite de materialidade ({score(limit)})</span>
+      </div>
+      {topics.length > plotted.length && (
+        <p className="mt-1 text-xs text-slate-500">{topics.length - plotted.length} tema(s) fora da matriz por dados insuficientes ou sem avaliação.</p>
+      )}
+    </div>
+  );
+}
+
+/** Respostas de um tema (clique no ponto da matriz). Sem identificação de quem respondeu. */
+export function TopicDetail({ topicId, year, onClose }: { topicId: string; year: number; onClose: () => void }) {
+  const [data, setData] = useState<{ topic: EsgTopic; answers: { impact: number | null; financial: number | null; justification: string | null; group: string; survey: string; submittedAt: string }[] } | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let alive = true;
+    api.get(`/esg/topics/${topicId}/detail`, { params: { year } }).then((r) => { if (alive) setData(r.data); }).catch((e) => { if (alive) setError(apiErrorMessage(e, 'Não foi possível carregar o tema.')); });
+    return () => { alive = false; };
+  }, [topicId, year]);
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{data ? `${data.topic.code} — ${data.topic.name}` : 'Tema'}</DialogTitle>
+          <DialogDescription>{data?.topic.description ?? 'Avaliações recebidas neste ano (sem identificar quem respondeu).'}</DialogDescription>
+        </DialogHeader>
+        {error && <ErrorBanner message={error} />}
+        {data && (data.answers.length ? (
+          <ul className="divide-y text-sm">
+            {data.answers.map((a, i) => (
+              <li key={i} className="py-2">
+                <p className="font-medium text-slate-900">{a.group} <span className="font-normal text-slate-500">· {a.survey} · {new Date(a.submittedAt).toLocaleDateString('pt-BR')}</span></p>
+                <p className="text-slate-700">Impacto: {a.impact ?? 'NA'} · Financeira: {a.financial ?? 'NA'}</p>
+                {a.justification && <p className="text-slate-600">“{a.justification}”</p>}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-sm text-slate-500">Nenhuma avaliação deste tema no ano.</p>)}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const EMPTY = { code: '', name: '', description: '', pillar: 'AMBIENTAL' as Pillar, groupIds: [] as string[], impactScore: '', financialScore: '', classification: '' };
+
+function topicImport(year: number, groups: EsgGroup[]): SheetImportConfig {
+  return {
+    endpoint: `/esg/topics/import?year=${year}`,
+    title: `Importar temas materiais (${year})`,
+    description: 'Uma linha por tema, com código, nome e pilar (Ambiental, Social ou Governança). Tema com o mesmo código no ano é atualizado. Públicos separados por "|", com o nome igual ao cadastrado. Salve a planilha do Excel como CSV.',
+    columns: {
+      codigo: 'code', 'código': 'code', code: 'code',
+      tema: 'name', nome: 'name', 'nome do tema': 'name',
+      descricao: 'description', 'descrição': 'description',
+      pilar: 'pillar', dimensao: 'pillar', esg: 'pillar',
+      publicos: 'groups', 'públicos': 'groups', 'publicos relacionados': 'groups', stakeholders: 'groups',
+      impacto: 'impact', 'avaliacao de impacto': 'impact',
+      financeira: 'financial', 'avaliacao financeira': 'financial',
+      classificacao: 'classification', 'classificação': 'classification', 'classificacao de materialidade': 'classification',
+    },
+    required: [{ field: 'code', header: 'codigo' }, { field: 'name', header: 'tema' }, { field: 'pillar', header: 'pilar' }],
+    template: {
+      fileName: `modelo-temas-materiais-${year}.csv`,
+      rows: [
+        ['codigo', 'tema', 'descricao', 'pilar', 'publicos', 'impacto', 'financeira', 'classificacao'],
+        ['(código da sua matriz)', '(nome do tema)', '(descrição)', 'Social', groups[0]?.name ?? '', '', '', ''],
+      ],
+    },
+    noun: ['tema', 'temas'],
+    resultKey: { field: 'code', header: 'Código', mono: true },
+    previewNote: (r) => (Number(r.updated) ? `${r.updated} tema(s) com o mesmo código serão atualizados.` : null),
+    doneMessage: (r) => `${Number(r.created ?? 0)} tema(s) novos e ${Number(r.updated ?? 0)} atualizados.`,
+  };
+}
+
+/** Matriz de materialidade: o gráfico e o cadastro dos temas do ano (criar, editar, excluir e importar). */
+export function EsgMatrix({ year }: { year: number }) {
+  const [topics, setTopics] = useState<EsgTopic[]>([]);
+  const [results, setResults] = useState<EsgResults | null>(null);
+  const [groups, setGroups] = useState<EsgGroup[]>([]);
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState<EsgTopic | 'new' | null>(null);
+  const [form, setForm] = useState(EMPTY);
+  const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+
+  const load = useCallback(() => Promise.all([
+    api.get<EsgTopic[]>('/esg/topics', { params: { year } }),
+    api.get<EsgResults>('/esg/results', { params: { year } }),
+    api.get<EsgGroup[]>('/esg/groups'),
+  ]).then(([t, r, g]) => { setTopics(t.data); setResults(r.data); setGroups(g.data); setError(''); })
+    .catch((e) => setError(apiErrorMessage(e, 'Não foi possível carregar os temas.'))), [year]);
+  useEffect(() => { void load(); }, [load]);
+
+  const open = (t: EsgTopic | 'new') => {
+    setEditing(t);
+    setForm(t === 'new' ? EMPTY : { code: t.code, name: t.name, description: t.description ?? '', pillar: t.pillar, groupIds: t.groupIds, impactScore: t.impactScore?.toString() ?? '', financialScore: t.financialScore?.toString() ?? '', classification: t.classification ?? '' });
+  };
+
+  async function save() {
+    const num = (v: string) => (v.trim() ? Number(v.replace(',', '.')) : null);
+    const impact = num(form.impactScore);
+    const financial = num(form.financialScore);
+    if ([impact, financial].some((v) => v != null && (!Number.isFinite(v) || v < 1 || v > 5))) { notify('As avaliações da gestão vão de 1 a 5 (ou vazio).'); return; }
+    setSaving(true);
+    try {
+      const body = { code: form.code.trim(), name: form.name.trim(), description: form.description.trim() || null, pillar: form.pillar, groupIds: form.groupIds, impactScore: impact, financialScore: financial, classification: form.classification.trim() || null, referenceYear: year };
+      if (editing === 'new') await api.post('/esg/topics', body);
+      else if (editing) await api.put(`/esg/topics/${editing.id}`, body);
+      notify('Tema salvo.', 'success');
+      setEditing(null);
+      void load();
+    } catch (e) {
+      notify(apiErrorMessage(e, 'Não foi possível salvar o tema.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove(t: EsgTopic) {
+    if (!(await confirmAction({ title: `Excluir ${t.code}?`, message: `O tema "${t.name}" sai da matriz de ${year}. Tema já avaliado em questionário não pode ser excluído.`, confirmLabel: 'Excluir', danger: true }))) return;
+    try {
+      await api.delete(`/esg/topics/${t.id}`);
+      notify('Tema excluído.', 'success');
+      void load();
+    } catch (e) {
+      notify(apiErrorMessage(e, 'Não foi possível excluir o tema.'));
+    }
+  }
+
+  const resultOf = new Map(results?.topics.map((t) => [t.id, t]) ?? []);
+  return (
+    <div className="space-y-6">
+      {error && <ErrorBanner message={error} onRetry={() => void load()} />}
+      <Card className="shadow-sm">
+        <CardHeader className="border-b"><CardTitle className="text-base">Matriz de dupla materialidade — {year}</CardTitle></CardHeader>
+        <CardContent className="pt-4">
+          {results && results.topics.some((t) => !t.impact.insufficient && !t.financial.insufficient)
+            ? <MatrixChart topics={results.topics} limit={results.settings.materialityLimit} onSelect={(t) => setSelected(t.id)} selectedId={selected} />
+            : <p className="text-sm text-slate-500">A matriz aparece quando os temas tiverem avaliações suficientes nas duas dimensões (mínimo de {results?.settings.minValidAnswers ?? 3} válidas cada). Publique um questionário em Questionários.</p>}
+        </CardContent>
+      </Card>
+
+      <Card className="shadow-sm">
+        <CardHeader className="flex flex-col gap-2 border-b sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="text-base">Temas materiais de {year} ({topics.length})</CardTitle>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImporting(true)}><FileUp className="mr-1.5 h-4 w-4" />Importar planilha</Button>
+            <Button size="sm" onClick={() => open('new')}><Plus className="mr-1.5 h-4 w-4" />Novo tema</Button>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          {!topics.length ? (
+            <p className="px-6 py-8 text-sm text-slate-600">Nenhum tema para {year}. Importe a matriz de materialidade da empresa (planilha com código, tema, descrição e pilar) ou cadastre os temas um a um. Os dados originais da matriz não são alterados automaticamente.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-left text-xs uppercase text-slate-600">
+                  <tr><th className="px-4 py-2">Código</th><th className="px-4 py-2">Tema</th><th className="px-4 py-2">Pilar</th><th className="px-4 py-2">Consulta: impacto</th><th className="px-4 py-2">Consulta: financeira</th><th className="px-4 py-2">Situação</th><th className="px-4 py-2 text-right">Ações</th></tr>
+                </thead>
+                <tbody className="divide-y">
+                  {topics.map((t) => {
+                    const r = resultOf.get(t.id);
+                    return (
+                      <tr key={t.id} className="align-top">
+                        <td className="px-4 py-2 font-mono text-xs">{t.code}</td>
+                        <td className="px-4 py-2"><p className="font-medium text-slate-900">{t.name}</p>{t.description && <p className="text-xs text-slate-500 line-clamp-2">{t.description}</p>}</td>
+                        <td className="px-4 py-2"><span className={`rounded-md border px-2 py-0.5 text-xs ${PILLAR_COLORS[t.pillar].badge}`}>{PILLARS[t.pillar]}</span></td>
+                        <td className="px-4 py-2 text-xs">{r ? dimensionText(r.impact) : '—'}</td>
+                        <td className="px-4 py-2 text-xs">{r ? dimensionText(r.financial) : '—'}</td>
+                        <td className="px-4 py-2">{r && <span className={`rounded-md border px-2 py-0.5 text-xs ${STATUS_BADGES[r.status]}`}>{STATUS_LABELS[r.status]}</span>}</td>
+                        <td className="px-4 py-2 text-right whitespace-nowrap">
+                          <Button size="sm" variant="ghost" onClick={() => open(t)} aria-label={`Editar ${t.code}`}><Pencil className="h-4 w-4" /></Button>
+                          <Button size="sm" variant="ghost" className="text-rose-700" onClick={() => void remove(t)} aria-label={`Excluir ${t.code}`}><Trash2 className="h-4 w-4" /></Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {editing && (
+        <Dialog open onOpenChange={(o) => { if (!o) setEditing(null); }}>
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>{editing === 'new' ? 'Novo tema material' : `Editar ${editing.code}`}</DialogTitle>
+              <DialogDescription>Avaliações e classificação da gestão são opcionais e não aparecem para quem responde.</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div><Label htmlFor="t-code">Código *</Label><Input id="t-code" maxLength={30} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} /></div>
+                <div className="col-span-2"><Label htmlFor="t-name">Nome do tema *</Label><Input id="t-name" maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+              </div>
+              <div><Label htmlFor="t-desc">Descrição</Label><textarea id="t-desc" rows={3} maxLength={2000} className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+              <div><Label htmlFor="t-pillar">Pilar *</Label>
+                <select id="t-pillar" className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm" value={form.pillar} onChange={(e) => setForm({ ...form, pillar: e.target.value as Pillar })}>
+                  {(Object.keys(PILLARS) as Pillar[]).map((p) => <option key={p} value={p}>{PILLARS[p]}</option>)}
+                </select>
+              </div>
+              <fieldset><legend className="text-sm font-medium text-slate-800">Públicos relacionados</legend>
+                <div className="mt-1 grid gap-1 sm:grid-cols-2">
+                  {groups.map((g) => (
+                    <label key={g.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.groupIds.includes(g.id)} onChange={(e) => setForm({ ...form, groupIds: e.target.checked ? [...form.groupIds, g.id] : form.groupIds.filter((x) => x !== g.id) })} />{g.name}</label>
+                  ))}
+                </div>
+              </fieldset>
+              <div className="grid grid-cols-3 gap-3">
+                <div><Label htmlFor="t-imp">Impacto (gestão)</Label><Input id="t-imp" inputMode="decimal" placeholder="1 a 5" value={form.impactScore} onChange={(e) => setForm({ ...form, impactScore: e.target.value })} /></div>
+                <div><Label htmlFor="t-fin">Financeira (gestão)</Label><Input id="t-fin" inputMode="decimal" placeholder="1 a 5" value={form.financialScore} onChange={(e) => setForm({ ...form, financialScore: e.target.value })} /></div>
+                <div><Label htmlFor="t-cls">Classificação</Label><Input id="t-cls" maxLength={60} value={form.classification} onChange={(e) => setForm({ ...form, classification: e.target.value })} /></div>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEditing(null)}>Cancelar</Button>
+              <Button disabled={saving || !form.code.trim() || form.name.trim().length < 2} onClick={() => void save()}>{saving ? 'Salvando…' : 'Salvar'}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+      <SheetImportDialog config={topicImport(year, groups)} open={importing} onClose={() => setImporting(false)} onImported={() => { setImporting(false); void load(); }} />
+      {selected && <TopicDetail topicId={selected} year={year} onClose={() => setSelected(null)} />}
+    </div>
+  );
+}

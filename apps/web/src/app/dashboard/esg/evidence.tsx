@@ -1,0 +1,167 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { FileDown, FileSpreadsheet } from 'lucide-react';
+import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/types';
+import { csvSafe, downloadCsv } from '@/lib/csv';
+import { downloadEsgReportPdf, type EsgReport } from '@/lib/esg-pdf';
+import { PILLARS, STATUS_LABELS, dayBr, score } from '@/lib/esg';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { notify } from '@/components/feedback';
+import { ErrorBanner } from '@/components/page-states';
+
+interface HistoryEntry { id: string; at: string; actorName: string | null; entity: string; action: string; detail: string | null }
+
+const ANSWER_BADGE: Record<string, string> = {
+  Sim: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  Parcial: 'bg-amber-50 text-amber-800 border-amber-200',
+  Não: 'bg-rose-50 text-rose-800 border-rose-200',
+};
+
+/** Relatórios e evidências: critérios de auditoria, validação da gestão, PDF/planilha e histórico. */
+export function EsgEvidence({ year }: { year: number }) {
+  const [report, setReport] = useState<EsgReport | null>(null);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState({ responsibleName: '', responsibleRole: '', decision: '', approved: [] as string[] });
+  const [saving, setSaving] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+
+  const load = useCallback(() => Promise.all([api.get<EsgReport>('/esg/report', { params: { year } }), api.get<HistoryEntry[]>('/esg/history')])
+    .then(([r, h]) => { setReport(r.data); setHistory(h.data); setError(''); })
+    .catch((e) => setError(apiErrorMessage(e, 'Não foi possível carregar o relatório.'))), [year]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function validate() {
+    setSaving(true);
+    try {
+      await api.post('/esg/validations', { referenceYear: year, responsibleName: form.responsibleName.trim(), responsibleRole: form.responsibleRole.trim() || null, decision: form.decision.trim(), approvedTopics: form.approved });
+      notify('Validação registrada.', 'success');
+      setForm({ responsibleName: '', responsibleRole: '', decision: '', approved: [] });
+      void load();
+    } catch (e) {
+      notify(apiErrorMessage(e, 'Não foi possível registrar a validação.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function pdf() {
+    if (!report) return;
+    setPdfBusy(true);
+    try { await downloadEsgReportPdf(report); } catch { notify('Não foi possível gerar o PDF.'); } finally { setPdfBusy(false); }
+  }
+
+  function spreadsheet() {
+    if (!report) return;
+    const dim = (d: EsgReport['topics'][number]['impact']) => [d.average == null ? '' : score(d.average), String(d.valid), String(d.na), d.insufficient ? 'Dados insuficientes' : d.band ?? ''];
+    downloadCsv(`materialidade-esg-${year}.csv`, [
+      ['Código', 'Tema', 'Pilar', 'Impacto (média)', 'Impacto (válidas)', 'Impacto (NA)', 'Impacto (faixa)', 'Financeira (média)', 'Financeira (válidas)', 'Financeira (NA)', 'Financeira (faixa)', 'Situação'],
+      ...report.topics.map((t) => [t.code, t.name, PILLARS[t.pillar], ...dim(t.impact), ...dim(t.financial), STATUS_LABELS[t.status]].map(csvSafe)),
+      [],
+      ['Critério de auditoria', 'Resposta', 'Evidência'],
+      ...report.criteria.map((c) => [c.question, c.answer, c.evidence].map(csvSafe)),
+    ]);
+  }
+
+  if (error) return <ErrorBanner message={error} onRetry={() => void load()} />;
+  if (!report) return <p className="text-sm text-slate-500">Carregando…</p>;
+  const material = new Set(report.priorities.map((t) => t.id));
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+          <CardTitle>Critérios de auditoria — {year}</CardTitle>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => void pdf()} disabled={pdfBusy}><FileDown className="mr-1 h-4 w-4" />{pdfBusy ? 'Gerando…' : 'Relatório em PDF'}</Button>
+            <Button variant="outline" onClick={spreadsheet}><FileSpreadsheet className="mr-1 h-4 w-4" />Planilha (Excel/CSV)</Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <p className="mb-3 text-xs text-slate-500">Respostas calculadas só com o que está registrado no sistema (temas, respostas, consultas e validação). Nada é marcado como concluído sem registro.</p>
+          <ul className="divide-y text-sm">
+            {report.criteria.map((c) => (
+              <li key={c.question} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:gap-3">
+                <span className={`w-fit shrink-0 rounded border px-2 py-0.5 text-xs font-semibold ${ANSWER_BADGE[c.answer] ?? ''}`}>{c.answer}</span>
+                <div><p className="font-medium text-slate-900">{c.question}</p><p className="text-xs text-slate-600">{c.evidence}</p></div>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Validação da gestão</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-xs text-slate-500">A consulta subsidia a decisão; a gestão confirma quais temas são materiais. Cada registro fica no histórico com data e responsável.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><Label htmlFor="v-name">Responsável</Label><Input id="v-name" value={form.responsibleName} maxLength={150} onChange={(e) => setForm({ ...form, responsibleName: e.target.value })} /></div>
+            <div><Label htmlFor="v-role">Cargo (opcional)</Label><Input id="v-role" value={form.responsibleRole} maxLength={150} onChange={(e) => setForm({ ...form, responsibleRole: e.target.value })} /></div>
+          </div>
+          <div>
+            <Label htmlFor="v-decision">Decisão / ata da validação</Label>
+            <textarea id="v-decision" className="min-h-20 w-full rounded-md border border-slate-300 p-2 text-sm" maxLength={5000} value={form.decision} onChange={(e) => setForm({ ...form, decision: e.target.value })} />
+          </div>
+          <fieldset>
+            <legend className="text-sm font-medium">Temas aprovados como materiais</legend>
+            {!report.topics.length && <p className="text-xs text-slate-500">Nenhum tema cadastrado em {year}.</p>}
+            <div className="mt-1 grid max-h-56 gap-1 overflow-y-auto sm:grid-cols-2">
+              {report.topics.map((t) => (
+                <label key={t.id} className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-1" checked={form.approved.includes(t.id)} onChange={(e) => setForm({ ...form, approved: e.target.checked ? [...form.approved, t.id] : form.approved.filter((x) => x !== t.id) })} />
+                  <span>{t.code} — {t.name}{material.has(t.id) && <span className="ml-1 text-xs text-rose-700">(acima do limite)</span>}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <Button disabled={saving || form.responsibleName.trim().length < 3 || form.decision.trim().length < 10} onClick={() => void validate()}>{saving ? 'Salvando…' : 'Registrar validação'}</Button>
+          <ul className="divide-y border-t text-sm">
+            {!report.validations.length && <li className="py-3 text-slate-500">Nenhuma validação registrada em {year}.</li>}
+            {report.validations.map((v) => (
+              <li key={v.id} className="py-3">
+                <p className="font-medium">{v.responsibleName}{v.responsibleRole ? ` (${v.responsibleRole})` : ''} · {dayBr(v.validatedAt)}</p>
+                <p className="text-xs text-slate-600">{v.decision}</p>
+                <p className="text-xs text-slate-500">{v.approvedTopics.length} temas aprovados{v.validatedByName ? ` · registrado por ${v.validatedByName}` : ''}</p>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Evidências documentais</CardTitle></CardHeader>
+        <CardContent className="text-sm">
+          {!report.consultations.length && <p className="text-slate-500">Nenhuma consulta registrada em {year}. Registre atas, auditorias, entrevistas e documentos na aba Partes interessadas.</p>}
+          <ul className="divide-y">
+            {report.consultations.map((c) => (
+              <li key={c.id} className="py-2">
+                <p className="font-medium">{c.title}</p>
+                <p className="text-xs text-slate-600">{report.methods[c.method] ?? c.method} · {dayBr(c.date)}{c.groupName ? ` · ${c.groupName}` : ''} · {c.attachmentUrls.length ? c.attachmentUrls.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" className="mr-2 text-sky-700 underline">Anexo {i + 1}</a>) : <span className="text-amber-700">sem anexo</span>}</p>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Histórico de alterações</CardTitle></CardHeader>
+        <CardContent>
+          <ul className="max-h-80 divide-y overflow-y-auto text-sm">
+            {!history.length && <li className="py-2 text-slate-500">Sem registros.</li>}
+            {history.map((h) => (
+              <li key={h.id} className="py-2">
+                <p className="text-xs text-slate-500">{new Date(h.at).toLocaleString('pt-BR')} · {h.actorName ?? '—'}</p>
+                <p>{h.entity} · {h.action}{h.detail ? ` — ${h.detail}` : ''}</p>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

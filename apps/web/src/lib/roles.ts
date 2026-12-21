@@ -55,6 +55,7 @@ const COMPANY_PATHS = [
   '/dashboard/employees',
   '/dashboard/users',
   '/dashboard/reports',
+  '/dashboard/esg',
   '/dashboard/settings',
 ];
 /** Contratos: só o administrador cadastra (os demais veem só os contratos deles). */

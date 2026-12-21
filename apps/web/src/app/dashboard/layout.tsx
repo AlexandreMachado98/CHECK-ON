@@ -40,7 +40,7 @@ import {
   Fuel,
   CalendarClock,
   CalendarDays,
-  ChevronDown, Bug } from 'lucide-react';
+  ChevronDown, Bug, Leaf } from 'lucide-react';
 import { AppDownloadDialog } from '@/components/app-download';
 import { hardNavigate } from '@/lib/navigation';
 import { listenToWindowErrors } from '@/lib/report-error';
@@ -102,6 +102,12 @@ const MENU_GROUPS: { title: string; collapsible?: boolean; items: { name: string
     title: 'RELATÓRIOS',
     items: [
       { name: 'Relatórios', path: '/dashboard/reports', icon: BarChart3 },
+    ]
+  },
+  {
+    title: 'AUDITORIA',
+    items: [
+      { name: 'Materialidade ESG', path: '/dashboard/esg', icon: Leaf },
     ]
   },
   {

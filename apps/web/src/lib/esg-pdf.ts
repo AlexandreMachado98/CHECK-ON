@@ -1,0 +1,198 @@
+// ─── Relatório de evidências da Materialidade ESG (PDF) ─────────────────────
+//
+// Gerado no navegador a partir de GET /esg/report (dados reais do ano). Nada é inventado: seções sem
+// registro aparecem como "sem registro". As bibliotecas só carregam quando a pessoa pede o PDF.
+
+import { PILLARS, PILLAR_COLORS, STATUS_LABELS, dayBr, score, type EsgSettings, type Pillar, type TopicResult } from './esg';
+
+export interface EsgReport {
+  organization: { name: string; cnpj: string | null } | null;
+  year: number;
+  generatedAt: string;
+  period: { from: string | null; to: string | null };
+  methodology: EsgSettings;
+  weights: { groupId: string; name: string; weight: number }[];
+  totals: { responses: number; groupsConsulted: number; surveys?: number; topics?: number; [k: string]: unknown };
+  participation: { group: string; responses: number }[];
+  surveys: { title: string; status: string; anonymous: boolean; unitName: string | null; publishedAt: string | null; closedAt: string | null; endsAt: string | null; version: number; responses: number; groups: number }[];
+  topics: TopicResult[];
+  priorities: TopicResult[];
+  consultations: { id: string; groupName: string | null; method: string; title: string; description: string | null; date: string; attachmentUrls: string[] }[];
+  validations: { id: string; responsibleName: string; responsibleRole: string | null; decision: string; approvedTopics: string[]; validatedAt: string; validatedByName: string | null }[];
+  actions: { id: string; description: string; owner: string | null; dueDate: string | null; statusLabel: string; evidence: string | null; evidenceUrls: string[]; topic: { code: string; name: string } | null }[];
+  criteria: { question: string; answer: string; evidence: string }[];
+  methods: Record<string, string>;
+}
+
+const BRAND: [number, number, number] = [5, 150, 105];
+const TEXT: [number, number, number] = [15, 23, 42];
+const MUTED: [number, number, number] = [100, 116, 139];
+const MARGIN = 14;
+const SURVEY_LABEL: Record<string, string> = { DRAFT: 'Rascunho', PUBLISHED: 'Publicado', CLOSED: 'Encerrado' };
+
+function hex(c: string): [number, number, number] {
+  return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+}
+
+export async function downloadEsgReportPdf(r: EsgReport): Promise<void> {
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const lastY = () => (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? MARGIN;
+  const table = { margin: { left: MARGIN, right: MARGIN }, styles: { fontSize: 8, cellPadding: 1.4, textColor: TEXT }, headStyles: { fillColor: BRAND, textColor: [255, 255, 255] as [number, number, number] } };
+  let y = 0;
+  const tbl = (opts: Parameters<typeof autoTable>[1]) => { autoTable(doc, opts); y = lastY(); };
+  const ensure = (h: number) => { if (y + h > pageHeight - MARGIN) { doc.addPage(); y = MARGIN; } };
+  const heading = (text: string) => {
+    y += 7;
+    ensure(14);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(...BRAND);
+    doc.text(text, MARGIN, y);
+    y += 3;
+  };
+  const note = (text: string) => {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(...MUTED);
+    const lines = doc.splitTextToSize(text, pageWidth - MARGIN * 2) as string[];
+    ensure(lines.length * 4 + 2);
+    doc.text(lines, MARGIN, y + 4);
+    y += lines.length * 4 + 2;
+  };
+
+  // ── Cabeçalho ──
+  doc.setFillColor(...BRAND);
+  doc.rect(0, 0, pageWidth, 24, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15);
+  doc.text(`Avaliação de Materialidade ESG — ${r.year}`, MARGIN, 11);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.text(`${r.organization?.name ?? ''}${r.organization?.cnpj ? ` · CNPJ ${r.organization.cnpj}` : ''}`, MARGIN, 18);
+
+  const v = r.validations[0];
+  tbl({
+    ...table,
+    startY: 30,
+    theme: 'plain',
+    body: [
+      ['Organização', r.organization?.name ?? '—'],
+      ['Período da consulta', r.period.from ? `${dayBr(r.period.from)} a ${dayBr(r.period.to)}` : 'Sem questionário publicado'],
+      ['Respostas recebidas', `${r.totals.responses} respostas de ${r.totals.groupsConsulted} públicos`],
+      ['Questionários', String(r.surveys.length)],
+      ['Responsável pela validação', v ? `${v.responsibleName}${v.responsibleRole ? ` (${v.responsibleRole})` : ''} em ${dayBr(v.validatedAt)}` : 'Validação ainda não registrada'],
+      ['Gerado em', new Date(r.generatedAt).toLocaleString('pt-BR')],
+    ],
+    columnStyles: { 0: { cellWidth: 50, fontStyle: 'bold', textColor: MUTED } },
+  });
+
+  // ── Critérios de auditoria ──
+  heading('Critérios de auditoria');
+  tbl({ ...table, startY: y, head: [['Critério', 'Resposta', 'Evidência no sistema']], body: r.criteria.map((c) => [c.question, c.answer, c.evidence]), columnStyles: { 0: { cellWidth: 60 }, 1: { cellWidth: 18, fontStyle: 'bold' } } });
+
+  // ── Metodologia ──
+  heading('Metodologia');
+  const m = r.methodology;
+  note(`Escala de 1 a 5 para impacto (materialidade de impacto) e efeito financeiro (materialidade financeira); respostas "Não se aplica" ficam fora das médias. Tema material a partir de ${score(m.materialityLimit)}; mínimo de ${m.minValidAnswers} avaliações válidas por dimensão (abaixo disso: dados insuficientes, sem classificação). Faixas: ${m.bands.map((b) => `${b.label} a partir de ${score(b.from)}`).join('; ')}. Pesos por público: ${r.weights.map((w) => `${w.name} ${score(w.weight)}`).join('; ') || '—'}.`);
+  if (m.methodology) note(m.methodology);
+  note('Os resultados consolidados subsidiam a validação da gestão e não a substituem.');
+
+  // ── Públicos e questionários ──
+  heading('Partes interessadas e participação');
+  tbl({ ...table, startY: y, head: [['Público', 'Respostas']], body: r.participation.length ? r.participation.map((p) => [p.group, String(p.responses)]) : [['Sem respostas registradas', '']] });
+  heading('Questionários aplicados');
+  tbl({
+    ...table, startY: y, head: [['Questionário', 'Situação', 'Publicado', 'Encerrado/prazo', 'Versão', 'Respostas']],
+    body: r.surveys.length ? r.surveys.map((s) => [`${s.title}${s.unitName ? ` · ${s.unitName}` : ''}${s.anonymous ? ' (anônimo)' : ''}`, SURVEY_LABEL[s.status] ?? s.status, dayBr(s.publishedAt), dayBr(s.closedAt ?? s.endsAt), String(s.version), String(s.responses)]) : [['Nenhum questionário', '', '', '', '', '']],
+  });
+
+  // ── Matriz ──
+  const size = 90;
+  ensure(size + 30);
+  heading('Matriz de dupla materialidade');
+  const plotted = r.topics.filter((t) => t.impact.average != null && t.financial.average != null && !t.impact.insufficient && !t.financial.insufficient);
+  const x0 = MARGIN + 12;
+  const y0 = y + 4;
+  const px = (val: number) => x0 + ((val - 1) / 4) * size;
+  const py = (val: number) => y0 + size - ((val - 1) / 4) * size;
+  doc.setDrawColor(203, 213, 225);
+  doc.rect(x0, y0, size, size);
+  doc.setFontSize(7);
+  doc.setTextColor(...MUTED);
+  for (let i = 1; i <= 5; i++) { doc.text(String(i), px(i) - 1, y0 + size + 4); doc.text(String(i), x0 - 4, py(i) + 1); }
+  doc.text('Materialidade financeira', x0 + size / 2 - 15, y0 + size + 9);
+  doc.text('Impacto', x0 - 9, y0 - 2);
+  doc.setDrawColor(239, 68, 68);
+  doc.setLineDashPattern([1, 1], 0);
+  doc.line(px(m.materialityLimit), y0, px(m.materialityLimit), y0 + size);
+  doc.line(x0, py(m.materialityLimit), x0 + size, py(m.materialityLimit));
+  doc.setLineDashPattern([], 0);
+  for (const t of plotted) {
+    doc.setFillColor(...hex(PILLAR_COLORS[t.pillar].dot));
+    const cx = px(t.financial.average!);
+    const cy = py(t.impact.average!);
+    doc.circle(cx, cy, 1.3, 'F');
+    doc.setTextColor(...TEXT);
+    doc.text(t.code, cx + 1.8, cy + 1);
+  }
+  let ly = y0 + 4;
+  for (const p of Object.keys(PILLARS) as Pillar[]) {
+    doc.setFillColor(...hex(PILLAR_COLORS[p].dot));
+    doc.circle(x0 + size + 8, ly - 1, 1.3, 'F');
+    doc.setTextColor(...TEXT);
+    doc.text(PILLARS[p], x0 + size + 11, ly);
+    ly += 5;
+  }
+  doc.setTextColor(...MUTED);
+  doc.text(doc.splitTextToSize(`${plotted.length} de ${r.topics.length} temas com dados suficientes nas duas dimensões. Linhas tracejadas: limite de materialidade (${score(m.materialityLimit)}).`, pageWidth - (x0 + size + 8) - MARGIN) as string[], x0 + size + 8, ly + 4);
+  y = y0 + size + 12;
+
+  // ── Resultados ──
+  heading('Resultados por tema');
+  const dim = (d: TopicResult['impact']) => (d.insufficient ? `Insuficiente (${d.valid})` : `${score(d.average)} · ${d.band ?? ''} (${d.valid})`);
+  tbl({
+    ...table, startY: y, head: [['Código', 'Tema', 'Pilar', 'Impacto', 'Financeira', 'Situação']],
+    body: r.topics.length ? r.topics.map((t) => [t.code, t.name, PILLARS[t.pillar], dim(t.impact), dim(t.financial), STATUS_LABELS[t.status]]) : [['', 'Nenhum tema cadastrado', '', '', '', '']],
+    columnStyles: { 0: { cellWidth: 16 } },
+  });
+  heading('Temas prioritários');
+  tbl({ ...table, startY: y, head: [['Código', 'Tema', 'Situação']], body: r.priorities.length ? r.priorities.map((t) => [t.code, t.name, STATUS_LABELS[t.status]]) : [['', 'Nenhum tema acima do limite com dados suficientes', '']] });
+
+  // ── Evidências documentais ──
+  heading('Outras consultas e evidências documentais');
+  tbl({
+    ...table, startY: y, head: [['Data', 'Método', 'Registro', 'Público', 'Anexos']],
+    body: r.consultations.length ? r.consultations.map((c) => [dayBr(c.date), r.methods[c.method] ?? c.method, `${c.title}${c.description ? ` — ${c.description}` : ''}`, c.groupName ?? '—', c.attachmentUrls.length ? String(c.attachmentUrls.length) : 'Sem anexo']) : [['', '', 'Nenhum registro', '', '']],
+  });
+
+  // ── Validação ──
+  heading('Validação e aprovação da gestão');
+  if (!r.validations.length) note('Validação ainda não registrada no sistema.');
+  else {
+    const names = new Map(r.topics.map((t) => [t.id, `${t.code} ${t.name}`]));
+    tbl({
+      ...table, startY: y, head: [['Data', 'Responsável', 'Decisão', 'Temas aprovados']],
+      body: r.validations.map((x) => [dayBr(x.validatedAt), `${x.responsibleName}${x.responsibleRole ? ` (${x.responsibleRole})` : ''}`, x.decision, x.approvedTopics.map((id) => names.get(id) ?? id).join('; ') || '—']),
+    });
+  }
+
+  // ── Planos ──
+  heading('Planos de ação');
+  tbl({
+    ...table, startY: y, head: [['Tema', 'Ação', 'Responsável', 'Prazo', 'Situação', 'Evidência']],
+    body: r.actions.length ? r.actions.map((a) => [a.topic ? a.topic.code : '—', a.description, a.owner ?? '—', dayBr(a.dueDate), a.statusLabel, a.evidence ?? (a.evidenceUrls.length ? `${a.evidenceUrls.length} anexo(s)` : '—')]) : [['', 'Nenhum plano registrado', '', '', '', '']],
+  });
+
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i);
+    doc.setFontSize(7);
+    doc.setTextColor(...MUTED);
+    doc.text(`Materialidade ESG ${r.year} · página ${i} de ${pages}`, MARGIN, pageHeight - 6);
+  }
+  doc.save(`materialidade-esg-${r.year}.pdf`);
+}
