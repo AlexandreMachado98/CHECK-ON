@@ -49,34 +49,43 @@ model Tenant {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  users              User[]
-  employees          Employee[]
-  roles              Role[]
-  departments        Department[]
-  units              Unit[]
-  fleets             Fleet[]
-  vehicles           Vehicle[]
-  checklists         Checklist[]                   @relation("TenantToChecklist")
-  templates          Template[]
-  ncs                NonConformity[]               @relation("TenantToNC")
-  accessLogs         AdminAccessLog[]
-  masterLogs         MasterAuditLog[]
-  ncActions          NcAction[]
-  maintenancePlans   MaintenancePlan[]
-  maintenanceRecords MaintenanceRecord[]
-  drivingFeedback    DrivingFeedback[]
-  suggestions        Suggestion[]
-  electromechanical  ElectromechanicalInspection[]
-  emReleases         ElectromechanicalRelease[]
-  submissionIssues   SubmissionIssue[]
-  routeLegs          RouteLeg[]
-  assignments        Assignment[]
-  extraShifts        ExtraShift[]
-  scheduleSnapshots  ScheduleSnapshot[]
+  users                User[]
+  employees            Employee[]
+  roles                Role[]
+  departments          Department[]
+  units                Unit[]
+  fleets               Fleet[]
+  vehicles             Vehicle[]
+  checklists           Checklist[]                   @relation("TenantToChecklist")
+  templates            Template[]
+  ncs                  NonConformity[]               @relation("TenantToNC")
+  accessLogs           AdminAccessLog[]
+  masterLogs           MasterAuditLog[]
+  ncActions            NcAction[]
+  maintenancePlans     MaintenancePlan[]
+  maintenanceRecords   MaintenanceRecord[]
+  drivingFeedback      DrivingFeedback[]
+  suggestions          Suggestion[]
+  electromechanical    ElectromechanicalInspection[]
+  emReleases           ElectromechanicalRelease[]
+  submissionIssues     SubmissionIssue[]
+  routeLegs            RouteLeg[]
+  assignments          Assignment[]
+  extraShifts          ExtraShift[]
+  scheduleSnapshots    ScheduleSnapshot[]
   schedulePublications SchedulePublication[]
-  fuelRecords        FuelRecord[]
-  workFronts         WorkFront[]
-  jobFunctions       JobFunction[]
+  fuelRecords          FuelRecord[]
+  workFronts           WorkFront[]
+  jobFunctions         JobFunction[]
+  esgTopics            EsgTopic[]
+  esgGroups            EsgStakeholderGroup[]
+  esgSurveys           EsgSurvey[]
+  esgResponses         EsgResponse[]
+  esgConsultations     EsgConsultation[]
+  esgValidations       EsgValidation[]
+  esgActionPlans       EsgActionPlan[]
+  esgSettings          EsgSettings?
+  esgLogs              EsgAuditLog[]
 }
 
 // ---------------------------------------------------------
@@ -418,24 +427,24 @@ model Vehicle {
 // ---------------------------------------------------------
 
 model Template {
-  id          String   @id @default(uuid())
-  tenantId    String
-  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  name        String
-  description String?
-  isActive    Boolean  @default(true)
+  id            String    @id @default(uuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name          String
+  description   String?
+  isActive      Boolean   @default(true)
   // Sobe a cada mudança em seções ou itens; o app envia a versão que usou no checklist
-  version     Int      @default(1)
+  version       Int       @default(1)
   // Vale em todos os contratos. Falso: só nos contratos de TemplateUnit.
-  allUnits    Boolean  @default(true)
+  allUnits      Boolean   @default(true)
   // Pede o km do veículo (hodômetro) no checklist do app; obrigatório no app quando ligado.
-  askOdometer Boolean  @default(true)
+  askOdometer   Boolean   @default(true)
   // Versão do formulário do cliente (ex.: "Rev. 05") e data da revisão: o cliente atualiza a planilha e o
   // modelo acompanha. Aparece no app, no portal e fica gravada em cada checklist feito.
   formVersion   String?
   formUpdatedAt DateTime? @db.Date
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   categories TemplateCategory[]
   checklists Checklist[]
@@ -544,12 +553,12 @@ model ChecklistAnswer {
 
   isCompliant   Boolean // true = Conforme, false = Não Conforme (N/A é gravado como true: não abre NC)
   // "Não se aplica": o item não existe neste veículo. Não conta como conforme nem como não conforme.
-  notApplicable Boolean @default(false)
+  notApplicable Boolean  @default(false)
   textValue     String?
   numberValue   Float?
   photoUrl      String?
   // Até 3 fotos do item (a primeira também fica em photoUrl, para quem lê só uma).
-  photoUrls     String[]  @default([])
+  photoUrls     String[] @default([])
   observations  String?
 
   // Cópia da pergunta no momento da resposta: editar o modelo não altera o histórico
@@ -1032,4 +1041,233 @@ model SchedulePublication {
   publishedAt     DateTime @default(now())
 
   @@unique([tenantId, month])
+}
+
+// ── Materialidade ESG (dupla materialidade) ────────────────────────────────────────────────────────────
+
+/// Tema material: código e descrição da matriz da empresa; notas da gestão (não aparecem para quem responde).
+model EsgTopic {
+  id             String   @id @default(uuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code           String
+  name           String
+  description    String?
+  /// AMBIENTAL, SOCIAL ou GOVERNANCA
+  pillar         String
+  /// Públicos relacionados (ids de EsgStakeholderGroup)
+  groupIds       String[] @default([])
+  /// Avaliação da gestão (1 a 5): impacto e financeira. Opcional.
+  impactScore    Float?
+  financialScore Float?
+  /// Classificação de materialidade registrada pela gestão (texto livre ou da escala).
+  classification String?
+  referenceYear  Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  answers     EsgAnswer[]
+  actionPlans EsgActionPlan[]
+
+  @@unique([tenantId, referenceYear, code])
+  @@index([tenantId, referenceYear])
+}
+
+/// Parte interessada (público) que pode participar dos questionários; peso no cálculo das médias.
+model EsgStakeholderGroup {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  active    Boolean  @default(true)
+  weight    Float    @default(1)
+  /// Palavras para sugerir temas a este público (separadas por vírgula).
+  keywords  String?
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+/// Questionário de materialidade: rascunho, publicado (link público) ou encerrado.
+model EsgSurvey {
+  id                   String    @id @default(uuid())
+  tenantId             String
+  tenant               Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title                String
+  description          String?
+  referenceYear        Int
+  unitName             String?
+  /// DRAFT, PUBLISHED ou CLOSED
+  status               String    @default("DRAFT")
+  anonymous            Boolean   @default(true)
+  /// Justificativa obrigatória em cada tema avaliado.
+  requireJustification Boolean   @default(false)
+  /// Todos os temas do público precisam de resposta (nota ou NA).
+  requireAllTopics     Boolean   @default(true)
+  startsAt             DateTime?
+  endsAt               DateTime?
+  /// Públicos e temas de cada público: [{ groupId, topicIds: [] }]
+  config               Json      @default("[]")
+  version              Int       @default(1)
+  publicToken          String    @unique
+  createdByName        String?
+  publishedAt          DateTime?
+  closedAt             DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  responses EsgResponse[]
+  versions  EsgSurveyVersion[]
+
+  @@index([tenantId, referenceYear])
+}
+
+/// Versão do questionário usada nas respostas (guardada ao publicar e ao alterar um questionário já respondido).
+model EsgSurveyVersion {
+  id        String    @id @default(uuid())
+  surveyId  String
+  survey    EsgSurvey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  version   Int
+  snapshot  Json
+  createdAt DateTime  @default(now())
+
+  @@unique([surveyId, version])
+}
+
+/// Resposta enviada pelo link público (um respondente, um público).
+model EsgResponse {
+  id                String    @id @default(uuid())
+  tenantId          String
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  surveyId          String
+  survey            EsgSurvey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  surveyVersion     Int
+  groupId           String?
+  groupName         String
+  unitName          String?
+  respondentName    String?
+  respondentContact String?
+  suggestions       String?
+  newTopics         String?
+  /// Impressão do aparelho (hash) para barrar envio repetido; não identifica a pessoa.
+  deviceHash        String?
+  submittedAt       DateTime  @default(now())
+
+  answers EsgAnswer[]
+
+  @@index([tenantId, surveyId])
+  @@index([surveyId, deviceHash])
+}
+
+/// Nota de um tema numa resposta: impacto e financeira de 1 a 5; nulo = NA (não entra na média).
+model EsgAnswer {
+  id            String      @id @default(uuid())
+  tenantId      String
+  responseId    String
+  response      EsgResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  topicId       String?
+  topic         EsgTopic?   @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  topicCode     String
+  topicName     String
+  pillar        String
+  impact        Int?
+  financial     Int?
+  justification String?
+
+  @@index([tenantId, topicId])
+  @@index([responseId])
+}
+
+/// Outros métodos de consulta (atas, auditorias, requisitos contratuais, entrevistas, documentos), com anexos.
+model EsgConsultation {
+  id             String   @id @default(uuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  groupId        String?
+  groupName      String?
+  method         String
+  title          String
+  description    String?
+  date           DateTime @db.Date
+  referenceYear  Int
+  attachmentUrls String[] @default([])
+  createdByName  String?
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, referenceYear])
+}
+
+/// Validação e aprovação dos resultados pela gestão (registro para auditoria).
+model EsgValidation {
+  id              String   @id @default(uuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  referenceYear   Int
+  responsibleName String
+  responsibleRole String?
+  decision        String
+  approvedTopics  String[] @default([])
+  validatedByName String?
+  validatedAt     DateTime @default(now())
+
+  @@index([tenantId, referenceYear])
+}
+
+/// Plano de ação ligado (ou não) a um tema material.
+model EsgActionPlan {
+  id            String    @id @default(uuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  topicId       String?
+  topic         EsgTopic? @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  referenceYear Int
+  description   String
+  objective     String?
+  goal          String?
+  indicator     String?
+  owner         String?
+  dueDate       DateTime? @db.Date
+  /// PLANEJADO, EM_ANDAMENTO, CONCLUIDO
+  status        String    @default("PLANEJADO")
+  evidence      String?
+  evidenceUrls  String[]  @default([])
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([tenantId, referenceYear])
+}
+
+/// Metodologia: faixas de classificação, limite de materialidade e mínimo de avaliações.
+model EsgSettings {
+  id               String   @id @default(uuid())
+  tenantId         String   @unique
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Faixas: [{ from, label }] em ordem crescente (de "from" até a próxima).
+  bands            Json
+  /// Média a partir da qual o tema é material naquela dimensão.
+  materialityLimit Float    @default(4)
+  /// Mínimo de avaliações válidas para classificar (abaixo: "Dados insuficientes").
+  minValidAnswers  Int      @default(3)
+  methodology      String?
+  updatedByName    String?
+  updatedAt        DateTime @updatedAt
+}
+
+/// Histórico das alterações do módulo (quem, quando, o quê).
+model EsgAuditLog {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entity    String
+  entityId  String?
+  action    String
+  actorName String?
+  detail    String?
+  at        DateTime @default(now())
+
+  @@index([tenantId, at(sort: Desc)])
 }

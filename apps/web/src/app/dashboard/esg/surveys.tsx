@@ -1,0 +1,249 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import { Copy, Download, Pencil, Plus, Share2, Trash2 } from 'lucide-react';
+import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/types';
+import { csvSafe, downloadCsv } from '@/lib/csv';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { confirmAction, notify } from '@/components/feedback';
+import { ErrorBanner } from '@/components/page-states';
+import { PILLARS, STATUS_LABELS, SURVEY_STATUS, dayBr, score, surveyUrl, whatsappShare, type EsgGroup, type EsgResults, type EsgSurvey, type EsgTopic } from '@/lib/esg';
+
+type Form = {
+  title: string; description: string; unitName: string; anonymous: boolean; requireJustification: boolean; requireAllTopics: boolean;
+  startsAt: string; endsAt: string; groups: Record<string, string[]>;
+};
+
+const emptyForm = (): Form => ({ title: '', description: '', unitName: '', anonymous: true, requireJustification: false, requireAllTopics: true, startsAt: '', endsAt: '', groups: {} });
+
+/** Exporta os resultados consolidados de um questionário (CSV, abre no Excel). */
+async function exportSurvey(s: EsgSurvey) {
+  try {
+    const { data } = await api.get<EsgResults>('/esg/results', { params: { year: s.referenceYear, surveyId: s.id } });
+    downloadCsv(`materialidade-${s.referenceYear}-${s.title.replace(/[^\w-]+/g, '-').slice(0, 40)}.csv`, [
+      ['codigo', 'tema', 'pilar', 'media_impacto', 'validas_impacto', 'na_impacto', 'faixa_impacto', 'media_financeira', 'validas_financeira', 'na_financeira', 'faixa_financeira', 'situacao'],
+      ...data.topics.map((t) => [t.code, t.name, PILLARS[t.pillar], score(t.impact.average), String(t.impact.valid), String(t.impact.na), t.impact.insufficient ? 'Dados insuficientes' : t.impact.band ?? '', score(t.financial.average), String(t.financial.valid), String(t.financial.na), t.financial.insufficient ? 'Dados insuficientes' : t.financial.band ?? '', STATUS_LABELS[t.status]].map(csvSafe)),
+    ]);
+  } catch (e) {
+    notify(apiErrorMessage(e, 'Não foi possível exportar os resultados.'));
+  }
+}
+
+export function ShareDialog({ survey, onClose }: { survey: EsgSurvey; onClose: () => void }) {
+  const url = surveyUrl(survey.publicToken);
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Compartilhar questionário</DialogTitle>
+          <DialogDescription>Quem recebe responde pelo celular, sem criar conta. {survey.status !== 'PUBLISHED' && <strong className="text-amber-700">Publique o questionário para receber respostas.</strong>}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col items-center gap-3">
+          <div className="rounded-lg border bg-white p-3"><QRCodeSVG value={url} size={200} level="M" includeMargin /></div>
+          <div className="flex w-full gap-2">
+            <Input readOnly value={url} className="text-xs" onFocus={(e) => e.target.select()} />
+            <Button variant="outline" onClick={() => { void navigator.clipboard?.writeText(url); notify('Link copiado.', 'success'); }} aria-label="Copiar link"><Copy className="h-4 w-4" /></Button>
+          </div>
+          <a className="w-full rounded-md bg-emerald-600 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-emerald-700" href={whatsappShare(survey.title, survey.publicToken)} target="_blank" rel="noreferrer">Enviar pelo WhatsApp</a>
+          <Button variant="outline" className="w-full" onClick={() => window.print()}>Imprimir QR Code</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Questionários do ano: criar, editar (nova versão se já respondido), duplicar, publicar, encerrar, reabrir, compartilhar, exportar e excluir. */
+export function EsgSurveys({ year }: { year: number }) {
+  const [surveys, setSurveys] = useState<EsgSurvey[]>([]);
+  const [groups, setGroups] = useState<EsgGroup[]>([]);
+  const [topics, setTopics] = useState<EsgTopic[]>([]);
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState<EsgSurvey | 'new' | null>(null);
+  const [form, setForm] = useState<Form>(emptyForm);
+  const [saving, setSaving] = useState(false);
+  const [sharing, setSharing] = useState<EsgSurvey | null>(null);
+
+  const load = useCallback(() => Promise.all([
+    api.get<EsgSurvey[]>('/esg/surveys', { params: { year } }),
+    api.get<EsgGroup[]>('/esg/groups'),
+    api.get<EsgTopic[]>('/esg/topics', { params: { year } }),
+  ]).then(([s, g, t]) => { setSurveys(s.data); setGroups(g.data); setTopics(t.data); setError(''); })
+    .catch((e) => setError(apiErrorMessage(e, 'Não foi possível carregar os questionários.'))), [year]);
+  useEffect(() => { void load(); }, [load]);
+
+  const open = (s: EsgSurvey | 'new') => {
+    setEditing(s);
+    setForm(s === 'new' ? emptyForm() : {
+      title: s.title, description: s.description ?? '', unitName: s.unitName ?? '', anonymous: s.anonymous, requireJustification: s.requireJustification, requireAllTopics: s.requireAllTopics,
+      startsAt: s.startsAt?.slice(0, 10) ?? '', endsAt: s.endsAt?.slice(0, 10) ?? '', groups: Object.fromEntries(s.config.map((c) => [c.groupId, c.topicIds])),
+    });
+  };
+
+  async function suggest(groupId: string) {
+    try {
+      const { data } = await api.get<{ topicIds: string[] }>('/esg/suggest', { params: { groupId, year } });
+      setForm((f) => ({ ...f, groups: { ...f.groups, [groupId]: [...new Set([...(f.groups[groupId] ?? []), ...data.topicIds])] } }));
+      notify(data.topicIds.length ? `${data.topicIds.length} tema(s) sugeridos. Confira e ajuste.` : 'Nenhum tema combina com as palavras deste público. Marque os temas manualmente.', data.topicIds.length ? 'success' : 'info');
+    } catch (e) {
+      notify(apiErrorMessage(e, 'Não foi possível sugerir temas.'));
+    }
+  }
+
+  async function save() {
+    if (form.title.trim().length < 3) { notify('Informe o título.'); return; }
+    if (editing !== 'new' && editing && editing.responses > 0 && !(await confirmAction({ title: 'Questionário já respondido', message: `Ao salvar, o questionário passa para a versão ${editing.version + 1}. As ${editing.responses} respostas recebidas continuam ligadas à versão ${editing.version}.`, confirmLabel: 'Salvar nova versão' }))) return;
+    setSaving(true);
+    try {
+      const body = {
+        title: form.title.trim(), description: form.description.trim() || null, referenceYear: editing !== 'new' && editing ? editing.referenceYear : year, unitName: form.unitName.trim() || null,
+        anonymous: form.anonymous, requireJustification: form.requireJustification, requireAllTopics: form.requireAllTopics,
+        startsAt: form.startsAt || null, endsAt: form.endsAt || null,
+        groups: Object.entries(form.groups).filter(([, ids]) => ids.length).map(([groupId, topicIds]) => ({ groupId, topicIds })),
+      };
+      if (editing === 'new') await api.post('/esg/surveys', body);
+      else if (editing) await api.put(`/esg/surveys/${editing.id}`, body);
+      notify('Questionário salvo.', 'success');
+      setEditing(null);
+      void load();
+    } catch (e) {
+      notify(apiErrorMessage(e, 'Não foi possível salvar o questionário.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function act(s: EsgSurvey, action: 'publish' | 'close' | 'reopen' | 'duplicate') {
+    const labels = { publish: 'publicado', close: 'encerrado', reopen: 'reaberto', duplicate: 'duplicado' };
+    try {
+      await api.post(`/esg/surveys/${s.id}/${action}`);
+      notify(`Questionário ${labels[action]}.`, 'success');
+      void load();
+    } catch (e) {
+      notify(apiErrorMessage(e, 'Não foi possível concluir.'));
+    }
+  }
+
+  async function remove(s: EsgSurvey) {
+    if (!(await confirmAction({ title: `Excluir "${s.title}"?`, message: s.responses ? `As ${s.responses} respostas recebidas também serão excluídas e deixam de servir como evidência. Não tem como desfazer.` : 'Não tem como desfazer.', confirmLabel: 'Excluir', danger: true }))) return;
+    try {
+      await api.delete(`/esg/surveys/${s.id}`);
+      notify('Questionário excluído.', 'success');
+      void load();
+    } catch (e) {
+      notify(apiErrorMessage(e, 'Não foi possível excluir.'));
+    }
+  }
+
+  const activeGroups = groups.filter((g) => g.active);
+  return (
+    <div className="space-y-4">
+      {error && <ErrorBanner message={error} onRetry={() => void load()} />}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-slate-600">Escolha os públicos e os temas de cada um. Nenhum público é obrigatório. O respondente não vê as notas da gestão.</p>
+        <Button onClick={() => open('new')} disabled={!topics.length}><Plus className="mr-1.5 h-4 w-4" />Novo questionário</Button>
+      </div>
+      {!topics.length && <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Cadastre ou importe os temas de {year} em Matriz de materialidade antes de criar o questionário.</p>}
+      {!surveys.length ? <p className="text-sm text-slate-500">Nenhum questionário em {year}.</p> : surveys.map((s) => (
+        <Card key={s.id} className="shadow-sm">
+          <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-semibold text-slate-900">{s.title}</p>
+                <span className={`rounded-md border px-2 py-0.5 text-xs ${SURVEY_STATUS[s.status]?.badge}`}>{SURVEY_STATUS[s.status]?.label ?? s.status}</span>
+                <span className="text-xs text-slate-500">versão {s.version} · {s.anonymous ? 'anônimo' : 'identificado'}</span>
+              </div>
+              <p className="text-xs text-slate-600">
+                {s.config.length} público(s) · {new Set(s.config.flatMap((c) => c.topicIds)).size} tema(s) · {s.responses} resposta(s)
+                {s.unitName ? ` · ${s.unitName}` : ''} · {s.startsAt ? `de ${dayBr(s.startsAt)} ` : ''}{s.endsAt ? `até ${dayBr(s.endsAt)}` : 'sem prazo'}
+              </p>
+              <p className="text-xs text-slate-500">{s.config.map((c) => groups.find((g) => g.id === c.groupId)?.name).filter(Boolean).join(' · ')}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {s.status === 'DRAFT' && <Button size="sm" onClick={() => void act(s, 'publish')}>Publicar</Button>}
+              {s.status === 'PUBLISHED' && <Button size="sm" variant="outline" onClick={() => void act(s, 'close')}>Encerrar</Button>}
+              {s.status === 'CLOSED' && <Button size="sm" variant="outline" onClick={() => void act(s, 'reopen')}>Reabrir</Button>}
+              <Button size="sm" variant="outline" onClick={() => setSharing(s)}><Share2 className="mr-1.5 h-4 w-4" />Compartilhar</Button>
+              <Button size="sm" variant="outline" onClick={() => open(s)}><Pencil className="mr-1.5 h-4 w-4" />Editar</Button>
+              <Button size="sm" variant="outline" onClick={() => void act(s, 'duplicate')}><Copy className="mr-1.5 h-4 w-4" />Duplicar</Button>
+              <a className="inline-flex h-8 items-center rounded-md border border-slate-300 px-3 text-sm hover:bg-slate-50" href={`/dashboard/esg?aba=respostas&ano=${s.referenceYear}&questionario=${s.id}`}>Respostas</a>
+              <Button size="sm" variant="outline" onClick={() => void exportSurvey(s)} disabled={!s.responses}><Download className="mr-1.5 h-4 w-4" />Exportar</Button>
+              <Button size="sm" variant="outline" className="border-rose-200 text-rose-700" onClick={() => void remove(s)}><Trash2 className="mr-1.5 h-4 w-4" />Excluir</Button>
+            </div>
+          </CardContent>
+        </Card>
+      ))}
+
+      {editing && (
+        <Dialog open onOpenChange={(o) => { if (!o) setEditing(null); }}>
+          <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
+            <DialogHeader>
+              <DialogTitle>{editing === 'new' ? `Novo questionário (${year})` : `Editar — ${editing.title}`}</DialogTitle>
+              <DialogDescription>As perguntas mudam conforme o público escolhido pelo respondente. Cada tema tem duas notas: impacto e financeira (1 a 5 ou NA).</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3">
+              <div><Label htmlFor="s-title">Título *</Label><Input id="s-title" maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
+              <div><Label htmlFor="s-desc">Descrição (aparece para quem responde)</Label><textarea id="s-desc" rows={3} maxLength={3000} className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div><Label htmlFor="s-unit">Unidade operacional</Label><Input id="s-unit" maxLength={150} value={form.unitName} onChange={(e) => setForm({ ...form, unitName: e.target.value })} /></div>
+                <div><Label htmlFor="s-start">Início</Label><Input id="s-start" type="date" value={form.startsAt} onChange={(e) => setForm({ ...form, startsAt: e.target.value })} /></div>
+                <div><Label htmlFor="s-end">Encerramento</Label><Input id="s-end" type="date" value={form.endsAt} onChange={(e) => setForm({ ...form, endsAt: e.target.value })} /></div>
+              </div>
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+                <label className="flex items-center gap-2"><input type="checkbox" checked={form.anonymous} onChange={(e) => setForm({ ...form, anonymous: e.target.checked })} />Resposta anônima</label>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={form.requireAllTopics} onChange={(e) => setForm({ ...form, requireAllTopics: e.target.checked })} />Todos os temas obrigatórios (NA permitido)</label>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={form.requireJustification} onChange={(e) => setForm({ ...form, requireJustification: e.target.checked })} />Justificativa obrigatória</label>
+              </div>
+              <div className="space-y-3">
+                <p className="text-sm font-medium text-slate-800">Públicos participantes e temas de cada um</p>
+                {activeGroups.map((g) => {
+                  const chosen = form.groups[g.id] ?? [];
+                  const on = g.id in form.groups;
+                  return (
+                    <div key={g.id} className="rounded-lg border p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 text-sm font-medium">
+                          <input type="checkbox" checked={on} onChange={(e) => setForm((f) => { const next = { ...f.groups }; if (e.target.checked) next[g.id] = next[g.id] ?? []; else delete next[g.id]; return { ...f, groups: next }; })} />
+                          {g.name}
+                        </label>
+                        {on && (
+                          <div className="flex gap-2 text-xs">
+                            <button type="button" className="text-emerald-700 underline" onClick={() => void suggest(g.id)}>Sugerir temas</button>
+                            <button type="button" className="text-slate-700 underline" onClick={() => setForm((f) => ({ ...f, groups: { ...f.groups, [g.id]: topics.map((t) => t.id) } }))}>Todos</button>
+                            <button type="button" className="text-slate-700 underline" onClick={() => setForm((f) => ({ ...f, groups: { ...f.groups, [g.id]: [] } }))}>Nenhum</button>
+                          </div>
+                        )}
+                      </div>
+                      {on && (
+                        <div className="mt-2 grid max-h-52 gap-1 overflow-y-auto sm:grid-cols-2">
+                          {topics.map((t) => (
+                            <label key={t.id} className="flex items-start gap-2 text-xs">
+                              <input type="checkbox" className="mt-0.5" checked={chosen.includes(t.id)} onChange={(e) => setForm((f) => ({ ...f, groups: { ...f.groups, [g.id]: e.target.checked ? [...(f.groups[g.id] ?? []), t.id] : (f.groups[g.id] ?? []).filter((x) => x !== t.id) } }))} />
+                              <span><span className="font-mono text-slate-500">{t.code}</span> {t.name}</span>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                      {on && <p className="mt-1 text-xs text-slate-500">{chosen.length} tema(s) para este público.</p>}
+                    </div>
+                  );
+                })}
+                {!activeGroups.length && <p className="text-sm text-slate-500">Nenhum público ativo. Ative em Partes interessadas.</p>}
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEditing(null)}>Cancelar</Button>
+              <Button disabled={saving} onClick={() => void save()}>{saving ? 'Salvando…' : 'Salvar'}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+      {sharing && <ShareDialog survey={sharing} onClose={() => setSharing(null)} />}
+    </div>
+  );
+}
