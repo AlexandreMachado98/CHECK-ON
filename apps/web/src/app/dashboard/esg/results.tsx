@@ -88,9 +88,9 @@ export function EsgResultsTab({ year }: { year: number }) {
                     <td className="px-4 py-2"><span className="font-mono text-xs text-slate-500">{t.code}</span> {t.name}</td>
                     <td className="px-4 py-2"><span className={`rounded-md border px-2 py-0.5 text-xs ${PILLAR_COLORS[t.pillar].badge}`}>{PILLARS[t.pillar]}</span></td>
                     <td className="px-4 py-2 text-xs">{dimensionText(t.impact)}</td>
-                    <td className="px-4 py-2 text-xs tabular-nums">{t.impact.na}</td>
+                    <td className="px-4 py-2 text-xs tabular-nums">{t.impact.na}{t.impact.valid + t.impact.na ? ` (${Math.round((t.impact.na / (t.impact.valid + t.impact.na)) * 100)}%)` : ''}</td>
                     <td className="px-4 py-2 text-xs">{dimensionText(t.financial)}</td>
-                    <td className="px-4 py-2 text-xs tabular-nums">{t.financial.na}</td>
+                    <td className="px-4 py-2 text-xs tabular-nums">{t.financial.na}{t.financial.valid + t.financial.na ? ` (${Math.round((t.financial.na / (t.financial.valid + t.financial.na)) * 100)}%)` : ''}</td>
                     <td className="px-4 py-2"><span className={`rounded-md border px-2 py-0.5 text-xs ${STATUS_BADGES[t.status]}`}>{STATUS_LABELS[t.status]}</span></td>
                   </tr>
                 ))}

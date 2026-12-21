@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BANDS, bandOf, bandsProblem, consolidate, dimension, normalizeTopicRow, suggestTopics } from './esg-rules';
+import { DEFAULT_BANDS, DEFAULT_OPTIONS, answerValueOk, bandOf, bandsProblem, consolidate, dimension, normalizeTopicRow, questionImportProblems, suggestTopics, type ImportQuestion } from './esg-rules';
 
 const opts = { bands: DEFAULT_BANDS, limit: 4, minValid: 3 };
 
@@ -67,5 +67,52 @@ describe('importação e sugestão', () => {
   });
   it('sugere temas pelas palavras do público', () => {
     expect(suggestTopics('fadiga, combustível', [{ id: 'a', name: 'Fadiga e sonolência' }, { id: 'b', name: 'Ética' }, { id: 'c', name: 'Consumo de combustivel' }])).toEqual(['a', 'c']);
+  });
+});
+
+describe('questionário importado (CSV)', () => {
+  const sec = (key: string, include = true) => ({ key, name: `Público ${key}`, include });
+  const q = (id: string, sectionKey = 'P1', over: Partial<ImportQuestion> = {}): ImportQuestion => ({ externalId: id, sectionKey, order: 1, text: `Texto da pergunta ${id}`, topicCodes: [], dimensions: ['IMPACTO', 'FINANCEIRA'], options: DEFAULT_OPTIONS, required: true, ...over });
+
+  it('aceita perguntas válidas e ignora as de públicos desmarcados', () => {
+    expect(questionImportProblems([sec('P1'), sec('P2', false)], [q('Q1'), q('Q1', 'P2')], new Set())).toEqual([]);
+  });
+
+  it('barra pergunta_id repetido, texto vazio, alternativa fora da escala e dimensão inválida', () => {
+    const problems = questionImportProblems([sec('P1')], [
+      q('Q1'), q('Q1'),
+      q('Q2', 'P1', { text: ' ' }),
+      q('Q3', 'P1', { options: [{ value: '0', label: 'Zero' }, { value: '1', label: 'Um' }] }),
+      q('Q4', 'P1', { dimensions: [] }),
+    ], new Set());
+    expect(problems.join(' ')).toMatch(/Q1: pergunta_id repetido/);
+    expect(problems.join(' ')).toMatch(/Q2: texto/);
+    expect(problems.join(' ')).toMatch(/Q3: alternativas aceitas/);
+    expect(problems.join(' ')).toMatch(/Q4: informe as dimensões/);
+  });
+
+  it('exige ao menos uma pergunta e cadastro de público existente sem repetição', () => {
+    expect(questionImportProblems([sec('P1', false)], [q('Q1')], new Set())).toContain('Nenhuma pergunta nos públicos marcados.');
+    const g = 'b0a5e8a4-1111-4111-8111-111111111111';
+    const problems = questionImportProblems([{ ...sec('A'), groupId: g }, { ...sec('B'), groupId: g }, { ...sec('C'), groupId: 'x' }], [q('Q1', 'A')], new Set([g]));
+    expect(problems.join(' ')).toMatch(/mesmo cadastro/);
+    expect(problems.join(' ')).toMatch(/não encontrado/);
+  });
+
+  it('resposta só vale com alternativa da pergunta (NA = null)', () => {
+    expect(answerValueOk(4, DEFAULT_OPTIONS)).toBe(true);
+    expect(answerValueOk(null, DEFAULT_OPTIONS)).toBe(true);
+    expect(answerValueOk(undefined, DEFAULT_OPTIONS)).toBe(false);
+    expect(answerValueOk(null, DEFAULT_OPTIONS.filter((o) => o.value !== 'NA'))).toBe(false);
+  });
+
+  it('dimensão não perguntada não conta como NA na consolidação', () => {
+    const [t] = consolidate(['T'], [
+      { topicId: 'T', groupId: null, impact: 5, financial: undefined },
+      { topicId: 'T', groupId: null, impact: 4, financial: undefined },
+      { topicId: 'T', groupId: null, impact: null, financial: 3 },
+    ], new Map(), { bands: DEFAULT_BANDS, limit: 4, minValid: 2 });
+    expect(t.impact).toMatchObject({ average: 4.5, valid: 2, na: 1 });
+    expect(t.financial).toMatchObject({ valid: 1, na: 0, insufficient: true });
   });
 });

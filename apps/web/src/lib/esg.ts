@@ -51,12 +51,14 @@ export interface EsgTopic {
   id: string; code: string; name: string; description: string | null; pillar: Pillar; groupIds: string[];
   impactScore: number | null; financialScore: number | null; classification: string | null; referenceYear: number;
 }
-export interface SurveyGroupConfig { groupId: string; topicIds: string[] }
+export interface SurveyGroupConfig { groupId: string; topicIds: string[]; focus?: string | null; sourceId?: string | null; include?: boolean; label?: string | null }
 export interface EsgSurvey {
   id: string; title: string; description: string | null; referenceYear: number; unitName: string | null; status: string;
   anonymous: boolean; requireJustification: boolean; requireAllTopics: boolean; startsAt: string | null; endsAt: string | null;
   config: SurveyGroupConfig[]; version: number; publicToken: string; createdByName: string | null; publishedAt: string | null; closedAt: string | null;
   createdAt: string; responses: number;
+  /** TEMAS (públicos avaliam temas) ou PERGUNTAS (importado por CSV). */
+  kind: 'TEMAS' | 'PERGUNTAS'; questions: number;
 }
 export interface DimensionStats { average: number | null; valid: number; na: number; band: string | null; material: boolean; insufficient: boolean }
 export interface TopicResult {
@@ -78,13 +80,13 @@ export function dimensionText(d: DimensionStats): string {
 }
 
 /** Endereço público do questionário (aberto no celular, sem login). */
-export function surveyUrl(token: string): string {
+export function surveyUrl(token: string, groupId?: string): string {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  return `${origin}/q/${token}`;
+  return `${origin}/q/${token}${groupId ? `?publico=${groupId}` : ''}`;
 }
 
-export function whatsappShare(title: string, token: string): string {
-  return `https://wa.me/?text=${encodeURIComponent(`${title}\nResponda pelo celular (leva poucos minutos): ${surveyUrl(token)}`)}`;
+export function whatsappShare(title: string, token: string, groupId?: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(`${title}\nResponda pelo celular (leva poucos minutos): ${surveyUrl(token, groupId)}`)}`;
 }
 
 export const thisYear = () => new Date().getFullYear();

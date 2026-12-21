@@ -17,6 +17,9 @@ interface Overview {
   pillars: { pillar: Pillar; label: string; topics: number; material: number; impact: number | null; financial: number | null }[];
   coverage: { groupId: string; name: string; active: boolean; topics: number }[];
   comparison: { code: string; name: string; impactNow: number | null; impactBefore: number | null; financialNow: number | null; financialBefore: number | null }[];
+  uncoveredTopics: { id: string; code: string; name: string }[];
+  groupComparison: { group: string; respondents: number; impact: number | null; financial: number | null; valid: number; naPct: number | null }[];
+  ranking: { rank: number; id: string; code: string; name: string; impact: number | null; financial: number | null; status: string }[];
 }
 
 function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
@@ -137,6 +140,42 @@ export function EsgOverview({ year, onTab }: { year: number; onTab: (aba: string
           </CardContent>
         </Card>
       </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="shadow-sm">
+          <CardHeader className="border-b"><CardTitle className="text-base">Comparativo entre públicos</CardTitle></CardHeader>
+          <CardContent className="p-0">
+            {!data.groupComparison.length ? <p className="px-4 py-6 text-sm text-slate-500">Sem respostas em {year}.</p> : (
+              <div className="overflow-x-auto"><table className="w-full text-sm">
+                <thead className="bg-slate-50 text-left text-xs uppercase text-slate-600"><tr><th className="px-4 py-2">Público</th><th className="px-4 py-2">Participantes</th><th className="px-4 py-2">Impacto</th><th className="px-4 py-2">Financeira</th><th className="px-4 py-2">NA</th></tr></thead>
+                <tbody className="divide-y">{data.groupComparison.map((g) => (
+                  <tr key={g.group}><td className="px-4 py-2">{g.group}</td><td className="px-4 py-2 tabular-nums">{g.respondents}</td><td className="px-4 py-2 tabular-nums">{score(g.impact)}</td><td className="px-4 py-2 tabular-nums">{score(g.financial)}</td><td className="px-4 py-2 tabular-nums">{g.naPct == null ? '—' : `${score(g.naPct)}%`}</td></tr>
+                ))}</tbody>
+              </table></div>
+            )}
+          </CardContent>
+        </Card>
+        <Card className="shadow-sm">
+          <CardHeader className="border-b"><CardTitle className="text-base">Temas não contemplados na consulta ({data.uncoveredTopics.length})</CardTitle></CardHeader>
+          <CardContent className="max-h-72 overflow-y-auto pt-3 text-sm">
+            {!data.uncoveredTopics.length ? <p className="text-slate-500">{data.totals.topics ? 'Todos os temas da matriz aparecem em algum questionário.' : 'Nenhum tema cadastrado.'}</p> : data.uncoveredTopics.map((x) => <p key={x.id}><span className="font-mono text-xs text-slate-500">{x.code}</span> {x.name}</p>)}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="shadow-sm">
+        <CardHeader className="border-b"><CardTitle className="text-base">Ranking de relevância dos temas</CardTitle></CardHeader>
+        <CardContent className="p-0">
+          {!data.ranking.length ? <p className="px-4 py-6 text-sm text-slate-500">Nenhum tema com dados suficientes ainda (tema sem resposta não recebe nota).</p> : (
+            <div className="max-h-96 overflow-auto"><table className="w-full text-sm">
+              <thead className="sticky top-0 bg-slate-50 text-left text-xs uppercase text-slate-600"><tr><th className="px-4 py-2">#</th><th className="px-4 py-2">Tema</th><th className="px-4 py-2">Impacto</th><th className="px-4 py-2">Financeira</th></tr></thead>
+              <tbody className="divide-y">{data.ranking.map((r) => (
+                <tr key={r.id}><td className="px-4 py-2 tabular-nums">{r.rank}</td><td className="px-4 py-2"><span className="font-mono text-xs text-slate-500">{r.code}</span> {r.name}</td><td className="px-4 py-2 tabular-nums">{score(r.impact)}</td><td className="px-4 py-2 tabular-nums">{score(r.financial)}</td></tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </CardContent>
+      </Card>
 
       <Card className="shadow-sm">
         <CardHeader className="border-b"><CardTitle className="text-base">Comparação com {year - 1}</CardTitle></CardHeader>

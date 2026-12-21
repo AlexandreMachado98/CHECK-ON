@@ -80,7 +80,8 @@ export function bandsProblem(bands: Band[]): string | null {
   return null;
 }
 
-export type AnswerRow = { topicId: string | null; groupId: string | null; impact: number | null; financial: number | null };
+/** impact/financial: 1 a 5, null = NA (conta à parte), undefined = dimensão não perguntada (fora da conta). */
+export type AnswerRow = { topicId: string | null; groupId: string | null; impact: number | null | undefined; financial: number | null | undefined };
 export type DimensionStats = { average: number | null; valid: number; na: number; band: string | null; material: boolean; insufficient: boolean };
 export type TopicStats = { topicId: string; impact: DimensionStats; financial: DimensionStats; status: MaterialityStatus };
 export type MaterialityStatus = 'AMBAS' | 'IMPACTO' | 'FINANCEIRA' | 'ABAIXO' | 'PENDENTE';
@@ -122,8 +123,8 @@ export function consolidate(
   return topicIds.map((topicId) => {
     const mine = answers.filter((a) => a.topicId === topicId);
     const w = (a: AnswerRow) => (a.groupId ? weights.get(a.groupId) ?? 1 : 1);
-    const impact = dimension(mine.map((a) => ({ value: a.impact, weight: w(a) })), opts);
-    const financial = dimension(mine.map((a) => ({ value: a.financial, weight: w(a) })), opts);
+    const impact = dimension(mine.filter((a) => a.impact !== undefined).map((a) => ({ value: a.impact ?? null, weight: w(a) })), opts);
+    const financial = dimension(mine.filter((a) => a.financial !== undefined).map((a) => ({ value: a.financial ?? null, weight: w(a) })), opts);
     let status: MaterialityStatus;
     if (impact.insufficient && financial.insufficient) status = 'PENDENTE';
     else if (impact.material && financial.material) status = 'AMBAS';
@@ -167,3 +168,78 @@ export function normalizeTopicRow(row: Record<string, string>, groupsByName: Map
 }
 
 export const plainKey = plain;
+
+// ── Questionário importado (CSV): perguntas por público ──────────────────────
+
+export const DIMENSIONS = ['IMPACTO', 'FINANCEIRA'] as const;
+export type Dimension = (typeof DIMENSIONS)[number];
+export type QuestionOption = { value: string; label: string };
+/** Alternativas padrão das duas escalas (percepção, sem resposta certa ou errada). */
+export const DEFAULT_OPTIONS: QuestionOption[] = [
+  { value: '1', label: 'Muito baixa' },
+  { value: '2', label: 'Baixa' },
+  { value: '3', label: 'Moderada' },
+  { value: '4', label: 'Alta' },
+  { value: '5', label: 'Crítica' },
+  { value: 'NA', label: 'Não sei avaliar' },
+];
+const OPTION_VALUES = new Set(DEFAULT_OPTIONS.map((o) => o.value));
+
+export type ImportSection = { key: string; name: string; focus?: string | null; groupId?: string | null; include: boolean };
+export type ImportQuestion = { externalId: string; sectionKey: string; order: number; text: string; topicCodes: string[]; dimensions: string[]; options: QuestionOption[]; required: boolean };
+
+/**
+ * Confere a importação antes de gravar (o portal já mostra a prévia, mas a API não confia nela): seções, ids únicos,
+ * textos, dimensões e alternativas da escala. Devolve a lista de problemas (vazia = pode gravar).
+ */
+export function questionImportProblems(sections: ImportSection[], questions: ImportQuestion[], groupIds: Set<string>): string[] {
+  const problems: string[] = [];
+  const keys = new Set<string>();
+  const usedGroups = new Set<string>();
+  const usedNames = new Set<string>();
+  for (const s of sections) {
+    if (keys.has(s.key)) problems.push(`Público "${s.name}" aparece duas vezes.`);
+    keys.add(s.key);
+    if (!s.include) continue;
+    if ((s.name ?? '').trim().length < 2) problems.push('Um público está sem nome.');
+    if (s.groupId) {
+      if (!groupIds.has(s.groupId)) problems.push(`Público "${s.name}": cadastro de parte interessada não encontrado.`);
+      if (usedGroups.has(s.groupId)) problems.push(`Público "${s.name}": duas seções ligadas ao mesmo cadastro de parte interessada.`);
+      usedGroups.add(s.groupId);
+    } else {
+      const k = plain(s.name.trim());
+      if (usedNames.has(k)) problems.push(`Público "${s.name}" repetido.`);
+      usedNames.add(k);
+    }
+  }
+  const included = new Set(sections.filter((s) => s.include).map((s) => s.key));
+  const ids = new Set<string>();
+  let count = 0;
+  for (const q of questions) {
+    const label = `Pergunta ${q.externalId || '(sem id)'}`;
+    if (!keys.has(q.sectionKey)) { problems.push(`${label}: público não encontrado.`); continue; }
+    if (!included.has(q.sectionKey)) continue;
+    count++;
+    const id = (q.externalId ?? '').trim();
+    if (!id) problems.push('Há pergunta sem pergunta_id.');
+    else if (ids.has(id)) problems.push(`${label}: pergunta_id repetido.`);
+    ids.add(id);
+    if ((q.text ?? '').trim().length < 5) problems.push(`${label}: texto da pergunta vazio ou curto demais.`);
+    const dims = new Set(q.dimensions);
+    if (!dims.size || [...dims].some((d) => !(DIMENSIONS as readonly string[]).includes(d))) problems.push(`${label}: informe as dimensões (impacto e/ou financeira).`);
+    const values = q.options.map((o) => o.value);
+    if (q.options.length < 2) problems.push(`${label}: informe pelo menos duas alternativas.`);
+    if (values.some((v) => !OPTION_VALUES.has(v))) problems.push(`${label}: alternativas aceitas são 1 a 5 e NA.`);
+    if (new Set(values).size !== values.length) problems.push(`${label}: alternativa repetida.`);
+    if (q.options.some((o) => !(o.label ?? '').trim())) problems.push(`${label}: alternativa sem descrição.`);
+  }
+  if (!count) problems.push('Nenhuma pergunta nos públicos marcados.');
+  return [...new Set(problems)];
+}
+
+/** Valor de uma dimensão na resposta: número 1 a 5, null (NA) — sempre entre as alternativas da pergunta. */
+export function answerValueOk(value: number | null | undefined, options: QuestionOption[]): boolean {
+  if (value === undefined) return false;
+  const v = value === null ? 'NA' : String(value);
+  return options.some((o) => o.value === v);
+}

@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
-import { ACTION_STATUSES, CONSULTATION_METHODS, PILLARS } from './esg-rules';
+import { ACTION_STATUSES, CONSULTATION_METHODS, DIMENSIONS, PILLARS } from './esg-rules';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -64,7 +64,10 @@ export class SurveyDto {
 }
 
 export class PublicAnswerDto {
-  @IsUUID('all') topicId: string;
+  /** Questionário por temas. */
+  @IsOptional() @IsUUID('all') topicId?: string;
+  /** Questionário importado (perguntas). */
+  @IsOptional() @IsUUID('all') questionId?: string;
   @IsOptional() @IsInt() @Min(1) @Max(5) impact?: number | null;
   @IsOptional() @IsInt() @Min(1) @Max(5) financial?: number | null;
   @IsOptional() @IsString() @MaxLength(1000) justification?: string | null;
@@ -138,4 +141,55 @@ export class ActionPlanPatchDto {
 
 export class FromPrioritiesDto {
   @IsInt() @Min(2000) @Max(2100) referenceYear: number;
+}
+
+export class QuestionOptionDto {
+  @IsString() @MaxLength(2) value: string;
+  @IsString() @MaxLength(60) label: string;
+}
+
+export class ImportSectionDto {
+  @IsString() @MinLength(1) @MaxLength(60) key: string;
+  @IsString() @MaxLength(120) name: string;
+  @IsOptional() @IsString() @MaxLength(1000) focus?: string | null;
+  @IsOptional() @IsUUID('all') groupId?: string | null;
+  @IsBoolean() include: boolean;
+}
+
+export class ImportQuestionDto {
+  @IsString() @MaxLength(60) externalId: string;
+  @IsString() @MaxLength(60) sectionKey: string;
+  @IsInt() @Min(0) @Max(100000) order: number;
+  @IsString() @MaxLength(2000) text: string;
+  @IsArray() @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(30, { each: true }) topicCodes: string[];
+  @IsArray() @ArrayMaxSize(2) @IsIn(DIMENSIONS as unknown as string[], { each: true }) dimensions: string[];
+  @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => QuestionOptionDto) options: QuestionOptionDto[];
+  @IsBoolean() required: boolean;
+}
+
+/** Questionário importado do CSV (já interpretado e conferido na prévia do portal). */
+export class QuestionImportDto {
+  /** Atualizar este questionário (reimportação) em vez de criar um novo. */
+  @IsOptional() @IsUUID('all') surveyId?: string;
+  /** Confirmação explícita para substituir as perguntas do questionário existente. */
+  @IsOptional() @IsBoolean() confirmReplace?: boolean;
+  @IsString() @MinLength(3, { message: 'Informe o nome do questionário.' }) @MaxLength(200) title: string;
+  @IsOptional() @IsString() @MaxLength(3000) description?: string | null;
+  @IsInt() @Min(2000) @Max(2100) referenceYear: number;
+  @IsOptional() @IsString() @MaxLength(150) unitName?: string | null;
+  @IsOptional() @IsBoolean() anonymous?: boolean;
+  @IsOptional() @Matches(DAY, { message: 'Data de início inválida.' }) startsAt?: string | null;
+  @IsOptional() @Matches(DAY, { message: 'Prazo inválido.' }) endsAt?: string | null;
+  @IsArray() @ArrayMaxSize(30) @ValidateNested({ each: true }) @Type(() => ImportSectionDto) sections: ImportSectionDto[];
+  @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => ImportQuestionDto) questions: ImportQuestionDto[];
+}
+
+export class QuestionLinkDto {
+  @IsArray() @ArrayMaxSize(30) @IsUUID('all', { each: true }) topicIds: string[];
+  /** Vínculo conferido pela gestão: só então as notas da pergunta entram na média dos temas. */
+  @IsBoolean() validated: boolean;
+}
+
+export class ValidateLinksDto {
+  @IsArray() @ArrayMaxSize(500) @IsUUID('all', { each: true }) questionIds: string[];
 }
