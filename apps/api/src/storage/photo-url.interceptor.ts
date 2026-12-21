@@ -8,8 +8,8 @@ export function apiBaseUrl(req: Request): string {
   return `${req.protocol}://${req.get('host')}${process.env.VERCEL === '1' ? '/api' : ''}`;
 }
 
-/** Campos com imagem do armazenamento: fotos dos itens e assinatura do colaborador. */
-const PHOTO_KEYS = new Set(['photoUrl', 'signatureUrl']);
+/** Campos com imagem do armazenamento: fotos dos itens, assinatura do colaborador e logo da empresa. */
+const PHOTO_KEYS = new Set(['photoUrl', 'signatureUrl', 'logoUrl']);
 
 /**
  * Nas respostas, todo campo "photoUrl" (e "signatureUrl") passa a apontar para a rota /fotos da API.

@@ -37,6 +37,7 @@ export const CONSULTATION_METHODS: Record<string, string> = {
   REQUISITO_CONTRATUAL: 'Requisito contratual',
   ENTREVISTA: 'Entrevista',
   DOCUMENTO: 'Documento',
+  CENSO: 'Censo de diversidade e inclusão',
   OUTRO: 'Outro',
 };
 

@@ -40,7 +40,7 @@ import {
   Fuel,
   CalendarClock,
   CalendarDays,
-  ChevronDown, Bug, Leaf } from 'lucide-react';
+  ChevronDown, Bug, Leaf, Users2 } from 'lucide-react';
 import { AppDownloadDialog } from '@/components/app-download';
 import { hardNavigate } from '@/lib/navigation';
 import { listenToWindowErrors } from '@/lib/report-error';
@@ -108,6 +108,7 @@ const MENU_GROUPS: { title: string; collapsible?: boolean; items: { name: string
     title: 'AUDITORIA',
     items: [
       { name: 'Materialidade ESG', path: '/dashboard/esg', icon: Leaf },
+      { name: 'Censo de Diversidade', path: '/dashboard/censo', icon: Users2 },
     ]
   },
   {
