@@ -3,6 +3,7 @@
 // Gerado no navegador a partir de GET /esg/report (dados reais do ano). Nada é inventado: seções sem
 // registro aparecem como "sem registro". As bibliotecas só carregam quando a pessoa pede o PDF.
 
+import { layoutMatrix } from './matrix-layout';
 import { PILLARS, PILLAR_COLORS, STATUS_LABELS, dayBr, score, type EsgSettings, type Pillar, type TopicResult } from './esg';
 
 type QStats = { average: number | null; valid: number; na: number };
@@ -137,13 +138,18 @@ export async function downloadEsgReportPdf(r: EsgReport): Promise<void> {
   const plotted = r.topics.filter((t) => t.impact.average != null && t.financial.average != null && !t.impact.insufficient && !t.financial.insufficient);
   const x0 = MARGIN + 12;
   const y0 = y + 4;
-  const px = (val: number) => x0 + ((val - 1) / 4) * size;
-  const py = (val: number) => y0 + size - ((val - 1) / 4) * size;
+  // Mesma ampliação da tela: a escala começa logo abaixo do menor valor, para separar pontos próximos.
+  const vals = plotted.flatMap((t) => [t.impact.average!, t.financial.average!]);
+  const lo = vals.length ? Math.max(1, Math.floor(Math.min(...vals, m.materialityLimit) * 2) / 2 - 0.5) : 1;
+  const span = 5 - lo;
+  const step = span <= 3 ? 0.5 : 1;
+  const px = (val: number) => x0 + ((val - lo) / span) * size;
+  const py = (val: number) => y0 + size - ((val - lo) / span) * size;
   doc.setDrawColor(203, 213, 225);
   doc.rect(x0, y0, size, size);
   doc.setFontSize(7);
   doc.setTextColor(...MUTED);
-  for (let i = 1; i <= 5; i++) { doc.text(String(i), px(i) - 1, y0 + size + 4); doc.text(String(i), x0 - 4, py(i) + 1); }
+  for (let v = Math.ceil(lo / step) * step; v <= 5.001; v += step) { doc.text(score(v), px(v), y0 + size + 4, { align: 'center' }); doc.text(score(v), x0 - 2, py(v) + 1, { align: 'right' }); }
   doc.text('Materialidade financeira', x0 + size / 2 - 15, y0 + size + 9);
   doc.text('Impacto', x0 - 9, y0 - 2);
   doc.setDrawColor(239, 68, 68);
@@ -151,14 +157,21 @@ export async function downloadEsgReportPdf(r: EsgReport): Promise<void> {
   doc.line(px(m.materialityLimit), y0, px(m.materialityLimit), y0 + size);
   doc.line(x0, py(m.materialityLimit), x0 + size, py(m.materialityLimit));
   doc.setLineDashPattern([], 0);
-  for (const t of plotted) {
-    doc.setFillColor(...hex(PILLAR_COLORS[t.pillar].dot));
-    const cx = px(t.financial.average!);
-    const cy = py(t.impact.average!);
-    doc.circle(cx, cy, 1.3, 'F');
+  // Temas com a mesma nota viram um ponto só; rótulos vão para um lado livre.
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.5);
+  const charW = doc.getTextWidth('S00 · G00') / 9 * 1.08;
+  const groups = layoutMatrix(plotted.map((t) => ({ item: t, cx: px(t.financial.average!), cy: py(t.impact.average!), code: t.code })), { r: 1.4, charW, lineH: 2.9, bounds: { x: x0, y: y0, w: size, h: size } });
+  doc.setDrawColor(148, 163, 184);
+  doc.setLineWidth(0.15);
+  for (const g of groups.filter((x) => x.leader)) doc.line(g.cx, g.cy, g.anchor === 'end' ? g.lx + 0.4 : g.lx - 0.4, g.ly - 0.9);
+  for (const g of groups) {
+    doc.setFillColor(...hex(PILLAR_COLORS[g.items[0].pillar].dot));
+    doc.circle(g.cx, g.cy, g.items.length > 1 ? 1.7 : 1.3, 'F');
     doc.setTextColor(...TEXT);
-    doc.text(t.code, cx + 1.8, cy + 1);
+    doc.text(g.label, g.lx, g.ly, { align: g.anchor === 'end' ? 'right' : 'left' });
   }
+  doc.setFontSize(7);
   let ly = y0 + 4;
   for (const p of Object.keys(PILLARS) as Pillar[]) {
     doc.setFillColor(...hex(PILLAR_COLORS[p].dot));
@@ -168,7 +181,7 @@ export async function downloadEsgReportPdf(r: EsgReport): Promise<void> {
     ly += 5;
   }
   doc.setTextColor(...MUTED);
-  doc.text(doc.splitTextToSize(`${plotted.length} de ${r.topics.length} temas com dados suficientes nas duas dimensões. Linhas tracejadas: limite de materialidade (${score(m.materialityLimit)}).`, pageWidth - (x0 + size + 8) - MARGIN) as string[], x0 + size + 8, ly + 4);
+  doc.text(doc.splitTextToSize(`${plotted.length} de ${r.topics.length} temas com dados suficientes nas duas dimensões. Linhas tracejadas: limite de materialidade (${score(m.materialityLimit)}).${lo > 1 ? ` Escala ampliada de ${score(lo)} a 5.` : ''} Temas com a mesma nota aparecem num só ponto, com os códigos juntos.`, pageWidth - (x0 + size + 8) - MARGIN) as string[], x0 + size + 8, ly + 4);
   y = y0 + size + 12;
 
   // ── Resultados ──

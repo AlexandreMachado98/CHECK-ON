@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { layoutMatrix } from '@/lib/matrix-layout';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
@@ -20,34 +21,75 @@ import { PILLARS, PILLAR_COLORS, STATUS_BADGES, STATUS_LABELS, dimensionText, sc
  */
 export function MatrixChart({ topics, limit, onSelect, selectedId }: { topics: TopicResult[]; limit: number; onSelect?: (t: TopicResult) => void; selectedId?: string | null }) {
   const W = 520, H = 420, P = 44;
+  const [zoom, setZoom] = useState(true);
+  const [stack, setStack] = useState<TopicResult[] | null>(null);
   const plotted = topics.filter((t) => !t.impact.insufficient && !t.financial.insufficient && t.impact.average != null && t.financial.average != null);
-  const x = (v: number) => P + ((v - 1) / 4) * (W - P - 16);
-  const y = (v: number) => H - P - ((v - 1) / 4) * (H - P - 16);
+  // Ampliar: a escala começa logo abaixo do menor valor (ou do limite), para separar pontos próximos.
+  const values = plotted.flatMap((t) => [t.impact.average!, t.financial.average!]);
+  const auto = values.length ? Math.max(1, Math.floor(Math.min(...values, limit) * 2) / 2 - 0.5) : 1;
+  const lo = zoom ? auto : 1;
+  const span = 5 - lo;
+  const x = (v: number) => P + ((v - lo) / span) * (W - P - 16);
+  const y = (v: number) => H - P - ((v - lo) / span) * (H - P - 16);
+  const step = span <= 3 ? 0.5 : 1;
+  const ticks: number[] = [];
+  for (let v = Math.ceil(lo / step) * step; v <= 5.001; v += step) ticks.push(Math.round(v * 2) / 2);
+  const groups = layoutMatrix(plotted.map((t) => ({ item: t, cx: x(t.financial.average!), cy: y(t.impact.average!), code: t.code })), { r: 7, charW: 6.2, lineH: 12, bounds: { x: P, y: 16, w: W - P - 16, h: H - P - 16 } });
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full max-w-[640px]" role="img" aria-label="Matriz de dupla materialidade">
-        <rect x={x(limit)} y={16} width={W - 16 - x(limit)} height={y(limit) - 16} fill="#fef2f2" />
-        {[1, 2, 3, 4, 5].map((v) => (
+      {auto > 1 && (
+        <div className="mb-1 flex items-center gap-2 text-xs text-slate-600">
+          <label className="flex cursor-pointer items-center gap-1.5"><input type="checkbox" checked={zoom} onChange={(e) => setZoom(e.target.checked)} />Ampliar a região dos pontos (escala de {score(auto)} a 5)</label>
+        </div>
+      )}
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full max-w-[640px] text-slate-700" role="img" aria-label="Matriz de dupla materialidade">
+        <rect x={x(limit)} y={16} width={W - 16 - x(limit)} height={y(limit) - 16} className="fill-rose-50" />
+        {ticks.map((v) => (
           <g key={v}>
-            <line x1={x(v)} x2={x(v)} y1={16} y2={H - P} stroke="#e2e8f0" />
-            <line x1={P} x2={W - 16} y1={y(v)} y2={y(v)} stroke="#e2e8f0" />
-            <text x={x(v)} y={H - P + 16} textAnchor="middle" fontSize="11" fill="#475569">{v}</text>
-            <text x={P - 10} y={y(v) + 4} textAnchor="end" fontSize="11" fill="#475569">{v}</text>
+            <line x1={x(v)} x2={x(v)} y1={16} y2={H - P} className="stroke-slate-200" />
+            <line x1={P} x2={W - 16} y1={y(v)} y2={y(v)} className="stroke-slate-200" />
+            <text x={x(v)} y={H - P + 16} textAnchor="middle" fontSize="11" fill="currentColor" opacity={0.75}>{score(v)}</text>
+            <text x={P - 10} y={y(v) + 4} textAnchor="end" fontSize="11" fill="currentColor" opacity={0.75}>{score(v)}</text>
           </g>
         ))}
         <line x1={x(limit)} x2={x(limit)} y1={16} y2={H - P} stroke="#e11d48" strokeDasharray="5 4" />
         <line x1={P} x2={W - 16} y1={y(limit)} y2={y(limit)} stroke="#e11d48" strokeDasharray="5 4" />
-        <text x={(W + P) / 2} y={H - 6} textAnchor="middle" fontSize="12" fill="#0f172a" fontWeight="600">Materialidade financeira</text>
-        <text x={12} y={(H - P) / 2} textAnchor="middle" fontSize="12" fill="#0f172a" fontWeight="600" transform={`rotate(-90 12 ${(H - P) / 2})`}>Materialidade de impacto</text>
-        {plotted.map((t) => (
-          <g key={t.id} onClick={() => onSelect?.(t)} className={onSelect ? 'cursor-pointer' : undefined}>
-            <circle cx={x(t.financial.average!)} cy={y(t.impact.average!)} r={selectedId === t.id ? 9 : 7} fill={PILLAR_COLORS[t.pillar].dot} fillOpacity={0.85} stroke={selectedId === t.id ? '#0f172a' : '#fff'} strokeWidth={2}>
-              <title>{`${t.code} — ${t.name}\nImpacto ${score(t.impact.average)} · Financeira ${score(t.financial.average)}`}</title>
-            </circle>
-            <text x={x(t.financial.average!) + 9} y={y(t.impact.average!) - 8} fontSize="10" fill="#334155">{t.code}</text>
-          </g>
+        <text x={(W + P) / 2} y={H - 6} textAnchor="middle" fontSize="12" fill="currentColor" fontWeight="600">Materialidade financeira</text>
+        <text x={12} y={(H - P) / 2} textAnchor="middle" fontSize="12" fill="currentColor" fontWeight="600" transform={`rotate(-90 12 ${(H - P) / 2})`}>Materialidade de impacto</text>
+        {groups.filter((g) => g.leader).map((g) => (
+          <line key={`l${g.label}`} x1={g.cx} y1={g.cy} x2={g.anchor === 'end' ? g.lx + 2 : g.lx - 2} y2={g.ly - 4} stroke="currentColor" strokeOpacity={0.35} strokeWidth={0.8} />
         ))}
+        {groups.map((g) => {
+          const sel = g.items.findIndex((t) => t.id === selectedId);
+          // Vários temas no mesmo ponto: abre a lista para escolher qual ver.
+          const pick = () => { if (g.items.length > 1) setStack(g.items); else { setStack(null); onSelect?.(g.items[0]); } };
+          const first = g.items[0];
+          return (
+            <g key={g.items.map((t) => t.id).join('|')} onClick={pick} className={onSelect ? 'cursor-pointer' : undefined}>
+              <circle cx={g.cx} cy={g.cy} r={sel >= 0 ? 9 : 7} fill={PILLAR_COLORS[(g.items[Math.max(sel, 0)] ?? first).pillar].dot} fillOpacity={0.85} stroke={sel >= 0 ? '#0f172a' : '#fff'} strokeWidth={2}>
+                <title>{g.items.map((t) => `${t.code} — ${t.name}`).join('\n')}{`\nImpacto ${score(first.impact.average)} · Financeira ${score(first.financial.average)}`}{g.items.length > 1 ? `\n${g.items.length} temas com a mesma nota${onSelect ? ' (clique para escolher)' : ''}` : ''}</title>
+              </circle>
+              {g.items.length > 1 && <text x={g.cx} y={g.cy + 3} textAnchor="middle" fontSize="8" fontWeight="700" fill="#fff" pointerEvents="none">{g.items.length}</text>}
+              <text x={g.lx} y={g.ly} textAnchor={g.anchor} fontSize="10" fill="currentColor" pointerEvents="none" paintOrder="stroke" stroke="hsl(var(--card))" strokeWidth={3} strokeLinejoin="round">{g.label}</text>
+            </g>
+          );
+        })}
       </svg>
+      {stack && onSelect && (
+        <div className="mt-2 max-w-[640px] rounded-md border bg-white p-2 text-sm" role="group" aria-label="Temas no mesmo ponto">
+          <div className="mb-1 flex items-center justify-between text-xs text-slate-600">
+            <span>{stack.length} temas com a mesma nota (impacto {score(stack[0].impact.average)} · financeira {score(stack[0].financial.average)}):</span>
+            <button type="button" className="underline" onClick={() => setStack(null)}>fechar</button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {stack.map((t) => (
+              <button key={t.id} type="button" className="rounded border px-2 py-1 text-left text-xs hover:bg-slate-50" onClick={() => onSelect(t)}>
+                <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ backgroundColor: PILLAR_COLORS[t.pillar].dot }} /><span className="font-mono">{t.code}</span> {t.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-700">
         {(Object.keys(PILLARS) as Pillar[]).map((p) => (
           <span key={p} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: PILLAR_COLORS[p].dot }} />{PILLARS[p]}</span>
