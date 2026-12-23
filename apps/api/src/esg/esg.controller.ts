@@ -53,6 +53,7 @@ export class EsgController {
   @Get('topics/:id/detail') topicDetail(@Param('id', ParseUUIDPipe) id: string, @Query() q: YearQuery) { return this.esg.topicDetail(id, yearOf(q)); }
 
   @Get('surveys') surveys(@Query() q: YearQuery) { return this.esg.surveys(q.year ? Number(q.year) : undefined); }
+  @Post('surveys/template/vistec') @HttpCode(HttpStatus.CREATED) vistecTemplate(@Query() q: YearQuery, @Req() req: Request) { return this.esg.createVistecTemplate(yearOf(q), actor(req)); }
   @Post('surveys/import') importQuestions(@Body() dto: QuestionImportDto, @Req() req: Request) { return this.esg.importQuestions(dto, actor(req)); }
   @Get('surveys/:id/questions') surveyQuestions(@Param('id', ParseUUIDPipe) id: string) { return this.esg.surveyQuestions(id); }
   @Post('surveys/:id/questions/validate-links') @HttpCode(HttpStatus.OK) validateLinks(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ValidateLinksDto, @Req() req: Request) { return this.esg.validateLinks(id, dto.questionIds, actor(req)); }

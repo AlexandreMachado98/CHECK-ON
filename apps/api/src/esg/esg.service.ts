@@ -12,6 +12,7 @@ import {
 import type {
   ActionPlanDto, ActionPlanPatchDto, ConsultationDto, GroupDto, GroupPatchDto, PublicResponseDto, QuestionImportDto, QuestionLinkDto, SettingsDto, SurveyDto, TopicDto, ValidationDto,
 } from './esg.dto';
+import { VISTEC_MATERIALITY_QUESTIONS, VISTEC_MATERIALITY_SECTIONS, VISTEC_MATERIALITY_TITLE } from './vistec-materialidade';
 
 type Actor = { id: string };
 /** Seção de um público: temas (questionário por temas) ou foco e inclusão (questionário importado). */
@@ -747,6 +748,30 @@ export class EsgService {
     await this.log(actor, 'Questionário', result.survey.id, target ? 'REIMPORTAR' : 'IMPORTAR', `${result.survey.title}: ${result.rows.length} perguntas em ${sections.length} públicos (${result.created} novas, ${result.updated} atualizadas, ${result.archived} guardadas com respostas, ${result.removed} retiradas)${result.createdGroups.length ? `; públicos cadastrados: ${result.createdGroups.join(', ')}` : ''}`);
     const { rows: _rows, ...summary } = result;
     return { ...summary, questions: result.rows.length, unknownCodes, pendingLinks, newVersion: target ? newVersion !== target.version : false };
+  }
+
+  /**
+   * Questionário de materialidade da VISTEC (CSV da empresa, 50 perguntas em 7 públicos) cadastrado como rascunho no ano.
+   * Cada público vai para o cadastro de mesmo nome (ou de mesma primeira palavra, ex.: "Clientes – Suzano" → "Clientes");
+   * sem correspondência, vira um público novo. O participante vê o nome do arquivo.
+   */
+  async createVistecTemplate(year: number, actor: Actor) {
+    const groups = await this.groups();
+    const first = (s: string) => plainKey(s).split(/[^a-z0-9]+/).find((w) => w.length >= 4) ?? '';
+    const match = (name: string) => {
+      const exact = groups.find((g) => plainKey(g.name) === plainKey(name));
+      if (exact) return exact.id;
+      const hits = groups.filter((g) => first(g.name) === first(name));
+      return hits.length === 1 ? hits[0].id : null;
+    };
+    const used = new Set<string>();
+    const sections = VISTEC_MATERIALITY_SECTIONS.map((sec) => {
+      const id = match(sec.name);
+      const groupId = id && !used.has(id) ? id : null;
+      if (groupId) used.add(groupId);
+      return { ...sec, groupId, include: true };
+    });
+    return this.importQuestions({ title: VISTEC_MATERIALITY_TITLE, referenceYear: year, anonymous: true, sections, questions: VISTEC_MATERIALITY_QUESTIONS.map((q) => ({ ...q, topicCodes: [...q.topicCodes], dimensions: [...q.dimensions], options: q.options.map((o) => ({ ...o })) })) } as QuestionImportDto, actor);
   }
 
   /** Perguntas do questionário importado, por público, com vínculos e indicadores (médias sem NA, % de NA). */

@@ -147,6 +147,19 @@ export function EsgSurveys({ year }: { year: number }) {
     }
   }
 
+  const VISTEC_TITLE = 'Questionário de Materialidade VISTEC – 7 Públicos';
+  async function createVistec() {
+    if (!(await confirmAction({ title: `Cadastrar "${VISTEC_TITLE}" em ${year}?`, message: 'Cria um rascunho com as 50 perguntas do arquivo da VISTEC, separadas pelos 7 públicos (textos, focos, temas e alternativas do arquivo). Depois é só conferir, publicar e enviar os links.', confirmLabel: 'Cadastrar rascunho' }))) return;
+    try {
+      const { data } = await api.post<{ survey: { id: string }; questions: number; createdGroups: string[]; pendingLinks: number }>('/esg/surveys/template/vistec', null, { params: { year } });
+      notify(`Rascunho criado com ${data.questions} perguntas${data.createdGroups.length ? `; públicos cadastrados: ${data.createdGroups.join(', ')}` : ''}${data.pendingLinks ? `; ${data.pendingLinks} vínculo(s) com a matriz aguardam validação` : ''}.`, 'success');
+      void load();
+      setQuestionsOf(data.survey.id);
+    } catch (e) {
+      notify(apiErrorMessage(e, 'Não foi possível cadastrar o questionário.'));
+    }
+  }
+
   const activeGroups = groups.filter((g) => g.active);
   return (
     <div className="space-y-4">
@@ -159,6 +172,12 @@ export function EsgSurveys({ year }: { year: number }) {
           <Button variant="outline" onClick={downloadQuestionTemplate}><Download className="mr-1.5 h-4 w-4" />Baixar modelo CSV</Button>
         </div>
       </div>
+      {!surveys.some((s) => s.title === VISTEC_TITLE) && (
+        <div className="flex flex-col gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between">
+          <p>Questionário da VISTEC disponível: <strong>{VISTEC_TITLE}</strong> (50 perguntas, 7 públicos).{!topics.length ? ' Importe os temas do ano antes para as perguntas já se ligarem à matriz.' : ''}</p>
+          <Button size="sm" onClick={() => void createVistec()}>Cadastrar questionário VISTEC</Button>
+        </div>
+      )}
       {!topics.length && <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Para criar por temas, cadastre ou importe os temas de {year} em Matriz de materialidade. A importação de perguntas por CSV funciona sem eles (o vínculo com a matriz pode ser feito depois).</p>}
       {!surveys.length ? <p className="text-sm text-slate-500">Nenhum questionário em {year}.</p> : surveys.map((s) => (
         <Card key={s.id} className="shadow-sm">
