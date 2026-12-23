@@ -74,6 +74,27 @@ export interface TopicResult {
   id: string; code: string; name: string; pillar: Pillar; managementImpact: number | null; managementFinancial: number | null; classification: string | null;
   impact: DimensionStats; financial: DimensionStats; status: MaterialityStatus;
 }
+export type Criticality = 'CRITICA' | 'ALTA';
+export const CRITICALITY: Record<Criticality, { label: string; badge: string }> = {
+  CRITICA: { label: 'Crítico', badge: 'bg-rose-600 text-white border-rose-600' },
+  ALTA: { label: 'Alto', badge: 'bg-amber-100 text-amber-900 border-amber-300' },
+};
+
+/**
+ * Criticidade do tema para pedir plano de ação (regra fixa, a partir da consulta):
+ * Crítico = material nas duas dimensões ou nota na faixa mais alta (ex.: "Crítica", a partir de 4,5) em alguma;
+ * Alto = material em uma dimensão. Abaixo do limite ou sem dados suficientes: não entra.
+ */
+export function criticalityOf(t: TopicResult, criticalFrom: number): { level: Criticality; reason: string; score: number } | null {
+  if (t.status !== 'AMBAS' && t.status !== 'IMPACTO' && t.status !== 'FINANCEIRA') return null;
+  const imp = t.impact.average ?? 0, fin = t.financial.average ?? 0;
+  const top = Math.max(imp, fin);
+  const parts = [`impacto ${score(t.impact.average)}`, `financeira ${score(t.financial.average)}`];
+  if (t.status === 'AMBAS') return { level: 'CRITICA', reason: `Material nas duas dimensões (${parts.join(' · ')})`, score: 10 + imp + fin };
+  if (top >= criticalFrom) return { level: 'CRITICA', reason: `Nota na faixa crítica: ${imp >= criticalFrom ? parts[0] : parts[1]}`, score: 5 + top };
+  return { level: 'ALTA', reason: t.status === 'IMPACTO' ? `Material por impacto (${parts[0]})` : `Material financeiramente (${parts[1]})`, score: top };
+}
+
 /** Data de hoje (AAAA-MM-DD) no fuso do navegador. */
 export const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /** "AAAA-MM-DD" → "DD/MM/AAAA" sem passar por fuso horário. */

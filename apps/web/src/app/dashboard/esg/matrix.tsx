@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { FileUp, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, FileUp, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -13,13 +13,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import { SheetImportDialog, type SheetImportConfig } from '@/components/sheet-import';
-import { PILLARS, PILLAR_COLORS, STATUS_BADGES, STATUS_LABELS, dimensionText, score, type EsgGroup, type EsgResults, type EsgTopic, type MaterialityStatus, type Pillar, type TopicResult } from '@/lib/esg';
+import { CRITICALITY, criticalityOf, PILLARS, PILLAR_COLORS, STATUS_BADGES, STATUS_LABELS, dimensionText, score, type EsgGroup, type EsgResults, type EsgTopic, type MaterialityStatus, type Pillar, type TopicResult } from '@/lib/esg';
 
 /**
  * Matriz de dupla materialidade: X = financeira, Y = impacto; cada ponto é um tema (cor do pilar).
  * Só entram os temas com dados suficientes nas duas dimensões; as linhas tracejadas são o limite.
  */
-export function MatrixChart({ topics, limit, onSelect, selectedId }: { topics: TopicResult[]; limit: number; onSelect?: (t: TopicResult) => void; selectedId?: string | null }) {
+export function MatrixChart({ topics, limit, onSelect, selectedId, alert }: { topics: TopicResult[]; limit: number; onSelect?: (t: TopicResult) => void; selectedId?: string | null; alert?: Set<string> }) {
   const W = 520, H = 420, P = 44;
   const [zoom, setZoom] = useState(true);
   const [stack, setStack] = useState<TopicResult[] | null>(null);
@@ -73,6 +73,8 @@ export function MatrixChart({ topics, limit, onSelect, selectedId }: { topics: T
           const first = g.items[0];
           return (
             <g key={g.items.map((t) => t.id).join('|')} onClick={pick} className={onSelect ? 'cursor-pointer' : undefined}>
+              {/* Tema crítico ou alto sem plano de ação: anel vermelho em volta do ponto. */}
+              {alert && g.items.some((t) => alert.has(t.id)) && <circle cx={g.cx} cy={g.cy} r={12} fill="none" stroke="#e11d48" strokeWidth={2} strokeDasharray="3 2" pointerEvents="none" />}
               <circle cx={g.cx} cy={g.cy} r={sel >= 0 ? 9 : 7} fill={PILLAR_COLORS[(g.items[Math.max(sel, 0)] ?? first).pillar].dot} fillOpacity={0.85} stroke={sel >= 0 ? '#0f172a' : '#fff'} strokeWidth={2}>
                 <title>{g.items.map((t) => `${t.code} — ${t.name}`).join('\n')}{`\nImpacto ${score(first.impact.average)} · Financeira ${score(first.financial.average)}`}{g.items.length > 1 ? `\n${g.items.length} temas com a mesma nota${onSelect ? ' (clique para escolher)' : ''}` : ''}</title>
               </circle>
@@ -102,6 +104,7 @@ export function MatrixChart({ topics, limit, onSelect, selectedId }: { topics: T
           <span key={p} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: PILLAR_COLORS[p].dot }} />{PILLARS[p]}</span>
         ))}
         <span className="flex items-center gap-1.5"><span className="inline-block h-0 w-4 border-t-2 border-dashed border-rose-600" />Limite de materialidade ({score(limit)})</span>
+        {alert && alert.size > 0 && <span className="flex items-center gap-1.5"><span className="inline-block h-3.5 w-3.5 rounded-full border-2 border-dashed border-rose-600" />Precisa de plano de ação ({alert.size})</span>}
         <span className="w-full text-slate-500">Quanto mais para cima e para a direita, mais prioritário. Clique num ponto para ver as notas de cada público.</span>
       </div>
       {topics.length > plotted.length && (
@@ -187,7 +190,8 @@ export function EsgMatrix({ year }: { year: number }) {
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [plans, setPlans] = useState<{ topicId: string | null; status: string }[]>([]);
+  const [plans, setPlans] = useState<{ id: string; topicId: string | null; status: string; description: string; priority: string }[]>([]);
+  const [showCovered, setShowCovered] = useState(false);
   const [statusFilter, setStatusFilter] = useState<MaterialityStatus | ''>('');
   const [pillarFilter, setPillarFilter] = useState<Pillar | ''>('');
   const [search, setSearch] = useState('');
@@ -196,7 +200,7 @@ export function EsgMatrix({ year }: { year: number }) {
     api.get<EsgTopic[]>('/esg/topics', { params: { year } }),
     api.get<EsgResults>('/esg/results', { params: { year } }),
     api.get<EsgGroup[]>('/esg/groups'),
-    api.get<{ topicId: string | null; status: string }[]>('/esg/actions', { params: { year } }).catch(() => ({ data: [] })),
+    api.get<{ id: string; topicId: string | null; status: string; description: string; priority: string }[]>('/esg/actions', { params: { year } }).catch(() => ({ data: [] })),
   ]).then(([t, r, g, a]) => { setTopics(t.data); setResults(r.data); setGroups(g.data); setPlans(a.data); setError(''); })
     .catch((e) => setError(apiErrorMessage(e, 'Não foi possível carregar os temas.'))), [year]);
   useEffect(() => { void load(); }, [load]);
@@ -262,13 +266,33 @@ export function EsgMatrix({ year }: { year: number }) {
   const statusOf = (t: EsgTopic): MaterialityStatus => resultOf.get(t.id)?.status ?? 'PENDENTE';
   const counts = Object.fromEntries(ORDER.map((k) => [k, topics.filter((t) => statusOf(t) === k).length])) as Record<MaterialityStatus, number>;
   const isMaterial = (st: MaterialityStatus) => st === 'AMBAS' || st === 'IMPACTO' || st === 'FINANCEIRA';
-  const withoutPlan = topics.filter((t) => isMaterial(statusOf(t)) && !planCount.get(t.id)?.active).length;
   const q = search.trim().toLowerCase();
   const strength = (t: EsgTopic) => { const r = resultOf.get(t.id); return (r?.impact.average ?? 0) + (r?.financial.average ?? 0); };
   const shown = topics
     .filter((t) => (!statusFilter || statusOf(t) === statusFilter) && (!pillarFilter || t.pillar === pillarFilter) && (!q || `${t.code} ${t.name} ${t.description ?? ''}`.toLowerCase().includes(q)))
     .sort((a, b) => ORDER.indexOf(statusOf(a)) - ORDER.indexOf(statusOf(b)) || strength(b) - strength(a) || a.code.localeCompare(b.code, 'pt-BR', { numeric: true }));
   const pending = counts.PENDENTE;
+  // Criticidade: temas críticos ou altos; "precisa de plano" = sem plano aprovado (planejado, em andamento ou concluído).
+  const bands = results?.settings.bands ?? [];
+  const criticalFrom = bands.length ? Math.max(...bands.map((b) => b.from)) : 4.5;
+  const critical = (results?.topics ?? [])
+    .map((t) => ({ t, c: criticalityOf(t, criticalFrom) }))
+    .filter((x): x is { t: TopicResult; c: NonNullable<ReturnType<typeof criticalityOf>> } => !!x.c)
+    .sort((a, b) => b.c.score - a.c.score);
+  const needPlan = critical.filter((x) => !planCount.get(x.t.id)?.active);
+  const covered = critical.filter((x) => planCount.get(x.t.id)?.active);
+  const alertIds = new Set(needPlan.map((x) => x.t.id));
+  const suggestionOf = (topicId: string) => plans.filter((a) => a.topicId === topicId && a.status === 'SUGERIDO').sort((a, b) => ({ ALTA: 0, MEDIA: 1, BAIXA: 2 }[a.priority] ?? 1) - ({ ALTA: 0, MEDIA: 1, BAIXA: 2 }[b.priority] ?? 1))[0];
+
+  async function approve(id: string) {
+    try {
+      await api.patch(`/esg/actions/${id}`, { status: 'PLANEJADO' });
+      notify('Sugestão aprovada: o tema agora tem plano de ação. Defina responsável e prazo em Planos de ação.', 'success');
+      void load();
+    } catch (e) {
+      notify(apiErrorMessage(e, 'Não foi possível aprovar a sugestão.'));
+    }
+  }
   return (
     <div className="space-y-6">
       {error && <ErrorBanner message={error} onRetry={() => void load()} />}
@@ -276,10 +300,51 @@ export function EsgMatrix({ year }: { year: number }) {
         <CardHeader className="border-b"><CardTitle className="text-base">Matriz de dupla materialidade — {year}</CardTitle></CardHeader>
         <CardContent className="pt-4">
           {results && results.topics.some((t) => !t.impact.insufficient && !t.financial.insufficient)
-            ? <MatrixChart topics={results.topics} limit={results.settings.materialityLimit} onSelect={(t) => setSelected(t.id)} selectedId={selected} />
+            ? <MatrixChart topics={results.topics} limit={results.settings.materialityLimit} onSelect={(t) => setSelected(t.id)} selectedId={selected} alert={alertIds} />
             : <p className="text-sm text-slate-500">{!topics.length ? 'Cadastre os temas do ano (abaixo) e publique um questionário em Questionários.' : `Nenhum tema com avaliações suficientes ainda: ${pending} de ${topics.length} estão pendentes. Cada tema precisa de pelo menos ${results?.settings.minValidAnswers ?? 3} avaliações válidas em cada dimensão (ajuste em Indicadores e resultados).`}</p>}
         </CardContent>
       </Card>
+
+      {critical.length > 0 && (
+        <Card className={`shadow-sm ${needPlan.length ? 'border-rose-200' : 'border-emerald-200'}`}>
+          <CardHeader className="border-b">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <AlertTriangle className={`h-4 w-4 ${needPlan.length ? 'text-rose-600' : 'text-emerald-600'}`} />
+              {needPlan.length ? `Pontos que precisam de plano de ação (${needPlan.length})` : 'Todos os temas críticos têm plano de ação'}
+            </CardTitle>
+            <p className="text-xs text-slate-500">Crítico: material nas duas dimensões ou nota na faixa mais alta (a partir de {score(criticalFrom)}). Alto: material em uma dimensão. Coberto = tem plano aprovado (planejado, em andamento ou concluído).</p>
+          </CardHeader>
+          <CardContent className="p-0">
+            <ul className="divide-y text-sm">
+              {needPlan.map(({ t, c }) => {
+                const sug = suggestionOf(t.id);
+                return (
+                  <li key={t.id} className="flex flex-col gap-2 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${CRITICALITY[c.level].badge}`}>{CRITICALITY[c.level].label}</span>
+                        <button type="button" className="text-left font-medium text-slate-900 hover:underline" onClick={() => setSelected(t.id)}><span className="font-mono text-xs text-slate-500">{t.code}</span> {t.name}</button>
+                      </div>
+                      <p className="text-xs text-slate-600">{c.reason}</p>
+                      {sug && <p className="text-xs text-violet-800">Sugestão pronta: {sug.description}</p>}
+                    </div>
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      {sug && <Button size="sm" onClick={() => void approve(sug.id)}>Aprovar sugestão</Button>}
+                      <a href={`?ano=${year}&aba=planos`} className="inline-flex h-8 items-center rounded-md border border-slate-300 px-3 text-xs font-medium hover:bg-slate-50">{sug ? 'Ver em Planos de ação' : 'Criar plano'}</a>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            {covered.length > 0 && (
+              <div className="border-t px-4 py-2 text-xs text-slate-600">
+                <button type="button" className="underline" onClick={() => setShowCovered(!showCovered)}>{showCovered ? 'Ocultar' : 'Ver'} {covered.length} tema(s) crítico(s) ou alto(s) já com plano</button>
+                {showCovered && <ul className="mt-1 space-y-0.5">{covered.map(({ t, c }) => <li key={t.id}><span className={`mr-1 rounded border px-1 ${CRITICALITY[c.level].badge}`}>{CRITICALITY[c.level].label}</span>{t.code} {t.name} · {planCount.get(t.id)?.active} plano(s)</li>)}</ul>}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="shadow-sm">
         <CardHeader className="flex flex-col gap-2 border-b sm:flex-row sm:items-center sm:justify-between">
@@ -300,7 +365,6 @@ export function EsgMatrix({ year }: { year: number }) {
                     className={`rounded-md border px-2 py-1 text-xs ${STATUS_BADGES[k]} ${statusFilter === k ? 'ring-2 ring-slate-900/30 font-semibold' : ''}`}>{STATUS_LABELS[k]} ({counts[k]})</button>
                 ))}
               </div>
-              {withoutPlan > 0 && <p className="text-xs text-amber-800">{withoutPlan} tema(s) material(is) ainda sem plano de ação aprovado. Veja as sugestões em Planos de ação.</p>}
               <div className="flex flex-wrap gap-2">
                 <Input className="h-8 w-56" placeholder="Buscar tema ou código…" aria-label="Buscar tema" value={search} onChange={(e) => setSearch(e.target.value)} />
                 <select aria-label="Pilar" className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs" value={pillarFilter} onChange={(e) => setPillarFilter(e.target.value as Pillar | '')}>
