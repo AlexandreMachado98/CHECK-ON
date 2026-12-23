@@ -3,7 +3,9 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'CHECK-ON Plataforma',
-  description: 'Gestão de Frota e Checklists',
+  description: 'Sistema integrado operacional',
+  // Prévia de links (WhatsApp, e-mail): nome, idioma e a imagem opengraph-image.png desta pasta.
+  openGraph: { siteName: 'CHECK-ON', locale: 'pt_BR', type: 'website', description: 'Sistema integrado operacional' },
   // O painel já é em português. Se o Chrome traduzir a página, o tradutor troca os textos por
   // elementos dele e o React quebra ao atualizar a tela ("Application error").
   other: { google: 'notranslate' },

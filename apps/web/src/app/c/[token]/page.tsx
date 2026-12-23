@@ -5,6 +5,9 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Censo de Diversidade e Inclusão | CHECK-ON',
+  description: 'Sistema integrado operacional',
+  // Página filha não herda a imagem da raiz quando define openGraph: a imagem vai explícita.
+  openGraph: { title: 'Censo de Diversidade e Inclusão', description: 'Sistema integrado operacional', images: [{ url: '/opengraph-image.png', width: 1200, height: 630, alt: 'CHECK-ON — sistema integrado operacional' }], siteName: 'CHECK-ON', locale: 'pt_BR', type: 'website' },
   robots: { index: false, follow: false, noarchive: true },
   // Link do censo não vai para outros sites (anonimato).
   referrer: 'no-referrer',
