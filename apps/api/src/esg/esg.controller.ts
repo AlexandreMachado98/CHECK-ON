@@ -97,6 +97,8 @@ export class EsgController {
 
   @Get('actions') actions(@Query() q: YearQuery) { return this.esg.actions(yearOf(q)); }
   @Post('actions') createAction(@Body() dto: ActionPlanDto, @Req() req: Request) { return this.esg.createAction(dto, actor(req)); }
+  @Get('analysis/status') aiStatus() { return this.esg.aiStatus(); }
+  @Post('analysis') @HttpCode(HttpStatus.OK) analysis(@Body() dto: FromPrioritiesDto, @Req() req: Request) { return this.esg.aiAnalysis(dto.referenceYear, actor(req)); }
   @Post('actions/from-priorities') @HttpCode(HttpStatus.OK) fromPriorities(@Body() dto: FromPrioritiesDto, @Req() req: Request) { return this.esg.actionsFromPriorities(dto.referenceYear, actor(req)); }
   @Patch('actions/:id') updateAction(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ActionPlanPatchDto, @Req() req: Request) { return this.esg.updateAction(id, dto, actor(req)); }
   @Delete('actions/:id') removeAction(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) { return this.esg.removeAction(id, actor(req)); }

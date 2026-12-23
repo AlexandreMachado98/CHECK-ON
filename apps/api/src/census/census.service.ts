@@ -3,6 +3,8 @@ import { ClsService } from 'nestjs-cls';
 import { createHash, randomBytes, randomInt } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { RateLimiter } from '../common/rate-limit';
+import { AiAnalyst } from '../ai/ai-analyst';
+import { stripIds } from '../ai/strip-ids';
 import { StorageService } from '../storage/storage.service';
 import {
   ACTION_STATUSES, EVIDENCE_KINDS, MIN_GROUP, PRIORITIES, ROLES, distribution, isAbstention, isAgree, isPartial, isYes, plain, ppDiff, questionProblems, rate, roleMap, signature, withPreferNot,
@@ -42,6 +44,7 @@ export class CensusService {
     private readonly prisma: PrismaService,
     private readonly cls: ClsService,
     private readonly storage: StorageService,
+    private readonly ai: AiAnalyst,
   ) {
     this.ipLimiter = new RateLimiter(prisma as never, PUBLIC_IP_MAX, PUBLIC_IP_WINDOW_MS);
   }
@@ -537,6 +540,29 @@ export class CensusService {
    * Sugestões a partir dos indicadores do censo (só com dados suficientes). Ficam como RASCUNHO até o gestor aprovar;
    * não repete sugestão já existente para o mesmo censo e indicador.
    */
+  aiStatus() { return { enabled: this.ai.enabled }; }
+
+  /** Análise por IA do consolidado do censo (já com supressão de grupos pequenos e sem comentários livres). */
+  async aiAnalysis(id: string, actor: Actor) {
+    const res = await this.results(id);
+    if (res.insufficient) throw new BadRequestException(`Só ${res.responses} resposta(s): abaixo do mínimo de ${res.k} para mostrar resultados. Amplie a participação antes da análise.`);
+    const plans = await this.prisma.diActionPlan.findMany({ where: { censusId: id }, select: { description: true, status: true } });
+    const data = stripIds({
+      censo: res.title, ano: res.referenceYear, unidade: res.unitName, menorGrupoExibido: res.k, respostas: res.responses, participacao: res.participation,
+      indicadores: res.indicators, diversidade: res.diversity, liderancas: res.leadership, acoesSolicitadas: res.suggestions,
+      perguntas: res.questions.filter((q) => q.type !== 'TEXTO').map((q) => ({ codigo: q.externalId, secao: q.section, pergunta: q.text, distribuicao: q.dist })),
+    });
+    const refs = ['Índice de inclusão', 'Índice de igualdade de oportunidades', 'Relatos de discriminação', 'Conhecimento dos canais de denúncia', 'Lideranças', 'Representatividade de pessoas com deficiência', 'Participação', 'Ações solicitadas pelos participantes', 'Diversidade do quadro'];
+    const out = await this.ai.analyze(actor.id, 'Analise o Censo de Diversidade e Inclusão: perfil do quadro, percepção de inclusão e igualdade, relatos de discriminação, canais de denúncia, lideranças e ações pedidas. Aponte riscos, pontos fortes e lacunas de dados, e sugira planos de ação.', data, refs, plans.filter((p) => p.status !== 'CANCELADO').map((p) => p.description));
+    const seen = new Set(plans.map((p) => p.description.trim().toLowerCase()));
+    const todo = out.suggestions.filter((x) => !seen.has(x.description.trim().toLowerCase()));
+    for (const x of todo) {
+      await this.prisma.diActionPlan.create({ data: { censusId: id, referenceYear: res.referenceYear, indicator: x.ref ?? (x.indicator.slice(0, 150) || null), opportunity: `Análise por IA: ${x.situation}`.slice(0, 1000), description: x.description, objective: x.objective || null, goal: x.goal || null, priority: x.priority, status: 'RASCUNHO', suggested: true } as never });
+    }
+    await this.log(actor, 'Plano de ação', null, 'ANÁLISE POR IA', `Análise de ${res.title}: ${todo.length} sugestão(ões)`);
+    return { summary: out.summary, findings: out.findings, created: todo.length, model: out.model };
+  }
+
   async suggestActions(id: string, actor: Actor) {
     const res = await this.results(id);
     if (res.insufficient) {

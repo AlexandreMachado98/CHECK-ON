@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import type { CensusTabProps } from './page';
+import { AiAnalysisButton } from '@/components/ai-analysis';
 
 type ActionPlan = { id: string; censusId: string | null; status: string };
 
@@ -88,6 +89,7 @@ export function CensusIndicators({ selected, reload, go }: CensusTabProps) {
         </p>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={data.insufficient} onClick={() => void suggest()}><Sparkles className="mr-1 h-4 w-4" />Sugerir planos de ação</Button>
+          <AiAnalysisButton statusPath="/censo/analysis/status" what="o censo" disabled={data.insufficient} run={() => api.post(`/censo/censuses/${selected!.id}/analysis`)} onDone={() => void reload()} />
           <Button size="sm" variant="outline" disabled={data.insufficient} onClick={() => void toEsg()}><Leaf className="mr-1 h-4 w-4" />Evidência na Matriz ESG</Button>
         </div>
       </div>

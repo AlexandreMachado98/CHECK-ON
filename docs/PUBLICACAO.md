@@ -58,6 +58,7 @@ npx prisma db seed   # dados de exemplo, só na branch dev
 | `CORS_ORIGINS` | Domínio do painel, ex.: `https://checkon.vercel.app` (pode listar vários, separados por vírgula) |
 | `PUBLIC_API_URL` | Endereço do serviço no Render, ex.: `https://checkon-api.onrender.com` |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `STORAGE_PUBLIC_URL` | Dados do passo 3 |
+| `ANTHROPIC_API_KEY` | Opcional: assistente de análise por IA (Materialidade e Censo) |
 
 3. No primeiro deploy, o container roda `prisma migrate deploy` e cria as tabelas no banco de produção. Se faltar alguma variável obrigatória, a API não sobe e o log diz qual está faltando.
 4. Crie o super admin de produção a partir da sua máquina, apontando para a branch **main**:
@@ -107,6 +108,7 @@ O `vercel.json` da raiz publica os dois apps num único projeto e num único dom
 | `CORS_ORIGINS` | O domínio do projeto, ex.: `https://checkon.vercel.app` |
 | `PUBLIC_API_URL` | `https://<dominio>/api` |
 | `S3_*`, `STORAGE_PUBLIC_URL` | Armazenamento das fotos (o disco das funções da Vercel não é persistente) |
+| `ANTHROPIC_API_KEY` | Opcional. Liga o botão "Analisar com IA" da Materialidade e do Censo (modelo Claude Opus 5.6, da Anthropic). Só dados consolidados saem do sistema. Sem ela, o botão fica desligado. |
 | `NEXT_PUBLIC_API_URL` | **Não defina.** O painel usa `/api` na mesma origem |
 
 3. O app mobile usa `https://<dominio>/api` como endereço base. As rotas são as mesmas de `docs/API_EXECUCAO_CHECKLIST.md`.
