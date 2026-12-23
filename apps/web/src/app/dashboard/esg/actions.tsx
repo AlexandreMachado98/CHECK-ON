@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { CheckCircle2, Download, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { csvSafe, downloadCsv } from '@/lib/csv';
@@ -15,6 +15,7 @@ import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import { AttachmentPicker } from './groups';
 import { AiAnalysisButton } from '@/components/ai-analysis';
+import { LateTag, PlanSummary, PlanTabs, isLate, isOpen, sortPlans, tabOf, type PlanTab } from '@/components/action-plans';
 
 interface ActionPlan {
   id: string; topicId: string | null; description: string; objective: string | null; goal: string | null; indicator: string | null;
@@ -34,7 +35,8 @@ export function EsgActions({ year }: { year: number }) {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<Form | null>(null);
   const [saving, setSaving] = useState(false);
-  const [filter, setFilter] = useState<'planos' | 'sugestoes' | 'descartadas'>('planos');
+  const [filter, setFilter] = useState<PlanTab>('planos');
+  const [search, setSearch] = useState('');
 
   const load = useCallback(() => Promise.all([api.get<ActionPlan[]>('/esg/actions', { params: { year } }), api.get<EsgTopic[]>('/esg/topics', { params: { year } })])
     .then(([a, t]) => { setPlans(a.data); setTopics(t.data); setError(''); })
@@ -75,7 +77,7 @@ export function EsgActions({ year }: { year: number }) {
   async function decide(a: ActionPlan, status: 'PLANEJADO' | 'DESCARTADO') {
     try {
       await api.patch(`/esg/actions/${a.id}`, { status });
-      notify(status === 'PLANEJADO' ? 'Sugestão aprovada: virou plano.' : 'Sugestão descartada (não será sugerida de novo).', 'success');
+      notify(status === 'PLANEJADO' ? 'Aprovada: virou plano. Defina responsável e prazo em Editar.' : 'Sugestão descartada (não será sugerida de novo).', 'success');
       void load();
     } catch (e) {
       notify(apiErrorMessage(e, 'Não foi possível atualizar.'));
@@ -84,11 +86,13 @@ export function EsgActions({ year }: { year: number }) {
 
   async function approveAll(list: ActionPlan[]) {
     if (!(await confirmAction({ title: `Aprovar ${list.length} sugestão(ões)?`, message: 'Todas viram planos "Planejado". Depois defina responsável e prazo de cada um.', confirmLabel: 'Aprovar todas' }))) return;
+    let ok = 0;
     try {
-      for (const a of list) await api.patch(`/esg/actions/${a.id}`, { status: 'PLANEJADO' });
-      notify(`${list.length} sugestão(ões) aprovadas.`, 'success');
+      for (const a of list) { await api.patch(`/esg/actions/${a.id}`, { status: 'PLANEJADO' }); ok++; }
+      notify(`${ok} sugestão(ões) aprovadas. Defina responsável e prazo de cada plano.`, 'success');
+      setFilter('planos');
     } catch (e) {
-      notify(apiErrorMessage(e, 'Não foi possível aprovar todas.'));
+      notify(apiErrorMessage(e, `${ok} de ${list.length} aprovadas; as demais falharam.`));
     }
     void load();
   }
@@ -98,20 +102,21 @@ export function EsgActions({ year }: { year: number }) {
     try { await api.delete(`/esg/actions/${a.id}`); void load(); } catch (e) { notify(apiErrorMessage(e, 'Não foi possível excluir.')); }
   }
 
-  function exportCsv() {
-    downloadCsv(`planos-acao-esg-${year}.csv`, [
-      ['Tema', 'Ação', 'Objetivo', 'Meta', 'Indicador', 'Responsável', 'Prazo', 'Situação', 'Evidência', 'Anexos', 'Concluído em'],
-      ...plans.map((a) => [a.topic ? `${a.topic.code} ${a.topic.name}` : '', a.description, a.objective ?? '', a.goal ?? '', a.indicator ?? '', a.owner ?? '', dayBr(a.dueDate), ACTION_STATUS[a.status]?.label ?? a.status, a.evidence ?? '', String(a.evidenceUrls.length), a.completedAt ? dayBr(a.completedAt) : ''].map(csvSafe)),
+  const SUG = 'SUGERIDO', OUT = 'DESCARTADO';
+  function exportCsv(list: ActionPlan[]) {
+    downloadCsv(`planos-acao-esg-${year}${filter === 'planos' ? '' : `-${filter}`}.csv`, [
+      ['Tema', 'Ação', 'Situação que motivou', 'Prioridade', 'Objetivo', 'Meta', 'Indicador', 'Responsável', 'Prazo', 'Status', 'Evidência', 'Anexos', 'Concluído em'],
+      ...list.map((a) => [a.topic ? `${a.topic.code} ${a.topic.name}` : '', a.description, a.opportunity ?? '', PRIORITIES[a.priority]?.label ?? a.priority, a.objective ?? '', a.goal ?? '', a.indicator ?? '', a.owner ?? '', dayBr(a.dueDate), ACTION_STATUS[a.status]?.label ?? a.status, a.evidence ?? '', String(a.evidenceUrls.length), a.completedAt ? dayBr(a.completedAt) : ''].map(csvSafe)),
     ]);
   }
 
   if (error) return <ErrorBanner message={error} onRetry={() => void load()} />;
-  const today = new Date().toISOString().slice(0, 10);
-  const pending = plans.filter((a) => a.status === 'SUGERIDO');
-  const discarded = plans.filter((a) => a.status === 'DESCARTADO');
-  const order = { ALTA: 0, MEDIA: 1, BAIXA: 2 } as Record<string, number>;
-  const shown = plans.filter((a) => (filter === 'sugestoes' ? a.status === 'SUGERIDO' : filter === 'descartadas' ? a.status === 'DESCARTADO' : a.status !== 'SUGERIDO' && a.status !== 'DESCARTADO'))
-    .sort((x, y) => (order[x.priority] ?? 1) - (order[y.priority] ?? 1));
+  const counts: Record<PlanTab, number> = { planos: 0, sugestoes: 0, descartadas: 0 };
+  for (const a of plans) counts[tabOf(a.status, SUG, OUT)]++;
+  const q = search.trim().toLowerCase();
+  const shown = sortPlans(plans.filter((a) => tabOf(a.status, SUG, OUT) === filter)
+    .filter((a) => !q || [a.description, a.opportunity, a.owner, a.topic?.code, a.topic?.name].some((x) => x?.toLowerCase().includes(q))), SUG, OUT);
+  const pending = plans.filter((a) => a.status === SUG);
 
   return (
     <Card>
@@ -120,43 +125,46 @@ export function EsgActions({ year }: { year: number }) {
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => void fromPriorities()}><Sparkles className="mr-1 h-4 w-4" />Gerar sugestões</Button>
           <AiAnalysisButton statusPath="/esg/analysis/status" what={`Materialidade ${year}`} run={() => api.post('/esg/analysis', { referenceYear: year })} onDone={() => { setFilter('sugestoes'); void load(); }} />
-          {plans.length > 0 && <Button variant="outline" onClick={exportCsv}>Exportar planilha</Button>}
+          {shown.length > 0 && <Button variant="outline" onClick={() => exportCsv(shown)}><Download className="mr-1 h-4 w-4" />Exportar planilha</Button>}
           <Button onClick={() => setEditing(empty())}><Plus className="mr-1 h-4 w-4" />Novo plano</Button>
         </div>
       </CardHeader>
       <CardContent>
-        <p className="mb-3 text-xs text-slate-500">O sistema sugere planos para cada situação dos temas (material nas duas dimensões, por impacto, financeira, abaixo do limite, dados insuficientes, fora da consulta) e para públicos sem resposta — ao encerrar um questionário, ao registrar a validação ou pelo botão &quot;Gerar sugestões&quot;. Sugestão só vira plano com a sua aprovação.</p>
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          {([['planos', `Planos (${plans.length - pending.length - discarded.length})`], ['sugestoes', `Sugestões (${pending.length})`], ['descartadas', `Descartadas (${discarded.length})`]] as const).map(([k, l]) => (
-            <Button key={k} size="sm" variant={filter === k ? 'default' : 'outline'} onClick={() => setFilter(k)}>{l}</Button>
-          ))}
-          {filter === 'sugestoes' && pending.length > 1 && <Button size="sm" variant="outline" className="ml-auto" onClick={() => void approveAll(pending)}>Aprovar todas</Button>}
-        </div>
-        {!shown.length && <p className="text-sm text-slate-500">{filter === 'sugestoes' ? 'Nenhuma sugestão aguardando aprovação.' : filter === 'descartadas' ? 'Nenhuma sugestão descartada.' : `Nenhum plano em ${year}. Aprove sugestões ou crie um plano.`}</p>}
+        <p className="mb-3 text-xs text-slate-500">O sistema sugere um plano para cada situação dos temas e para públicos sem resposta (ao encerrar um questionário, ao registrar a validação ou em &quot;Gerar sugestões&quot;). Sugestão só vira plano com a sua aprovação; concluir exige evidência.</p>
+        <PlanTabs tab={filter} onTab={setFilter} counts={counts}
+          extra={filter === 'sugestoes' && pending.length > 1 ? <Button size="sm" variant="outline" onClick={() => void approveAll(pending)}>Aprovar todas ({pending.length})</Button> : null} />
+        {filter === 'planos' && <PlanSummary plans={plans} sug={SUG} out={OUT} />}
+        {plans.length > 5 && <Input className="mb-2 h-9" placeholder="Buscar plano…" aria-label="Buscar planos" value={search} onChange={(e) => setSearch(e.target.value)} />}
+        {!shown.length && <p className="rounded-md border border-dashed p-4 text-center text-sm text-slate-500">{q ? 'Nada encontrado com essa busca.' : filter === 'sugestoes' ? 'Nenhuma sugestão aguardando aprovação. Use "Gerar sugestões" para criar a partir dos resultados.' : filter === 'descartadas' ? 'Nenhuma sugestão descartada.' : counts.sugestoes ? `Nenhum plano em ${year} ainda. Há ${counts.sugestoes} sugestão(ões) aguardando aprovação na aba Sugestões.` : `Nenhum plano em ${year}. Gere sugestões ou crie um plano.`}</p>}
         <ul className="divide-y text-sm">
           {shown.map((a) => {
-            const late = a.status !== 'CONCLUIDO' && a.dueDate && a.dueDate.slice(0, 10) < today;
+            const late = isLate(a, SUG, OUT);
             return (
-              <li key={a.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0 space-y-0.5">
-                  <p className="font-medium text-slate-900">{a.description}</p>
-                  {a.opportunity && <p className="text-xs text-violet-800">Situação: {a.opportunity}</p>}
+              <li key={a.id} className="flex flex-col gap-2 py-3 lg:flex-row lg:items-start lg:justify-between">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className={`rounded border px-2 py-0.5 text-xs ${ACTION_STATUS[a.status]?.badge ?? ''}`}>{ACTION_STATUS[a.status]?.label ?? a.status}</span>
+                    <span className={`rounded border px-2 py-0.5 text-xs ${PRIORITIES[a.priority]?.badge ?? ''}`}>{PRIORITIES[a.priority]?.label ?? a.priority}</span>
+                    {a.topic && <span className="max-w-full truncate rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-600" title={`${a.topic.code} — ${a.topic.name}`}><span className="font-mono">{a.topic.code}</span> {a.topic.name}</span>}
+                  </div>
+                  <p className="break-words font-medium text-slate-900">{a.description}</p>
+                  {a.opportunity && <p className="break-words text-xs text-violet-800">Situação: {a.opportunity}</p>}
                   {a.objective && <p className="text-xs text-slate-600">Objetivo: {a.objective}</p>}
-                  <p className="text-xs text-slate-600">
-                    {a.topic ? `${a.topic.code} — ${a.topic.name} · ` : ''}Responsável: {a.owner ?? '—'} · Prazo: <span className={late ? 'font-semibold text-rose-700' : ''}>{dayBr(a.dueDate)}{late ? ' (atrasado)' : ''}</span>
-                  </p>
                   {(a.goal || a.indicator) && <p className="text-xs text-slate-600">{a.goal ? `Meta: ${a.goal}` : ''}{a.goal && a.indicator ? ' · ' : ''}{a.indicator ? `Indicador: ${a.indicator}` : ''}</p>}
-                  {a.status === 'CONCLUIDO' && <p className="text-xs text-emerald-800">Evidência: {a.evidence ?? '—'} {a.evidenceUrls.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" className="ml-1 text-sky-700 underline">Anexo {i + 1}</a>)}</p>}
+                  {a.status !== SUG && a.status !== OUT && (
+                    <p className="text-xs text-slate-600">
+                      Responsável: {a.owner ?? (isOpen(a, SUG, OUT) ? <span className="text-amber-700">não definido</span> : '—')} · Prazo: {a.dueDate ? <span className={late ? 'font-semibold text-rose-700' : ''}>{dayBr(a.dueDate)}</span> : isOpen(a, SUG, OUT) ? <span className="text-amber-700">não definido</span> : '—'}{late && <> · <LateTag /></>}
+                    </p>
+                  )}
+                  {(a.evidence || a.evidenceUrls.length > 0) && <p className="text-xs text-emerald-800">Evidência: {a.evidence ?? ''} {a.evidenceUrls.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" className="ml-1 text-sky-700 underline">Anexo {i + 1}</a>)}{a.completedAt ? ` · concluído em ${dayBr(a.completedAt)}` : ''}</p>}
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <span className={`rounded border px-2 py-0.5 text-xs ${PRIORITIES[a.priority]?.badge ?? ''}`}>{PRIORITIES[a.priority]?.label ?? a.priority}</span>
-                  <span className={`rounded border px-2 py-0.5 text-xs ${ACTION_STATUS[a.status]?.badge ?? ''}`}>{ACTION_STATUS[a.status]?.label ?? a.status}</span>
-                  {a.status === 'SUGERIDO' && <Button size="sm" onClick={() => void decide(a, 'PLANEJADO')}>Aprovar</Button>}
-                  {a.status === 'SUGERIDO' && <Button size="sm" variant="outline" onClick={() => void decide(a, 'DESCARTADO')}>Descartar</Button>}
-                  {a.status === 'DESCARTADO' && <Button size="sm" variant="outline" onClick={() => void decide(a, 'PLANEJADO')}>Aprovar</Button>}
-                  {!['CONCLUIDO', 'SUGERIDO', 'DESCARTADO'].includes(a.status) && <Button size="sm" variant="ghost" onClick={() => setEditing({ ...toForm(a), status: 'CONCLUIDO' })} aria-label="Concluir"><CheckCircle2 className="h-4 w-4 text-emerald-700" /></Button>}
-                  <Button size="sm" variant="ghost" onClick={() => setEditing(toForm(a))} aria-label="Editar"><Pencil className="h-4 w-4" /></Button>
-                  <Button size="sm" variant="ghost" className="text-rose-700" onClick={() => void remove(a)} aria-label="Excluir"><Trash2 className="h-4 w-4" /></Button>
+                <div className="flex shrink-0 flex-wrap items-center gap-1">
+                  {a.status === SUG && <Button size="sm" onClick={() => void decide(a, 'PLANEJADO')}>Aprovar</Button>}
+                  {a.status === SUG && <Button size="sm" variant="outline" onClick={() => void decide(a, 'DESCARTADO')}>Descartar</Button>}
+                  {a.status === OUT && <Button size="sm" variant="outline" onClick={() => void decide(a, 'PLANEJADO')}>Reaproveitar</Button>}
+                  {isOpen(a, SUG, OUT) && <Button size="sm" variant="outline" onClick={() => setEditing({ ...toForm(a), status: 'CONCLUIDO' })}><CheckCircle2 className="mr-1 h-4 w-4 text-emerald-700" />Concluir</Button>}
+                  <Button size="sm" variant="ghost" onClick={() => setEditing(toForm(a))} aria-label="Editar" title="Editar"><Pencil className="h-4 w-4" /></Button>
+                  <Button size="sm" variant="ghost" className="text-rose-700" onClick={() => void remove(a)} aria-label="Excluir" title="Excluir"><Trash2 className="h-4 w-4" /></Button>
                 </div>
               </li>
             );

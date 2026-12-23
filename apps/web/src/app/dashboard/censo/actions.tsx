@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, Download, Pencil, Plus, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { ACTION_STATUS, PRIORITIES, dayBr } from '@/lib/census';
@@ -14,6 +14,8 @@ import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import { CensusAttachmentPicker } from './reports';
 import type { CensusTabProps } from './page';
+import { csvSafe, downloadCsv } from '@/lib/csv';
+import { LateTag, PRIORITY_BADGE, PlanSummary, PlanTabs, isLate, isOpen, sortPlans, tabOf, type PlanTab } from '@/components/action-plans';
 
 type Plan = {
   id: string; censusId: string | null; referenceYear: number; indicator: string | null; opportunity: string | null; description: string; objective: string | null; goal: string | null;
@@ -28,6 +30,8 @@ export function CensusActions({ selected, year }: CensusTabProps) {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<Form | null>(null);
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState<PlanTab>('planos');
+  const [search, setSearch] = useState('');
   const refYear = selected?.referenceYear ?? year ?? new Date().getFullYear();
 
   const load = useCallback(() => api.get<Plan[]>('/censo/actions', { params: { year: refYear } })
@@ -48,8 +52,23 @@ export function CensusActions({ selected, year }: CensusTabProps) {
     } catch (e) { notify(apiErrorMessage(e, 'Não foi possível salvar.')); } finally { setSaving(false); }
   }
   async function approve(p: Plan) {
-    if (!(await confirmAction({ title: 'Aprovar a sugestão?', message: `${p.description}\n\nPassa de rascunho para planejado.`, confirmLabel: 'Aprovar' }))) return;
-    try { await api.patch(`/censo/actions/${p.id}`, { status: 'PLANEJADO' }); notify('Sugestão aprovada.', 'success'); void load(); } catch (e) { notify(apiErrorMessage(e, 'Não foi possível aprovar.')); }
+    try { await api.patch(`/censo/actions/${p.id}`, { status: 'PLANEJADO' }); notify('Aprovada: virou plano. Defina responsável e prazo em Editar.', 'success'); void load(); } catch (e) { notify(apiErrorMessage(e, 'Não foi possível aprovar.')); }
+  }
+  async function approveAll(list: Plan[]) {
+    if (!(await confirmAction({ title: `Aprovar ${list.length} sugestão(ões)?`, message: 'Todas viram planos "Planejado". Depois defina responsável e prazo de cada um.', confirmLabel: 'Aprovar todas' }))) return;
+    let ok = 0;
+    try {
+      for (const p of list) { await api.patch(`/censo/actions/${p.id}`, { status: 'PLANEJADO' }); ok++; }
+      notify(`${ok} sugestão(ões) aprovadas. Defina responsável e prazo de cada plano.`, 'success');
+      setTab('planos');
+    } catch (e) { notify(apiErrorMessage(e, `${ok} de ${list.length} aprovadas; as demais falharam.`)); }
+    void load();
+  }
+  function exportCsv(list: Plan[]) {
+    downloadCsv(`planos-acao-censo-${refYear}${tab === 'planos' ? '' : `-${tab}`}.csv`, [
+      ['Indicador', 'Ação', 'Situação que motivou', 'Prioridade', 'Objetivo', 'Meta', 'Responsável', 'Prazo', 'Status', 'Evidência', 'Anexos', 'Eficácia'],
+      ...list.map((p) => [p.indicator ?? '', p.description, p.opportunity ?? '', PRIORITIES[p.priority] ?? p.priority, p.objective ?? '', p.goal ?? '', p.owner ?? '', dayBr(p.dueDate), ACTION_STATUS[p.status]?.label ?? p.status, p.evidence ?? '', String(p.evidenceUrls.length), p.effectiveness ?? ''].map(csvSafe)),
+    ]);
   }
   async function discard(p: Plan) {
     try { await api.patch(`/censo/actions/${p.id}`, { status: 'CANCELADO' }); notify('Sugestão descartada (não será sugerida de novo).', 'success'); void load(); } catch (e) { notify(apiErrorMessage(e, 'Não foi possível descartar.')); }
@@ -60,37 +79,57 @@ export function CensusActions({ selected, year }: CensusTabProps) {
   }
 
   if (error) return <ErrorBanner message={error} onRetry={() => void load()} />;
-  const today = new Date().toISOString().slice(0, 10);
+  const SUG = 'RASCUNHO', OUT = 'CANCELADO';
   const field = (k: keyof Form) => (e: { target: { value: string } }) => setEditing((f) => (f ? { ...f, [k]: e.target.value } : f));
+  const counts: Record<PlanTab, number> = { planos: 0, sugestoes: 0, descartadas: 0 };
+  for (const p of plans) counts[tabOf(p.status, SUG, OUT)]++;
+  const q = search.trim().toLowerCase();
+  const shown = sortPlans(plans.filter((p) => tabOf(p.status, SUG, OUT) === tab)
+    .filter((p) => !q || [p.description, p.opportunity, p.owner, p.indicator].some((x) => x?.toLowerCase().includes(q))), SUG, OUT);
+  const pending = plans.filter((p) => p.status === SUG);
   return (
     <Card className="shadow-sm">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b py-3">
         <CardTitle className="text-base">Planos de ação — {refYear}</CardTitle>
-        <Button onClick={() => setEditing(empty())}><Plus className="mr-1 h-4 w-4" />Novo plano</Button>
+        <div className="flex flex-wrap gap-2">
+          {shown.length > 0 && <Button variant="outline" onClick={() => exportCsv(shown)}><Download className="mr-1 h-4 w-4" />Exportar planilha</Button>}
+          <Button onClick={() => setEditing(empty())}><Plus className="mr-1 h-4 w-4" />Novo plano</Button>
+        </div>
       </CardHeader>
       <CardContent className="pt-3">
-        <p className="mb-2 text-xs text-slate-500">O sistema sugere planos para cada situação dos indicadores ao encerrar o censo (ou em Indicadores → &quot;Sugerir planos de ação&quot;). Sugestões ficam em rascunho até a aprovação do gestor. Concluir exige evidência da execução.</p>
-        {!plans.length && <p className="text-sm text-slate-500">Nenhum plano em {refYear}.</p>}
+        <p className="mb-3 text-xs text-slate-500">O sistema sugere um plano para cada situação dos indicadores ao encerrar o censo (ou em Indicadores → &quot;Sugerir planos de ação&quot;). Sugestão só vira plano com a sua aprovação; concluir exige evidência.</p>
+        <PlanTabs tab={tab} onTab={setTab} counts={counts}
+          extra={tab === 'sugestoes' && pending.length > 1 ? <Button size="sm" variant="outline" onClick={() => void approveAll(pending)}>Aprovar todas ({pending.length})</Button> : null} />
+        {tab === 'planos' && <PlanSummary plans={plans} sug={SUG} out={OUT} />}
+        {plans.length > 5 && <Input className="mb-2 h-9" placeholder="Buscar plano…" aria-label="Buscar planos" value={search} onChange={(e) => setSearch(e.target.value)} />}
+        {!shown.length && <p className="rounded-md border border-dashed p-4 text-center text-sm text-slate-500">{q ? 'Nada encontrado com essa busca.' : tab === 'sugestoes' ? 'Nenhuma sugestão aguardando aprovação.' : tab === 'descartadas' ? 'Nenhum plano descartado ou cancelado.' : counts.sugestoes ? `Nenhum plano em ${refYear} ainda. Há ${counts.sugestoes} sugestão(ões) aguardando aprovação na aba Sugestões.` : `Nenhum plano em ${refYear}.`}</p>}
         <ul className="divide-y text-sm">
-          {plans.map((p) => {
-            const late = !['CONCLUIDO', 'CANCELADO', 'RASCUNHO'].includes(p.status) && p.dueDate && p.dueDate.slice(0, 10) < today;
+          {shown.map((p) => {
+            const late = isLate(p, SUG, OUT);
             return (
-              <li key={p.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0 space-y-0.5">
-                  <p className="font-medium">{p.description}</p>
-                  <p className="text-xs text-slate-600">{p.indicator ? `${p.indicator} · ` : ''}Prioridade {PRIORITIES[p.priority] ?? p.priority} · Responsável: {p.owner ?? '—'} · Prazo: <span className={late ? 'font-semibold text-rose-700' : ''}>{dayBr(p.dueDate)}{late ? ' (atrasado)' : ''}</span></p>
-                  {p.opportunity && <p className="text-xs text-slate-600">Oportunidade: {p.opportunity}</p>}
+              <li key={p.id} className="flex flex-col gap-2 py-3 lg:flex-row lg:items-start lg:justify-between">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className={`rounded border px-2 py-0.5 text-xs ${ACTION_STATUS[p.status]?.badge ?? ''}`}>{p.status === SUG ? 'Sugestão' : ACTION_STATUS[p.status]?.label ?? p.status}</span>
+                    <span className={`rounded border px-2 py-0.5 text-xs ${PRIORITY_BADGE[p.priority]?.badge ?? ''}`}>{PRIORITY_BADGE[p.priority]?.label ?? p.priority}</span>
+                    {p.indicator && <span className="rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-600">{p.indicator}</span>}
+                  </div>
+                  <p className="break-words font-medium">{p.description}</p>
+                  {p.opportunity && <p className="break-words text-xs text-violet-800">Situação: {p.opportunity}</p>}
                   {(p.objective || p.goal) && <p className="text-xs text-slate-600">{p.objective ? `Objetivo: ${p.objective}` : ''}{p.objective && p.goal ? ' · ' : ''}{p.goal ? `Meta: ${p.goal}` : ''}</p>}
+                  {p.status !== SUG && p.status !== OUT && (
+                    <p className="text-xs text-slate-600">Responsável: {p.owner ?? (isOpen(p, SUG, OUT) ? <span className="text-amber-700">não definido</span> : '—')} · Prazo: {p.dueDate ? <span className={late ? 'font-semibold text-rose-700' : ''}>{dayBr(p.dueDate)}</span> : isOpen(p, SUG, OUT) ? <span className="text-amber-700">não definido</span> : '—'}{late && <> · <LateTag /></>}{p.approvedByName ? ` · aprovado por ${p.approvedByName}` : ''}</p>
+                  )}
                   {(p.evidence || p.evidenceUrls.length > 0) && <p className="text-xs text-emerald-800">Evidência: {p.evidence ?? ''} {p.evidenceUrls.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" className="ml-1 text-sky-700 underline">Anexo {i + 1}</a>)}</p>}
                   {p.effectiveness && <p className="text-xs text-slate-600">Eficácia: {p.effectiveness}</p>}
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <span className={`rounded border px-2 py-0.5 text-xs ${ACTION_STATUS[p.status]?.badge ?? ''}`}>{ACTION_STATUS[p.status]?.label ?? p.status}</span>
-                  {p.status === 'RASCUNHO' && <Button size="sm" variant="outline" onClick={() => void approve(p)}>Aprovar</Button>}
-                  {p.status === 'RASCUNHO' && <Button size="sm" variant="outline" onClick={() => void discard(p)}>Descartar</Button>}
-                  {!['CONCLUIDO', 'RASCUNHO', 'CANCELADO'].includes(p.status) && <Button size="sm" variant="ghost" aria-label="Concluir" onClick={() => setEditing({ ...toForm(p), status: 'CONCLUIDO' })}><CheckCircle2 className="h-4 w-4 text-emerald-700" /></Button>}
-                  <Button size="sm" variant="ghost" aria-label="Editar" onClick={() => setEditing(toForm(p))}><Pencil className="h-4 w-4" /></Button>
-                  <Button size="sm" variant="ghost" className="text-rose-700" aria-label="Excluir" onClick={() => void remove(p)}><Trash2 className="h-4 w-4" /></Button>
+                <div className="flex shrink-0 flex-wrap items-center gap-1">
+                  {p.status === SUG && <Button size="sm" onClick={() => void approve(p)}>Aprovar</Button>}
+                  {p.status === SUG && <Button size="sm" variant="outline" onClick={() => void discard(p)}>Descartar</Button>}
+                  {p.status === OUT && <Button size="sm" variant="outline" onClick={() => void approve(p)}>Reaproveitar</Button>}
+                  {isOpen(p, SUG, OUT) && <Button size="sm" variant="outline" onClick={() => setEditing({ ...toForm(p), status: 'CONCLUIDO' })}><CheckCircle2 className="mr-1 h-4 w-4 text-emerald-700" />Concluir</Button>}
+                  <Button size="sm" variant="ghost" aria-label="Editar" title="Editar" onClick={() => setEditing(toForm(p))}><Pencil className="h-4 w-4" /></Button>
+                  <Button size="sm" variant="ghost" className="text-rose-700" aria-label="Excluir" title="Excluir" onClick={() => void remove(p)}><Trash2 className="h-4 w-4" /></Button>
                 </div>
               </li>
             );
@@ -103,7 +142,7 @@ export function CensusActions({ selected, year }: CensusTabProps) {
             <DialogHeader><DialogTitle>{editing.id ? 'Editar plano' : 'Novo plano'}</DialogTitle></DialogHeader>
             <div className="grid gap-3 sm:grid-cols-2">
               <div><Label htmlFor="p-ind">Indicador relacionado</Label><Input id="p-ind" maxLength={150} value={editing.indicator ?? ''} onChange={field('indicator')} /></div>
-              <div><Label htmlFor="p-opp">Oportunidade de melhoria</Label><Input id="p-opp" maxLength={1000} value={editing.opportunity ?? ''} onChange={field('opportunity')} /></div>
+              <div><Label htmlFor="p-opp">Situação que motivou</Label><Input id="p-opp" maxLength={1000} value={editing.opportunity ?? ''} onChange={field('opportunity')} /></div>
               <div className="sm:col-span-2"><Label htmlFor="p-desc">Descrição da ação *</Label><textarea id="p-desc" rows={2} maxLength={2000} className="w-full rounded-md border border-slate-300 p-2 text-sm" value={editing.description} onChange={field('description')} /></div>
               <div><Label htmlFor="p-obj">Objetivo</Label><Input id="p-obj" maxLength={1000} value={editing.objective ?? ''} onChange={field('objective')} /></div>
               <div><Label htmlFor="p-goal">Meta</Label><Input id="p-goal" maxLength={500} value={editing.goal ?? ''} onChange={field('goal')} /></div>
