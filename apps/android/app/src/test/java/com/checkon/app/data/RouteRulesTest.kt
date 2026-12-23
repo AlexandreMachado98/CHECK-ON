@@ -254,6 +254,17 @@ class RouteRulesTest {
         assertEquals(listOf("x"), after.map { it.clientId })
     }
 
+    @Test fun `rota esquecida descarta so o trecho em aberto e manda apagar no servidor`() {
+        val i = ida("a", endKm = 1042).copy(synced = true)
+        val v = volta(i, "b").copy(synced = true)
+        val out = RouteRules.discardOpenLeg(listOf(i, v), "b")
+        assertEquals(listOf("a"), RouteRules.visible(out).map { it.clientId })
+        assertEquals(listOf("b"), RouteRules.pending(out).map { it.clientId })
+        assertEquals(true, RouteRules.payload(out[1]).discarded)
+        // Trecho concluído não é descartado por aqui.
+        assertEquals(listOf("a", "b"), RouteRules.visible(RouteRules.discardOpenLeg(listOf(i, v.copy(endKm = 1080)), "a")).map { it.clientId })
+    }
+
     @Test fun `descarte recusado pelo servidor volta para a tela com o motivo`() {
         val out = RouteRules.discardTrip(listOf(ida("a")), "t1")
         val after = RouteRules.applyResults(out, out.map(RouteRules::payload), listOf(RouteSyncResult("REJECTED", "a", "Prazo")))

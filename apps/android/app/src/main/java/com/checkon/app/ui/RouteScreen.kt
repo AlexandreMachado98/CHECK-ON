@@ -112,6 +112,7 @@ fun RouteScreen(
     // Correção e descarte da viagem atual (em andamento ou esperando a volta), pelo próprio motorista.
     var editing by rememberSaveable { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
+    var confirmDiscardOpen by remember { mutableStateOf(false) }
     val current: RouteLeg? = when (state) {
         is RouteRules.State.InProgress -> state.leg
         is RouteRules.State.AwaitingReturn -> state.ida
@@ -227,7 +228,7 @@ fun RouteScreen(
                     Banner(
                         "Rota aberta desde ${formatDateTime(leg.startedAt)}",
                         if (RouteRules.canChange(leg, Instant.now())) "Ficou aberta de outro dia. Informe o km de chegada para encerrar, ou descarte se foi lançada por engano."
-                        else "Ficou aberta de outro dia. Informe o km de chegada para encerrar. Para apagar, peça ao gestor (passou de ${RouteRules.EDIT_HOURS} horas).",
+                        else "Ficou aberta de outro dia. Informe o km de chegada para encerrar ou, se não lembra o km, descarte o trecho em aberto (o gestor é avisado).",
                         Tone.Danger,
                     )
                 }
@@ -279,9 +280,31 @@ fun RouteScreen(
                     SecondaryButton("Descartar rota", onClick = { confirmDiscard = true }, modifier = Modifier.weight(1f))
                 }
             } else {
-                Muted("Esta rota começou há mais de ${RouteRules.EDIT_HOURS} horas: correção ou exclusão só pelo gestor, no portal.")
+                Muted("Esta rota começou há mais de ${RouteRules.EDIT_HOURS} horas: correção só pelo gestor, no portal.")
+                // Trecho ainda aberto: o motorista pode descartar, senão fica sem poder abrir outra rota.
+                if (current.endKm == null) SecondaryButton("Descartar o trecho em aberto", onClick = { confirmDiscardOpen = true })
             }
         }
+    }
+
+    if (confirmDiscardOpen && current != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscardOpen = false },
+            title = { Text("Descartar o trecho em aberto?") },
+            text = {
+                Text(
+                    "O trecho ${RouteRules.label(current)} (${current.vehicleLabel}), aberto desde ${formatDateTime(current.startedAt)}, será apagado do celular e do portal. " +
+                        "Os trechos já concluídos continuam. O gestor é avisado. Não tem como desfazer.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscardOpen = false
+                    scope.launch { saveError = if (vm.discardOpenLeg(current.clientId)) null else NO_SPACE_DISCARD }
+                }) { Text("Descartar", color = Palette.Danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscardOpen = false }) { Text("Cancelar") } },
+        )
     }
 
     if (confirmDiscard && current != null) {
