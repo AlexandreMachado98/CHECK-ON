@@ -105,6 +105,7 @@ export async function downloadEsgReportPdf(r: EsgReport): Promise<void> {
   heading('Metodologia');
   const m = r.methodology;
   note(`Escala de 1 a 5 para impacto (materialidade de impacto) e efeito financeiro (materialidade financeira); respostas "NA – Não sei avaliar" ficam fora das médias e tema sem resposta não recebe nota. Tema material a partir de ${score(m.materialityLimit)}; mínimo de ${m.minValidAnswers} avaliações válidas por dimensão (abaixo disso: dados insuficientes, sem classificação). Faixas: ${m.bands.map((b) => `${b.label} a partir de ${score(b.from)}`).join('; ')}. Pesos por público: ${r.weights.map((w) => `${w.name} ${score(w.weight)}`).join('; ') || '—'}.`);
+  if (m.minValidAnswers < 3) note(`Atenção: mínimo de ${m.minValidAnswers} avaliação(ões) válida(s) por dimensão, abaixo do recomendado (3). Temas com menos de 3 avaliações têm base pequena: leitura preliminar, sujeita a mudar com novas respostas.`);
   if (m.methodology) note(m.methodology);
   if (r.questions?.length) note('Questionários importados: cada público responde só as perguntas dele. A nota de uma pergunta entra na média dos temas vinculados apenas depois que a gestão valida o vínculo (pergunta ligada a vários temas exige essa validação).');
   note('Consulta de percepção, sem respostas certas ou erradas. Os resultados consolidados subsidiam a validação da gestão e não a substituem; as avaliações originais da matriz não são alteradas.');
