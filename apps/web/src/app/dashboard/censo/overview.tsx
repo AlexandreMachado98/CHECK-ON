@@ -1,0 +1,57 @@
+'use client';
+
+import { CENSUS_STATUS, dayBr, opportunities, pctText } from '@/lib/census';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ErrorBanner } from '@/components/page-states';
+import { RateTile, useCensusResults } from './indicators';
+import type { CensusTabProps } from './page';
+
+/** Visão geral: situação das aplicações, próximos passos e os indicadores principais da aplicação escolhida. */
+export function CensusOverview({ censuses, selected, go }: CensusTabProps) {
+  const { data, error, load } = useCensusResults(selected?.id);
+  const drafts = censuses.filter((c) => c.status === 'DRAFT');
+  const open = censuses.filter((c) => c.status === 'PUBLISHED');
+  const closed = censuses.filter((c) => c.status === 'CLOSED');
+  const steps: string[] = [];
+  if (!censuses.length) steps.push('Em Questionários, cadastre o modelo inicial VISTEC 2027 (12 perguntas), importe outro CSV ou crie do zero.');
+  for (const d of drafts) steps.push(d.dpoValid ? `"${d.title}": validado pelo DPO, pronto para publicar.` : `"${d.title}": registre a validação do encarregado de dados (DPO) antes de publicar.`);
+  for (const p of open) if (!p.eligibleCount) steps.push(`"${p.title}": informe o total de colaboradores elegíveis para calcular a participação.`);
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-3 sm:grid-cols-3">
+        {[['Rascunhos', drafts.length], ['Publicados', open.length], ['Encerrados', closed.length]].map(([l, n]) => (
+          <Card key={l} className="shadow-sm"><CardContent className="p-4"><p className="text-xs uppercase tracking-wide text-slate-500">{l}</p><p className="text-2xl font-bold tabular-nums">{n}</p></CardContent></Card>
+        ))}
+      </div>
+      {steps.length > 0 && (
+        <Card className="border-amber-200 bg-amber-50 shadow-sm"><CardContent className="p-4 text-sm text-amber-900">
+          <p className="mb-1 font-semibold">Próximos passos</p>
+          <ul className="list-disc space-y-0.5 pl-5">{steps.map((s) => <li key={s}>{s}</li>)}</ul>
+          <Button size="sm" variant="outline" className="mt-2" onClick={() => go({ aba: 'questionarios' })}>Ir para Questionários</Button>
+        </CardContent></Card>
+      )}
+      {selected && (
+        <Card className="shadow-sm">
+          <CardHeader className="border-b py-3"><CardTitle className="text-base">{selected.title} <span className={`ml-2 rounded-md border px-2 py-0.5 text-xs font-normal ${CENSUS_STATUS[selected.status]?.badge}`}>{CENSUS_STATUS[selected.status]?.label}</span></CardTitle></CardHeader>
+          <CardContent className="space-y-4 pt-4">
+            <p className="text-sm text-slate-600">{selected.referenceYear}{selected.unitName ? ` · ${selected.unitName}` : ''} · {selected.startsAt ? `de ${dayBr(selected.startsAt)} ` : ''}{selected.endsAt ? `até ${dayBr(selected.endsAt)}` : 'sem prazo'} · {selected.responses} resposta(s)</p>
+            {error && <ErrorBanner message={error} onRetry={() => void load()} />}
+            {data && (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <Card className="shadow-sm"><CardContent className="space-y-1 p-4"><p className="text-xs font-medium uppercase tracking-wide text-slate-500">Participação estimada</p><p className="text-2xl font-bold tabular-nums">{pctText(data.participation.pct)}</p><p className="text-xs text-slate-600">{data.responses} de {data.eligible ?? '—'} elegíveis</p></CardContent></Card>
+                  <RateTile label="Índice de inclusão" rate={data.indicators.inclusion} k={data.k} help="Concordo totalmente + parcialmente." />
+                  <RateTile label="Igualdade de oportunidades" rate={data.indicators.equality} k={data.k} help="Concordo totalmente + parcialmente." />
+                  <RateTile label="Canais de denúncia" rate={data.indicators.channels} k={data.k} help="Conhecem (Sim)." />
+                </div>
+                {opportunities(data).length > 0 && <div className="text-sm"><p className="font-medium">Oportunidades de melhoria</p><ul className="list-disc pl-5 text-slate-700">{opportunities(data).map((o) => <li key={o}>{o}</li>)}</ul></div>}
+                <Button size="sm" variant="outline" onClick={() => go({ aba: 'indicadores' })}>Ver todos os indicadores</Button>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}

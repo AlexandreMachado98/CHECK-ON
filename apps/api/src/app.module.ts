@@ -1,4 +1,5 @@
 import { EsgModule } from './esg/esg.module';
+import { CensusModule } from './census/census.module';
 import { ErrorLogModule } from './error-log/error-log';
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
@@ -40,6 +41,7 @@ import { TenantInterceptor } from './tenant/tenant.interceptor';
   imports: [
     ErrorLogModule,
     EsgModule,
+    CensusModule,
     ClsModule.forRoot({
       global: true,
       middleware: { mount: true },

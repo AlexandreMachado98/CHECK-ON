@@ -13,6 +13,7 @@ export const CONSULTATION_METHODS = {
   REQUISITO_CONTRATUAL: 'Requisito contratual',
   ENTREVISTA: 'Entrevista',
   DOCUMENTO: 'Documento',
+  CENSO: 'Censo de diversidade e inclusão',
   OUTRO: 'Outro',
 } as const;
 export const ACTION_STATUSES = { PLANEJADO: 'Planejado', EM_ANDAMENTO: 'Em andamento', CONCLUIDO: 'Concluído' } as const;

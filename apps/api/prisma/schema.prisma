@@ -22,6 +22,8 @@ model Tenant {
   // Código da empresa no login por matrícula (ex.: "GAMA"): empresa + matrícula + senha
   code                String?   @unique
   cnpj                String?   @unique
+  // Logo oficial da empresa (comunicados e relatórios), enviada pelo painel
+  logoUrl             String?
   isActive            Boolean   @default(true)
   plan                String    @default("STARTER") // STARTER, PRO, ENTERPRISE
   storageUsed         BigInt    @default(0) // in bytes
@@ -87,6 +89,13 @@ model Tenant {
   esgSettings          EsgSettings?
   esgLogs              EsgAuditLog[]
   esgQuestions         EsgQuestion[]
+  diCensuses           DiCensus[]
+  diQuestions          DiQuestion[]
+  diResponses          DiResponse[]
+  diParticipation      DiParticipation[]
+  diEvidence           DiEvidence[]
+  diActionPlans        DiActionPlan[]
+  diLogs               DiAuditLog[]
 }
 
 // ---------------------------------------------------------
@@ -1302,6 +1311,199 @@ model EsgSettings {
 
 /// Histórico das alterações do módulo (quem, quando, o quê).
 model EsgAuditLog {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entity    String
+  entityId  String?
+  action    String
+  actorName String?
+  detail    String?
+  at        DateTime @default(now())
+
+  @@index([tenantId, at(sort: Desc)])
+}
+
+// ── Censo de Diversidade e Inclusão (anônimo, integrado ao ESG) ──────────────
+
+/// Aplicação do censo: questionário (perguntas importadas por CSV), período, público elegível e privacidade.
+model DiCensus {
+  id                 String    @id @default(uuid())
+  tenantId           String
+  tenant             Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title              String
+  description        String?
+  referenceYear      Int
+  unitName           String?
+  startsAt           DateTime?
+  endsAt             DateTime?
+  eligibleCount      Int?
+  /// DRAFT, PUBLISHED ou CLOSED
+  status             String    @default("DRAFT")
+  version            Int       @default(1)
+  publicToken        String    @unique
+  privacyNotice      String?
+  /// Menor grupo exibido nos resultados (nunca abaixo de 5)
+  minGroupSize       Int       @default(5)
+  /// Meses após o encerramento para descartar as respostas individuais (o consolidado fica)
+  retentionMonths    Int?
+  /// Validação do encarregado de dados (DPO) antes de publicar
+  dpoName            String?
+  dpoRole            String?
+  dpoNotes           String?
+  dpoApprovedAt      DateTime?
+  dpoApprovedVersion Int?
+  /// Análise e validação da gestão (relatório)
+  analystName        String?
+  analysisSummary    String?
+  validatedByName    String?
+  validationRole     String?
+  validationDecision String?
+  validatedAt        DateTime?
+  /// Consolidado guardado ao encerrar / descartar (com supressão aplicada)
+  resultsSnapshot    Json?
+  responsesPurgedAt  DateTime?
+  createdByName      String?
+  publishedAt        DateTime?
+  closedAt           DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  questions     DiQuestion[]
+  responses     DiResponse[]
+  participation DiParticipation[]
+  versions      DiCensusVersion[]
+
+  @@index([tenantId, referenceYear])
+}
+
+model DiCensusVersion {
+  id        String   @id @default(uuid())
+  censusId  String
+  census    DiCensus @relation(fields: [censusId], references: [id], onDelete: Cascade)
+  version   Int
+  snapshot  Json
+  createdAt DateTime @default(now())
+
+  @@unique([censusId, version])
+}
+
+/// Pergunta do censo (pergunta_id, seção, ordem, tipo, alternativas, indicador).
+model DiQuestion {
+  id         String   @id @default(uuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  censusId   String
+  census     DiCensus @relation(fields: [censusId], references: [id], onDelete: Cascade)
+  externalId String
+  section    String
+  order      Int
+  text       String
+  /// UNICA, MULTIPLA ou TEXTO
+  type       String
+  options    String[] @default([])
+  required   Boolean  @default(false)
+  indicator  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  answers DiAnswer[]
+
+  @@unique([censusId, externalId])
+  @@index([tenantId, censusId])
+}
+
+/// Resposta anônima: sem nome, documento, aparelho ou IP; só o dia do envio.
+model DiResponse {
+  id            String   @id @default(uuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  censusId      String
+  census        DiCensus @relation(fields: [censusId], references: [id], onDelete: Cascade)
+  censusVersion Int
+  submittedOn   DateTime @db.Date
+
+  answers DiAnswer[]
+
+  @@index([tenantId, censusId])
+}
+
+model DiAnswer {
+  id         String     @id @default(uuid())
+  tenantId   String
+  responseId String
+  response   DiResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  questionId String
+  question   DiQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  /// Alternativas escolhidas (vazio = em branco)
+  values     String[]   @default([])
+  text       String?
+
+  @@index([questionId])
+  @@index([responseId])
+}
+
+/// Barreira de reenvio pelo mesmo aparelho: hash sem ligação com a resposta (nem horário).
+model DiParticipation {
+  id       String   @id @default(uuid())
+  tenantId String
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  censusId String
+  census   DiCensus @relation(fields: [censusId], references: [id], onDelete: Cascade)
+  hash     String
+
+  @@unique([censusId, hash])
+}
+
+/// Evidências do censo: comunicados, artes, campanhas, atas, aprovações e execução de planos.
+model DiEvidence {
+  id             String   @id @default(uuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  censusId       String?
+  referenceYear  Int
+  kind           String
+  title          String
+  description    String?
+  date           DateTime @db.Date
+  attachmentUrls String[] @default([])
+  createdByName  String?
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, referenceYear])
+}
+
+/// Plano de ação do censo (manual ou sugerido a partir dos indicadores; sugestão nasce como rascunho).
+model DiActionPlan {
+  id             String    @id @default(uuid())
+  tenantId       String
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  censusId       String?
+  referenceYear  Int
+  indicator      String?
+  opportunity    String?
+  description    String
+  objective      String?
+  goal           String?
+  owner          String?
+  dueDate        DateTime? @db.Date
+  /// BAIXA, MEDIA, ALTA
+  priority       String    @default("MEDIA")
+  /// RASCUNHO, PLANEJADO, EM_ANDAMENTO, CONCLUIDO, CANCELADO
+  status         String    @default("PLANEJADO")
+  suggested      Boolean   @default(false)
+  evidence       String?
+  evidenceUrls   String[]  @default([])
+  effectiveness  String?
+  approvedByName String?
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([tenantId, referenceYear])
+}
+
+model DiAuditLog {
   id        String   @id @default(uuid())
   tenantId  String
   tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
