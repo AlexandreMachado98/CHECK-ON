@@ -56,6 +56,7 @@ export class EsgController {
   @Post('surveys/template/vistec') @HttpCode(HttpStatus.CREATED) vistecTemplate(@Query() q: YearQuery, @Req() req: Request) { return this.esg.createVistecTemplate(yearOf(q), actor(req)); }
   @Post('surveys/import') importQuestions(@Body() dto: QuestionImportDto, @Req() req: Request) { return this.esg.importQuestions(dto, actor(req)); }
   @Get('surveys/:id/questions') surveyQuestions(@Param('id', ParseUUIDPipe) id: string) { return this.esg.surveyQuestions(id); }
+  @Post('surveys/:id/questions/relink') @HttpCode(HttpStatus.OK) relink(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) { return this.esg.relinkSurvey(id, actor(req)); }
   @Post('surveys/:id/questions/validate-links') @HttpCode(HttpStatus.OK) validateLinks(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ValidateLinksDto, @Req() req: Request) { return this.esg.validateLinks(id, dto.questionIds, actor(req)); }
   @Patch('questions/:id/links') updateLinks(@Param('id', ParseUUIDPipe) id: string, @Body() dto: QuestionLinkDto, @Req() req: Request) { return this.esg.updateQuestionLinks(id, dto, actor(req)); }
   @Get('surveys/:id') survey(@Param('id', ParseUUIDPipe) id: string) { return this.esg.survey(id); }
