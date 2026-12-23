@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import { SheetImportDialog, type SheetImportConfig } from '@/components/sheet-import';
-import { PILLARS, PILLAR_COLORS, STATUS_BADGES, STATUS_LABELS, dimensionText, score, type EsgGroup, type EsgResults, type EsgTopic, type Pillar, type TopicResult } from '@/lib/esg';
+import { PILLARS, PILLAR_COLORS, STATUS_BADGES, STATUS_LABELS, dimensionText, score, type EsgGroup, type EsgResults, type EsgTopic, type MaterialityStatus, type Pillar, type TopicResult } from '@/lib/esg';
 
 /**
  * Matriz de dupla materialidade: X = financeira, Y = impacto; cada ponto é um tema (cor do pilar).
@@ -34,7 +34,7 @@ export function MatrixChart({ topics, limit, onSelect, selectedId }: { topics: T
   const step = span <= 3 ? 0.5 : 1;
   const ticks: number[] = [];
   for (let v = Math.ceil(lo / step) * step; v <= 5.001; v += step) ticks.push(Math.round(v * 2) / 2);
-  const groups = layoutMatrix(plotted.map((t) => ({ item: t, cx: x(t.financial.average!), cy: y(t.impact.average!), code: t.code })), { r: 7, charW: 6.2, lineH: 12, bounds: { x: P, y: 16, w: W - P - 16, h: H - P - 16 } });
+  const groups = layoutMatrix(plotted.map((t) => ({ item: t, cx: x(t.financial.average!), cy: y(t.impact.average!), code: t.code })), { r: 7, charW: 6.2, lineH: 12, bounds: { x: P, y: 16, w: W - P - 16, h: H - P - 34 } });
   return (
     <div>
       {auto > 1 && (
@@ -54,6 +54,13 @@ export function MatrixChart({ topics, limit, onSelect, selectedId }: { topics: T
         ))}
         <line x1={x(limit)} x2={x(limit)} y1={16} y2={H - P} stroke="#e11d48" strokeDasharray="5 4" />
         <line x1={P} x2={W - 16} y1={y(limit)} y2={y(limit)} stroke="#e11d48" strokeDasharray="5 4" />
+        {/* Nome de cada quadrante: o que fazer com os temas que caem ali. */}
+        <g fontSize="9.5" fill="currentColor" opacity={0.55} pointerEvents="none">
+          <text x={W - 16} y={11} textAnchor="end" fontWeight="700" fill="#be123c" opacity={1}>PRIORIDADE: material nas duas ↘</text>
+          <text x={P} y={11}>↙ Material por impacto</text>
+          <text x={W - 20} y={H - P - 6} textAnchor="end">Material financeiramente</text>
+          <text x={P + 6} y={H - P - 6}>Abaixo dos limites: monitorar</text>
+        </g>
         <text x={(W + P) / 2} y={H - 6} textAnchor="middle" fontSize="12" fill="currentColor" fontWeight="600">Materialidade financeira</text>
         <text x={12} y={(H - P) / 2} textAnchor="middle" fontSize="12" fill="currentColor" fontWeight="600" transform={`rotate(-90 12 ${(H - P) / 2})`}>Materialidade de impacto</text>
         {groups.filter((g) => g.leader).map((g) => (
@@ -95,6 +102,7 @@ export function MatrixChart({ topics, limit, onSelect, selectedId }: { topics: T
           <span key={p} className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: PILLAR_COLORS[p].dot }} />{PILLARS[p]}</span>
         ))}
         <span className="flex items-center gap-1.5"><span className="inline-block h-0 w-4 border-t-2 border-dashed border-rose-600" />Limite de materialidade ({score(limit)})</span>
+        <span className="w-full text-slate-500">Quanto mais para cima e para a direita, mais prioritário. Clique num ponto para ver as notas de cada público.</span>
       </div>
       {topics.length > plotted.length && (
         <p className="mt-1 text-xs text-slate-500">{topics.length - plotted.length} tema(s) fora da matriz por dados insuficientes ou sem avaliação.</p>
@@ -179,12 +187,17 @@ export function EsgMatrix({ year }: { year: number }) {
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [plans, setPlans] = useState<{ topicId: string | null; status: string }[]>([]);
+  const [statusFilter, setStatusFilter] = useState<MaterialityStatus | ''>('');
+  const [pillarFilter, setPillarFilter] = useState<Pillar | ''>('');
+  const [search, setSearch] = useState('');
 
   const load = useCallback(() => Promise.all([
     api.get<EsgTopic[]>('/esg/topics', { params: { year } }),
     api.get<EsgResults>('/esg/results', { params: { year } }),
     api.get<EsgGroup[]>('/esg/groups'),
-  ]).then(([t, r, g]) => { setTopics(t.data); setResults(r.data); setGroups(g.data); setError(''); })
+    api.get<{ topicId: string | null; status: string }[]>('/esg/actions', { params: { year } }).catch(() => ({ data: [] })),
+  ]).then(([t, r, g, a]) => { setTopics(t.data); setResults(r.data); setGroups(g.data); setPlans(a.data); setError(''); })
     .catch((e) => setError(apiErrorMessage(e, 'Não foi possível carregar os temas.'))), [year]);
   useEffect(() => { void load(); }, [load]);
 
@@ -237,6 +250,25 @@ export function EsgMatrix({ year }: { year: number }) {
   }
 
   const resultOf = new Map(results?.topics.map((t) => [t.id, t]) ?? []);
+  // Planos por tema: aprovados (em execução ou concluídos) e sugestões aguardando aprovação.
+  const planCount = new Map<string, { active: number; suggested: number }>();
+  for (const a of plans) {
+    if (!a.topicId || a.status === 'DESCARTADO') continue;
+    const c = planCount.get(a.topicId) ?? { active: 0, suggested: 0 };
+    if (a.status === 'SUGERIDO') c.suggested++; else c.active++;
+    planCount.set(a.topicId, c);
+  }
+  const ORDER: MaterialityStatus[] = ['AMBAS', 'IMPACTO', 'FINANCEIRA', 'ABAIXO', 'PENDENTE'];
+  const statusOf = (t: EsgTopic): MaterialityStatus => resultOf.get(t.id)?.status ?? 'PENDENTE';
+  const counts = Object.fromEntries(ORDER.map((k) => [k, topics.filter((t) => statusOf(t) === k).length])) as Record<MaterialityStatus, number>;
+  const isMaterial = (st: MaterialityStatus) => st === 'AMBAS' || st === 'IMPACTO' || st === 'FINANCEIRA';
+  const withoutPlan = topics.filter((t) => isMaterial(statusOf(t)) && !planCount.get(t.id)?.active).length;
+  const q = search.trim().toLowerCase();
+  const strength = (t: EsgTopic) => { const r = resultOf.get(t.id); return (r?.impact.average ?? 0) + (r?.financial.average ?? 0); };
+  const shown = topics
+    .filter((t) => (!statusFilter || statusOf(t) === statusFilter) && (!pillarFilter || t.pillar === pillarFilter) && (!q || `${t.code} ${t.name} ${t.description ?? ''}`.toLowerCase().includes(q)))
+    .sort((a, b) => ORDER.indexOf(statusOf(a)) - ORDER.indexOf(statusOf(b)) || strength(b) - strength(a) || a.code.localeCompare(b.code, 'pt-BR', { numeric: true }));
+  const pending = counts.PENDENTE;
   return (
     <div className="space-y-6">
       {error && <ErrorBanner message={error} onRetry={() => void load()} />}
@@ -245,7 +277,7 @@ export function EsgMatrix({ year }: { year: number }) {
         <CardContent className="pt-4">
           {results && results.topics.some((t) => !t.impact.insufficient && !t.financial.insufficient)
             ? <MatrixChart topics={results.topics} limit={results.settings.materialityLimit} onSelect={(t) => setSelected(t.id)} selectedId={selected} />
-            : <p className="text-sm text-slate-500">A matriz aparece quando os temas tiverem avaliações suficientes nas duas dimensões (mínimo de {results?.settings.minValidAnswers ?? 3} válidas cada). Publique um questionário em Questionários.</p>}
+            : <p className="text-sm text-slate-500">{!topics.length ? 'Cadastre os temas do ano (abaixo) e publique um questionário em Questionários.' : `Nenhum tema com avaliações suficientes ainda: ${pending} de ${topics.length} estão pendentes. Cada tema precisa de pelo menos ${results?.settings.minValidAnswers ?? 3} avaliações válidas em cada dimensão (ajuste em Indicadores e resultados).`}</p>}
         </CardContent>
       </Card>
 
@@ -259,25 +291,52 @@ export function EsgMatrix({ year }: { year: number }) {
           </div>
         </CardHeader>
         <CardContent className="p-0">
+          {topics.length > 0 && (
+            <div className="space-y-2 border-b px-4 py-3">
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por situação">
+                <button type="button" onClick={() => setStatusFilter('')} className={`rounded-md border px-2 py-1 text-xs ${!statusFilter ? 'border-slate-900 font-semibold' : 'border-slate-200'}`}>Todos ({topics.length})</button>
+                {ORDER.map((k) => (
+                  <button key={k} type="button" onClick={() => setStatusFilter(statusFilter === k ? '' : k)} aria-pressed={statusFilter === k}
+                    className={`rounded-md border px-2 py-1 text-xs ${STATUS_BADGES[k]} ${statusFilter === k ? 'ring-2 ring-slate-900/30 font-semibold' : ''}`}>{STATUS_LABELS[k]} ({counts[k]})</button>
+                ))}
+              </div>
+              {withoutPlan > 0 && <p className="text-xs text-amber-800">{withoutPlan} tema(s) material(is) ainda sem plano de ação aprovado. Veja as sugestões em Planos de ação.</p>}
+              <div className="flex flex-wrap gap-2">
+                <Input className="h-8 w-56" placeholder="Buscar tema ou código…" aria-label="Buscar tema" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <select aria-label="Pilar" className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs" value={pillarFilter} onChange={(e) => setPillarFilter(e.target.value as Pillar | '')}>
+                  <option value="">Todos os pilares</option>
+                  {(Object.keys(PILLARS) as Pillar[]).map((p) => <option key={p} value={p}>{PILLARS[p]}</option>)}
+                </select>
+                <span className="self-center text-xs text-slate-500">Ordem: prioridade (situação e notas).</span>
+              </div>
+            </div>
+          )}
           {!topics.length ? (
             <p className="px-6 py-8 text-sm text-slate-600">Nenhum tema para {year}. Importe a matriz de materialidade da empresa (planilha com código, tema, descrição e pilar) ou cadastre os temas um a um. Os dados originais da matriz não são alterados automaticamente.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-left text-xs uppercase text-slate-600">
-                  <tr><th className="px-4 py-2">Código</th><th className="px-4 py-2">Tema</th><th className="px-4 py-2">Pilar</th><th className="px-4 py-2">Consulta: impacto</th><th className="px-4 py-2">Consulta: financeira</th><th className="px-4 py-2">Situação</th><th className="px-4 py-2 text-right">Ações</th></tr>
+                  <tr><th className="px-4 py-2">Código</th><th className="px-4 py-2">Tema</th><th className="px-4 py-2">Pilar</th><th className="px-4 py-2">Consulta: impacto</th><th className="px-4 py-2">Consulta: financeira</th><th className="px-4 py-2">Situação</th><th className="px-4 py-2">Plano de ação</th><th className="px-4 py-2 text-right">Ações</th></tr>
                 </thead>
                 <tbody className="divide-y">
-                  {topics.map((t) => {
+                  {!shown.length && <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-500">Nenhum tema com esse filtro.</td></tr>}
+                  {shown.map((t) => {
                     const r = resultOf.get(t.id);
+                    const st = statusOf(t);
+                    const pc = planCount.get(t.id);
                     return (
-                      <tr key={t.id} className="align-top">
+                      <tr key={t.id} className="align-top hover:bg-slate-50">
                         <td className="px-4 py-2 font-mono text-xs">{t.code}</td>
-                        <td className="px-4 py-2"><p className="font-medium text-slate-900">{t.name}</p>{t.description && <p className="text-xs text-slate-500 line-clamp-2">{t.description}</p>}</td>
+                        <td className="px-4 py-2"><button type="button" className="text-left font-medium text-slate-900 hover:underline" onClick={() => setSelected(t.id)} title="Ver as avaliações de cada público">{t.name}</button>{t.description && <p className="text-xs text-slate-500 line-clamp-2">{t.description}</p>}</td>
                         <td className="px-4 py-2"><span className={`rounded-md border px-2 py-0.5 text-xs ${PILLAR_COLORS[t.pillar].badge}`}>{PILLARS[t.pillar]}</span></td>
                         <td className="px-4 py-2 text-xs">{r ? dimensionText(r.impact) : '—'}</td>
                         <td className="px-4 py-2 text-xs">{r ? dimensionText(r.financial) : '—'}</td>
-                        <td className="px-4 py-2">{r && <span className={`rounded-md border px-2 py-0.5 text-xs ${STATUS_BADGES[r.status]}`}>{STATUS_LABELS[r.status]}</span>}</td>
+                        <td className="px-4 py-2"><span className={`whitespace-nowrap rounded-md border px-2 py-0.5 text-xs ${STATUS_BADGES[st]}`}>{STATUS_LABELS[st]}</span></td>
+                        <td className="px-4 py-2 text-xs">
+                          {pc?.active ? <span className="text-emerald-800">{pc.active} plano(s)</span> : isMaterial(st) ? <span className="font-medium text-amber-800">Sem plano</span> : <span className="text-slate-400">—</span>}
+                          {!!pc?.suggested && <span className="block whitespace-nowrap text-violet-800">+{pc.suggested} sugerido{pc.suggested > 1 ? 's' : ''}</span>}
+                        </td>
                         <td className="px-4 py-2 text-right whitespace-nowrap">
                           <Button size="sm" variant="ghost" onClick={() => open(t)} aria-label={`Editar ${t.code}`}><Pencil className="h-4 w-4" /></Button>
                           <Button size="sm" variant="ghost" className="text-rose-700" onClick={() => void remove(t)} aria-label={`Excluir ${t.code}`}><Trash2 className="h-4 w-4" /></Button>
