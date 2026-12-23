@@ -230,7 +230,7 @@ export default function ExecutionsPage() {
                     </TableCell>
                     <TableCell className="font-medium text-slate-800 hidden md:table-cell">
                       {c.templateName || c.template?.name || 'Modelo não identificado'}
-                      {c.formVersion && <span className="block text-xs font-normal text-slate-500">Formulário {c.formVersion}</span>}
+                      {c.formVersion && <span className="block text-xs font-normal text-slate-500">Versão do checklist: {c.formVersion}</span>}
                     </TableCell>
                     <TableCell className="min-w-0">
                       {c.vehicle ? (
@@ -305,7 +305,7 @@ export default function ExecutionsPage() {
           <DialogHeader>
             <DialogTitle>Detalhes da inspeção</DialogTitle>
             <DialogDescription>
-              {selectedChecklist?.templateName || selectedChecklist?.template?.name || 'Inspeção operacional'}{selectedChecklist?.formVersion ? ` (formulário ${selectedChecklist.formVersion})` : ''} realizada em {selectedChecklist?.startedAt ? format(new Date(selectedChecklist.startedAt), "dd/MM/yyyy 'às' HH:mm") : '—'}
+              {selectedChecklist?.templateName || selectedChecklist?.template?.name || 'Inspeção operacional'}{selectedChecklist?.formVersion ? ` (versão do checklist ${selectedChecklist.formVersion})` : ''} realizada em {selectedChecklist?.startedAt ? format(new Date(selectedChecklist.startedAt), "dd/MM/yyyy 'às' HH:mm") : '—'}
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">

@@ -42,9 +42,9 @@ export function TemplateFormVersion({
     try {
       await api.patch(`/templates/${templateId}`, { formVersion: version.trim(), formUpdatedAt: day });
       onSaved({ formVersion: version.trim() || null, formUpdatedAt: day || null });
-      notify('Versão do formulário salva: aparece no app e nos próximos checklists.', 'success');
+      notify('Versão do checklist salva: aparece no app e nos próximos checklists.', 'success');
     } catch (error) {
-      notify(apiErrorMessage(error, 'Não foi possível salvar a versão do formulário.'));
+      notify(apiErrorMessage(error, 'Não foi possível salvar a versão do checklist.'));
     } finally {
       setSaving(false);
     }
@@ -53,7 +53,7 @@ export function TemplateFormVersion({
   return (
     <div className="mb-4 rounded-xl border bg-white p-4 shadow-sm lg:mb-6">
       <p className="flex items-center text-sm font-semibold text-slate-900">
-        <FileText className="mr-1.5 h-4 w-4 text-slate-500" aria-hidden="true" /> Versão do formulário do cliente
+        <FileText className="mr-1.5 h-4 w-4 text-slate-500" aria-hidden="true" /> Versão do checklist
       </p>
       <p className="mb-3 text-xs text-slate-600">
         Quando o cliente atualizar a planilha, atualize aqui também. Os checklists já feitos guardam a versão que estava valendo.
