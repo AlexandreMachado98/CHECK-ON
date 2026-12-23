@@ -146,8 +146,8 @@ export function CensusSurveys({ censuses, year, reload, go }: CensusTabProps) {
     const conf = confirms[action];
     if (conf && !(await confirmAction({ title: conf.title, message: conf.message, confirmLabel: conf.label, danger: conf.danger }))) return;
     try {
-      await api.post(`/censo/censuses/${c.id}/${action}`);
-      notify({ publish: 'Censo publicado.', close: 'Censo encerrado.', reopen: 'Censo reaberto.', duplicate: 'Cópia criada em rascunho.', purge: 'Respostas individuais descartadas.' }[action], 'success');
+      const { data } = await api.post<{ suggestionsCreated?: number }>(`/censo/censuses/${c.id}/${action}`);
+      notify({ publish: 'Censo publicado.', close: `Censo encerrado.${data?.suggestionsCreated ? ` ${data.suggestionsCreated} sugestão(ões) de plano de ação geradas: aprove em Planos de ação.` : ''}`, reopen: 'Censo reaberto.', duplicate: 'Cópia criada em rascunho.', purge: 'Respostas individuais descartadas.' }[action], 'success');
       await reload();
     } catch (e) {
       notify(apiErrorMessage(e, 'Não foi possível concluir.'));

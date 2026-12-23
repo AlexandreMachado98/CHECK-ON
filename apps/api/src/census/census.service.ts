@@ -232,7 +232,9 @@ export class CensusService {
       });
     });
     await this.log(actor, 'Censo', id, action === 'publish' ? 'PUBLICAR' : action === 'close' ? 'ENCERRAR' : 'REABRIR', c.title);
-    return this.census(id);
+    // Ao encerrar, o sistema já propõe os planos de ação (rascunhos, para a gestão aprovar).
+    const suggestions = action === 'close' ? await this.suggestActions(id, actor).catch(() => ({ created: 0 })) : null;
+    return { ...(await this.census(id)), suggestionsCreated: suggestions?.created ?? 0 };
   }
 
   async remove(id: string, actor: Actor) {
@@ -534,23 +536,46 @@ export class CensusService {
    */
   async suggestActions(id: string, actor: Actor) {
     const res = await this.results(id);
-    if (res.insufficient) throw new BadRequestException(`Dados insuficientes: são precisas pelo menos ${res.k} respostas para sugerir ações.`);
+    if (res.insufficient) {
+      // Dados insuficientes também é uma situação: a sugestão é ampliar a participação.
+      const exists = await this.prisma.diActionPlan.count({ where: { censusId: id, indicator: 'Participação', suggested: true } });
+      if (!exists) await this.prisma.diActionPlan.create({ data: { censusId: id, referenceYear: res.referenceYear, indicator: 'Participação', opportunity: `Só ${res.responses} resposta(s): abaixo do mínimo de ${res.k} para mostrar resultados.`, description: 'Ampliar a participação no censo (divulgação, prazo maior e apoio para responder)', objective: 'Ter respostas suficientes para resultados consolidados.', goal: `Pelo menos ${res.k} respostas válidas`, priority: 'ALTA', status: 'RASCUNHO', suggested: true } as never });
+      await this.log(actor, 'Plano de ação', null, 'SUGERIR', `${exists ? 0 : 1} sugestão (dados insuficientes) em ${res.title}`);
+      return { created: exists ? 0 : 1, skipped: exists ? 1 : 0 };
+    }
     const i = res.indicators;
-    const list: { indicator: string; opportunity: string; description: string; objective: string; priority: keyof typeof PRIORITIES }[] = [];
+    type S = { indicator: string; opportunity: string; description: string; objective: string; goal: string; priority: keyof typeof PRIORITIES };
+    const list: S[] = [];
     const v = (x: Rate | null) => (x && !x.insufficient && !x.suppressed ? x.pct : null);
-    if (v(i.inclusion) != null && v(i.inclusion)! < 80) list.push({ indicator: 'Índice de inclusão', opportunity: `Percepção de respeito e inclusão em ${v(i.inclusion)}%.`, description: 'Campanha de diversidade e inclusão (comunicação interna, rodas de conversa e datas temáticas).', objective: 'Elevar a percepção de respeito e inclusão.', priority: v(i.inclusion)! < 60 ? 'ALTA' : 'MEDIA' });
-    if (v(i.discrimination) != null && v(i.discrimination)! > 0) list.push({ indicator: 'Relatos de discriminação', opportunity: `${v(i.discrimination)}% relataram ter sofrido ou presenciado preconceito ou discriminação (relato, não ocorrência comprovada).`, description: 'Programa de prevenção ao assédio e à discriminação (treinamento obrigatório e orientação sobre como agir).', objective: 'Reduzir situações de preconceito e discriminação.', priority: v(i.discrimination)! >= 10 ? 'ALTA' : 'MEDIA' });
-    if (v(i.equality) != null && v(i.equality)! < 80) list.push({ indicator: 'Índice de igualdade de oportunidades', opportunity: `Percepção de igualdade de oportunidades em ${v(i.equality)}%.`, description: 'Revisão dos critérios de promoção, seleção e desenvolvimento com foco em igualdade de oportunidades.', objective: 'Ampliar a percepção de igualdade de oportunidades.', priority: 'MEDIA' });
-    if ((v(i.inclusion) != null && v(i.inclusion)! < 80) || (v(i.equality) != null && v(i.equality)! < 80) || (v(i.discrimination) ?? 0) > 0) list.push({ indicator: 'Lideranças', opportunity: 'Indicadores de inclusão e igualdade abaixo do esperado.', description: 'Treinamento de lideranças em gestão inclusiva e vieses inconscientes.', objective: 'Preparar as lideranças para conduzir equipes diversas.', priority: 'MEDIA' });
-    if (v(i.channels) != null && v(i.channels)! < 90) list.push({ indicator: 'Conhecimento dos canais de denúncia', opportunity: `${v(i.channels)}% conhecem os canais de denúncia${v(i.channelsPartial) != null ? ` e ${v(i.channelsPartial)}% conhecem parcialmente` : ''}.`, description: 'Divulgação dos canais de denúncia (cartazes, DDS e comunicados), reforçando o sigilo e a não retaliação.', objective: 'Garantir que todos conheçam os canais de denúncia.', priority: 'MEDIA' });
-    if (res.diversity.pcd && !res.diversity.pcd.insufficient) list.push({ indicator: 'Representatividade de pessoas com deficiência', opportunity: 'Avaliar acessibilidade a partir da representatividade informada no censo.', description: 'Diagnóstico de acessibilidade (instalações, veículos e comunicação) e plano de adequação.', objective: 'Ampliar a acessibilidade e a inclusão de pessoas com deficiência.', priority: 'BAIXA' });
-    for (const item of (res.suggestions?.items ?? []).filter((x) => !x.suppressed && (x.count ?? 0) > 0).sort((a, b) => (b.count ?? 0) - (a.count ?? 0)).slice(0, 3)) {
-      list.push({ indicator: 'Ações solicitadas pelos participantes', opportunity: `${item.pct}% das respostas válidas pediram: ${item.label}.`, description: item.label, objective: 'Atender às ações de melhoria mais solicitadas.', priority: 'MEDIA' });
+    const add = (cond: boolean, s: S) => { if (cond) list.push(s); };
+    const inc = v(i.inclusion), eq = v(i.equality), dis = v(i.discrimination), ch = v(i.channels), part = v(i.channelsPartial), pcd = v(i.pcd);
+    // Inclusão e respeito
+    add(inc != null && inc < 80, { indicator: 'Índice de inclusão', opportunity: `Percepção de respeito e inclusão em ${inc}%.`, description: 'Campanha de diversidade e inclusão (comunicação interna, rodas de conversa e datas temáticas)', objective: 'Elevar a percepção de respeito e inclusão.', goal: 'Índice de inclusão ≥ 80% no próximo censo', priority: inc != null && inc < 60 ? 'ALTA' : 'MEDIA' });
+    add(inc != null && inc >= 80, { indicator: 'Índice de inclusão', opportunity: `Percepção de inclusão em ${inc}% (bom resultado).`, description: 'Manter as práticas de inclusão e reconhecer as equipes com bons resultados', objective: 'Sustentar o bom clima de respeito e inclusão.', goal: 'Manter o índice de inclusão ≥ 80%', priority: 'BAIXA' });
+    // Igualdade de oportunidades
+    add(eq != null && eq < 80, { indicator: 'Índice de igualdade de oportunidades', opportunity: `Percepção de igualdade de oportunidades em ${eq}%.`, description: 'Revisão dos critérios de promoção, seleção e desenvolvimento com foco em igualdade de oportunidades', objective: 'Ampliar a percepção de igualdade de oportunidades.', goal: 'Índice de igualdade ≥ 80% no próximo censo', priority: eq != null && eq < 60 ? 'ALTA' : 'MEDIA' });
+    add(eq != null && eq < 80, { indicator: 'Índice de igualdade de oportunidades', opportunity: `Percepção de igualdade de oportunidades em ${eq}%.`, description: 'Divulgar vagas internas e critérios de promoção de forma transparente', objective: 'Dar transparência às oportunidades de crescimento.', goal: '100% das vagas internas divulgadas com critérios', priority: 'MEDIA' });
+    // Discriminação
+    add(dis != null && dis > 0, { indicator: 'Relatos de discriminação', opportunity: `${dis}% relataram ter sofrido ou presenciado preconceito ou discriminação (relato, não ocorrência comprovada).`, description: 'Programa de prevenção ao assédio e à discriminação (treinamento obrigatório e orientação sobre como agir)', objective: 'Reduzir situações de preconceito e discriminação.', goal: 'Reduzir o percentual de relatos no próximo censo', priority: dis != null && dis >= 10 ? 'ALTA' : 'MEDIA' });
+    add(dis != null && dis >= 10, { indicator: 'Relatos de discriminação', opportunity: `${dis}% de relatos de preconceito ou discriminação.`, description: 'Rodas de escuta com apoio do RH e revisão do fluxo de apuração de denúncias', objective: 'Entender as situações relatadas e garantir apuração.', goal: 'Fluxo de apuração revisado e comunicado', priority: 'ALTA' });
+    // Lideranças
+    add((inc != null && inc < 80) || (eq != null && eq < 80) || (dis ?? 0) > 0, { indicator: 'Lideranças', opportunity: 'Indicadores de inclusão, igualdade ou discriminação pedem ação das lideranças.', description: 'Treinamento de lideranças em gestão inclusiva e vieses inconscientes', objective: 'Preparar as lideranças para conduzir equipes diversas.', goal: '100% das lideranças treinadas', priority: 'MEDIA' });
+    // Canais de denúncia
+    add(ch != null && ch < 90, { indicator: 'Conhecimento dos canais de denúncia', opportunity: `${ch}% conhecem os canais de denúncia${part != null ? ` e ${part}% conhecem parcialmente` : ''}.`, description: 'Divulgação dos canais de denúncia (cartazes, DDS e comunicados), reforçando o sigilo e a não retaliação', objective: 'Garantir que todos conheçam os canais de denúncia.', goal: '≥ 90% conhecem os canais no próximo censo', priority: ch != null && ch < 60 ? 'ALTA' : 'MEDIA' });
+    add(part != null && part > 0, { indicator: 'Conhecimento parcial dos canais', opportunity: `${part}% conhecem os canais apenas parcialmente.`, description: 'Explicar passo a passo como usar os canais de denúncia (o que acontece depois, prazos e sigilo)', objective: 'Transformar conhecimento parcial em conhecimento completo.', goal: 'Reduzir o conhecimento parcial no próximo censo', priority: 'BAIXA' });
+    // Acessibilidade / PcD
+    add(!!res.diversity.pcd && !res.diversity.pcd.insufficient, { indicator: 'Representatividade de pessoas com deficiência', opportunity: pcd != null ? `${pcd}% das respostas válidas se declararam pessoa com deficiência.` : 'Representatividade de PcD avaliada (valor oculto por grupo pequeno).', description: 'Diagnóstico de acessibilidade (instalações, veículos e comunicação) e plano de adequação', objective: 'Ampliar a acessibilidade e a inclusão de pessoas com deficiência.', goal: 'Diagnóstico concluído e plano de adequação aprovado', priority: 'BAIXA' });
+    // Participação
+    const pp = res.participation.pct;
+    add(pp != null && pp < 60, { indicator: 'Participação', opportunity: `Participação estimada em ${pp}% dos elegíveis.`, description: 'Reforçar a divulgação do censo (DDS, QR Code nos murais, apoio para quem tem dificuldade com o celular)', objective: 'Ouvir mais colaboradores.', goal: 'Participação ≥ 60% no próximo censo', priority: pp != null && pp < 30 ? 'ALTA' : 'MEDIA' });
+    // Ações pedidas pelos participantes
+    for (const item of (res.suggestions?.items ?? []).filter((x) => !x.suppressed && (x.count ?? 0) > 0 && !/^nenhum/i.test(x.label)).sort((a, b) => (b.count ?? 0) - (a.count ?? 0)).slice(0, 3)) {
+      list.push({ indicator: 'Ações solicitadas pelos participantes', opportunity: `${item.pct}% das respostas válidas pediram: ${item.label}.`, description: item.label, objective: 'Atender às ações de melhoria mais solicitadas.', goal: 'Ação implantada e comunicada aos colaboradores', priority: 'MEDIA' });
     }
     const existing = await this.prisma.diActionPlan.findMany({ where: { censusId: id }, select: { indicator: true, description: true } });
     const seen = new Set(existing.map((e) => `${e.indicator}|${e.description}`));
     const todo = list.filter((s) => !seen.has(`${s.indicator}|${s.description}`));
-    for (const s of todo) await this.prisma.diActionPlan.create({ data: { ...s, censusId: id, referenceYear: res.referenceYear, status: 'RASCUNHO', suggested: true } as never });
+    for (const sug of todo) await this.prisma.diActionPlan.create({ data: { ...sug, censusId: id, referenceYear: res.referenceYear, status: 'RASCUNHO', suggested: true } as never });
     await this.log(actor, 'Plano de ação', null, 'SUGERIR', `${todo.length} sugestão(ões) em rascunho a partir de ${res.title}`);
     return { created: todo.length, skipped: list.length - todo.length };
   }

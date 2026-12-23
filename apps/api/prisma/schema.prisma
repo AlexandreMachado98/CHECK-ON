@@ -1282,8 +1282,13 @@ model EsgActionPlan {
   indicator     String?
   owner         String?
   dueDate       DateTime? @db.Date
-  /// PLANEJADO, EM_ANDAMENTO, CONCLUIDO
+  /// SUGERIDO (gerado pelo sistema, aguarda aprovação), PLANEJADO, EM_ANDAMENTO, CONCLUIDO
   status        String    @default("PLANEJADO")
+  /// BAIXA, MEDIA, ALTA
+  priority      String    @default("MEDIA")
+  /// Situação que motivou a ação (ex.: material nas duas dimensões, dados insuficientes)
+  opportunity   String?
+  suggested     Boolean   @default(false)
   evidence      String?
   evidenceUrls  String[]  @default([])
   completedAt   DateTime?

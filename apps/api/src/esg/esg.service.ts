@@ -6,7 +6,7 @@ import { RateLimiter } from '../common/rate-limit';
 import { StorageService } from '../storage/storage.service';
 import {
   ACTION_STATUSES, AnswerRow, Band, CONSULTATION_METHODS, DEFAULT_BANDS, DEFAULT_GROUPS, PILLARS, STATUS_LABELS,
-  answerValueOk, bandsProblem, consolidate, dimension, normalizeTopicRow, plainKey, questionImportProblems, suggestTopics,
+  answerValueOk, bandsProblem, consolidate, dimension, normalizeTopicRow, plainKey, questionImportProblems, suggestTopics, suggestionsForTopic, type Suggestion,
   type QuestionOption,
 } from './esg-rules';
 import type {
@@ -361,7 +361,9 @@ export class EsgService {
       await tx.esgSurvey.update({ where: { id }, data: { status: next, ...(next === 'PUBLISHED' ? { publishedAt: s.publishedAt ?? new Date(), closedAt: null } : { closedAt: new Date() }) } });
     });
     await this.log(actor, 'Questionário', id, action === 'publish' ? 'PUBLICAR' : action === 'close' ? 'ENCERRAR' : 'REABRIR', s.title);
-    return this.survey(id);
+    // Ao encerrar, o sistema já propõe os planos de ação do ano (como sugestões, para a gestão aprovar).
+    const suggestions = action === 'close' ? await this.suggestActions(s.referenceYear, actor, 'auto').catch(() => ({ created: 0 })) : null;
+    return { ...(await this.survey(id)), suggestionsCreated: suggestions?.created ?? 0 };
   }
 
   async removeSurvey(id: string, actor: Actor) {
@@ -931,7 +933,8 @@ export class EsgService {
       data: { referenceYear: dto.referenceYear, responsibleName: dto.responsibleName.trim(), responsibleRole: clean(dto.responsibleRole, 150), decision: dto.decision.trim(), approvedTopics: [...new Set(approved)], validatedByName: await this.actorName(actor) } as never,
     });
     await this.log(actor, 'Validação', v.id, 'REGISTRAR', `${v.responsibleName}: ${approved.length} temas aprovados (${dto.referenceYear})`);
-    return v;
+    const suggestions = await this.suggestActions(dto.referenceYear, actor, 'auto').catch(() => ({ created: 0 }));
+    return { ...v, suggestionsCreated: suggestions.created };
   }
 
   // ── Planos de ação ─────────────────────────────────────────────────────────
@@ -954,6 +957,8 @@ export class EsgService {
       owner: dto.owner === undefined ? undefined : clean(dto.owner, 150),
       dueDate: dto.dueDate === undefined ? undefined : dayDate(dto.dueDate),
       status: dto.status,
+      priority: dto.priority,
+      opportunity: dto.opportunity === undefined ? undefined : clean(dto.opportunity, 1000),
       evidence: dto.evidence === undefined ? undefined : clean(dto.evidence, 3000),
       evidenceUrls: urls,
       completedAt: dto.status === undefined ? undefined : dto.status === 'CONCLUIDO' ? new Date() : null,
@@ -986,17 +991,54 @@ export class EsgService {
   }
 
   /** Um plano (rascunho, status Planejado) para cada tema material do ano que ainda não tem plano. */
+  /** Botão "Gerar sugestões": o mesmo que o sistema faz sozinho ao encerrar um questionário ou validar os temas. */
   async actionsFromPriorities(year: number, actor: Actor) {
-    const res = await this.results(year);
-    const priorities = res.topics.filter((t) => ['AMBAS', 'IMPACTO', 'FINANCEIRA'].includes(t.status));
-    if (!priorities.length) throw new BadRequestException('Nenhum tema material com dados suficientes neste ano. Aplique os questionários antes.');
-    const existing = new Set((await this.actions(year)).map((a) => a.topicId));
-    const todo = priorities.filter((t) => !existing.has(t.id));
-    for (const t of todo) {
-      await this.prisma.esgActionPlan.create({ data: { topicId: t.id, referenceYear: year, description: `Tratar o tema material ${t.code} — ${t.name} (${STATUS_LABELS[t.status]})`, status: 'PLANEJADO' } as never });
+    return this.suggestActions(year, actor, 'manual');
+  }
+
+  /**
+   * Sugestões de planos para cada situação do ano: cada tema conforme a consolidação (duas dimensões, impacto,
+   * financeira, abaixo do limite, dados insuficientes ou fora da consulta) e cada público consultado sem resposta.
+   * Entram como SUGERIDO (aguardam aprovação) e não se repetem: o que já existe — inclusive descartado — não volta.
+   */
+  async suggestActions(year: number, actor: Actor | null, origin: 'manual' | 'auto') {
+    const [res, overview, validations, existing] = await Promise.all([
+      this.results(year), this.overview(year), this.validations(year), this.prisma.esgActionPlan.findMany({ where: { referenceYear: year }, select: { topicId: true, description: true } }),
+    ]);
+    if (!res.topics.length) {
+      if (origin === 'auto') return { created: 0, skipped: 0 };
+      throw new BadRequestException('Cadastre os temas do ano na Matriz de materialidade antes de gerar sugestões.');
     }
-    await this.log(actor, 'Plano de ação', null, 'GERAR', `${todo.length} planos a partir dos temas prioritários (${year})`);
-    return { created: todo.length, skipped: priorities.length - todo.length };
+    const approved = new Set(validations[0]?.approvedTopics ?? []);
+    const uncovered = new Set(overview.uncoveredTopics.map((t) => t.id));
+    const topicMeta = new Map((await this.topics(year)).map((t) => [t.id, t]));
+    const list: (Suggestion & { topicId: string | null })[] = [];
+    for (const t of res.topics) {
+      const meta = topicMeta.get(t.id);
+      const topic = { code: t.code, name: t.name, description: meta?.description ?? null, pillar: t.pillar };
+      if (uncovered.has(t.id)) {
+        list.push({ topicId: t.id, description: `Incluir o tema ${t.code} — ${t.name} no próximo questionário, para os públicos relacionados`, objective: 'Consultar as partes interessadas sobre todos os temas da matriz.', goal: 'Tema avaliado no próximo ciclo', indicator: 'Nº de avaliações válidas do tema', priority: approved.has(t.id) ? 'ALTA' : 'MEDIA', opportunity: `${t.code} — ${t.name}: tema da matriz não contemplado na consulta de ${year}.` });
+        continue;
+      }
+      for (const s of suggestionsForTopic(topic, t, approved.has(t.id))) list.push({ ...s, topicId: t.id });
+    }
+    // Públicos consultados (em questionário publicado) que ainda não responderam.
+    const answered = new Set(overview.participation.map((p) => plainKey(p.group)));
+    const surveys = await this.prisma.esgSurvey.findMany({ where: { referenceYear: year, status: { not: 'DRAFT' } }, select: { config: true } });
+    const groups = await this.groups();
+    const invited = new Map<string, string>();
+    for (const sv of surveys) for (const c of included(sv.config)) invited.set(c.groupId, c.label || groups.find((g) => g.id === c.groupId)?.name || '');
+    for (const [, name] of invited) {
+      if (name && !answered.has(plainKey(name))) list.push({ topicId: null, description: `Engajar o público "${name}" na consulta de materialidade (convite direto, link do público, QR Code e apoio para responder)`, objective: 'Ouvir todas as partes interessadas convidadas.', goal: 'Respostas do público no próximo envio', indicator: 'Nº de respostas do público', priority: 'MEDIA', opportunity: `Público "${name}" convidado e sem respostas em ${year}.` });
+    }
+    const seen = new Set(existing.map((e) => `${e.topicId ?? ''}|${e.description}`));
+    const todo = list.filter((x) => !seen.has(`${x.topicId ?? ''}|${x.description}`));
+    if (todo.length) {
+      this.tenant();
+      await this.prisma.esgActionPlan.createMany({ data: todo.map((x) => ({ topicId: x.topicId, referenceYear: year, description: x.description.slice(0, 2000), objective: x.objective, goal: x.goal, indicator: x.indicator, priority: x.priority, opportunity: x.opportunity.slice(0, 1000), status: 'SUGERIDO', suggested: true })) as never });
+    }
+    await this.log(actor, 'Plano de ação', null, origin === 'auto' ? 'SUGESTÕES AUTOMÁTICAS' : 'GERAR SUGESTÕES', `${todo.length} sugestão(ões) em ${year} (${list.length - todo.length} já existiam)`);
+    return { created: todo.length, skipped: list.length - todo.length };
   }
 
   // ── Histórico e relatório ──────────────────────────────────────────────────
@@ -1061,7 +1103,9 @@ export class EsgService {
       priorities: material,
       consultations,
       validations,
-      actions: actions.map((a) => ({ ...a, statusLabel: ACTION_STATUSES[a.status as keyof typeof ACTION_STATUSES] ?? a.status })),
+      // Sugestões não aprovadas (e descartadas) não são planos: ficam fora do relatório.
+      suggestionsPending: actions.filter((a) => a.status === 'SUGERIDO').length,
+      actions: actions.filter((a) => a.status !== 'SUGERIDO' && a.status !== 'DESCARTADO').map((a) => ({ ...a, statusLabel: ACTION_STATUSES[a.status as keyof typeof ACTION_STATUSES] ?? a.status })),
       criteria,
       statusLabels: STATUS_LABELS,
       methods: CONSULTATION_METHODS,

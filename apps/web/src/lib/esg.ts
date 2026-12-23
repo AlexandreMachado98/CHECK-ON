@@ -42,9 +42,17 @@ export const CONSULTATION_METHODS: Record<string, string> = {
 };
 
 export const ACTION_STATUS: Record<string, { label: string; badge: string }> = {
+  SUGERIDO: { label: 'Sugestão', badge: 'bg-white text-violet-800 border-dashed border-violet-300' },
+  DESCARTADO: { label: 'Descartada', badge: 'bg-slate-50 text-slate-500 border-slate-200' },
   PLANEJADO: { label: 'Planejado', badge: 'bg-slate-100 text-slate-700 border-slate-200' },
   EM_ANDAMENTO: { label: 'Em andamento', badge: 'bg-sky-50 text-sky-800 border-sky-200' },
   CONCLUIDO: { label: 'Concluído', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+};
+
+export const PRIORITIES: Record<string, { label: string; badge: string }> = {
+  ALTA: { label: 'Prioridade alta', badge: 'bg-rose-50 text-rose-800 border-rose-200' },
+  MEDIA: { label: 'Prioridade média', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
+  BAIXA: { label: 'Prioridade baixa', badge: 'bg-slate-50 text-slate-600 border-slate-200' },
 };
 
 export interface EsgGroup { id: string; name: string; active: boolean; weight: number; keywords: string | null; order: number }

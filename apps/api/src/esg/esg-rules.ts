@@ -16,7 +16,8 @@ export const CONSULTATION_METHODS = {
   CENSO: 'Censo de diversidade e inclusão',
   OUTRO: 'Outro',
 } as const;
-export const ACTION_STATUSES = { PLANEJADO: 'Planejado', EM_ANDAMENTO: 'Em andamento', CONCLUIDO: 'Concluído' } as const;
+export const ACTION_STATUSES = { SUGERIDO: 'Sugestão (aguarda aprovação)', PLANEJADO: 'Planejado', EM_ANDAMENTO: 'Em andamento', CONCLUIDO: 'Concluído', DESCARTADO: 'Sugestão descartada' } as const;
+export const PRIORITIES = { BAIXA: 'Baixa', MEDIA: 'Média', ALTA: 'Alta' } as const;
 
 /** Escala das duas dimensões (NA = sem conhecimento para avaliar: não entra na média). */
 export const SCALE = [
@@ -243,4 +244,86 @@ export function answerValueOk(value: number | null | undefined, options: Questio
   if (value === undefined) return false;
   const v = value === null ? 'NA' : String(value);
   return options.some((o) => o.value === v);
+}
+
+// ── Sugestões automáticas de planos de ação (para cada situação) ─────────────
+
+export type Suggestion = { description: string; objective: string; goal: string; indicator: string; priority: keyof typeof PRIORITIES; opportunity: string };
+type Library = { words: string[]; description: string; objective: string; goal: string; indicator: string }[];
+
+/** Ações por assunto do tema (procura as palavras no nome e na descrição do tema). */
+export const TOPIC_ACTIONS: Library = [
+  { words: ['efeito estufa', 'gee', 'carbono', 'clima'], description: 'Inventário anual de emissões de gases de efeito estufa (escopos 1 e 2) com meta de redução', objective: 'Medir e reduzir as emissões da operação.', goal: 'Inventário publicado e redução anual definida', indicator: 'tCO2e por km rodado' },
+  { words: ['emissoes atmosfericas'], description: 'Controle de emissões atmosféricas: inspeção de fumaça preta e manutenção de motores e filtros', objective: 'Reduzir emissões de poluentes da frota.', goal: '100% da frota com inspeção de opacidade no prazo', indicator: '% de veículos aprovados na inspeção de opacidade' },
+  { words: ['combustivel', 'consumo'], description: 'Programa de eficiência no consumo de combustível (telemetria, condução econômica, calibragem de pneus)', objective: 'Reduzir consumo, custo e emissões.', goal: 'Melhorar o km/l médio da frota', indicator: 'km/l médio da frota' },
+  { words: ['residuo', 'pneu', 'oleo', 'lubrificante'], description: 'Plano de gerenciamento de resíduos (pneus, óleos, filtros e embalagens) com destinação licenciada e comprovada', objective: 'Garantir destinação adequada e rastreável dos resíduos.', goal: '100% dos resíduos com comprovante de destinação', indicator: '% de resíduos com destinação comprovada (MTR/certificado)' },
+  { words: ['solo', 'contaminacao', 'vazamento'], description: 'Prevenção de vazamentos: kits de mitigação nos veículos, inspeção de tanques e da área de abastecimento', objective: 'Evitar contaminação do solo e da água.', goal: 'Zero vazamentos sem resposta imediata', indicator: 'Nº de vazamentos e tempo de resposta' },
+  { words: ['renovacao da frota', 'idade da frota'], description: 'Plano de renovação da frota com critérios de idade, consumo e emissões', objective: 'Manter a frota eficiente e segura.', goal: 'Idade média da frota dentro do limite contratual', indicator: 'Idade média da frota (anos)' },
+  { words: ['manutencao', 'conservacao', 'veiculo'], description: 'Plano de manutenção preventiva com checklist diário e controle de vencimentos', objective: 'Reduzir falhas mecânicas e paradas.', goal: '≥ 95% das preventivas realizadas no prazo', indicator: '% de manutenções preventivas no prazo' },
+  { words: ['acidente', 'transito', 'direcao defensiva'], description: 'Programa de direção defensiva com investigação de acidentes e quase-acidentes', objective: 'Reduzir acidentes de trânsito.', goal: 'Reduzir a taxa de acidentes ano a ano', indicator: 'Acidentes por milhão de km rodados' },
+  { words: ['seguranca dos motoristas', 'seguranca durante o transporte', 'seguranca no transporte'], description: 'Rotina de segurança no transporte (checklist pré-viagem, uso de cinto, velocidade monitorada)', objective: 'Proteger motoristas e passageiros.', goal: '100% das viagens com checklist pré-viagem', indicator: '% de viagens com checklist e excesso de velocidade por 1.000 km' },
+  { words: ['fadiga', 'sonolencia', 'jornada'], description: 'Gestão de jornada e fadiga (controle de horas, pausas obrigatórias e monitoramento de fadiga)', objective: 'Prevenir acidentes por fadiga e cumprir a lei da jornada.', goal: '100% das jornadas dentro do limite legal', indicator: '% de jornadas dentro do limite e alertas de fadiga' },
+  { words: ['treinamento', 'capacitacao'], description: 'Matriz de treinamentos obrigatórios com reciclagem periódica e avaliação de eficácia', objective: 'Manter as equipes capacitadas.', goal: '100% dos colaboradores com treinamentos em dia', indicator: '% de treinamentos em dia' },
+  { words: ['saude e seguranca', 'ocupacional'], description: 'Programa de saúde e segurança ocupacional (PGR, exames, investigação de incidentes)', objective: 'Prevenir acidentes e doenças do trabalho.', goal: 'Reduzir a taxa de frequência de acidentes', indicator: 'Taxa de frequência de acidentes de trabalho' },
+  { words: ['saude fisica', 'saude mental', 'bem-estar dos colaboradores'], description: 'Programa de saúde física e mental (apoio psicológico, campanhas e acompanhamento)', objective: 'Cuidar da saúde dos colaboradores.', goal: 'Programa ativo com adesão crescente', indicator: '% de participação e afastamentos por saúde' },
+  { words: ['condicoes de trabalho', 'alojamento'], description: 'Inspeção periódica de alojamentos e condições de trabalho com plano de correção', objective: 'Garantir condições dignas de trabalho.', goal: '100% dos alojamentos inspecionados no período', indicator: '% de não conformidades corrigidas no prazo' },
+  { words: ['assedio', 'discriminacao', 'diversidade', 'inclusao'], description: 'Programa de respeito, diversidade e inclusão (campanhas, treinamento de lideranças e canal de denúncia)', objective: 'Ambiente de trabalho respeitoso e inclusivo.', goal: 'Índice de inclusão do censo ≥ 80%', indicator: 'Índice de inclusão e relatos de discriminação (Censo de Diversidade)' },
+  { words: ['direitos humanos', 'trabalhista', 'associacao', 'negociacao coletiva'], description: 'Diálogo periódico com sindicatos e verificação de conformidade trabalhista', objective: 'Respeitar direitos humanos e trabalhistas.', goal: 'Reuniões periódicas registradas e zero autuações trabalhistas', indicator: 'Nº de reuniões registradas e autuações' },
+  { words: ['remuneracao', 'beneficio'], description: 'Revisão da política de remuneração e benefícios com pesquisa salarial', objective: 'Remuneração justa e competitiva.', goal: 'Política revisada e comunicada', indicator: 'Rotatividade (turnover) e pesquisa de satisfação' },
+  { words: ['emprego', 'comunidade', 'local'], description: 'Programa de contratação local e relacionamento com as comunidades atendidas', objective: 'Gerar valor para as comunidades.', goal: 'Aumentar a contratação local', indicator: '% de contratações locais e ações na comunidade' },
+  { words: ['conforto'], description: 'Pesquisa de satisfação dos passageiros com plano de melhorias de conforto', objective: 'Melhorar a experiência do passageiro.', goal: 'Satisfação ≥ 4 de 5', indicator: 'Nota média de satisfação dos passageiros' },
+  { words: ['etica', 'integridade', 'corrupcao', 'fraude'], description: 'Programa de integridade (código de conduta, treinamento anual e canal de denúncia)', objective: 'Prevenir desvios éticos, corrupção e fraude.', goal: '100% dos colaboradores treinados no código de conduta', indicator: '% treinados e denúncias tratadas no prazo' },
+  { words: ['fornecedor'], description: 'Avaliação socioambiental dos fornecedores críticos com cláusulas contratuais', objective: 'Reduzir riscos na cadeia de fornecimento.', goal: '100% dos fornecedores críticos avaliados', indicator: '% de fornecedores críticos avaliados' },
+  { words: ['requisito', 'legislacao', 'legal', 'contratu'], description: 'Matriz de requisitos legais e contratuais com verificação periódica de atendimento', objective: 'Garantir conformidade legal e contratual.', goal: 'Zero não conformidades legais em auditoria', indicator: '% de requisitos atendidos' },
+  { words: ['risco'], description: 'Matriz de riscos operacionais com responsáveis e planos de resposta', objective: 'Antecipar e tratar riscos da operação.', goal: 'Riscos críticos com plano de resposta', indicator: '% de riscos críticos com plano' },
+  { words: ['continuidade', 'emergencia'], description: 'Plano de continuidade e resposta a emergências com simulados periódicos', objective: 'Manter a operação e responder bem a emergências.', goal: 'Simulados realizados no período', indicator: 'Nº de simulados e tempo de resposta' },
+  { words: ['informacao', 'privacidade', 'dados'], description: 'Plano de segurança da informação e adequação à LGPD (acessos, cópias, conscientização)', objective: 'Proteger dados e sistemas.', goal: 'Zero incidentes de dados não tratados', indicator: 'Nº de incidentes e % de equipe treinada' },
+  { words: ['telemetria', 'monitoramento'], description: 'Painel de telemetria com indicadores de condução e devolutiva aos motoristas', objective: 'Usar dados para melhorar a condução.', goal: '100% da frota monitorada', indicator: '% da frota com telemetria e eventos por 1.000 km' },
+  { words: ['pontualidade', 'qualidade dos servicos', 'qualidade do servico'], description: 'Indicadores de pontualidade e qualidade do serviço com análise de causas', objective: 'Melhorar a qualidade e a pontualidade.', goal: 'Pontualidade ≥ 95%', indicator: '% de viagens no horário' },
+  { words: ['transparencia', 'indicadores de desempenho'], description: 'Relatório periódico de indicadores ESG e de desempenho aos clientes', objective: 'Dar transparência aos resultados.', goal: 'Relatório publicado no período', indicator: 'Relatórios entregues no prazo' },
+  { words: ['custo'], description: 'Gestão de custos operacionais com metas por centro de custo', objective: 'Reduzir custos sem perder qualidade.', goal: 'Reduzir o custo por km', indicator: 'Custo por km rodado' },
+];
+
+const PILLAR_FALLBACK: Record<Pillar, { description: string; objective: string; indicator: string }> = {
+  AMBIENTAL: { description: 'Plano ambiental para o tema, com meta e indicador mensurável', objective: 'Reduzir o impacto ambiental do tema.', indicator: 'Indicador ambiental do tema (definir)' },
+  SOCIAL: { description: 'Plano social para o tema, com público-alvo, meta e indicador', objective: 'Melhorar o desempenho social no tema.', indicator: 'Indicador social do tema (definir)' },
+  GOVERNANCA: { description: 'Procedimento de governança para o tema, com responsável e verificação periódica', objective: 'Fortalecer a governança do tema.', indicator: 'Indicador de governança do tema (definir)' },
+};
+
+export function topicActions(topic: { name: string; description?: string | null; pillar: string }, max = 2) {
+  const text = plain(`${topic.name} ${topic.description ?? ''}`);
+  const hits = TOPIC_ACTIONS.filter((a) => a.words.some((w) => text.includes(plain(w)))).slice(0, max);
+  if (hits.length) return hits;
+  const f = PILLAR_FALLBACK[(topic.pillar as Pillar)] ?? PILLAR_FALLBACK.SOCIAL;
+  return [{ words: [], description: f.description, objective: f.objective, goal: 'Meta definida e acompanhada no período', indicator: f.indicator }];
+}
+
+const num = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 2 }));
+
+/**
+ * Sugestões para um tema conforme a situação dele na consolidação: material nas duas dimensões, só por impacto, só
+ * financeiramente, crítico, abaixo do limite (monitorar) ou pendente (dados insuficientes: ampliar a consulta).
+ */
+export function suggestionsForTopic(topic: { code: string; name: string; description?: string | null; pillar: string }, s: { status: MaterialityStatus; impact: DimensionStats; financial: DimensionStats }, approved = false): Suggestion[] {
+  const label = `${topic.code} — ${topic.name}`;
+  const scores = `impacto ${num(s.impact.average)}, financeira ${num(s.financial.average)}`;
+  const critical = s.impact.band === 'Crítica' || s.financial.band === 'Crítica';
+  const actions = (priority: Suggestion['priority'], opportunity: string, extra?: (a: Library[number]) => Partial<Suggestion>) =>
+    topicActions(topic).map((a) => ({ description: `${a.description} (${label})`, objective: a.objective, goal: a.goal, indicator: a.indicator, priority, opportunity, ...extra?.(a) }));
+  switch (s.status) {
+    case 'AMBAS':
+      return actions('ALTA', `${label}: material nas duas dimensões (${scores})${critical ? ', faixa crítica' : ''}.`);
+    case 'IMPACTO':
+      return actions(critical ? 'ALTA' : 'MEDIA', `${label}: material por impacto nas pessoas e no meio ambiente (${scores}).`, (a) => ({ objective: `${a.objective} Foco em reduzir o impacto.` }));
+    case 'FINANCEIRA':
+      return [
+        ...actions(critical ? 'ALTA' : 'MEDIA', `${label}: material financeiramente (${scores}).`, (a) => ({ objective: `${a.objective} Foco no risco e na oportunidade financeira.` })),
+        { description: `Avaliar o efeito financeiro do tema ${label} (custos, contratos, multas e oportunidades)`, objective: 'Quantificar riscos e oportunidades financeiras do tema.', goal: 'Análise registrada e apresentada à gestão', indicator: 'Valor estimado de risco/oportunidade', priority: 'MEDIA', opportunity: `${label}: material financeiramente (${scores}).` },
+      ];
+    case 'ABAIXO':
+      return [{ description: `Manter o monitoramento do tema ${label} e reavaliar no próximo ciclo`, objective: 'Acompanhar o tema mesmo abaixo do limite de materialidade.', goal: 'Tema reavaliado no próximo questionário', indicator: 'Médias de impacto e financeira no próximo ciclo', priority: approved ? 'MEDIA' : 'BAIXA', opportunity: `${label}: abaixo dos limites definidos (${scores})${approved ? ', mas aprovado como material pela gestão' : ''}.` }];
+    case 'PENDENTE':
+    default:
+      return [{ description: `Ampliar a consulta sobre o tema ${label} (incluir em questionários e convidar mais públicos relacionados)`, objective: 'Ter avaliações suficientes para classificar o tema.', goal: 'Atingir o mínimo de avaliações válidas nas duas dimensões', indicator: 'Nº de avaliações válidas por dimensão', priority: approved ? 'ALTA' : 'MEDIA', opportunity: `${label}: dados insuficientes para classificar (${s.impact.valid} e ${s.financial.valid} avaliações válidas).` }];
+  }
 }

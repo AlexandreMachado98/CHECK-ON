@@ -40,8 +40,8 @@ export function EsgEvidence({ year }: { year: number }) {
   async function validate() {
     setSaving(true);
     try {
-      await api.post('/esg/validations', { referenceYear: year, responsibleName: form.responsibleName.trim(), responsibleRole: form.responsibleRole.trim() || null, decision: form.decision.trim(), approvedTopics: form.approved });
-      notify('Validação registrada.', 'success');
+      const { data } = await api.post<{ suggestionsCreated?: number }>('/esg/validations', { referenceYear: year, responsibleName: form.responsibleName.trim(), responsibleRole: form.responsibleRole.trim() || null, decision: form.decision.trim(), approvedTopics: form.approved });
+      notify(`Validação registrada.${data?.suggestionsCreated ? ` ${data.suggestionsCreated} sugestão(ões) de plano de ação geradas: aprove em Planos de ação.` : ''}`, 'success');
       setForm({ responsibleName: '', responsibleRole: '', decision: '', approved: [] });
       void load();
     } catch (e) {
