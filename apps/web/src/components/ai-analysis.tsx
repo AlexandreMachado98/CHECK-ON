@@ -49,11 +49,11 @@ export function AiAnalysisButton({ statusPath, run, disabled, onDone, what }: {
     }
   }
 
-  const off = enabled === false;
+  // Sem a chave da IA no servidor o botão nem aparece: o sistema segue com as sugestões por regras.
+  if (!enabled) return null;
   return (
     <>
-      <Button size="sm" variant="outline" disabled={busy || disabled || !enabled} onClick={() => void start()}
-        title={off ? 'Assistente de IA não configurado no servidor (ANTHROPIC_API_KEY).' : undefined}>
+      <Button size="sm" variant="outline" disabled={busy || disabled} onClick={() => void start()}>
         {busy ? <LoaderCircle className="mr-1 h-4 w-4 animate-spin" /> : <BrainCircuit className="mr-1 h-4 w-4" />}
         {busy ? 'Analisando…' : 'Analisar com IA'}
       </Button>
