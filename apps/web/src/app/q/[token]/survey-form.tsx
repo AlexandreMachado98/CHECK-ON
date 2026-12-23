@@ -20,6 +20,9 @@ type Item = { id: string; heading: string; title: string; description: string | 
 type Answer = { impact?: number | null; financial?: number | null; justification: string };
 
 const DEVICE_KEY = 'checkon-esg-aparelho';
+/** Públicos internos (quem trabalha na empresa): primeiro a pessoa diz que é funcionária, depois escolhe o grupo. */
+const STAFF = /motorista|colaborador|gestor|gestao|supervis|administrativ|operacional|funcionari|empregad|lideranc/;
+const isStaff = (name: string) => STAFF.test(name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
 const SCALE: Option[] = [
   { value: '1', label: 'Muito baixa' }, { value: '2', label: 'Baixa' }, { value: '3', label: 'Moderada' },
   { value: '4', label: 'Alta' }, { value: '5', label: 'Crítica' }, { value: 'NA', label: 'Não sei avaliar' },
@@ -80,6 +83,8 @@ export default function SurveyForm({ token, initialGroup }: { token: string; ini
   const [survey, setSurvey] = useState<PublicSurvey | null>(null);
   const [loadError, setLoadError] = useState('');
   const [groupId, setGroupId] = useState('');
+  /** Relação com a empresa: 'STAFF' (funcionário, escolhe o grupo depois) ou o id do público externo. */
+  const [relation, setRelation] = useState('');
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [extra, setExtra] = useState({ unitName: '', respondentName: '', respondentContact: '', suggestions: '', newTopics: '', website: '' });
   const [error, setError] = useState('');
@@ -94,8 +99,8 @@ export default function SurveyForm({ token, initialGroup }: { token: string; ini
         setSurvey(res.data);
         // Link do público (?publico=): já entra no grupo dele; senão, com um público só, escolhe sozinho.
         const fixed = res.data.groups.find((g) => g.id === initialGroup);
-        if (fixed) setGroupId(fixed.id);
-        else if (res.data.groups.length === 1) setGroupId(res.data.groups[0].id);
+        const only = fixed ?? (res.data.groups.length === 1 ? res.data.groups[0] : null);
+        if (only) { setGroupId(only.id); setRelation(isStaff(only.name) ? 'STAFF' : only.id); }
       })
       .catch((e) => { if (alive) setLoadError(apiErrorMessage(e, 'Questionário não encontrado.')); });
     return () => { alive = false; };
@@ -105,11 +110,13 @@ export default function SurveyForm({ token, initialGroup }: { token: string; ini
   const items = survey ? itemsOf(survey, group) : [];
   const questionMode = survey?.kind === 'PERGUNTAS';
   const lockedGroup = !!initialGroup && group?.id === initialGroup;
+  const staffGroups = survey?.groups.filter((g) => isStaff(g.name)) ?? [];
+  const otherGroups = survey?.groups.filter((g) => !isStaff(g.name)) ?? [];
   const noun = questionMode ? 'pergunta' : 'tema';
   const set = (id: string, patch: Partial<Answer>) => setAnswers((prev) => ({ ...prev, [id]: { ...(prev[id] ?? { justification: '' }), ...patch } }));
 
   function problem(): string {
-    if (!group) return 'Escolha o seu público.';
+    if (!group) return relation === 'STAFF' ? 'Escolha o grupo em que você trabalha.' : 'Escolha qual a sua relação com a empresa.';
     const touched = items.filter((t) => answers[t.id]?.impact !== undefined || answers[t.id]?.financial !== undefined);
     const position = (t: Item) => items.indexOf(t) + 1;
     const complete = (t: Item) => (!t.impact || answers[t.id]?.impact !== undefined) && (!t.financial || answers[t.id]?.financial !== undefined);
@@ -195,11 +202,27 @@ export default function SurveyForm({ token, initialGroup }: { token: string; ini
               <p className="text-sm">Questionário para: <strong>{group?.name}</strong></p>
             ) : (
               <>
-                <label htmlFor="q-group" className="text-sm font-medium">A qual público você pertence?</label>
-                <select id="q-group" className="h-11 w-full rounded-md border border-slate-300 bg-white px-2" value={groupId} onChange={(e) => { setGroupId(e.target.value); setAnswers({}); }}>
-                  <option value="">Escolha o seu público…</option>
-                  {survey.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                <label htmlFor="q-relation" className="text-sm font-medium">Qual a sua relação com a empresa?</label>
+                <select id="q-relation" className="h-11 w-full rounded-md border border-slate-300 bg-white px-2" value={relation} onChange={(e) => {
+                  const v = e.target.value;
+                  setRelation(v);
+                  setAnswers({});
+                  // Funcionário: com um grupo interno só, já entra nele; com vários, escolhe na pergunta seguinte.
+                  setGroupId(v === 'STAFF' ? (staffGroups.length === 1 ? staffGroups[0].id : '') : v);
+                }}>
+                  <option value="">Escolha…</option>
+                  {staffGroups.length > 0 && <option value="STAFF">Funcionário(a) da empresa</option>}
+                  {otherGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                 </select>
+                {relation === 'STAFF' && staffGroups.length > 1 && (
+                  <>
+                    <label htmlFor="q-group" className="block pt-1 text-sm font-medium">Em qual grupo você trabalha?</label>
+                    <select id="q-group" className="h-11 w-full rounded-md border border-slate-300 bg-white px-2" value={groupId} onChange={(e) => { setGroupId(e.target.value); setAnswers({}); }}>
+                      <option value="">Escolha o seu grupo…</option>
+                      {staffGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                    </select>
+                  </>
+                )}
               </>
             )}
             {group?.focus && <p className="text-xs text-slate-600">{group.focus}</p>}
