@@ -78,11 +78,11 @@ data class EmStatus(
     val releasedUntil: String? = null,
 )
 
-/** Texto da versão do formulário do cliente: "Formulário Rev. 05 · 10/12/2026", ou nulo (função pura). */
+/** Texto da versão do checklist: "Versão do checklist: Rev. 05 · 10/12/2026", ou nulo (função pura). */
 fun formVersionText(version: String?, updatedAt: String?): String? {
     val day = updatedAt?.take(10)?.split("-")?.takeIf { it.size == 3 }?.reversed()?.joinToString("/")
     val parts = listOfNotNull(version?.trim()?.ifBlank { null }, day)
-    return if (parts.isEmpty()) null else "Formulário " + parts.joinToString(" · ")
+    return if (parts.isEmpty()) null else "Versão do checklist: " + parts.joinToString(" · ")
 }
 
 @Serializable

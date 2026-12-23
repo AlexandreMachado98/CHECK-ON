@@ -63,7 +63,7 @@ class AdminRulesTest {
 
     @Test
     fun `versao do formulario`() {
-        assertEquals("Formulário Rev. 05 · 10/12/2026", formVersionText("Rev. 05", "2026-12-10"))
+        assertEquals("Versão do checklist: Rev. 05 · 10/12/2026", formVersionText("Rev. 05", "2026-12-10"))
         assertNull(formVersionText(" ", null))
     }
 }
