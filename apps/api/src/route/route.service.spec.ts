@@ -210,11 +210,18 @@ describe('Rota — o motorista corrige ou descarta o destino no app', () => {
     expect(none.prisma.routeLeg.delete).not.toHaveBeenCalled();
   });
 
-  it('descarte: destino de outro motorista é 403 e com mais de 48 h fica só com o gestor', async () => {
+  it('descarte: destino de outro motorista é 403 e destino concluído com mais de 48 h fica só com o gestor', async () => {
     await expect(build({ existing: mine({ driverId: 'outro' }) }).service.save(idaDto({ discarded: true }), user)).rejects.toBeInstanceOf(ForbiddenException);
-    const old = build({ existing: mine({ startedAt: new Date(Date.now() - 49 * 3600_000) }) });
-    await expect(old.service.save(idaDto({ discarded: true }), user)).rejects.toBeInstanceOf(BadRequestException);
-    expect(old.prisma.routeLeg.delete).not.toHaveBeenCalled();
+    const done = build({ existing: mine({ startedAt: new Date(Date.now() - 49 * 3600_000), endKm: 1042, endedAt: new Date(Date.now() - 48 * 3600_000) }) });
+    await expect(done.service.save(idaDto({ discarded: true }), user)).rejects.toBeInstanceOf(BadRequestException);
+    expect(done.prisma.routeLeg.delete).not.toHaveBeenCalled();
+  });
+
+  it('descarte: rota esquecida aberta há dias sai pelo motorista (senão ele não abre outra)', async () => {
+    const old = build({ existing: mine({ startedAt: new Date(Date.now() - 16 * 24 * 3600_000) }) });
+    expect(await old.service.save(idaDto({ discarded: true }), user)).toMatchObject({ status: 'DELETED' });
+    expect(old.prisma.routeLeg.delete).toHaveBeenCalled();
+    await expect(build({ existing: mine({ driverId: 'outro', startedAt: new Date(Date.now() - 16 * 24 * 3600_000) }) }).service.save(idaDto({ discarded: true }), user)).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
 

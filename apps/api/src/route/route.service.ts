@@ -219,7 +219,11 @@ export class RouteService {
     const driverId = await this.ownDriverId(user);
     const existing = await this.prisma.routeLeg.findFirst({ where: { tenantId, clientId: dto.clientId } });
     if (!existing) return { status: 'DELETED', clientId: dto.clientId, legId: '', kmDriven: null };
-    this.checkDriverCanChange(existing, driverId);
+    // Rota ainda aberta (esquecida) sai a qualquer momento: senão o motorista fica travado, sem poder abrir outra
+    // nem lembrar o km de chegada. Destino já concluído segue o prazo de 48 h. O gestor vê o descarte no Painel do dia.
+    if (existing.endKm == null) {
+      if (existing.driverId !== driverId) throw new ForbiddenException('Este destino pertence a outro motorista.');
+    } else this.checkDriverCanChange(existing, driverId);
     await this.prisma.routeLeg.delete({ where: { id: existing.id } });
     const km = existing.endKm != null ? `, ${existing.startKm.toLocaleString('pt-BR')} → ${existing.endKm.toLocaleString('pt-BR')} km` : `, saída ${existing.startKm.toLocaleString('pt-BR')} km`;
     await recordSubmissionIssue(this.prisma, this.requireTenant(), { kind: 'ROTA_DESCARTADA', clientId: existing.clientId, userId: user.id, vehicleId: existing.vehicleId, reason: `${routeLabel(existing)} descartado pelo motorista${km}`, accepted: true });

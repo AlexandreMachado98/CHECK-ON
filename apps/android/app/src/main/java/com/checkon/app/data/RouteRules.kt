@@ -235,6 +235,13 @@ object RouteRules {
     fun discardTrip(legs: List<RouteLeg>, tripId: String): List<RouteLeg> =
         legs.map { if (it.tripId == tripId) it.copy(discarded = true, synced = false, error = null) else it }
 
+    /**
+     * Rota esquecida aberta há mais de [EDIT_HOURS] h: o motorista descarta só o trecho em aberto (o servidor aceita
+     * a qualquer momento); os trechos já concluídos ficam, porque passaram do prazo de correção.
+     */
+    fun discardOpenLeg(legs: List<RouteLeg>, clientId: String): List<RouteLeg> =
+        legs.map { if (it.clientId == clientId && it.endKm == null) it.copy(discarded = true, synced = false, error = null) else it }
+
     /** O que impede a correção: lugar em branco, km faltando ou km de chegada menor que o de saída. */
     fun editProblem(leg: RouteLeg, place: String, startKm: Int?, endKm: Int?): String? = when {
         cleanPlace(place) == null -> if (leg.kind == IDA) "Informe o nome do destino." else "Informe o ponto de partida."
