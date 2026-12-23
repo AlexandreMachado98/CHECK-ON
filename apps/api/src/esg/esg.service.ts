@@ -910,6 +910,14 @@ export class EsgService {
     return c;
   }
 
+  async setConsultationDate(id: string, date: string, actor: Actor) {
+    const c = await this.prisma.esgConsultation.findFirst({ where: { id } });
+    if (!c) throw new NotFoundException('Registro não encontrado.');
+    await this.prisma.esgConsultation.update({ where: { id }, data: { date: dayDate(date)! } });
+    await this.log(actor, 'Consulta', id, 'ALTERAR DATA', `${c.title}: ${c.date.toISOString().slice(0, 10)} → ${date}`);
+    return { ok: true };
+  }
+
   async removeConsultation(id: string, actor: Actor) {
     const c = await this.prisma.esgConsultation.findFirst({ where: { id } });
     if (!c) throw new NotFoundException('Registro não encontrado.');

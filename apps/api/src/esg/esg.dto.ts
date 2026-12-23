@@ -197,3 +197,8 @@ export class QuestionLinkDto {
 export class ValidateLinksDto {
   @IsArray() @ArrayMaxSize(500) @IsUUID('all', { each: true }) questionIds: string[];
 }
+
+/** Corrige só a data de uma evidência já registrada. */
+export class EvidenceDateDto {
+  @Matches(DAY, { message: 'Data inválida.' }) date: string;
+}

@@ -7,10 +7,11 @@ import { apiErrorMessage } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { InlineDate } from '@/components/inline-date';
 import { Label } from '@/components/ui/label';
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
-import { CONSULTATION_METHODS, RELATION_HELP, dayBr, isStaffGroup, type EsgGroup } from '@/lib/esg';
+import { CONSULTATION_METHODS, RELATION_HELP, isStaffGroup, type EsgGroup } from '@/lib/esg';
 
 interface Consultation { id: string; groupName: string | null; method: string; title: string; description: string | null; date: string; attachmentUrls: string[]; createdByName: string | null }
 
@@ -138,7 +139,7 @@ export function EsgGroups({ year }: { year: number }) {
               <li key={c.id} className="flex items-start justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <p className="font-medium text-slate-900">{c.title}</p>
-                  <p className="text-xs text-slate-600">{CONSULTATION_METHODS[c.method] ?? c.method} · {dayBr(c.date)}{c.groupName ? ` · ${c.groupName}` : ''}{c.createdByName ? ` · registrado por ${c.createdByName}` : ''}</p>
+                  <p className="text-xs text-slate-600">{CONSULTATION_METHODS[c.method] ?? c.method} · <InlineDate value={c.date} label={c.title} onSave={async (d) => { try { await api.patch(`/esg/consultations/${c.id}/date`, { date: d }); notify('Data alterada.', 'success'); void load(); } catch (err) { notify(apiErrorMessage(err, 'Não foi possível alterar a data.')); } }} />{c.groupName ? ` · ${c.groupName}` : ''}{c.createdByName ? ` · registrado por ${c.createdByName}` : ''}</p>
                   {c.description && <p className="text-xs text-slate-600">{c.description}</p>}
                   <p className="text-xs">{c.attachmentUrls.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" className="mr-2 text-sky-700 underline">Anexo {i + 1}</a>)}{!c.attachmentUrls.length && <span className="text-amber-700">Sem anexo comprobatório</span>}</p>
                 </div>

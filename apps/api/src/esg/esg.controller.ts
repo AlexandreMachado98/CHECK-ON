@@ -9,7 +9,7 @@ import { MAX_IMAGE_BYTES } from '../storage/storage.service';
 import { clientIp } from '../common/client-ip';
 import { EsgService } from './esg.service';
 import {
-  ActionPlanDto, ActionPlanPatchDto, ConsultationDto, FromPrioritiesDto, GroupDto, GroupPatchDto, PublicResponseDto, QuestionImportDto, QuestionLinkDto, SettingsDto, SurveyDto, TopicDto, TopicImportDto, ValidateLinksDto, ValidationDto, YearQuery,
+  ActionPlanDto, ActionPlanPatchDto, ConsultationDto, EvidenceDateDto, FromPrioritiesDto, GroupDto, GroupPatchDto, PublicResponseDto, QuestionImportDto, QuestionLinkDto, SettingsDto, SurveyDto, TopicDto, TopicImportDto, ValidateLinksDto, ValidationDto, YearQuery,
 } from './esg.dto';
 
 /**
@@ -82,6 +82,7 @@ export class EsgController {
 
   @Get('consultations') consultations(@Query() q: YearQuery) { return this.esg.consultations(yearOf(q)); }
   @Post('consultations') createConsultation(@Body() dto: ConsultationDto, @Req() req: Request) { return this.esg.createConsultation(dto, actor(req)); }
+  @Patch('consultations/:id/date') consultationDate(@Param('id', ParseUUIDPipe) id: string, @Body() dto: EvidenceDateDto, @Req() req: Request) { return this.esg.setConsultationDate(id, dto.date, actor(req)); }
   @Delete('consultations/:id') removeConsultation(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) { return this.esg.removeConsultation(id, actor(req)); }
 
   /** Anexo de evidência (multipart "file"): PDF ou imagem até 4 MB. */

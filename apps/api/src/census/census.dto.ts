@@ -101,3 +101,8 @@ export class CensusActionDto extends CensusActionFields {
   @IsInt() @Min(2000) @Max(2100) referenceYear: number;
   @IsString() @MinLength(3, { message: 'Descreva a ação.' }) @MaxLength(2000) description: string;
 }
+
+/** Corrige só a data de uma evidência já registrada. */
+export class EvidenceDateDto {
+  @Matches(DAY, { message: 'Data inválida.' }) date: string;
+}

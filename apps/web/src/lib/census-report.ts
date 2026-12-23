@@ -3,6 +3,7 @@
 // Só dados reais e consolidados (com a supressão de grupos pequenos já aplicada pela API). Sem respostas
 // individuais. Seções sem registro aparecem como "não registrado", nunca preenchidas.
 
+import { isoDayBr } from './esg';
 import { QUESTION_TYPES, dayBr, opportunities, pctText, ppText, type CensusDetail, type CensusHistory, type CensusResults, type Distribution, type HistoryPoint, type Rate } from './census';
 import { downloadXlsx, type XlsxValue } from './esg-excel';
 
@@ -48,7 +49,8 @@ async function imageData(url: string): Promise<{ data: string; w: number; h: num
   }
 }
 
-export async function downloadCensusPdf(r: CensusReport): Promise<void> {
+/** sentAt: data de envio informada na tela (AAAA-MM-DD); a hora real da geração também sai, para rastreabilidade. */
+export async function downloadCensusPdf(r: CensusReport, sentAt: string): Promise<void> {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const W = doc.internal.pageSize.getWidth();
@@ -100,7 +102,10 @@ export async function downloadCensusPdf(r: CensusReport): Promise<void> {
   doc.text(`Ano de referência: ${c.referenceYear}${c.unitName ? ` · ${c.unitName}` : ''}`, W / 2, y + 22, { align: 'center' });
   doc.text(`${r.organization?.name ?? ''}${r.organization?.cnpj ? ` · CNPJ ${r.organization.cnpj}` : ''}`, W / 2, y + 30, { align: 'center' });
   doc.setFontSize(9); doc.setTextColor(...MUTED);
-  doc.text(`Gerado em ${new Date().toLocaleString('pt-BR')}`, W / 2, H - 20, { align: 'center' });
+  doc.setFontSize(11); doc.setTextColor(...TEXT);
+  doc.text(`Data de envio: ${isoDayBr(sentAt)}`, W / 2, H - 28, { align: 'center' });
+  doc.setFontSize(8); doc.setTextColor(...MUTED);
+  doc.text(`Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}`, W / 2, H - 21, { align: 'center' });
 
   doc.addPage(); y = M;
   heading('Objetivo do censo'); note(c.description ? `${OBJECTIVE}\n\nOrientações aos participantes: ${c.description}` : OBJECTIVE);
@@ -167,14 +172,14 @@ export async function downloadCensusPdf(r: CensusReport): Promise<void> {
   doc.save(`censo-diversidade-${c.referenceYear}.pdf`);
 }
 
-export async function downloadCensusXlsx(r: CensusReport): Promise<void> {
+export async function downloadCensusXlsx(r: CensusReport, sentAt: string): Promise<void> {
   const res = r.results;
   const c = r.census;
   const n = (v: number | null | undefined): XlsxValue => (v == null ? null : v);
   const rate = (label: string, x: Rate | null): XlsxValue[] => [label, !x || x.insufficient ? 'Dados insuficientes' : x.suppressed ? `Oculto (grupo < ${res.k})` : n(x.pct), x && !x.suppressed ? n(x.numerator) : null, x?.valid ?? null, x?.abstentions ?? null];
   await downloadXlsx(`censo-diversidade-${c.referenceYear}`, [
     { name: 'Resumo', rows: [
-      ['Item', 'Valor'], ['Empresa', r.organization?.name ?? ''], ['Censo', c.title], ['Ano de referência', c.referenceYear], ['Unidade', c.unitName ?? ''],
+      ['Item', 'Valor'], ['Data de envio', isoDayBr(sentAt)], ['Gerado pelo sistema em', new Date().toLocaleString('pt-BR')], ['Empresa', r.organization?.name ?? ''], ['Censo', c.title], ['Ano de referência', c.referenceYear], ['Unidade', c.unitName ?? ''],
       ['Período', `${c.startsAt ? dayBr(c.startsAt) : dayBr(c.publishedAt)} a ${c.endsAt ? dayBr(c.endsAt) : c.closedAt ? dayBr(c.closedAt) : 'em andamento'}`],
       ['Elegíveis', n(c.eligibleCount)], ['Respostas válidas', res.responses], ['Participação estimada (%)', n(res.participation.pct)], ['Grupo mínimo exibido', res.k],
       ['Objetivo', OBJECTIVE], ['Metodologia', methodology(res).join(' ')],

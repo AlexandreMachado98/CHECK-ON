@@ -5,10 +5,12 @@ import { FileDown, FileSpreadsheet, ImageUp, Paperclip, Trash2 } from 'lucide-re
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { EVIDENCE_KINDS, dayBr, type CensusDetail } from '@/lib/census';
+import { todayLocal } from '@/lib/esg';
 import { downloadCensusPdf, downloadCensusXlsx, type CensusReport } from '@/lib/census-report';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { InlineDate } from '@/components/inline-date';
 import { Label } from '@/components/ui/label';
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
@@ -93,11 +95,12 @@ export function CensusReports({ selected, reload }: CensusTabProps) {
       notify('Análise e validação registradas.', 'success'); void load(); void reload();
     } catch (e) { notify(apiErrorMessage(e, 'Não foi possível registrar.')); }
   }
+  const [sentAt, setSentAt] = useState(todayLocal);
   async function exportReport(kind: 'pdf' | 'xlsx') {
     setBusy(kind);
     try {
       const { data } = await api.get<CensusReport>(`/censo/censuses/${selected!.id}/report`);
-      if (kind === 'pdf') await downloadCensusPdf(data); else await downloadCensusXlsx(data);
+      if (kind === 'pdf') await downloadCensusPdf(data, sentAt); else await downloadCensusXlsx(data, sentAt);
     } catch (e) { notify(apiErrorMessage(e, 'Não foi possível gerar o relatório.')); } finally { setBusy(''); }
   }
 
@@ -107,7 +110,8 @@ export function CensusReports({ selected, reload }: CensusTabProps) {
       <Card className="shadow-sm">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b py-3">
           <CardTitle className="text-base">Relatório para auditoria{selected ? ` — ${selected.title}` : ''}</CardTitle>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-sm text-slate-700" title="Sai no relatório; a hora real em que o sistema gerou o arquivo também aparece.">Data de envio<Input type="date" className="h-9 w-40" value={sentAt} max="2100-12-31" onChange={(e) => setSentAt(e.target.value || todayLocal())} aria-label="Data de envio do relatório" /></label>
             <Button disabled={!selected || !!busy} onClick={() => void exportReport('pdf')}><FileDown className="mr-1 h-4 w-4" />{busy === 'pdf' ? 'Gerando…' : 'PDF'}</Button>
             <Button variant="outline" disabled={!selected || !!busy} onClick={() => void exportReport('xlsx')}><FileSpreadsheet className="mr-1 h-4 w-4" />{busy === 'xlsx' ? 'Gerando…' : 'Excel (.xlsx)'}</Button>
           </div>
@@ -169,7 +173,7 @@ export function CensusReports({ selected, reload }: CensusTabProps) {
               <li key={e.id} className="flex items-start justify-between gap-3 py-2">
                 <div className="min-w-0">
                   <p className="font-medium">{e.title}</p>
-                  <p className="text-xs text-slate-600">{EVIDENCE_KINDS[e.kind] ?? e.kind} · {dayBr(e.date)}{e.createdByName ? ` · ${e.createdByName}` : ''}</p>
+                  <p className="text-xs text-slate-600">{EVIDENCE_KINDS[e.kind] ?? e.kind} · <InlineDate value={e.date} label={e.title} onSave={async (d) => { try { await api.patch(`/censo/evidences/${e.id}/date`, { date: d }); notify('Data alterada.', 'success'); void load(); } catch (err) { notify(apiErrorMessage(err, 'Não foi possível alterar a data.')); } }} />{e.createdByName ? ` · ${e.createdByName}` : ''}</p>
                   {e.description && <p className="text-xs text-slate-600">{e.description}</p>}
                   <p className="text-xs">{e.attachmentUrls.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" className="mr-2 text-sky-700 underline">Anexo {i + 1}</a>)}{!e.attachmentUrls.length && <span className="text-amber-700">Sem anexo comprobatório</span>}</p>
                 </div>

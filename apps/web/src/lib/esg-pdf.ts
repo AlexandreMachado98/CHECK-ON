@@ -4,7 +4,7 @@
 // registro aparecem como "sem registro". As bibliotecas só carregam quando a pessoa pede o PDF.
 
 import { layoutMatrix } from './matrix-layout';
-import { PILLARS, PILLAR_COLORS, STATUS_LABELS, dayBr, score, type EsgSettings, type Pillar, type TopicResult } from './esg';
+import { PILLARS, PILLAR_COLORS, STATUS_LABELS, dayBr, isoDayBr, score, type EsgSettings, type Pillar, type TopicResult } from './esg';
 
 type QStats = { average: number | null; valid: number; na: number };
 export const naPctOf = (d: QStats | null) => (d && d.valid + d.na ? Math.round((d.na / (d.valid + d.na)) * 1000) / 10 : null);
@@ -42,7 +42,8 @@ function hex(c: string): [number, number, number] {
   return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 }
 
-export async function downloadEsgReportPdf(r: EsgReport): Promise<void> {
+/** sentAt: data de envio informada na tela (AAAA-MM-DD); a hora real da geração também sai, para rastreabilidade. */
+export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promise<void> {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -93,7 +94,8 @@ export async function downloadEsgReportPdf(r: EsgReport): Promise<void> {
       ['Respostas recebidas', `${r.totals.responses} respostas de ${r.totals.groupsConsulted} públicos`],
       ['Questionários', String(r.surveys.length)],
       ['Responsável pela validação', v ? `${v.responsibleName}${v.responsibleRole ? ` (${v.responsibleRole})` : ''} em ${dayBr(v.validatedAt)}` : 'Validação ainda não registrada'],
-      ['Gerado em', new Date(r.generatedAt).toLocaleString('pt-BR')],
+      ['Data de envio', isoDayBr(sentAt)],
+      ['Gerado pelo sistema em', new Date(r.generatedAt).toLocaleString('pt-BR')],
     ],
     columnStyles: { 0: { cellWidth: 50, fontStyle: 'bold', textColor: MUTED } },
   });

@@ -487,6 +487,15 @@ export class CensusService {
     return e;
   }
 
+  async setEvidenceDate(id: string, date: string, actor: Actor) {
+    const e = await this.prisma.diEvidence.findFirst({ where: { id } });
+    if (!e) throw new NotFoundException('Evidência não encontrada.');
+    const d = dayDate(date)!;
+    await this.prisma.diEvidence.update({ where: { id }, data: { date: d } });
+    await this.log(actor, 'Evidência', id, 'ALTERAR DATA', `${e.title}: ${e.date.toISOString().slice(0, 10)} → ${date}`);
+    return { ok: true };
+  }
+
   async removeEvidence(id: string, actor: Actor) {
     const e = await this.prisma.diEvidence.findFirst({ where: { id } });
     if (!e) throw new NotFoundException('Evidência não encontrada.');

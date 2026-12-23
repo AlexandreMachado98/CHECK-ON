@@ -8,7 +8,7 @@ import { PANEL_ROLES } from '../role/role-definitions';
 import { clientIp } from '../common/client-ip';
 import { EsgTenantGuard } from '../esg/esg.controller';
 import { CensusService } from './census.service';
-import { CensusActionDto, CensusActionPatchDto, CensusDto, CensusEvidenceDto, CensusPatchDto, CensusQuery, CensusValidationDto, DpoDto, PublicCensusDto } from './census.dto';
+import { CensusActionDto, CensusActionPatchDto, CensusDto, CensusEvidenceDto, CensusPatchDto, CensusQuery, CensusValidationDto, DpoDto, EvidenceDateDto, PublicCensusDto } from './census.dto';
 
 const actor = (req: Request) => ({ id: (req.user as { id: string }).id });
 const yearOf = (q: CensusQuery) => (q.year ? Number(q.year) : undefined);
@@ -50,6 +50,7 @@ export class CensusController {
 
   @Get('evidences') evidences(@Query() q: CensusQuery) { return this.census.evidences(yearOf(q)); }
   @Post('evidences') createEvidence(@Body() dto: CensusEvidenceDto, @Req() req: Request) { return this.census.createEvidence(dto, actor(req)); }
+  @Patch('evidences/:id/date') evidenceDate(@Param('id', ParseUUIDPipe) id: string, @Body() dto: EvidenceDateDto, @Req() req: Request) { return this.census.setEvidenceDate(id, dto.date, actor(req)); }
   @Delete('evidences/:id') removeEvidence(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) { return this.census.removeEvidence(id, actor(req)); }
   @Post('upload') @UseInterceptors(FileInterceptor('file', FILE_LIMIT))
   upload(@UploadedFile() file: { buffer: Buffer; mimetype: string } | undefined) { return this.census.uploadEvidence(file); }

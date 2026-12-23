@@ -7,10 +7,11 @@ import { apiErrorMessage } from '@/lib/types';
 import { csvSafe, downloadCsv } from '@/lib/csv';
 import { downloadEsgReportPdf, naPctOf, type EsgReport } from '@/lib/esg-pdf';
 import { downloadXlsx, type XlsxValue } from '@/lib/esg-excel';
-import { PILLARS, STATUS_LABELS, dayBr, score } from '@/lib/esg';
+import { PILLARS, STATUS_LABELS, dayBr, isoDayBr, score, todayLocal } from '@/lib/esg';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { InlineDate } from '@/components/inline-date';
 import { Label } from '@/components/ui/label';
 import { notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
@@ -51,10 +52,16 @@ export function EsgEvidence({ year }: { year: number }) {
     }
   }
 
+  const [sentAt, setSentAt] = useState(todayLocal);
+
+  async function changeDate(kind: 'consultations', id: string, date: string) {
+    try { await api.patch(`/esg/${kind}/${id}/date`, { date }); notify('Data alterada.', 'success'); void load(); } catch (e) { notify(apiErrorMessage(e, 'Não foi possível alterar a data.')); }
+  }
+
   async function pdf() {
     if (!report) return;
     setPdfBusy(true);
-    try { await downloadEsgReportPdf(report); } catch { notify('Não foi possível gerar o PDF.'); } finally { setPdfBusy(false); }
+    try { await downloadEsgReportPdf(report, sentAt); } catch { notify('Não foi possível gerar o PDF.'); } finally { setPdfBusy(false); }
   }
 
   /** Planilha Excel (.xlsx) com uma aba por assunto do relatório. */
@@ -67,6 +74,8 @@ export function EsgEvidence({ year }: { year: number }) {
       await downloadXlsx(`materialidade-esg-${year}`, [
         { name: 'Resumo', rows: [
           ['Item', 'Valor'],
+          ['Data de envio', isoDayBr(sentAt)],
+          ['Gerado pelo sistema em', new Date(r.generatedAt).toLocaleString('pt-BR')],
           ['Organização', `${r.organization?.name ?? ''}${r.organization?.cnpj ? ` · CNPJ ${r.organization.cnpj}` : ''}`],
           ['Ano de referência', year],
           ['Período da consulta', r.period.from ? `${dayBr(r.period.from)} a ${dayBr(r.period.to)}` : 'Sem questionário publicado'],
@@ -118,7 +127,8 @@ export function EsgEvidence({ year }: { year: number }) {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>Critérios de auditoria — {year}</CardTitle>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-sm text-slate-700" title="Sai no relatório; a hora real em que o sistema gerou o arquivo também aparece.">Data de envio<Input type="date" className="h-9 w-40" value={sentAt} max="2100-12-31" onChange={(e) => setSentAt(e.target.value || todayLocal())} aria-label="Data de envio do relatório" /></label>
             <Button onClick={() => void pdf()} disabled={pdfBusy}><FileDown className="mr-1 h-4 w-4" />{pdfBusy ? 'Gerando…' : 'Relatório em PDF'}</Button>
             <Button variant="outline" onClick={() => void excel()}><FileSpreadsheet className="mr-1 h-4 w-4" />Excel (.xlsx)</Button>
             <Button variant="outline" onClick={spreadsheet}><FileDown className="mr-1 h-4 w-4" />CSV</Button>
@@ -183,7 +193,7 @@ export function EsgEvidence({ year }: { year: number }) {
             {report.consultations.map((c) => (
               <li key={c.id} className="py-2">
                 <p className="font-medium">{c.title}</p>
-                <p className="text-xs text-slate-600">{report.methods[c.method] ?? c.method} · {dayBr(c.date)}{c.groupName ? ` · ${c.groupName}` : ''} · {c.attachmentUrls.length ? c.attachmentUrls.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" className="mr-2 text-sky-700 underline">Anexo {i + 1}</a>) : <span className="text-amber-700">sem anexo</span>}</p>
+                <p className="text-xs text-slate-600">{report.methods[c.method] ?? c.method} · <InlineDate value={c.date} label={c.title} onSave={(d) => changeDate('consultations', c.id, d)} />{c.groupName ? ` · ${c.groupName}` : ''} · {c.attachmentUrls.length ? c.attachmentUrls.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" className="mr-2 text-sky-700 underline">Anexo {i + 1}</a>) : <span className="text-amber-700">sem anexo</span>}</p>
               </li>
             ))}
           </ul>

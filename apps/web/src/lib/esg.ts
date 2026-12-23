@@ -74,6 +74,11 @@ export interface TopicResult {
   id: string; code: string; name: string; pillar: Pillar; managementImpact: number | null; managementFinancial: number | null; classification: string | null;
   impact: DimensionStats; financial: DimensionStats; status: MaterialityStatus;
 }
+/** Data de hoje (AAAA-MM-DD) no fuso do navegador. */
+export const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/** "AAAA-MM-DD" → "DD/MM/AAAA" sem passar por fuso horário. */
+export const isoDayBr = (iso: string) => iso.split('-').reverse().join('/');
+
 /** Mínimo recomendado de avaliações válidas por dimensão (abaixo disso o sistema avisa). */
 export const RECOMMENDED_MIN = 3;
 
