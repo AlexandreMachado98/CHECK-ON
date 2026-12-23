@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { FileUp, Pencil, Plus, Trash2 } from 'lucide-react';
+import { FileUp, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -146,6 +146,18 @@ export function EsgMatrix({ year }: { year: number }) {
     .catch((e) => setError(apiErrorMessage(e, 'Não foi possível carregar os temas.'))), [year]);
   useEffect(() => { void load(); }, [load]);
 
+  /** Os 36 temas citados no questionário VISTEC; códigos já cadastrados no ano não mudam. */
+  async function createVistecTopics() {
+    if (!(await confirmAction({ title: `Cadastrar temas em ${year}?`, message: 'Cadastra os 36 temas citados no questionário de materialidade da VISTEC (códigos E, S e G), com nomes sugeridos a partir das perguntas. Códigos que já existem no ano não são alterados. Depois, confira e edite os nomes conforme a matriz oficial.', confirmLabel: 'Cadastrar temas' }))) return;
+    try {
+      const { data } = await api.post<{ created: number; skipped: number; linked: number; pendingLinks: number }>('/esg/topics/template/vistec', null, { params: { year } });
+      notify(`${data.created} tema(s) cadastrados${data.skipped ? `, ${data.skipped} já existiam` : ''}.${data.linked ? ` ${data.linked} pergunta(s) do questionário ligadas aos temas${data.pendingLinks ? ` (${data.pendingLinks} aguardam validação em Perguntas e links)` : ''}.` : ''}`, 'success');
+      void load();
+    } catch (e) {
+      notify(apiErrorMessage(e, 'Não foi possível cadastrar os temas.'));
+    }
+  }
+
   const open = (t: EsgTopic | 'new') => {
     setEditing(t);
     setForm(t === 'new' ? EMPTY : { code: t.code, name: t.name, description: t.description ?? '', pillar: t.pillar, groupIds: t.groupIds, impactScore: t.impactScore?.toString() ?? '', financialScore: t.financialScore?.toString() ?? '', classification: t.classification ?? '' });
@@ -199,6 +211,7 @@ export function EsgMatrix({ year }: { year: number }) {
         <CardHeader className="flex flex-col gap-2 border-b sm:flex-row sm:items-center sm:justify-between">
           <CardTitle className="text-base">Temas materiais de {year} ({topics.length})</CardTitle>
           <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => void createVistecTopics()}><ListPlus className="mr-1.5 h-4 w-4" />Cadastrar temas</Button>
             <Button size="sm" variant="outline" onClick={() => setImporting(true)}><FileUp className="mr-1.5 h-4 w-4" />Importar planilha</Button>
             <Button size="sm" onClick={() => open('new')}><Plus className="mr-1.5 h-4 w-4" />Novo tema</Button>
           </div>

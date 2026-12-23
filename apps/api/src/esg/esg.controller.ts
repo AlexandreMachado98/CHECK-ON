@@ -47,6 +47,7 @@ export class EsgController {
 
   @Get('topics') topics(@Query() q: YearQuery) { return this.esg.topics(yearOf(q)); }
   @Post('topics') createTopic(@Body() dto: TopicDto, @Req() req: Request) { return this.esg.createTopic(dto, actor(req)); }
+  @Post('topics/template/vistec') vistecTopics(@Query() q: YearQuery, @Req() req: Request) { return this.esg.createVistecTopics(yearOf(q), actor(req)); }
   @Post('topics/import') @HttpCode(HttpStatus.OK) importTopics(@Body() dto: TopicImportDto, @Query() q: YearQuery, @Req() req: Request) { return this.esg.importTopics(dto.referenceYear ?? yearOf(q), dto.rows, !!dto.dryRun, actor(req)); }
   @Put('topics/:id') updateTopic(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TopicDto, @Req() req: Request) { return this.esg.updateTopic(id, dto, actor(req)); }
   @Delete('topics/:id') removeTopic(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) { return this.esg.removeTopic(id, actor(req)); }
