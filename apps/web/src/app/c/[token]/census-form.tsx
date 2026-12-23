@@ -5,11 +5,13 @@ import { CheckCircle2, LoaderCircle, ShieldCheck, XCircle } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 
-type Question = { id: string; section: string; text: string; type: 'UNICA' | 'MULTIPLA' | 'TEXTO'; options: string[]; required: boolean };
+type Question = { id: string; section: string; text: string; type: 'UNICA' | 'MULTIPLA' | 'TEXTO'; options: string[]; required: boolean; group?: boolean };
 type PublicCensus = { companyName: string; logoUrl: string | null; title: string; description: string | null; endsAt: string | null; privacyNotice: string; closed: string | null; questions: Question[] };
 type Answer = { values: string[]; text: string };
 
 const DEVICE_KEY = 'checkon-censo';
+/** O censo é respondido por quem trabalha na empresa: primeiro a relação, depois o grupo (área de atuação). */
+const STAFF = 'Funcionário(a) da empresa';
 
 function randomId(): string {
   try { return crypto.randomUUID(); } catch { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`; }
@@ -29,6 +31,7 @@ export default function CensusForm({ token }: { token: string }) {
   const [census, setCensus] = useState<PublicCensus | null>(null);
   const [loadError, setLoadError] = useState('');
   const [accepted, setAccepted] = useState(false);
+  const [relation, setRelation] = useState('');
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [website, setWebsite] = useState('');
   const [error, setError] = useState('');
@@ -56,7 +59,11 @@ export default function CensusForm({ token }: { token: string }) {
 
   async function submit() {
     if (!census) return;
-    const missing = census.questions.findIndex((q) => q.required && !get(q.id).values.length);
+    if (!relation) { setError('Responda qual a sua relação com a empresa.'); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    const groupQ = census.questions.find((q) => q.group);
+    if (groupQ?.required && !get(groupQ.id).values.length) { setError('Escolha o grupo em que você trabalha (pode escolher "Prefiro não responder").'); return; }
+    const numbered = census.questions.filter((q) => !q.group);
+    const missing = numbered.findIndex((q) => q.required && !get(q.id).values.length);
     if (missing >= 0) { setError(`Responda a pergunta ${missing + 1} (pode escolher "Prefiro não responder").`); return; }
     const list = census.questions.map((q) => ({ questionId: q.id, values: get(q.id).values, text: q.type === 'TEXTO' ? get(q.id).text.trim() || null : null })).filter((a) => a.values.length || a.text);
     if (!list.length) { setError('Responda pelo menos uma pergunta.'); return; }
@@ -101,19 +108,43 @@ export default function CensusForm({ token }: { token: string }) {
     </>,
   );
 
+  const groupQ = census.questions.find((q) => q.group);
+  const numbered = census.questions.filter((q) => !q.group);
   return shell(
     <>
       {header}
       <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">Anônimo: não pedimos nome, CPF, matrícula, telefone ou e-mail. Todas as perguntas aceitam &quot;Prefiro não responder&quot;. Não há resposta certa ou errada.</p>
-      {census.questions.map((q, i) => {
-        const showSection = i === 0 || census.questions[i - 1].section !== q.section;
+      <fieldset className="space-y-2 rounded-lg border bg-white p-4">
+        <legend className="sr-only">Qual a sua relação com a empresa?</legend>
+        <p className="font-medium">Qual a sua relação com a empresa?</p>
+        <label className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm ${relation === STAFF ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200'}`}>
+          <input type="radio" name="c-relation" checked={relation === STAFF} onChange={() => { setRelation(STAFF); setError(''); }} className="h-4 w-4" />
+          {STAFF}
+        </label>
+        {relation === STAFF && groupQ && (
+          <div className="space-y-1.5 pt-2">
+            <p className="font-medium">{groupQ.text}</p>
+            {groupQ.options.map((o) => {
+              const on = get(groupQ.id).values.includes(o);
+              return (
+                <label key={o} className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm ${on ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200'}`}>
+                  <input type="radio" name={groupQ.id} checked={on} onChange={() => choose(groupQ, o)} className="h-4 w-4" />
+                  {o}
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </fieldset>
+      {relation && numbered.map((q, i) => {
+        const showSection = i === 0 || numbered[i - 1].section !== q.section;
         const a = get(q.id);
         return (
           <div key={q.id} className="space-y-2">
             {showSection && <h2 className="pt-2 text-sm font-semibold uppercase tracking-wide text-emerald-800">{q.section}</h2>}
             <fieldset className="space-y-2 rounded-lg border bg-white p-4">
               <legend className="sr-only">{q.text}</legend>
-              <p className="text-xs text-slate-500">Pergunta {i + 1} de {census.questions.length}{q.type === 'MULTIPLA' ? ' · pode marcar mais de uma' : ''}{q.required ? ' · responda (vale "Prefiro não responder")' : ' · opcional'}</p>
+              <p className="text-xs text-slate-500">Pergunta {i + 1} de {numbered.length}{q.type === 'MULTIPLA' ? ' · pode marcar mais de uma' : ''}{q.required ? ' · responda (vale "Prefiro não responder")' : ' · opcional'}</p>
               <p className="font-medium">{q.text}</p>
               {q.type === 'TEXTO' ? (
                 <>
@@ -143,7 +174,7 @@ export default function CensusForm({ token }: { token: string }) {
         <input id="c-website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
       </div>
       {error && <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 p-2 text-sm text-rose-800">{error}</p>}
-      <button type="button" disabled={sending} onClick={() => void submit()} className="h-12 w-full rounded-md bg-emerald-700 font-semibold text-white disabled:opacity-60">{sending ? 'Enviando…' : 'Enviar respostas'}</button>
+      {relation && <button type="button" disabled={sending} onClick={() => void submit()} className="h-12 w-full rounded-md bg-emerald-700 font-semibold text-white disabled:opacity-60">{sending ? 'Enviando…' : 'Enviar respostas'}</button>}
     </>,
   );
 }
