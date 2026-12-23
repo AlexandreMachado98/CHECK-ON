@@ -308,7 +308,10 @@ export class CensusService {
     const closed = this.openProblem(c);
     const base = { companyName: c.tenant.name, logoUrl: c.tenant.logoUrl, title: c.title, description: c.description, endsAt: c.endsAt, privacyNotice: c.privacyNotice || DEFAULT_PRIVACY_NOTICE, closed };
     if (closed) return { ...base, questions: [] };
-    const questions = await this.prisma.diQuestion.findMany({ where: { tenantId: c.tenantId, censusId: c.id }, orderBy: [{ order: 'asc' }, { externalId: 'asc' }], select: { id: true, section: true, text: true, type: true, options: true, required: true } });
+    const rows = await this.prisma.diQuestion.findMany({ where: { tenantId: c.tenantId, censusId: c.id }, orderBy: [{ order: 'asc' }, { externalId: 'asc' }], select: { id: true, externalId: true, indicator: true, section: true, text: true, type: true, options: true, required: true } });
+    // A pergunta de área de atuação vira o "grupo" do funcionário, logo após "Qual a sua relação com a empresa?".
+    const areaId = roleMap(rows).area?.id;
+    const questions = rows.map(({ externalId: _e, indicator: _i, ...q }) => ({ ...q, group: q.id === areaId && q.type === 'UNICA' }));
     return { ...base, questions };
   }
 
