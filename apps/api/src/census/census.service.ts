@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RateLimiter } from '../common/rate-limit';
 import { StorageService } from '../storage/storage.service';
 import {
-  ACTION_STATUSES, EVIDENCE_KINDS, MIN_GROUP, PRIORITIES, ROLES, distribution, isAgree, isPartial, isYes, plain, ppDiff, questionProblems, rate, roleMap, signature, withPreferNot,
+  ACTION_STATUSES, EVIDENCE_KINDS, MIN_GROUP, PRIORITIES, ROLES, distribution, isAbstention, isAgree, isPartial, isYes, plain, ppDiff, questionProblems, rate, roleMap, signature, withPreferNot,
   type Distribution, type Rate, type Role,
 } from './census-rules';
 import { VISTEC_2027_QUESTIONS, VISTEC_2027_TITLE, VISTEC_2027_YEAR } from './vistec-2027';
@@ -329,7 +329,9 @@ export class CensusService {
       const allowed = new Set(q.options.map(plain));
       if (values.some((v) => !allowed.has(plain(v)))) throw new BadRequestException('Escolha uma das alternativas apresentadas.');
       if (q.type === 'UNICA' && values.length > 1) throw new BadRequestException('Escolha só uma alternativa nas perguntas de resposta única.');
-      return { q, values: values.map((v) => q.options.find((o) => plain(o) === plain(v))!), text: null };
+      // Múltipla escolha com alternativas e "Prefiro não responder" juntas: valem as alternativas.
+      const chosen = values.length > 1 ? values.filter((v) => !isAbstention(v)) : values;
+      return { q, values: chosen.map((v) => q.options.find((o) => plain(o) === plain(v))!), text: null };
     });
     const answered = new Set(rows.filter((r) => r.values.length || r.text).map((r) => r.q.id));
     const missing = questions.filter((q) => q.required && !answered.has(q.id));

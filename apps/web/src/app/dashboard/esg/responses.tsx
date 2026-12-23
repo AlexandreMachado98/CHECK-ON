@@ -15,7 +15,7 @@ import type { EsgSurvey } from '@/lib/esg';
 interface Response {
   id: string; surveyId: string; surveyVersion: number; groupName: string; unitName: string | null; respondentName: string | null; respondentContact: string | null;
   suggestions: string | null; newTopics: string | null; submittedAt: string; survey: { title: string; anonymous: boolean };
-  answers: { id: string; topicCode: string; topicName: string; impact: number | null; financial: number | null; justification: string | null }[];
+  answers: { id: string; questionId?: string | null; topicCode: string; topicName: string; impact: number | null; financial: number | null; justification: string | null }[];
 }
 
 /** Respostas recebidas (só no portal, para gestor e administrador; a página pública nunca mostra respostas). */
@@ -63,7 +63,7 @@ export function EsgResponses({ year }: { year: number }) {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <button type="button" className="text-left" onClick={() => setOpen(open === r.id ? null : r.id)} aria-expanded={open === r.id}>
                 <p className="font-medium text-slate-900">{r.groupName} <span className="font-normal text-slate-500">· {new Date(r.submittedAt).toLocaleString('pt-BR')}</span></p>
-                <p className="text-xs text-slate-600">{r.survey.title} (versão {r.surveyVersion}) · identificador {r.id.slice(0, 8).toUpperCase()}{r.unitName ? ` · ${r.unitName}` : ''}{r.respondentName ? ` · ${r.respondentName}${r.respondentContact ? ` (${r.respondentContact})` : ''}` : ' · anônimo'} · {r.answers.length} tema(s)</p>
+                <p className="text-xs text-slate-600">{r.survey.title} (versão {r.surveyVersion}) · identificador {r.id.slice(0, 8).toUpperCase()}{r.unitName ? ` · ${r.unitName}` : ''}{r.respondentName ? ` · ${r.respondentName}${r.respondentContact ? ` (${r.respondentContact})` : ''}` : ' · anônimo'} · {r.answers.length} {r.answers.some((a) => a.questionId) ? 'pergunta(s)' : 'tema(s)'}</p>
               </button>
               <Button size="sm" variant="ghost" className="text-rose-700" onClick={() => void remove(r)} aria-label="Excluir resposta"><Trash2 className="h-4 w-4" /></Button>
             </div>

@@ -40,6 +40,18 @@ export const TEMPLATE_ROWS: string[][] = [
 
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 const headerKey = (h: string) => plain(h.replace(/^\uFEFF/, '')).replace(/[\s-]+/g, '_');
+/** Mensagens da leitura do CSV em português (as do Papa Parse vêm em inglês). */
+export function csvReadMessage(e: { code?: string; message: string }): string | null {
+  switch (e.code) {
+    case 'UndetectableDelimiter': return null;
+    case 'TooFewFields': return 'linha com menos colunas que o cabeçalho (confira os separadores).';
+    case 'TooManyFields': return 'linha com mais colunas que o cabeçalho (texto com ";" precisa estar entre aspas).';
+    case 'MissingQuotes': return 'aspas abertas e não fechadas.';
+    case 'InvalidQuotes': return 'aspas fora do lugar no campo.';
+    default: return e.message;
+  }
+}
+
 let seq = 0;
 export const newUid = () => `q${Date.now().toString(36)}${(seq++).toString(36)}`;
 
@@ -97,13 +109,17 @@ export const splitCodes = (cell: string) => [...new Set(cell.split('|').map((c) 
 export function parseQuestionCsv(text: string): Draft {
   const errors: ImportIssue[] = [];
   const warnings: ImportIssue[] = [];
+  if (!text.trim()) return { sections: [], questions: [], errors: [{ line: null, message: 'O arquivo está vazio.' }], warnings };
   const parsed = Papa.parse<Record<string, string>>(text, {
     header: true,
     skipEmptyLines: 'greedy',
     delimitersToGuess: [';', ',', '\t'],
     transformHeader: headerKey,
   });
-  for (const e of parsed.errors.slice(0, 20)) errors.push({ line: e.row != null ? e.row + 2 : null, message: `Leitura do arquivo: ${e.message}` });
+  for (const e of parsed.errors.slice(0, 20)) {
+    const msg = csvReadMessage(e);
+    if (msg) errors.push({ line: e.row != null ? e.row + 2 : null, message: `Leitura do arquivo: ${msg}` });
+  }
   const fields = parsed.meta.fields ?? [];
   const missing = ['pergunta_id', 'pergunta'].filter((f) => !fields.includes(f));
   if (!fields.includes('publico_id') && !fields.includes('publico')) missing.push('publico');

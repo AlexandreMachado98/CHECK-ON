@@ -92,7 +92,7 @@ function LinkEditor({ q, topics, onSaved }: { q: Question; topics: SurveyQuestio
                 <span><span className="font-mono text-slate-500">{t.code}</span> {t.name}</span>
               </label>
             ))}
-            {!topics.length && <p className="text-slate-500">Nenhum tema cadastrado neste ano.</p>}
+            {!topics.length && <p className="text-amber-700">Nenhum tema cadastrado neste ano. Importe os temas em Matriz de materialidade: as perguntas se ligam sozinhas pelos códigos do arquivo.</p>}
           </div>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={busy || !chosen.length} onClick={() => void save(true)}>Salvar e validar</Button>
@@ -119,6 +119,17 @@ export function QuestionsDialog({ surveyId, onClose }: { surveyId: string; onClo
   const active = data?.questions.filter((q) => q.active) ?? [];
   const pending = active.filter((q) => !q.linkValidated && q.topicIds.length);
   const shown = active.filter((q) => (!group || q.groupId === group) && (!pendingOnly || !q.linkValidated));
+
+  const unlinked = active.filter((q) => !q.topicIds.length && q.topicCodes.length);
+  async function relink() {
+    try {
+      const { data: r } = await api.post<{ linked: number; direct: number; pending: number; withoutTopic: number }>(`/esg/surveys/${surveyId}/questions/relink`);
+      notify(r.linked ? `${r.linked} pergunta(s) ligadas: ${r.direct} direto e ${r.pending} aguardando validação${r.withoutTopic ? `; ${r.withoutTopic} com códigos que não existem na matriz do ano` : ''}.` : 'Nenhum código do arquivo existe na matriz deste ano. Confira os códigos dos temas cadastrados.', r.linked ? 'success' : 'info');
+      void load();
+    } catch (e) {
+      notify(apiErrorMessage(e, 'Não foi possível vincular.'));
+    }
+  }
 
   async function validateAll() {
     if (!data || !pending.length) return;
@@ -169,6 +180,11 @@ export function QuestionsDialog({ surveyId, onClose }: { surveyId: string; onClo
                 </tbody>
               </table>
             </section>
+            {!data.topics.length && unlinked.length > 0 && (
+              <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                Nenhum tema da matriz está cadastrado em {data.survey.referenceYear}, por isso as perguntas estão sem tema e não dá para validar. Importe os temas (códigos como S01, G03, E08) em <strong>Matriz de materialidade</strong>: as perguntas se ligam sozinhas pelos códigos do arquivo. O questionário já pode ser publicado e respondido; os vínculos podem ser feitos depois.
+              </p>
+            )}
             <section className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm font-semibold">Perguntas ({active.length})</h3>
@@ -178,6 +194,7 @@ export function QuestionsDialog({ surveyId, onClose }: { surveyId: string; onClo
                 </select>
                 <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={pendingOnly} onChange={(e) => setPendingOnly(e.target.checked)} />Só vínculos pendentes</label>
                 <div className="ml-auto flex flex-wrap gap-2">
+                  {unlinked.length > 0 && data.topics.length > 0 && <Button size="sm" variant="outline" onClick={() => void relink()}>Vincular pelos códigos do arquivo ({unlinked.length})</Button>}
                   {pending.length > 0 && <Button size="sm" onClick={() => void validateAll()}>Validar vínculos pendentes ({pending.length})</Button>}
                   <Button size="sm" variant="outline" onClick={() => downloadCsv(`${fileBase}.csv`, tableRows().map((r) => r.map(csvSafe)))}><Download className="mr-1 h-4 w-4" />CSV</Button>
                   <Button size="sm" variant="outline" onClick={() => void downloadXlsx(fileBase, [{ name: 'Perguntas', rows: tableRows() }]).catch(() => notify('Não foi possível gerar a planilha.'))}><FileSpreadsheet className="mr-1 h-4 w-4" />Excel</Button>

@@ -23,7 +23,8 @@ const QUESTION_SNAPSHOT = { externalId: true, groupId: true, groupName: true, or
 
 const DAY_MS = 86_400_000;
 /** Envio público: tentativas por IP numa janela (proteção contra robôs). */
-const PUBLIC_IP_MAX = 30;
+// Alto o bastante para muita gente respondendo pela mesma rede (mesmo IP); o reenvio é barrado por aparelho.
+const PUBLIC_IP_MAX = 200;
 const PUBLIC_IP_WINDOW_MS = 60 * 60 * 1000;
 
 const dayDate = (d?: string | null) => (d ? new Date(`${d}T00:00:00Z`) : null);
@@ -157,6 +158,7 @@ export class EsgService {
       data: { code: dto.code.trim(), name: dto.name.trim(), description: clean(dto.description), pillar: dto.pillar, groupIds, impactScore: dto.impactScore ?? null, financialScore: dto.financialScore ?? null, classification: clean(dto.classification, 60), referenceYear: dto.referenceYear } as never,
     });
     await this.log(actor, 'Tema', t.id, 'CRIAR', `${t.code} ${t.name} (${t.referenceYear})`);
+    await this.relinkByCodes(t.referenceYear);
     return t;
   }
 
@@ -209,6 +211,8 @@ export class EsgService {
       }
     });
     await this.log(actor, 'Tema', null, 'IMPORTAR', `${summary.created} novos e ${summary.updated} atualizados (${year})`);
+    // Perguntas importadas antes dos temas: agora os códigos do arquivo encontram os temas.
+    await this.relinkByCodes(year);
     return summary;
   }
 
@@ -824,6 +828,38 @@ export class EsgService {
     const updated = await this.prisma.esgQuestion.update({ where: { id }, data: { topicIds: ids, linkValidated: dto.validated, linkValidatedByName: name } });
     await this.log(actor, 'Pergunta', id, dto.validated ? 'VALIDAR VÍNCULO' : 'ALTERAR VÍNCULO', `${q.externalId}: ${ids.length} tema(s)${dto.validated ? ' (validado)' : ' (pendente)'}`);
     return updated;
+  }
+
+  /**
+   * Liga pelos códigos do arquivo (temas_codigos) as perguntas que ainda estão sem tema — por exemplo, importadas antes
+   * de os temas do ano serem cadastrados. Um só código encontrado: vínculo direto; vários: ficam aguardando validação.
+   * Não mexe em vínculo já validado nem em vínculo escolhido à mão.
+   */
+  async relinkByCodes(year: number, surveyId?: string) {
+    const topics = await this.topics(year);
+    const byCode = new Map(topics.map((t) => [t.code.trim().toUpperCase(), t.id]));
+    const questions = await this.prisma.esgQuestion.findMany({
+      where: { active: true, linkValidated: false, topicIds: { isEmpty: true }, topicCodes: { isEmpty: false }, survey: { referenceYear: year, ...(surveyId ? { id: surveyId } : {}) } },
+      select: { id: true, topicCodes: true },
+    });
+    let linked = 0;
+    let direct = 0;
+    for (const q of questions) {
+      const ids = [...new Set(q.topicCodes.map((c) => byCode.get(c.trim().toUpperCase())).filter((x): x is string => !!x))];
+      if (!ids.length) continue;
+      const auto = q.topicCodes.length === 1 && ids.length === 1;
+      await this.prisma.esgQuestion.update({ where: { id: q.id }, data: { topicIds: ids, linkValidated: auto } });
+      linked++;
+      if (auto) direct++;
+    }
+    return { linked, direct, pending: linked - direct, withoutTopic: questions.length - linked };
+  }
+
+  async relinkSurvey(surveyId: string, actor: Actor) {
+    const s = await this.survey(surveyId);
+    const r = await this.relinkByCodes(s.referenceYear, surveyId);
+    await this.log(actor, 'Pergunta', null, 'VINCULAR PELOS CÓDIGOS', `${s.title}: ${r.linked} ligada(s), ${r.direct} direta(s), ${r.pending} aguardando validação`);
+    return r;
   }
 
   /** Valida de uma vez os vínculos escolhidos (só os que já têm tema). */

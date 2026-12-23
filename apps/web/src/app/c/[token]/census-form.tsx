@@ -46,7 +46,11 @@ export default function CensusForm({ token }: { token: string }) {
   const get = (id: string): Answer => answers[id] ?? { values: [], text: '' };
   const choose = (q: Question, option: string) => setAnswers((prev) => {
     const cur = prev[q.id] ?? { values: [], text: '' };
-    const values = q.type === 'UNICA' ? [option] : cur.values.includes(option) ? cur.values.filter((v) => v !== option) : [...cur.values, option];
+    // "Prefiro não responder" não se mistura com outras alternativas na múltipla escolha.
+    const preferNot = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().startsWith('prefiro nao responder');
+    const values = q.type === 'UNICA' ? [option]
+      : cur.values.includes(option) ? cur.values.filter((v) => v !== option)
+      : preferNot(option) ? [option] : [...cur.values.filter((v) => !preferNot(v)), option];
     return { ...prev, [q.id]: { ...cur, values } };
   });
 

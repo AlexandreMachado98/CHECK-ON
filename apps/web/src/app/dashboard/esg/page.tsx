@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Leaf } from 'lucide-react';
 import api from '@/lib/api';
+import { SectionTabs } from '@/components/section-tabs';
 import { thisYear } from '@/lib/esg';
 import { EsgOverview } from './overview';
 import { EsgMatrix } from './matrix';
@@ -76,19 +77,7 @@ function EsgPageContent() {
           </select>
         </label>
       </div>
-      <nav className="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200" aria-label="Seções da materialidade">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => go({ aba: t.id })}
-            className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors ${tab === t.id ? 'border-emerald-600 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-900'}`}
-            aria-current={tab === t.id ? 'page' : undefined}
-          >
-            {t.label}
-          </button>
-        ))}
-      </nav>
+      <SectionTabs tabs={TABS} active={tab} onChange={(id) => go({ aba: id })} label="Seções da materialidade" />
       {tab === 'visao' && <EsgOverview year={year} onTab={(aba) => go({ aba })} />}
       {tab === 'matriz' && <EsgMatrix year={year} />}
       {tab === 'questionarios' && <EsgSurveys year={year} />}

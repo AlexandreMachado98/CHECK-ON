@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Users2 } from 'lucide-react';
 import api from '@/lib/api';
+import { SectionTabs } from '@/components/section-tabs';
 import { apiErrorMessage } from '@/lib/types';
 import type { Census } from '@/lib/census';
 import { ErrorBanner } from '@/components/page-states';
@@ -31,7 +32,7 @@ export type CensusTabProps = {
   year: number | null;
   unit: string;
   reload: () => Promise<void>;
-  go: (next: { aba?: string; censo?: string }) => void;
+  go: (next: { aba?: string; censo?: string; ano?: string }) => void;
 };
 
 /**
@@ -102,14 +103,7 @@ function CensusPageContent() {
           </label>
         </div>
       </div>
-      <nav className="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200" aria-label="Seções do censo">
-        {TABS.map((t) => (
-          <button key={t.id} type="button" onClick={() => go({ aba: t.id })} aria-current={tab === t.id ? 'page' : undefined}
-            className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors ${tab === t.id ? 'border-emerald-600 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>
-            {t.label}
-          </button>
-        ))}
-      </nav>
+      <SectionTabs tabs={TABS} active={tab} onChange={(id) => go({ aba: id })} label="Seções do censo" />
       {error && <ErrorBanner message={error} onRetry={() => void reload()} />}
       {!all && !error && <p className="text-sm text-slate-500">Carregando…</p>}
       {all && (() => {
