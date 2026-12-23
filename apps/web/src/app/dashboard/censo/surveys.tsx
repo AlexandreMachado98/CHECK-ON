@@ -48,7 +48,10 @@ function SettingsDialog({ census, onClose, onSaved }: { census: CensusDetail; on
         <DialogHeader><DialogTitle>Configurar aplicação</DialogTitle><DialogDescription>Mudanças nas regras de privacidade (aviso, grupo mínimo, retenção) exigem nova validação do DPO no rascunho.</DialogDescription></DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2"><Label htmlFor="cs-title">Título do censo *</Label><Input id="cs-title" maxLength={200} value={f.title} onChange={set('title')} /></div>
-          <div><Label htmlFor="cs-year">Ano de referência</Label><Input id="cs-year" type="number" min={2000} max={2100} value={f.referenceYear} onChange={set('referenceYear')} disabled={census.responses > 0} /></div>
+          <div>
+            <Label htmlFor="cs-year">Ano de referência</Label><Input id="cs-year" type="number" min={2000} max={2100} value={f.referenceYear} onChange={set('referenceYear')} />
+            {Number(f.referenceYear) !== census.referenceYear && <p className="mt-1 text-xs text-amber-800">As respostas, os planos de ação e as evidências deste censo passam para {f.referenceYear || '—'}.</p>}
+          </div>
           <div><Label htmlFor="cs-unit">Unidade operacional</Label><Input id="cs-unit" maxLength={150} value={f.unitName} onChange={set('unitName')} /></div>
           <div><Label htmlFor="cs-start">Data de início</Label><Input id="cs-start" type="date" value={f.startsAt} onChange={set('startsAt')} /></div>
           <div><Label htmlFor="cs-end">Data de encerramento</Label><Input id="cs-end" type="date" value={f.endsAt} onChange={set('endsAt')} /></div>

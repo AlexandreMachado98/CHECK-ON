@@ -171,14 +171,27 @@ export class CensusService {
 
   async updateCensus(id: string, dto: CensusPatchDto, actor: Actor) {
     const c = await this.census(id);
-    if (c.responses > 0 && dto.referenceYear !== c.referenceYear) throw new ConflictException('O censo já tem respostas: o ano não muda.');
     const data = this.generalData(dto);
+    const yearChanged = dto.referenceYear !== c.referenceYear;
+    if (yearChanged) {
+      const same = await this.prisma.diCensus.findFirst({ where: { id: { not: id }, referenceYear: dto.referenceYear, title: { equals: data.title, mode: 'insensitive' } }, select: { title: true } });
+      if (same) throw new ConflictException(`Já existe o censo "${same.title}" em ${dto.referenceYear}. Mude o título ou escolha outro ano.`);
+    }
     // Mudança nas regras de privacidade exige nova validação do DPO.
     const privacyChanged = (data.privacyNotice ?? null) !== (c.privacyNotice ?? null) || data.minGroupSize !== c.minGroupSize || (data.retentionMonths ?? null) !== (c.retentionMonths ?? null);
     const reset = privacyChanged && c.status === 'DRAFT' ? { dpoApprovedAt: null, dpoApprovedVersion: null } : {};
     if (privacyChanged && c.status !== 'DRAFT' && data.minGroupSize < c.minGroupSize) throw new BadRequestException('Depois de publicado, o grupo mínimo só pode aumentar.');
-    await this.prisma.diCensus.update({ where: { id }, data: { ...data, ...reset } });
-    await this.log(actor, 'Censo', id, 'ALTERAR', `${data.title}${privacyChanged ? ' (regras de privacidade alteradas)' : ''}`);
+    // Mudar o ano leva junto os planos de ação, as evidências e o consolidado guardado deste censo.
+    const stored = yearChanged ? (await this.prisma.diCensus.findFirst({ where: { id }, select: { resultsSnapshot: true } }))?.resultsSnapshot : null;
+    const snap = stored ? { resultsSnapshot: { ...(stored as object), referenceYear: dto.referenceYear } as never } : {};
+    await this.prisma.$transaction([
+      this.prisma.diCensus.update({ where: { id }, data: { ...data, ...reset, ...snap } }),
+      ...(yearChanged ? [
+        this.prisma.diActionPlan.updateMany({ where: { censusId: id }, data: { referenceYear: dto.referenceYear } }),
+        this.prisma.diEvidence.updateMany({ where: { censusId: id }, data: { referenceYear: dto.referenceYear } }),
+      ] : []),
+    ]);
+    await this.log(actor, 'Censo', id, 'ALTERAR', `${data.title}${yearChanged ? ` (ano ${c.referenceYear} → ${dto.referenceYear}, com planos e evidências)` : ''}${privacyChanged ? ' (regras de privacidade alteradas)' : ''}`);
     return this.census(id);
   }
 
@@ -472,6 +485,15 @@ export class CensusService {
     });
     await this.log(actor, 'Evidência', e.id, 'CRIAR', `${EVIDENCE_KINDS[e.kind as keyof typeof EVIDENCE_KINDS] ?? e.kind}: ${e.title}`);
     return e;
+  }
+
+  async setEvidenceDate(id: string, date: string, actor: Actor) {
+    const e = await this.prisma.diEvidence.findFirst({ where: { id } });
+    if (!e) throw new NotFoundException('Evidência não encontrada.');
+    const d = dayDate(date)!;
+    await this.prisma.diEvidence.update({ where: { id }, data: { date: d } });
+    await this.log(actor, 'Evidência', id, 'ALTERAR DATA', `${e.title}: ${e.date.toISOString().slice(0, 10)} → ${date}`);
+    return { ok: true };
   }
 
   async removeEvidence(id: string, actor: Actor) {

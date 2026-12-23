@@ -1,16 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { FileDown, FileSpreadsheet } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { csvSafe, downloadCsv } from '@/lib/csv';
 import { downloadEsgReportPdf, naPctOf, type EsgReport } from '@/lib/esg-pdf';
 import { downloadXlsx, type XlsxValue } from '@/lib/esg-excel';
-import { PILLARS, STATUS_LABELS, dayBr, score } from '@/lib/esg';
+import { PILLARS, PRIORITIES, STATUS_LABELS, dayBr, isoDayBr, score, todayLocal } from '@/lib/esg';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { InlineDate } from '@/components/inline-date';
+import { ReportBar } from '@/components/report-bar';
 import { Label } from '@/components/ui/label';
 import { notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
@@ -31,6 +32,7 @@ export function EsgEvidence({ year }: { year: number }) {
   const [form, setForm] = useState({ responsibleName: '', responsibleRole: '', decision: '', approved: [] as string[] });
   const [saving, setSaving] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [xlsBusy, setXlsBusy] = useState(false);
 
   const load = useCallback(() => Promise.all([api.get<EsgReport>('/esg/report', { params: { year } }), api.get<HistoryEntry[]>('/esg/history')])
     .then(([r, h]) => { setReport(r.data); setHistory(h.data); setError(''); })
@@ -51,15 +53,22 @@ export function EsgEvidence({ year }: { year: number }) {
     }
   }
 
+  const [sentAt, setSentAt] = useState(todayLocal);
+
+  async function changeDate(kind: 'consultations', id: string, date: string) {
+    try { await api.patch(`/esg/${kind}/${id}/date`, { date }); notify('Data alterada.', 'success'); void load(); } catch (e) { notify(apiErrorMessage(e, 'Não foi possível alterar a data.')); }
+  }
+
   async function pdf() {
     if (!report) return;
     setPdfBusy(true);
-    try { await downloadEsgReportPdf(report); } catch { notify('Não foi possível gerar o PDF.'); } finally { setPdfBusy(false); }
+    try { await downloadEsgReportPdf(report, sentAt); } catch { notify('Não foi possível gerar o PDF.'); } finally { setPdfBusy(false); }
   }
 
   /** Planilha Excel (.xlsx) com uma aba por assunto do relatório. */
   async function excel() {
     if (!report) return;
+    setXlsBusy(true);
     const r = report;
     const n = (v: number | null | undefined): XlsxValue => (v == null ? null : v);
     const v = r.validations[0];
@@ -67,6 +76,8 @@ export function EsgEvidence({ year }: { year: number }) {
       await downloadXlsx(`materialidade-esg-${year}`, [
         { name: 'Resumo', rows: [
           ['Item', 'Valor'],
+          ['Data de envio', isoDayBr(sentAt)],
+          ['Gerado pelo sistema em', new Date(r.generatedAt).toLocaleString('pt-BR')],
           ['Organização', `${r.organization?.name ?? ''}${r.organization?.cnpj ? ` · CNPJ ${r.organization.cnpj}` : ''}`],
           ['Ano de referência', year],
           ['Período da consulta', r.period.from ? `${dayBr(r.period.from)} a ${dayBr(r.period.to)}` : 'Sem questionário publicado'],
@@ -90,10 +101,12 @@ export function EsgEvidence({ year }: { year: number }) {
         { name: 'Prioritários', rows: [['Código', 'Tema', 'Situação'], ...r.priorities.map((t) => [t.code, t.name, STATUS_LABELS[t.status]])] },
         { name: 'Não contemplados', rows: [['Código', 'Tema'], ...(r.uncoveredTopics ?? []).map((t) => [t.code, t.name])] },
         { name: 'Evidências', rows: [['Data', 'Método', 'Registro', 'Público', 'Anexos'], ...r.consultations.map((c) => [dayBr(c.date), r.methods[c.method] ?? c.method, c.title, c.groupName ?? '', c.attachmentUrls.length])] },
-        { name: 'Planos de ação', rows: [['Tema', 'Ação', 'Responsável', 'Prazo', 'Situação', 'Evidência'], ...r.actions.map((a) => [a.topic?.code ?? '', a.description, a.owner ?? '', dayBr(a.dueDate), a.statusLabel, a.evidence ?? ''])] },
+        { name: 'Planos de ação', rows: [['Tema', 'Ação', 'Situação que motivou', 'Prioridade', 'Responsável', 'Prazo', 'Status', 'Evidência'], ...r.actions.map((a) => [a.topic?.code ?? '', a.description, a.opportunity ?? '', PRIORITIES[a.priority]?.label ?? a.priority, a.owner ?? '', dayBr(a.dueDate), a.statusLabel, a.evidence ?? ''])] },
       ]);
     } catch {
       notify('Não foi possível gerar a planilha Excel.');
+    } finally {
+      setXlsBusy(false);
     }
   }
 
@@ -112,20 +125,22 @@ export function EsgEvidence({ year }: { year: number }) {
   if (error) return <ErrorBanner message={error} onRetry={() => void load()} />;
   if (!report) return <p className="text-sm text-slate-500">Carregando…</p>;
   const material = new Set(report.priorities.map((t) => t.id));
+  const metCount = report.criteria.filter((c) => c.answer === 'Sim').length;
 
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-          <CardTitle>Critérios de auditoria — {year}</CardTitle>
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => void pdf()} disabled={pdfBusy}><FileDown className="mr-1 h-4 w-4" />{pdfBusy ? 'Gerando…' : 'Relatório em PDF'}</Button>
-            <Button variant="outline" onClick={() => void excel()}><FileSpreadsheet className="mr-1 h-4 w-4" />Excel (.xlsx)</Button>
-            <Button variant="outline" onClick={spreadsheet}><FileDown className="mr-1 h-4 w-4" />CSV</Button>
+        <CardHeader><CardTitle>Relatório de materialidade — {year}</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <ReportBar sentAt={sentAt} onSentAt={setSentAt} busy={pdfBusy ? 'pdf' : xlsBusy ? 'xlsx' : ''} actions={[
+            { key: 'pdf', label: 'Relatório em PDF', icon: 'pdf', primary: true, run: () => void pdf() },
+            { key: 'xlsx', label: 'Excel (.xlsx)', icon: 'xlsx', run: () => void excel() },
+            { key: 'csv', label: 'CSV', icon: 'csv', run: spreadsheet },
+          ]} />
+          <div>
+            <p className="text-sm font-medium text-slate-800">Critérios de auditoria: {metCount} de {report.criteria.length} atendidos</p>
+            <p className="mb-1 text-xs text-slate-500">Respostas calculadas só com o que está registrado no sistema (temas, respostas, consultas e validação). Nada é marcado como concluído sem registro.</p>
           </div>
-        </CardHeader>
-        <CardContent>
-          <p className="mb-3 text-xs text-slate-500">Respostas calculadas só com o que está registrado no sistema (temas, respostas, consultas e validação). Nada é marcado como concluído sem registro.</p>
           <ul className="divide-y text-sm">
             {report.criteria.map((c) => (
               <li key={c.question} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:gap-3">
@@ -150,7 +165,13 @@ export function EsgEvidence({ year }: { year: number }) {
             <textarea id="v-decision" className="min-h-20 w-full rounded-md border border-slate-300 p-2 text-sm" maxLength={5000} value={form.decision} onChange={(e) => setForm({ ...form, decision: e.target.value })} />
           </div>
           <fieldset>
-            <legend className="text-sm font-medium">Temas aprovados como materiais</legend>
+            <legend className="text-sm font-medium">Temas aprovados como materiais ({form.approved.length} selecionado(s))</legend>
+            {report.topics.length > 0 && (
+              <div className="mt-1 flex flex-wrap gap-3 text-xs">
+                {material.size > 0 && <button type="button" className="text-sky-700 underline" onClick={() => setForm({ ...form, approved: [...material] })}>Marcar os {material.size} acima do limite</button>}
+                {form.approved.length > 0 && <button type="button" className="text-slate-600 underline" onClick={() => setForm({ ...form, approved: [] })}>Limpar seleção</button>}
+              </div>
+            )}
             {!report.topics.length && <p className="text-xs text-slate-500">Nenhum tema cadastrado em {year}.</p>}
             <div className="mt-1 grid max-h-56 gap-1 overflow-y-auto sm:grid-cols-2">
               {report.topics.map((t) => (
@@ -183,7 +204,7 @@ export function EsgEvidence({ year }: { year: number }) {
             {report.consultations.map((c) => (
               <li key={c.id} className="py-2">
                 <p className="font-medium">{c.title}</p>
-                <p className="text-xs text-slate-600">{report.methods[c.method] ?? c.method} · {dayBr(c.date)}{c.groupName ? ` · ${c.groupName}` : ''} · {c.attachmentUrls.length ? c.attachmentUrls.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" className="mr-2 text-sky-700 underline">Anexo {i + 1}</a>) : <span className="text-amber-700">sem anexo</span>}</p>
+                <p className="text-xs text-slate-600">{report.methods[c.method] ?? c.method} · <InlineDate value={c.date} label={c.title} onSave={(d) => changeDate('consultations', c.id, d)} />{c.groupName ? ` · ${c.groupName}` : ''} · {c.attachmentUrls.length ? c.attachmentUrls.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" className="mr-2 text-sky-700 underline">Anexo {i + 1}</a>) : <span className="text-amber-700">sem anexo</span>}</p>
               </li>
             ))}
           </ul>
