@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
-import { ACTION_STATUSES, CONSULTATION_METHODS, DIMENSIONS, PILLARS } from './esg-rules';
+import { ACTION_STATUSES, CONSULTATION_METHODS, DIMENSIONS, PILLARS, PRIORITIES } from './esg-rules';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -122,6 +122,8 @@ export class ActionPlanDto {
   @IsOptional() @IsString() @MaxLength(150) owner?: string | null;
   @IsOptional() @Matches(DAY, { message: 'Prazo inválido.' }) dueDate?: string | null;
   @IsOptional() @IsIn(Object.keys(ACTION_STATUSES)) status?: string;
+  @IsOptional() @IsIn(Object.keys(PRIORITIES)) priority?: string;
+  @IsOptional() @IsString() @MaxLength(1000) opportunity?: string | null;
   @IsOptional() @IsString() @MaxLength(3000) evidence?: string | null;
   @IsOptional() @IsArray() @ArrayMaxSize(10) @IsString({ each: true }) evidenceUrls?: string[];
 }
@@ -135,6 +137,8 @@ export class ActionPlanPatchDto {
   @IsOptional() @IsString() @MaxLength(150) owner?: string | null;
   @IsOptional() @Matches(DAY) dueDate?: string | null;
   @IsOptional() @IsIn(Object.keys(ACTION_STATUSES)) status?: string;
+  @IsOptional() @IsIn(Object.keys(PRIORITIES)) priority?: string;
+  @IsOptional() @IsString() @MaxLength(1000) opportunity?: string | null;
   @IsOptional() @IsString() @MaxLength(3000) evidence?: string | null;
   @IsOptional() @IsArray() @ArrayMaxSize(10) @IsString({ each: true }) evidenceUrls?: string[];
 }

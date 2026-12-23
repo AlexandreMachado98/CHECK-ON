@@ -140,8 +140,8 @@ export function EsgSurveys({ year }: { year: number }) {
   async function act(s: EsgSurvey, action: 'publish' | 'close' | 'reopen' | 'duplicate') {
     const labels = { publish: 'publicado', close: 'encerrado', reopen: 'reaberto', duplicate: 'duplicado' };
     try {
-      await api.post(`/esg/surveys/${s.id}/${action}`);
-      notify(`Questionário ${labels[action]}.`, 'success');
+      const { data } = await api.post<{ suggestionsCreated?: number }>(`/esg/surveys/${s.id}/${action}`);
+      notify(`Questionário ${labels[action]}.${data?.suggestionsCreated ? ` ${data.suggestionsCreated} sugestão(ões) de plano de ação geradas: aprove em Planos de ação.` : ''}`, 'success');
       void load();
     } catch (e) {
       notify(apiErrorMessage(e, 'Não foi possível concluir.'));

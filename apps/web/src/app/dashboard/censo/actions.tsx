@@ -51,6 +51,9 @@ export function CensusActions({ selected, year }: CensusTabProps) {
     if (!(await confirmAction({ title: 'Aprovar a sugestão?', message: `${p.description}\n\nPassa de rascunho para planejado.`, confirmLabel: 'Aprovar' }))) return;
     try { await api.patch(`/censo/actions/${p.id}`, { status: 'PLANEJADO' }); notify('Sugestão aprovada.', 'success'); void load(); } catch (e) { notify(apiErrorMessage(e, 'Não foi possível aprovar.')); }
   }
+  async function discard(p: Plan) {
+    try { await api.patch(`/censo/actions/${p.id}`, { status: 'CANCELADO' }); notify('Sugestão descartada (não será sugerida de novo).', 'success'); void load(); } catch (e) { notify(apiErrorMessage(e, 'Não foi possível descartar.')); }
+  }
   async function remove(p: Plan) {
     if (!(await confirmAction({ title: 'Excluir este plano?', message: p.description, confirmLabel: 'Excluir', danger: true }))) return;
     try { await api.delete(`/censo/actions/${p.id}`); void load(); } catch (e) { notify(apiErrorMessage(e, 'Não foi possível excluir.')); }
@@ -66,7 +69,7 @@ export function CensusActions({ selected, year }: CensusTabProps) {
         <Button onClick={() => setEditing(empty())}><Plus className="mr-1 h-4 w-4" />Novo plano</Button>
       </CardHeader>
       <CardContent className="pt-3">
-        <p className="mb-2 text-xs text-slate-500">Sugestões automáticas (em Indicadores → &quot;Sugerir planos de ação&quot;) ficam em rascunho até a aprovação do gestor. Concluir exige evidência da execução.</p>
+        <p className="mb-2 text-xs text-slate-500">O sistema sugere planos para cada situação dos indicadores ao encerrar o censo (ou em Indicadores → &quot;Sugerir planos de ação&quot;). Sugestões ficam em rascunho até a aprovação do gestor. Concluir exige evidência da execução.</p>
         {!plans.length && <p className="text-sm text-slate-500">Nenhum plano em {refYear}.</p>}
         <ul className="divide-y text-sm">
           {plans.map((p) => {
@@ -84,6 +87,7 @@ export function CensusActions({ selected, year }: CensusTabProps) {
                 <div className="flex shrink-0 items-center gap-1">
                   <span className={`rounded border px-2 py-0.5 text-xs ${ACTION_STATUS[p.status]?.badge ?? ''}`}>{ACTION_STATUS[p.status]?.label ?? p.status}</span>
                   {p.status === 'RASCUNHO' && <Button size="sm" variant="outline" onClick={() => void approve(p)}>Aprovar</Button>}
+                  {p.status === 'RASCUNHO' && <Button size="sm" variant="outline" onClick={() => void discard(p)}>Descartar</Button>}
                   {!['CONCLUIDO', 'RASCUNHO', 'CANCELADO'].includes(p.status) && <Button size="sm" variant="ghost" aria-label="Concluir" onClick={() => setEditing({ ...toForm(p), status: 'CONCLUIDO' })}><CheckCircle2 className="h-4 w-4 text-emerald-700" /></Button>}
                   <Button size="sm" variant="ghost" aria-label="Editar" onClick={() => setEditing(toForm(p))}><Pencil className="h-4 w-4" /></Button>
                   <Button size="sm" variant="ghost" className="text-rose-700" aria-label="Excluir" onClick={() => void remove(p)}><Trash2 className="h-4 w-4" /></Button>

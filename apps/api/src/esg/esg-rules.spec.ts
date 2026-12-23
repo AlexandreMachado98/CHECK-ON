@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BANDS, DEFAULT_OPTIONS, answerValueOk, bandOf, bandsProblem, consolidate, dimension, normalizeTopicRow, questionImportProblems, suggestTopics, type ImportQuestion } from './esg-rules';
+import { DEFAULT_BANDS, DEFAULT_OPTIONS, answerValueOk, suggestionsForTopic, topicActions, bandOf, bandsProblem, consolidate, dimension, normalizeTopicRow, questionImportProblems, suggestTopics, type ImportQuestion } from './esg-rules';
 
 const opts = { bands: DEFAULT_BANDS, limit: 4, minValid: 3 };
 
@@ -138,5 +138,31 @@ describe('temas VISTEC', () => {
     expect(VISTEC_TOPICS).toHaveLength(36);
     const letter = { E: 'AMBIENTAL', S: 'SOCIAL', G: 'GOVERNANCA' } as const;
     expect(VISTEC_TOPICS.every((t) => t.name.trim() && t.pillar === letter[t.code[0] as 'E' | 'S' | 'G'])).toBe(true);
+  });
+});
+
+describe('sugestões de planos para cada situação', () => {
+  const d = (average: number | null, valid: number, band: string | null = null) => ({ average, valid, na: 0, band, material: false, insufficient: valid < 3 });
+  const t = (name: string, pillar = 'SOCIAL') => ({ code: 'X1', name, pillar });
+  it('cada um dos 36 temas VISTEC recebe ação do assunto certo (sem cair no genérico)', async () => {
+    const { VISTEC_TOPICS } = await import('./vistec-temas');
+    const generic = VISTEC_TOPICS.filter((v) => topicActions(v)[0].words.length === 0).map((v) => v.code);
+    expect(generic).toEqual([]);
+    expect(topicActions(t('Conforto e bem-estar dos passageiros'))[0].description).toMatch(/satisfação dos passageiros/);
+    expect(topicActions(t('Gestão e qualidade de fornecedores'))).toHaveLength(1);
+  });
+  it('material nas duas dimensões: prioridade alta e situação descrita', () => {
+    const [s] = suggestionsForTopic(t('Prevenção de acidentes de trânsito'), { status: 'AMBAS', impact: d(4.6, 10, 'Crítica'), financial: d(4.2, 10, 'Alta') });
+    expect(s.priority).toBe('ALTA');
+    expect(s.description).toMatch(/direção defensiva/);
+    expect(s.opportunity).toMatch(/duas dimensões.*crítica/);
+  });
+  it('só financeira: inclui avaliação do efeito financeiro', () => {
+    const list = suggestionsForTopic(t('Custos operacionais', 'GOVERNANCA'), { status: 'FINANCEIRA', impact: d(3, 10), financial: d(4.3, 10) });
+    expect(list.some((x) => /efeito financeiro/.test(x.description))).toBe(true);
+  });
+  it('abaixo do limite: monitorar (baixa); pendente: ampliar a consulta', () => {
+    expect(suggestionsForTopic(t('Tema'), { status: 'ABAIXO', impact: d(2, 10), financial: d(2, 10) })[0]).toMatchObject({ priority: 'BAIXA' });
+    expect(suggestionsForTopic(t('Tema'), { status: 'PENDENTE', impact: d(null, 1), financial: d(null, 0) })[0].description).toMatch(/Ampliar a consulta/);
   });
 });
