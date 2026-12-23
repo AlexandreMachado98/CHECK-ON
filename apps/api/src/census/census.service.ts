@@ -36,6 +36,12 @@ type QuestionRow = { id: string; externalId: string; section: string; order: num
  * Censo de Diversidade e Inclusão: aplicações anônimas (link público), indicadores consolidados com supressão de grupos
  * pequenos, histórico comparável, evidências, validação, planos de ação e ligação com a matriz ESG. Isolado por empresa.
  */
+/** Respostas da aplicação: depois de descartar as individuais, vale o total guardado no consolidado. */
+function answered(count: number, snapshot: unknown): number {
+  const kept = (snapshot as { responses?: unknown } | null)?.responses;
+  return count || (typeof kept === 'number' ? kept : 0);
+}
+
 @Injectable()
 export class CensusService {
   private readonly ipLimiter: RateLimiter;
@@ -89,14 +95,14 @@ export class CensusService {
       orderBy: [{ referenceYear: 'desc' }, { createdAt: 'desc' }],
       include: { _count: { select: { responses: true, questions: true } } },
     });
-    return rows.map(({ _count, resultsSnapshot: _s, ...c }) => ({ ...c, responses: _count.responses, questions: _count.questions, dpoValid: this.dpoValid(c) }));
+    return rows.map(({ _count, resultsSnapshot, ...c }) => ({ ...c, responses: answered(_count.responses, resultsSnapshot), questions: _count.questions, dpoValid: this.dpoValid(c) }));
   }
 
   async census(id: string) {
     const c = await this.prisma.diCensus.findFirst({ where: { id }, include: { questions: { orderBy: [{ order: 'asc' }, { externalId: 'asc' }] }, versions: { orderBy: { version: 'desc' }, select: { version: true, createdAt: true } }, _count: { select: { responses: true } } } });
     if (!c) throw new NotFoundException('Censo não encontrado.');
-    const { _count, resultsSnapshot: _s, ...rest } = c;
-    return { ...rest, responses: _count.responses, dpoValid: this.dpoValid(c), defaultPrivacyNotice: DEFAULT_PRIVACY_NOTICE };
+    const { _count, resultsSnapshot, ...rest } = c;
+    return { ...rest, responses: answered(_count.responses, resultsSnapshot), dpoValid: this.dpoValid(c), defaultPrivacyNotice: DEFAULT_PRIVACY_NOTICE };
   }
 
   private dpoValid(c: { dpoApprovedAt: Date | null; dpoApprovedVersion: number | null; version: number }) {
