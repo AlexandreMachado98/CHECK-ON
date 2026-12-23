@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import { AttachmentPicker } from './groups';
+import { AiAnalysisButton } from '@/components/ai-analysis';
 
 interface ActionPlan {
   id: string; topicId: string | null; description: string; objective: string | null; goal: string | null; indicator: string | null;
@@ -118,6 +119,7 @@ export function EsgActions({ year }: { year: number }) {
         <CardTitle>Planos de ação — {year}</CardTitle>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => void fromPriorities()}><Sparkles className="mr-1 h-4 w-4" />Gerar sugestões</Button>
+          <AiAnalysisButton statusPath="/esg/analysis/status" what={`Materialidade ${year}`} run={() => api.post('/esg/analysis', { referenceYear: year })} onDone={() => { setFilter('sugestoes'); void load(); }} />
           {plans.length > 0 && <Button variant="outline" onClick={exportCsv}>Exportar planilha</Button>}
           <Button onClick={() => setEditing(empty())}><Plus className="mr-1 h-4 w-4" />Novo plano</Button>
         </div>

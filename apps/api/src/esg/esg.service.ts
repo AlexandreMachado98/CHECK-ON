@@ -3,6 +3,8 @@ import { ClsService } from 'nestjs-cls';
 import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { RateLimiter } from '../common/rate-limit';
+import { AiAnalyst } from '../ai/ai-analyst';
+import { stripIds } from '../ai/strip-ids';
 import { StorageService } from '../storage/storage.service';
 import {
   ACTION_STATUSES, AnswerRow, Band, CONSULTATION_METHODS, DEFAULT_BANDS, DEFAULT_GROUPS, PILLARS, STATUS_LABELS,
@@ -44,6 +46,7 @@ export class EsgService {
     private readonly prisma: PrismaService,
     private readonly cls: ClsService,
     private readonly storage: StorageService,
+    private readonly ai: AiAnalyst,
   ) {
     this.ipLimiter = new RateLimiter(prisma as never, PUBLIC_IP_MAX, PUBLIC_IP_WINDOW_MS);
   }
@@ -1051,6 +1054,38 @@ export class EsgService {
    * Dados do relatório de evidências do ano. Os critérios de auditoria só são "Sim" com registro real no sistema
    * (temas, respostas, consultas, validação); nada é declarado concluído sem evidência.
    */
+  aiStatus() { return { enabled: this.ai.enabled }; }
+
+  /** Análise por IA dos resultados consolidados do ano: resumo, achados e sugestões (entram como Sugestão, para aprovação). */
+  async aiAnalysis(year: number, actor: Actor) {
+    const [res, overview, validations, plans] = await Promise.all([
+      this.results(year), this.overview(year), this.validations(year), this.prisma.esgActionPlan.findMany({ where: { referenceYear: year }, select: { topicId: true, description: true, status: true } }),
+    ]);
+    if (!res.topics.length) throw new BadRequestException('Cadastre os temas do ano na Matriz de materialidade antes de pedir a análise.');
+    if (!overview.participation.some((p) => p.responses > 0)) throw new BadRequestException(`Ainda não há respostas em ${year} para analisar.`);
+    const approved = new Set(validations[0]?.approvedTopics ?? []);
+    const data = {
+      ano: year,
+      criterios: { limiteMaterialidade: res.settings.materialityLimit, minimoRespostasValidas: res.settings.minValidAnswers, faixas: res.settings.bands },
+      statusLabels: res.statusLabels,
+      temas: res.topics.map((t) => ({ ...(stripIds(t) as object), aprovadoPelaGestao: approved.has(t.id) })),
+      participacao: stripIds(overview.participation),
+      comparacaoPorPublico: stripIds(overview.groupComparison),
+      temasForaDaConsulta: overview.uncoveredTopics.map((t) => `${t.code} — ${t.name}`),
+    };
+    const byCode = new Map(res.topics.map((t) => [t.code, t.id]));
+    const live = plans.filter((x) => x.status !== 'DESCARTADO');
+    const out = await this.ai.analyze(actor.id, `Analise a dupla materialidade ${year} (impacto nas pessoas e no meio ambiente × relevância financeira) a partir das notas consolidadas dos temas e das partes interessadas. Aponte os temas que pedem ação, os pontos fortes e as lacunas da consulta, e sugira planos de ação.`, data, [...byCode.keys()], live.map((x) => x.description));
+    const seen = new Set(plans.map((x) => x.description.trim().toLowerCase()));
+    const todo = out.suggestions.filter((x) => !seen.has(x.description.trim().toLowerCase()));
+    if (todo.length) {
+      this.tenant();
+      await this.prisma.esgActionPlan.createMany({ data: todo.map((x) => ({ topicId: x.ref ? byCode.get(x.ref) ?? null : null, referenceYear: year, description: x.description, objective: x.objective || null, goal: x.goal || null, indicator: x.indicator || null, priority: x.priority, opportunity: `Análise por IA: ${x.situation}`.slice(0, 1000), status: 'SUGERIDO', suggested: true })) as never });
+    }
+    await this.log(actor, 'Plano de ação', null, 'ANÁLISE POR IA', `Análise de ${year}: ${todo.length} sugestão(ões)`);
+    return { summary: out.summary, findings: out.findings, created: todo.length, model: out.model };
+  }
+
   async report(year: number) {
     const [tenant, overview, results, surveys, consultations, validations, actions] = await Promise.all([
       this.prisma.tenant.findFirst({ where: { id: this.tenant() }, select: { name: true, cnpj: true } }),

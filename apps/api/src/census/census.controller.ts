@@ -27,6 +27,8 @@ export class CensusController {
 
   @Get('censuses') list(@Query() q: CensusQuery) { return this.census.censuses({ year: yearOf(q), unit: q.unit }); }
   @Post('censuses') save(@Body() dto: CensusDto, @Req() req: Request) { return this.census.saveCensus(dto, actor(req)); }
+  @Get('analysis/status') aiStatus() { return this.census.aiStatus(); }
+  @Post('censuses/:id/analysis') @HttpCode(HttpStatus.OK) analysis(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) { return this.census.aiAnalysis(id, actor(req)); }
   @Post('template/vistec-2027') template(@Req() req: Request) { return this.census.createVistecTemplate(actor(req)); }
   @Get('censuses/:id') one(@Param('id', ParseUUIDPipe) id: string) { return this.census.census(id); }
   @Put('censuses/:id') update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CensusPatchDto, @Req() req: Request) { return this.census.updateCensus(id, dto, actor(req)); }
