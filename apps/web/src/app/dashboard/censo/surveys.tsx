@@ -165,11 +165,11 @@ export function CensusSurveys({ censuses, year, reload, go }: CensusTabProps) {
       const { data } = await api.post<{ id: string; questions: number }>('/censo/template/vistec-2027');
       notify(`Rascunho criado com ${data.questions} perguntas.`, 'success');
       await reload();
-      go({ censo: data.id });
+      go({ censo: data.id, ano: '' });
     } catch (e) { notify(apiErrorMessage(e, 'Não foi possível cadastrar o modelo.')); }
   }
 
-  const done = async (id?: string) => { setEditor(null); setDialog(null); await reload(); if (id) go({ censo: id }); };
+  const done = async (id?: string) => { setEditor(null); setDialog(null); await reload(); if (id) go({ censo: id, ano: '' }); };
 
   return (
     <div className="space-y-4">

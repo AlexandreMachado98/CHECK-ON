@@ -23,7 +23,8 @@ const QUESTION_SNAPSHOT = { externalId: true, groupId: true, groupName: true, or
 
 const DAY_MS = 86_400_000;
 /** Envio público: tentativas por IP numa janela (proteção contra robôs). */
-const PUBLIC_IP_MAX = 30;
+// Alto o bastante para muita gente respondendo pela mesma rede (mesmo IP); o reenvio é barrado por aparelho.
+const PUBLIC_IP_MAX = 200;
 const PUBLIC_IP_WINDOW_MS = 60 * 60 * 1000;
 
 const dayDate = (d?: string | null) => (d ? new Date(`${d}T00:00:00Z`) : null);

@@ -31,7 +31,7 @@ export type CensusTabProps = {
   year: number | null;
   unit: string;
   reload: () => Promise<void>;
-  go: (next: { aba?: string; censo?: string }) => void;
+  go: (next: { aba?: string; censo?: string; ano?: string }) => void;
 };
 
 /**

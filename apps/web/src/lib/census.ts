@@ -4,6 +4,7 @@
 // divulgação. O "|" separa as alternativas. Os resultados vêm sempre consolidados da API (grupos pequenos ocultos).
 
 import Papa from 'papaparse';
+import { csvReadMessage } from './esg-import';
 
 export type QuestionType = 'UNICA' | 'MULTIPLA' | 'TEXTO';
 export const QUESTION_TYPES: Record<QuestionType, string> = { UNICA: 'Resposta única', MULTIPLA: 'Múltipla escolha', TEXTO: 'Texto livre' };
@@ -132,8 +133,12 @@ export const splitOptions = (cell: string) => cell.split('|').map((o) => o.trim(
 export function parseCensusCsv(text: string): { questions: DraftQuestion[]; errors: ImportIssue[]; warnings: ImportIssue[] } {
   const errors: ImportIssue[] = [];
   const warnings: ImportIssue[] = [];
+  if (!text.trim()) return { questions: [], errors: [{ line: null, message: 'O arquivo está vazio.' }], warnings };
   const parsed = Papa.parse<Record<string, string>>(text, { header: true, skipEmptyLines: 'greedy', delimitersToGuess: [';', ',', '\t'], transformHeader: headerKey });
-  for (const e of parsed.errors.slice(0, 20)) errors.push({ line: e.row != null ? e.row + 2 : null, message: `Leitura do arquivo: ${e.message}` });
+  for (const e of parsed.errors.slice(0, 20)) {
+    const msg = csvReadMessage(e);
+    if (msg) errors.push({ line: e.row != null ? e.row + 2 : null, message: `Leitura do arquivo: ${msg}` });
+  }
   const fields = parsed.meta.fields ?? [];
   const missing = ['pergunta_id', 'pergunta'].filter((f) => !fields.includes(f));
   if (missing.length) {

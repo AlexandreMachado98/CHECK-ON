@@ -37,6 +37,18 @@ async function exportSurvey(s: EsgSurvey) {
   }
 }
 
+/** Imprime só o QR Code com o título e o link (não a tela do painel). */
+function printQr(title: string, url: string) {
+  const svg = document.querySelector('[data-share-qr] svg')?.outerHTML;
+  const w = window.open('', '_blank', 'width=600,height=750');
+  if (!w || !svg) { notify('Não foi possível abrir a impressão. Libere pop-ups para este site.'); return; }
+  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:system-ui,sans-serif;text-align:center;padding:32px;color:#0f172a}svg{width:320px;height:320px}p{word-break:break-all}</style></head><body><h1>${esc(title)}</h1><p>Responda pelo celular, sem criar conta (leva poucos minutos):</p>${svg}<p>${esc(url)}</p></body></html>`);
+  w.document.close();
+  w.focus();
+  w.print();
+}
+
 export function ShareDialog({ survey, onClose }: { survey: EsgSurvey; onClose: () => void }) {
   const url = surveyUrl(survey.publicToken);
   return (
@@ -47,13 +59,13 @@ export function ShareDialog({ survey, onClose }: { survey: EsgSurvey; onClose: (
           <DialogDescription>Quem recebe responde pelo celular, sem criar conta. {survey.kind === 'PERGUNTAS' && 'Links por público ficam em Perguntas. '}{survey.status !== 'PUBLISHED' && <strong className="text-amber-700">Publique o questionário para receber respostas.</strong>}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-center gap-3">
-          <div className="rounded-lg border bg-white p-3"><QRCodeSVG value={url} size={200} level="M" includeMargin /></div>
+          <div className="rounded-lg border bg-white p-3" data-share-qr><QRCodeSVG value={url} size={200} level="M" includeMargin /></div>
           <div className="flex w-full gap-2">
             <Input readOnly value={url} className="text-xs" onFocus={(e) => e.target.select()} />
             <Button variant="outline" onClick={() => { void navigator.clipboard?.writeText(url); notify('Link copiado.', 'success'); }} aria-label="Copiar link"><Copy className="h-4 w-4" /></Button>
           </div>
           <a className="w-full rounded-md bg-emerald-600 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-emerald-700" href={whatsappShare(survey.title, survey.publicToken)} target="_blank" rel="noreferrer">Enviar pelo WhatsApp</a>
-          <Button variant="outline" className="w-full" onClick={() => window.print()}>Imprimir QR Code</Button>
+          <Button variant="outline" className="w-full" onClick={() => printQr(survey.title, url)}>Imprimir QR Code</Button>
         </div>
       </DialogContent>
     </Dialog>
