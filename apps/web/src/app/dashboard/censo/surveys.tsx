@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Copy, Download, FileUp, ListChecks, Megaphone, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
-import { CENSUS_STATUS, QUESTION_TYPES, dayBr, type Census, type CensusDetail } from '@/lib/census';
+import { CENSUS_STATUS, DEFAULT_TITLE, QUESTION_TYPES, dayBr, type Census, type CensusDetail } from '@/lib/census';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -159,6 +159,16 @@ export function CensusSurveys({ censuses, year, reload, go }: CensusTabProps) {
     try { await api.delete(`/censo/censuses/${c.id}`); notify('Censo excluído.', 'success'); await reload(); } catch (e) { notify(apiErrorMessage(e, 'Não foi possível excluir.')); }
   }
 
+  async function createTemplate() {
+    if (!(await confirmAction({ title: `Cadastrar "${DEFAULT_TITLE}"?`, message: 'Cria um rascunho com as 12 perguntas do questionário da VISTEC (textos e alternativas do arquivo original), para revisão, validação do DPO e publicação.', confirmLabel: 'Cadastrar rascunho' }))) return;
+    try {
+      const { data } = await api.post<{ id: string; questions: number }>('/censo/template/vistec-2027');
+      notify(`Rascunho criado com ${data.questions} perguntas.`, 'success');
+      await reload();
+      go({ censo: data.id });
+    } catch (e) { notify(apiErrorMessage(e, 'Não foi possível cadastrar o modelo.')); }
+  }
+
   const done = async (id?: string) => { setEditor(null); setDialog(null); await reload(); if (id) go({ censo: id }); };
 
   return (
@@ -171,6 +181,12 @@ export function CensusSurveys({ censuses, year, reload, go }: CensusTabProps) {
           <Button variant="outline" onClick={downloadCensusTemplate}><Download className="mr-1.5 h-4 w-4" />Baixar modelo CSV</Button>
         </div>
       </div>
+      {!censuses.some((c) => c.title === DEFAULT_TITLE) && (
+        <div className="flex flex-col gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between">
+          <p>Questionário inicial disponível: <strong>{DEFAULT_TITLE}</strong> (12 perguntas do arquivo da VISTEC).</p>
+          <Button size="sm" onClick={() => void createTemplate()}>Cadastrar modelo em rascunho</Button>
+        </div>
+      )}
       {!censuses.length && <p className="text-sm text-slate-500">Nenhum censo {year ? `em ${year}` : 'cadastrado'}. Importe o CSV do questionário para começar.</p>}
       {censuses.map((c) => (
         <Card key={c.id} className="shadow-sm">

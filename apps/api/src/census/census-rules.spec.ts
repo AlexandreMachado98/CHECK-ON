@@ -79,3 +79,16 @@ describe('perguntas', () => {
     expect(signature({ type: 'UNICA', text: 'Gênero?', options: ['A', 'C'] })).not.toBe(a);
   });
 });
+
+describe('modelo VISTEC 2027 (CSV da empresa)', () => {
+  it('12 perguntas válidas, CD01 a CD12, com os papéis dos indicadores reconhecidos', async () => {
+    const { VISTEC_2027_QUESTIONS } = await import('./vistec-2027');
+    const qs = VISTEC_2027_QUESTIONS.map((q) => ({ ...q, options: [...q.options] }));
+    expect(qs).toHaveLength(12);
+    expect(questionProblems(qs)).toEqual([]);
+    const roles = roleMap(qs);
+    expect(Object.keys(roles).sort()).toEqual(['age', 'area', 'channels', 'discrimination', 'education', 'equality', 'gender', 'inclusion', 'leadership', 'pcd', 'race', 'suggestions']);
+    expect(qs.every((q) => q.options.includes(PREFER_NOT))).toBe(true);
+    expect(qs[10].options.some((o) => o.includes('parcial'))).toBe(true);
+  });
+});

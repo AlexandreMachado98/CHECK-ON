@@ -14,7 +14,7 @@ export function CensusOverview({ censuses, selected, go }: CensusTabProps) {
   const open = censuses.filter((c) => c.status === 'PUBLISHED');
   const closed = censuses.filter((c) => c.status === 'CLOSED');
   const steps: string[] = [];
-  if (!censuses.length) steps.push('Importe o CSV do questionário em Questionários (ou crie do zero).');
+  if (!censuses.length) steps.push('Em Questionários, cadastre o modelo inicial VISTEC 2027 (12 perguntas), importe outro CSV ou crie do zero.');
   for (const d of drafts) steps.push(d.dpoValid ? `"${d.title}": validado pelo DPO, pronto para publicar.` : `"${d.title}": registre a validação do encarregado de dados (DPO) antes de publicar.`);
   for (const p of open) if (!p.eligibleCount) steps.push(`"${p.title}": informe o total de colaboradores elegíveis para calcular a participação.`);
   return (

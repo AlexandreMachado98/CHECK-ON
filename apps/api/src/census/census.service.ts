@@ -8,6 +8,7 @@ import {
   ACTION_STATUSES, EVIDENCE_KINDS, MIN_GROUP, PRIORITIES, ROLES, distribution, isAgree, isPartial, isYes, plain, ppDiff, questionProblems, rate, roleMap, signature, withPreferNot,
   type Distribution, type Rate, type Role,
 } from './census-rules';
+import { VISTEC_2027_QUESTIONS, VISTEC_2027_TITLE, VISTEC_2027_YEAR } from './vistec-2027';
 import type { CensusActionDto, CensusActionPatchDto, CensusDto, CensusEvidenceDto, CensusPatchDto, CensusValidationDto, DpoDto, PublicCensusDto } from './census.dto';
 
 type Actor = { id: string };
@@ -158,6 +159,11 @@ export class CensusService {
     });
     await this.log(actor, 'Censo', current.id, 'ALTERAR PERGUNTAS', `${general.title}: ${questions.length} perguntas${published ? ` (versão ${version})` : ''}; validação do DPO refeita`);
     return { id: current.id, questions: questions.length, created: false };
+  }
+
+  /** Modelo inicial (CSV da VISTEC, textos preservados): cria o rascunho para revisão, sem publicar. */
+  async createVistecTemplate(actor: Actor) {
+    return this.saveCensus({ title: VISTEC_2027_TITLE, referenceYear: VISTEC_2027_YEAR, source: 'csv', questions: VISTEC_2027_QUESTIONS.map((q) => ({ ...q, options: [...q.options] })) } as CensusDto, actor);
   }
 
   async updateCensus(id: string, dto: CensusPatchDto, actor: Actor) {
