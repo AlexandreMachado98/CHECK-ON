@@ -7,7 +7,7 @@ import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { csvSafe, downloadCsv } from '@/lib/csv';
 import { downloadXlsx } from '@/lib/esg-excel';
-import { score, surveyUrl, whatsappShare, type DimensionStats, type Pillar } from '@/lib/esg';
+import { isStaffGroup, score, surveyUrl, whatsappShare, type DimensionStats, type Pillar } from '@/lib/esg';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { confirmAction, notify } from '@/components/feedback';
@@ -30,7 +30,13 @@ const avg = (d: DimensionStats | null) => (d ? (d.valid ? score(d.average) : '�
 function PublicLinks({ data }: { data: SurveyQuestions }) {
   const [qr, setQr] = useState<string | null>(null);
   const token = data.survey.publicToken;
-  const rows = [{ id: '', name: 'Link geral (o participante escolhe o público)' }, ...data.sections.filter((s) => s.include).map((s) => ({ id: s.groupId, name: s.name }))];
+  const inc = data.sections.filter((s) => s.include);
+  const staff = inc.filter((s) => isStaffGroup(s.name));
+  const rows = [
+    { id: '', name: 'Link geral (a pessoa diz a relação com a empresa e, se for funcionária, o grupo)', head: null as string | null },
+    ...staff.map((s, i) => ({ id: s.groupId, name: s.name, head: i === 0 ? 'Funcionários da empresa' : null })),
+    ...inc.filter((s) => !isStaffGroup(s.name)).map((s, i) => ({ id: s.groupId, name: s.name, head: i === 0 ? 'Públicos externos' : null })),
+  ];
   return (
     <div className="space-y-2">
       {data.survey.status !== 'PUBLISHED' && <p className="text-xs text-amber-700">Publique o questionário para os links receberem respostas.</p>}
@@ -39,7 +45,7 @@ function PublicLinks({ data }: { data: SurveyQuestions }) {
           const url = surveyUrl(token, r.id || undefined);
           return (
             <li key={r.id || 'geral'} className="flex flex-col gap-2 p-2 sm:flex-row sm:items-center">
-              <span className="min-w-0 flex-1 font-medium">{r.name}</span>
+              <span className="min-w-0 flex-1 font-medium">{r.head && <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">{r.head}</span>}{r.name}</span>
               <div className="flex flex-wrap gap-1">
                 <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(url); notify('Link copiado.', 'success'); }}><Copy className="mr-1 h-3.5 w-3.5" />Copiar</Button>
                 <a className="inline-flex h-8 items-center rounded-md bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700" href={whatsappShare(`${data.survey.title}${r.id ? ` — ${r.name}` : ''}`, token, r.id || undefined)} target="_blank" rel="noreferrer">WhatsApp</a>
@@ -171,10 +177,10 @@ export function QuestionsDialog({ surveyId, onClose }: { surveyId: string; onClo
             <section className="overflow-x-auto">
               <h3 className="mb-1 text-sm font-semibold">Públicos</h3>
               <table className="w-full text-sm">
-                <thead><tr className="text-left text-xs text-slate-500"><th className="py-1">Público</th><th>Foco</th><th>Perguntas</th><th>Participantes</th><th>Situação</th></tr></thead>
+                <thead><tr className="text-left text-xs text-slate-500"><th className="py-1">Público</th><th>Relação</th><th>Foco</th><th>Perguntas</th><th>Participantes</th><th>Situação</th></tr></thead>
                 <tbody className="divide-y">
                   {data.sections.map((s) => (
-                    <tr key={s.groupId}><td className="py-1 pr-2 font-medium">{s.name}{s.registryName && s.registryName !== s.name ? <span className="block text-xs font-normal text-slate-500">cadastro: {s.registryName}</span> : null}</td><td className="pr-2 text-xs text-slate-600">{s.focus ?? '—'}</td><td>{s.questions}</td><td>{s.respondents}</td>
+                    <tr key={s.groupId}><td className="py-1 pr-2 font-medium">{s.name}{s.registryName && s.registryName !== s.name ? <span className="block text-xs font-normal text-slate-500">cadastro: {s.registryName}</span> : null}</td><td className="pr-2 text-xs">{isStaffGroup(s.name) ? 'Funcionário' : 'Externo'}</td><td className="pr-2 text-xs text-slate-600">{s.focus ?? '—'}</td><td>{s.questions}</td><td>{s.respondents}</td>
                       <td className="text-xs">{!s.include ? 'fora desta aplicação' : !s.groupActive ? <span className="text-amber-700">cadastro inativo</span> : 'participa'}</td></tr>
                   ))}
                 </tbody>

@@ -100,6 +100,14 @@ export function whatsappShare(title: string, token: string, groupId?: string): s
 
 export const thisYear = () => new Date().getFullYear();
 
+/**
+ * Público interno (quem trabalha na empresa): no formulário a pessoa escolhe "Funcionário(a) da empresa" e depois o
+ * grupo; os demais aparecem direto como relação com a empresa. Decidido pelo nome do público.
+ */
+const STAFF_WORDS = /motorista|colaborador|gestor|gestao|supervis|administrativ|operacional|funcionari|empregad|lideranc/;
+export const isStaffGroup = (name: string) => STAFF_WORDS.test(name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
+export const RELATION_HELP = 'Funcionários: o participante escolhe "Funcionário(a) da empresa" e depois o grupo. Externos: aparecem direto em "Qual a sua relação com a empresa?".';
+
 export function dayBr(iso?: string | null): string {
   if (!iso) return '—';
   const [y, m, d] = iso.slice(0, 10).split('-');
