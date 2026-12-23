@@ -116,3 +116,15 @@ describe('questionário importado (CSV)', () => {
     expect(t.financial).toMatchObject({ valid: 1, na: 0, insufficient: true });
   });
 });
+
+describe('modelo de materialidade VISTEC (CSV da empresa)', () => {
+  it('50 perguntas em 7 públicos, válidas para importar', async () => {
+    const { VISTEC_MATERIALITY_QUESTIONS, VISTEC_MATERIALITY_SECTIONS } = await import('./vistec-materialidade');
+    expect(VISTEC_MATERIALITY_SECTIONS).toHaveLength(7);
+    expect(VISTEC_MATERIALITY_QUESTIONS).toHaveLength(50);
+    const sections = VISTEC_MATERIALITY_SECTIONS.map((s) => ({ ...s, include: true }));
+    expect(questionImportProblems(sections, VISTEC_MATERIALITY_QUESTIONS, new Set())).toEqual([]);
+    const per = Object.fromEntries(sections.map((s) => [s.name, VISTEC_MATERIALITY_QUESTIONS.filter((q) => q.sectionKey === s.key).length]));
+    expect(per).toMatchObject({ 'Motoristas e colaboradores operacionais': 8, 'Clientes – Suzano': 8, Passageiros: 6, 'Gestores, supervisores e setor administrativo': 10, 'Fornecedores e prestadores de serviços': 6, 'Sindicatos e representantes dos trabalhadores': 7, 'Comunidade local': 5 });
+  });
+});
