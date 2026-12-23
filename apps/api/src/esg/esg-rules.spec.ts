@@ -128,3 +128,15 @@ describe('modelo de materialidade VISTEC (CSV da empresa)', () => {
     expect(per).toMatchObject({ 'Motoristas e colaboradores operacionais': 8, 'Clientes – Suzano': 8, Passageiros: 6, 'Gestores, supervisores e setor administrativo': 10, 'Fornecedores e prestadores de serviços': 6, 'Sindicatos e representantes dos trabalhadores': 7, 'Comunidade local': 5 });
   });
 });
+
+describe('temas VISTEC', () => {
+  it('cobrem exatamente os códigos citados no questionário VISTEC, com pilar pela letra', async () => {
+    const { VISTEC_TOPICS } = await import('./vistec-temas');
+    const { VISTEC_MATERIALITY_QUESTIONS } = await import('./vistec-materialidade');
+    const cited = new Set(VISTEC_MATERIALITY_QUESTIONS.flatMap((q) => q.topicCodes));
+    expect(new Set(VISTEC_TOPICS.map((t) => t.code))).toEqual(cited);
+    expect(VISTEC_TOPICS).toHaveLength(36);
+    const letter = { E: 'AMBIENTAL', S: 'SOCIAL', G: 'GOVERNANCA' } as const;
+    expect(VISTEC_TOPICS.every((t) => t.name.trim() && t.pillar === letter[t.code[0] as 'E' | 'S' | 'G'])).toBe(true);
+  });
+});

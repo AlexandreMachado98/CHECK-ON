@@ -12,6 +12,7 @@ import {
 import type {
   ActionPlanDto, ActionPlanPatchDto, ConsultationDto, GroupDto, GroupPatchDto, PublicResponseDto, QuestionImportDto, QuestionLinkDto, SettingsDto, SurveyDto, TopicDto, ValidationDto,
 } from './esg.dto';
+import { VISTEC_TOPICS } from './vistec-temas';
 import { VISTEC_MATERIALITY_QUESTIONS, VISTEC_MATERIALITY_SECTIONS, VISTEC_MATERIALITY_TITLE } from './vistec-materialidade';
 
 type Actor = { id: string };
@@ -183,6 +184,20 @@ export class EsgService {
     await this.prisma.esgTopic.delete({ where: { id } });
     await this.log(actor, 'Tema', id, 'EXCLUIR', `${t.code} ${t.name}`);
     return { ok: true };
+  }
+
+  /**
+   * Temas do questionário VISTEC (36 códigos) no ano: cria só os códigos que ainda não existem — tema já cadastrado não é
+   * alterado — e liga as perguntas importadas pelos códigos. Os nomes podem ser editados depois na Matriz.
+   */
+  async createVistecTopics(year: number, actor: Actor) {
+    this.tenant();
+    const existing = new Set((await this.topics(year)).map((t) => t.code.trim().toUpperCase()));
+    const todo = VISTEC_TOPICS.filter((t) => !existing.has(t.code));
+    if (todo.length) await this.prisma.esgTopic.createMany({ data: todo.map((t) => ({ code: t.code, name: t.name, pillar: t.pillar, groupIds: [], referenceYear: year })) as never });
+    await this.log(actor, 'Tema', null, 'CADASTRAR MODELO VISTEC', `${todo.length} temas criados, ${VISTEC_TOPICS.length - todo.length} já existiam (${year})`);
+    const links = await this.relinkByCodes(year);
+    return { created: todo.length, skipped: VISTEC_TOPICS.length - todo.length, linked: links.linked, pendingLinks: links.pending };
   }
 
   /** Importação por planilha (CSV): confere tudo; sem dryRun grava. Tema com o mesmo código no ano é atualizado. */
