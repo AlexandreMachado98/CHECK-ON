@@ -74,6 +74,9 @@ export interface TopicResult {
   id: string; code: string; name: string; pillar: Pillar; managementImpact: number | null; managementFinancial: number | null; classification: string | null;
   impact: DimensionStats; financial: DimensionStats; status: MaterialityStatus;
 }
+/** Mínimo recomendado de avaliações válidas por dimensão (abaixo disso o sistema avisa). */
+export const RECOMMENDED_MIN = 3;
+
 export interface EsgSettings { bands: { from: number; label: string }[]; materialityLimit: number; minValidAnswers: number; methodology: string | null; updatedByName: string | null; updatedAt: string | null }
 export interface EsgResults { year: number; settings: EsgSettings; weights: { groupId: string; name: string; weight: number }[]; topics: TopicResult[] }
 
