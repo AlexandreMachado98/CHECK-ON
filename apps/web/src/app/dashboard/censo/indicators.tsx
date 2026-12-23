@@ -88,9 +88,9 @@ export function CensusIndicators({ selected, reload, go }: CensusTabProps) {
           <strong>{data.title}</strong> · {data.responses} resposta(s) · grupos com menos de {k} pessoas ocultos (com supressão complementar){data.fromSnapshot ? ' · consolidado guardado (respostas individuais descartadas)' : ''}.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" disabled={data.insufficient} onClick={() => void suggest()}><Sparkles className="mr-1 h-4 w-4" />Sugerir planos de ação</Button>
+          <Button size="sm" variant="outline" disabled={data.insufficient} title={data.insufficient ? `Precisa de pelo menos ${k} respostas` : undefined} onClick={() => void suggest()}><Sparkles className="mr-1 h-4 w-4" />Sugerir planos de ação</Button>
           <AiAnalysisButton statusPath="/censo/analysis/status" what="o censo" disabled={data.insufficient} run={() => api.post(`/censo/censuses/${selected!.id}/analysis`)} onDone={() => void reload()} />
-          <Button size="sm" variant="outline" disabled={data.insufficient} onClick={() => void toEsg()}><Leaf className="mr-1 h-4 w-4" />Evidência na Matriz ESG</Button>
+          <Button size="sm" variant="outline" disabled={data.insufficient} title={data.insufficient ? `Precisa de pelo menos ${k} respostas` : undefined} onClick={() => void toEsg()}><Leaf className="mr-1 h-4 w-4" />Evidência na Matriz ESG</Button>
         </div>
       </div>
       {data.insufficient && <Insufficient k={k} what="respostas no censo" />}
@@ -149,8 +149,8 @@ export function CensusIndicators({ selected, reload, go }: CensusTabProps) {
           <CardContent className="space-y-3 pt-4 text-sm">
             {ops.length ? <ul className="list-disc space-y-1 pl-5">{ops.map((o) => <li key={o}>{o}</li>)}</ul> : <p className="text-slate-500">{data.insufficient ? 'Sem dados suficientes.' : 'Nenhum indicador abaixo das referências.'}</p>}
             <div className="grid grid-cols-3 gap-2 text-center">
-              {[['RASCUNHO', 'Sugestões'], ['EM_ANDAMENTO', 'Em andamento'], ['CONCLUIDO', 'Concluídos']].map(([s, l]) => (
-                <div key={s} className="rounded-md border p-2"><p className="text-xl font-bold tabular-nums">{plans.filter((p) => p.status === s).length}</p><p className="text-xs text-slate-500">{l}</p></div>
+              {([[['RASCUNHO'], 'Sugestões'], [['PLANEJADO', 'EM_ANDAMENTO'], 'Em execução'], [['CONCLUIDO'], 'Concluídos']] as const).map(([st, l]) => (
+                <button key={l} type="button" onClick={() => go({ aba: 'planos' })} className="rounded-md border p-2 hover:bg-slate-50"><p className="text-xl font-bold tabular-nums">{plans.filter((p) => (st as readonly string[]).includes(p.status)).length}</p><p className="text-xs text-slate-500">{l}</p></button>
               ))}
             </div>
           </CardContent>

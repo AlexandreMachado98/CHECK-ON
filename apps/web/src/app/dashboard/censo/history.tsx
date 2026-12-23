@@ -43,6 +43,7 @@ export function CensusHistoryTab({ unit }: CensusTabProps) {
             <tbody className="divide-y">{data.applications.map((a) => <tr key={a.censusId}><td className="py-1">{a.year}</td><td>{a.title}</td><td>{a.unit ?? '—'}</td><td className="tabular-nums">{a.responses}</td><td className="tabular-nums">{a.eligible ?? '—'}</td><td>{a.k}</td></tr>)}</tbody>
           </table>
           <p className="mt-2 text-xs text-slate-500">Os anos só são ligados no gráfico quando a pergunta (texto e alternativas) é a mesma. Diferenças em pontos percentuais (p.p.).</p>
+          {data.applications.length < 2 && <p className="mt-1 text-xs text-amber-800">Só uma aplicação até agora: a evolução (linha e diferença em p.p.) aparece a partir da segunda aplicação comparável.</p>}
         </CardContent>
       </Card>
       <div className="grid gap-4 xl:grid-cols-2">

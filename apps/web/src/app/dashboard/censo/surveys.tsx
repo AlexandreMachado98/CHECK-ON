@@ -125,6 +125,19 @@ function ViewQuestions({ census, onClose }: { census: CensusDetail; onClose: () 
   );
 }
 
+/** O que falta para esta aplicação andar (aparece em destaque no cartão). */
+function nextStep(c: Census): string {
+  if (c.status === 'DRAFT') {
+    if (!c.questions) return 'cadastrar as perguntas (botão Perguntas).';
+    return c.dpoValid ? 'publicar para abrir o link de respostas.' : 'registrar a validação do DPO para poder publicar.';
+  }
+  if (c.status === 'PUBLISHED') {
+    if (!c.eligibleCount) return 'informar o total de elegíveis em Configurar, para medir a participação.';
+    return c.responses ? 'acompanhar a participação e encerrar no prazo.' : 'divulgar o link ou o QR Code (botão Divulgar).';
+  }
+  return c.validatedAt ? 'gerar o relatório em Relatórios e evidências.' : 'registrar a análise e a validação da gestão em Relatórios e evidências.';
+}
+
 /** Questionários do censo: criar, importar CSV, configurar, validar com o DPO, publicar, divulgar, encerrar, reabrir, duplicar. */
 export function CensusSurveys({ censuses, year, reload, go }: CensusTabProps) {
   const [editor, setEditor] = useState<{ mode: 'import' | 'create' | 'edit'; census?: CensusDetail } | null>(null);
@@ -190,7 +203,7 @@ export function CensusSurveys({ censuses, year, reload, go }: CensusTabProps) {
           <Button size="sm" onClick={() => void createTemplate()}>Cadastrar modelo em rascunho</Button>
         </div>
       )}
-      {!censuses.length && <p className="text-sm text-slate-500">Nenhum censo {year ? `em ${year}` : 'cadastrado'}. Importe o CSV do questionário para começar.</p>}
+      {!censuses.length && <p className="rounded-md border border-dashed p-4 text-center text-sm text-slate-500">Nenhum censo {year ? `em ${year}` : 'cadastrado'}. Cadastre o modelo VISTEC acima, importe um CSV ou crie o questionário do zero.</p>}
       {censuses.map((c) => (
         <Card key={c.id} className="shadow-sm">
           <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-start lg:justify-between">
@@ -205,6 +218,13 @@ export function CensusSurveys({ censuses, year, reload, go }: CensusTabProps) {
                 {c.referenceYear}{c.unitName ? ` · ${c.unitName}` : ''} · {c.questions} pergunta(s) · {c.responses} resposta(s){c.eligibleCount ? ` · ${c.eligibleCount} elegíveis` : ''} · {c.startsAt ? `de ${dayBr(c.startsAt)} ` : ''}{c.endsAt ? `até ${dayBr(c.endsAt)}` : 'sem prazo'}
               </p>
               {c.responsesPurgedAt && <p className="text-xs text-slate-500">Respostas individuais descartadas em {dayBr(c.responsesPurgedAt)}; consolidado guardado.</p>}
+              {c.status !== 'DRAFT' && c.eligibleCount ? (
+                <div className="flex max-w-sm items-center gap-2 pt-1" title="Respostas ÷ colaboradores elegíveis (estimativa)">
+                  <div className="h-2 flex-1 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-emerald-600" style={{ width: `${Math.min(100, Math.round((c.responses / c.eligibleCount) * 100))}%` }} /></div>
+                  <span className="text-xs tabular-nums text-slate-600">{Math.round((c.responses / c.eligibleCount) * 100)}% de participação</span>
+                </div>
+              ) : null}
+              <p className="text-xs font-medium text-sky-800">Próximo passo: {nextStep(c)}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               {c.status === 'DRAFT' && <Button size="sm" variant="outline" onClick={() => void open(c, 'edit')}><ListChecks className="mr-1.5 h-4 w-4" />Perguntas</Button>}
@@ -216,8 +236,8 @@ export function CensusSurveys({ censuses, year, reload, go }: CensusTabProps) {
               {c.status === 'PUBLISHED' && <Button size="sm" variant="outline" onClick={() => void act(c, 'close')}>Encerrar</Button>}
               {c.status === 'CLOSED' && !c.responsesPurgedAt && <Button size="sm" variant="outline" onClick={() => void act(c, 'reopen')}>Reabrir</Button>}
               {c.status === 'CLOSED' && !c.responsesPurgedAt && c.responses > 0 && <Button size="sm" variant="outline" onClick={() => void act(c, 'purge')}>Descartar respostas</Button>}
-              <Button size="sm" variant="outline" onClick={() => void act(c, 'duplicate')}><Copy className="mr-1.5 h-4 w-4" />Duplicar</Button>
-              <Button size="sm" variant="outline" className="border-rose-200 text-rose-700" onClick={() => void remove(c)}><Trash2 className="mr-1.5 h-4 w-4" />Excluir</Button>
+              <Button size="sm" variant="ghost" title="Duplicar (nova aplicação em rascunho)" aria-label={`Duplicar ${c.title}`} onClick={() => void act(c, 'duplicate')}><Copy className="h-4 w-4" /></Button>
+              <Button size="sm" variant="ghost" className="text-rose-700" title="Excluir" aria-label={`Excluir ${c.title}`} onClick={() => void remove(c)}><Trash2 className="h-4 w-4" /></Button>
             </div>
           </CardContent>
         </Card>
