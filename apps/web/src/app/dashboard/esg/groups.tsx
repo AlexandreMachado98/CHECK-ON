@@ -11,7 +11,7 @@ import { InlineDate } from '@/components/inline-date';
 import { Label } from '@/components/ui/label';
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
-import { CONSULTATION_METHODS, RELATION_HELP, isStaffGroup, type EsgGroup } from '@/lib/esg';
+import { CONSULTATION_METHODS, RELATION_HELP, isStaffGroup, todayLocal, type EsgGroup } from '@/lib/esg';
 
 interface Consultation { id: string; groupName: string | null; method: string; title: string; description: string | null; date: string; attachmentUrls: string[]; createdByName: string | null }
 
@@ -45,7 +45,7 @@ export function AttachmentPicker({ urls, onChange }: { urls: string[]; onChange:
   );
 }
 
-const emptyConsultation = () => ({ groupId: '', method: 'ATA', title: '', description: '', date: new Date().toISOString().slice(0, 10), attachmentUrls: [] as string[] });
+const emptyConsultation = () => ({ groupId: '', method: 'ATA', title: '', description: '', date: todayLocal(), attachmentUrls: [] as string[] });
 
 /** Partes interessadas: públicos (ativar, peso, palavras) e outros métodos de consulta com evidências anexadas. */
 export function EsgGroups({ year }: { year: number }) {

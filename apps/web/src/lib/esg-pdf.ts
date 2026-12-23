@@ -27,7 +27,7 @@ export interface EsgReport {
   priorities: TopicResult[];
   consultations: { id: string; groupName: string | null; method: string; title: string; description: string | null; date: string; attachmentUrls: string[] }[];
   validations: { id: string; responsibleName: string; responsibleRole: string | null; decision: string; approvedTopics: string[]; validatedAt: string; validatedByName: string | null }[];
-  actions: { id: string; description: string; owner: string | null; dueDate: string | null; statusLabel: string; evidence: string | null; evidenceUrls: string[]; topic: { code: string; name: string } | null }[];
+  actions: { id: string; description: string; priority: string; opportunity: string | null; owner: string | null; dueDate: string | null; statusLabel: string; evidence: string | null; evidenceUrls: string[]; topic: { code: string; name: string } | null }[];
   criteria: { question: string; answer: string; evidence: string }[];
   methods: Record<string, string>;
 }
@@ -35,6 +35,7 @@ export interface EsgReport {
 const BRAND: [number, number, number] = [5, 150, 105];
 const TEXT: [number, number, number] = [15, 23, 42];
 const MUTED: [number, number, number] = [100, 116, 139];
+const PRIORITY_LABEL: Record<string, string> = { ALTA: 'Alta', MEDIA: 'Média', BAIXA: 'Baixa' };
 const MARGIN = 14;
 const SURVEY_LABEL: Record<string, string> = { DRAFT: 'Rascunho', PUBLISHED: 'Publicado', CLOSED: 'Encerrado' };
 
@@ -231,8 +232,8 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
   // ── Planos ──
   heading('Planos de ação');
   tbl({
-    ...table, startY: y, head: [['Tema', 'Ação', 'Responsável', 'Prazo', 'Situação', 'Evidência']],
-    body: r.actions.length ? r.actions.map((a) => [a.topic ? a.topic.code : '—', a.description, a.owner ?? '—', dayBr(a.dueDate), a.statusLabel, a.evidence ?? (a.evidenceUrls.length ? `${a.evidenceUrls.length} anexo(s)` : '—')]) : [['', 'Nenhum plano registrado', '', '', '', '']],
+    ...table, startY: y, head: [['Tema', 'Ação', 'Prioridade', 'Responsável', 'Prazo', 'Status', 'Evidência']],
+    body: r.actions.length ? r.actions.map((a) => [a.topic ? a.topic.code : '—', a.description, PRIORITY_LABEL[a.priority] ?? a.priority ?? '—', a.owner ?? '—', dayBr(a.dueDate), a.statusLabel, a.evidence ?? (a.evidenceUrls.length ? `${a.evidenceUrls.length} anexo(s)` : '—')]) : [['', 'Nenhum plano aprovado', '', '', '', '', '']],
   });
 
   const pages = doc.getNumberOfPages();

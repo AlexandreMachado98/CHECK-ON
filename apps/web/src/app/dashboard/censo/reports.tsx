@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { FileDown, FileSpreadsheet, ImageUp, Paperclip, Trash2 } from 'lucide-react';
+import { ImageUp, Paperclip, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { EVIDENCE_KINDS, dayBr, type CensusDetail } from '@/lib/census';
@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { InlineDate } from '@/components/inline-date';
+import { ReadinessList, ReportBar } from '@/components/report-bar';
 import { Label } from '@/components/ui/label';
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
@@ -46,7 +47,7 @@ export function CensusAttachmentPicker({ urls, onChange }: { urls: string[]; onC
   );
 }
 
-const emptyEvidence = () => ({ kind: 'COMUNICADO', title: '', description: '', date: new Date().toISOString().slice(0, 10), attachmentUrls: [] as string[] });
+const emptyEvidence = () => ({ kind: 'COMUNICADO', title: '', description: '', date: todayLocal(), attachmentUrls: [] as string[] });
 
 /** Relatórios e evidências: logo oficial, evidências anexadas, análise e validação da gestão, PDF/Excel e histórico de alterações. */
 export function CensusReports({ selected, reload }: CensusTabProps) {
@@ -58,6 +59,8 @@ export function CensusReports({ selected, reload }: CensusTabProps) {
   const [form, setForm] = useState(emptyEvidence);
   const [val, setVal] = useState({ analystName: '', analysisSummary: '', validatedByName: '', validationRole: '', validationDecision: '' });
   const [busy, setBusy] = useState('');
+  const [savingEv, setSavingEv] = useState(false);
+  const [savingVal, setSavingVal] = useState(false);
 
   const load = useCallback(() => Promise.all([
     api.get<Logo>('/censo/logo'),
@@ -80,20 +83,22 @@ export function CensusReports({ selected, reload }: CensusTabProps) {
     try { const { data } = await api.put<Logo>('/censo/logo', body); setLogo(data); notify('Logo cadastrada.', 'success'); } catch (e) { notify(apiErrorMessage(e, 'Não foi possível enviar a logo.')); }
   }
   async function saveEvidence() {
+    setSavingEv(true);
     try {
       await api.post('/censo/evidences', { ...form, title: form.title.trim(), description: form.description.trim() || null, censusId: selected?.id ?? null, referenceYear: selected?.referenceYear ?? new Date().getFullYear() });
       notify('Evidência registrada.', 'success'); setForm(emptyEvidence()); void load();
-    } catch (e) { notify(apiErrorMessage(e, 'Não foi possível registrar.')); }
+    } catch (e) { notify(apiErrorMessage(e, 'Não foi possível registrar.')); } finally { setSavingEv(false); }
   }
   async function removeEvidence(e: Evidence) {
     if (!(await confirmAction({ title: 'Excluir a evidência?', message: e.title, confirmLabel: 'Excluir', danger: true }))) return;
     try { await api.delete(`/censo/evidences/${e.id}`); void load(); } catch (err) { notify(apiErrorMessage(err, 'Não foi possível excluir.')); }
   }
   async function saveValidation() {
+    setSavingVal(true);
     try {
       await api.put(`/censo/censuses/${selected!.id}/validation`, { analystName: val.analystName.trim() || null, analysisSummary: val.analysisSummary.trim() || null, validatedByName: val.validatedByName.trim(), validationRole: val.validationRole.trim() || null, validationDecision: val.validationDecision.trim() });
       notify('Análise e validação registradas.', 'success'); void load(); void reload();
-    } catch (e) { notify(apiErrorMessage(e, 'Não foi possível registrar.')); }
+    } catch (e) { notify(apiErrorMessage(e, 'Não foi possível registrar.')); } finally { setSavingVal(false); }
   }
   const [sentAt, setSentAt] = useState(todayLocal);
   async function exportReport(kind: 'pdf' | 'xlsx') {
@@ -108,17 +113,25 @@ export function CensusReports({ selected, reload }: CensusTabProps) {
   return (
     <div className="space-y-4">
       <Card className="shadow-sm">
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b py-3">
-          <CardTitle className="text-base">Relatório para auditoria{selected ? ` — ${selected.title}` : ''}</CardTitle>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1.5 text-sm text-slate-700" title="Sai no relatório; a hora real em que o sistema gerou o arquivo também aparece.">Data de envio<Input type="date" className="h-9 w-40" value={sentAt} max="2100-12-31" onChange={(e) => setSentAt(e.target.value || todayLocal())} aria-label="Data de envio do relatório" /></label>
-            <Button disabled={!selected || !!busy} onClick={() => void exportReport('pdf')}><FileDown className="mr-1 h-4 w-4" />{busy === 'pdf' ? 'Gerando…' : 'PDF'}</Button>
-            <Button variant="outline" disabled={!selected || !!busy} onClick={() => void exportReport('xlsx')}><FileSpreadsheet className="mr-1 h-4 w-4" />{busy === 'xlsx' ? 'Gerando…' : 'Excel (.xlsx)'}</Button>
-          </div>
-        </CardHeader>
-        <CardContent className="pt-3 text-sm text-slate-600">
-          Capa com a logo, objetivo, metodologia, período, questionário, elegíveis, participação, resultados consolidados, gráficos, comparação anual, oportunidades, planos, evidências, análise e validação. Só dados registrados; nunca respostas individuais.
-          {!selected && <p className="mt-1 text-amber-700">Escolha uma aplicação nos filtros acima.</p>}
+        <CardHeader className="border-b py-3"><CardTitle className="text-base">Relatório para auditoria{selected ? ` — ${selected.title}` : ''}</CardTitle></CardHeader>
+        <CardContent className="space-y-3 pt-3 text-sm text-slate-600">
+          {!selected ? <p className="text-amber-700">Escolha uma aplicação nos filtros acima para gerar o relatório.</p> : (
+            <>
+              <ReportBar sentAt={sentAt} onSentAt={setSentAt} busy={busy} actions={[
+                { key: 'pdf', label: 'Relatório em PDF', icon: 'pdf', primary: true, run: () => void exportReport('pdf') },
+                { key: 'xlsx', label: 'Excel (.xlsx)', icon: 'xlsx', run: () => void exportReport('xlsx') },
+              ]} />
+              <ReadinessList items={[
+                { ok: selected.status === 'CLOSED', text: selected.status === 'CLOSED' ? 'Censo encerrado' : 'Censo ainda aberto', hint: 'Encerre o censo (aba Questionários) para fechar os resultados do relatório.' },
+                { ok: selected.responses >= (detail?.minGroupSize ?? 5) || !!selected.responsesPurgedAt, text: `${selected.responses} resposta(s)`, hint: `Abaixo de ${detail?.minGroupSize ?? 5}, os resultados saem como "dados insuficientes".` },
+                { ok: !!detail?.dpoApprovedAt, text: detail?.dpoApprovedAt ? 'Tratamento validado pelo DPO' : 'Sem validação do DPO', hint: 'Registre a validação do encarregado de dados na aba Questionários.' },
+                { ok: !!detail?.validatedAt, text: detail?.validatedAt ? 'Análise validada pela gestão' : 'Análise ainda não validada', hint: 'Preencha "Análise e validação da gestão" abaixo.' },
+                { ok: !!logo?.logoUrl, text: logo?.logoUrl ? 'Logo oficial cadastrada' : 'Sem logo oficial', hint: 'A capa sai sem logo.' },
+                { ok: evidences.length > 0 && evidences.every((e) => e.attachmentUrls.length > 0), text: !evidences.length ? 'Nenhuma evidência registrada' : `${evidences.length} evidência(s)${evidences.some((e) => !e.attachmentUrls.length) ? `, ${evidences.filter((e) => !e.attachmentUrls.length).length} sem anexo` : ', todas com anexo'}`, hint: 'Registre comunicados, atas e listas de presença com o arquivo anexado.' },
+              ]} />
+              <p className="text-xs text-slate-500">Capa com a logo, objetivo, metodologia, período, questionário, elegíveis, participação, resultados consolidados, gráficos, comparação anual, oportunidades, planos, evidências, análise e validação. Só dados registrados; nunca respostas individuais.</p>
+            </>
+          )}
         </CardContent>
       </Card>
 
@@ -148,7 +161,7 @@ export function CensusReports({ selected, reload }: CensusTabProps) {
                 </div>
                 <div><Label htmlFor="v-sum">Síntese da análise</Label><textarea id="v-sum" rows={2} maxLength={5000} className="w-full rounded-md border border-slate-300 p-2 text-sm" value={val.analysisSummary} onChange={(e) => setVal({ ...val, analysisSummary: e.target.value })} /></div>
                 <div><Label htmlFor="v-dec">Decisão da gestão *</Label><textarea id="v-dec" rows={2} maxLength={5000} className="w-full rounded-md border border-slate-300 p-2 text-sm" value={val.validationDecision} onChange={(e) => setVal({ ...val, validationDecision: e.target.value })} /></div>
-                <Button size="sm" disabled={val.validatedByName.trim().length < 3 || val.validationDecision.trim().length < 10} onClick={() => void saveValidation()}>Registrar</Button>
+                <Button size="sm" disabled={savingVal || val.validatedByName.trim().length < 3 || val.validationDecision.trim().length < 10} onClick={() => void saveValidation()}>{savingVal ? 'Salvando…' : 'Registrar validação'}</Button>
                 {detail?.validatedAt && <p className="text-xs text-slate-500">Última validação: {detail.validatedByName} em {dayBr(detail.validatedAt)}.</p>}
               </>
             )}
@@ -166,7 +179,7 @@ export function CensusReports({ selected, reload }: CensusTabProps) {
           </div>
           <textarea aria-label="Descrição" placeholder="Descrição (opcional)" rows={2} maxLength={3000} className="w-full rounded-md border border-slate-300 p-2 text-sm" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           <CensusAttachmentPicker urls={form.attachmentUrls} onChange={(urls) => setForm({ ...form, attachmentUrls: urls })} />
-          <Button size="sm" disabled={form.title.trim().length < 3 || !form.date} onClick={() => void saveEvidence()}>Registrar evidência</Button>
+          <Button size="sm" disabled={savingEv || form.title.trim().length < 3 || !form.date} onClick={() => void saveEvidence()}>{savingEv ? 'Salvando…' : 'Registrar evidência'}</Button>
           <ul className="divide-y border-t text-sm">
             {!evidences.length && <li className="py-3 text-slate-500">Nenhuma evidência registrada.</li>}
             {evidences.map((e) => (
