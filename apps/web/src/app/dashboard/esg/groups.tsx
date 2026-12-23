@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
-import { CONSULTATION_METHODS, dayBr, type EsgGroup } from '@/lib/esg';
+import { CONSULTATION_METHODS, RELATION_HELP, dayBr, isStaffGroup, type EsgGroup } from '@/lib/esg';
 
 interface Consultation { id: string; groupName: string | null; method: string; title: string; description: string | null; date: string; attachmentUrls: string[]; createdByName: string | null }
 
@@ -94,14 +94,15 @@ export function EsgGroups({ year }: { year: number }) {
       <Card className="shadow-sm">
         <CardHeader className="border-b"><CardTitle className="text-base">Públicos (stakeholders)</CardTitle></CardHeader>
         <CardContent className="p-0">
-          <p className="px-4 pt-3 text-xs text-slate-600">Nenhum público é obrigatório nos questionários. O peso entra na média ponderada (todos com peso 1 = média simples). As palavras servem para sugerir os temas de cada público.</p>
+          <p className="px-4 pt-3 text-xs text-slate-600">Nenhum público é obrigatório nos questionários. O peso entra na média ponderada (todos com peso 1 = média simples). As palavras servem para sugerir os temas de cada público. {RELATION_HELP}</p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase text-slate-600"><tr><th className="px-4 py-2">Público</th><th className="px-4 py-2">Ativo</th><th className="px-4 py-2">Peso</th><th className="px-4 py-2">Palavras para sugerir temas</th><th className="px-4 py-2" /></tr></thead>
+              <thead className="bg-slate-50 text-left text-xs uppercase text-slate-600"><tr><th className="px-4 py-2">Público</th><th className="px-4 py-2">No formulário</th><th className="px-4 py-2">Ativo</th><th className="px-4 py-2">Peso</th><th className="px-4 py-2">Palavras para sugerir temas</th><th className="px-4 py-2" /></tr></thead>
               <tbody className="divide-y">
                 {groups.map((g) => (
                   <tr key={g.id} className={g.active ? '' : 'text-slate-400'}>
                     <td className="px-4 py-2 font-medium">{g.name}</td>
+                    <td className="px-4 py-2 text-xs">{isStaffGroup(g.name) ? <span className="whitespace-nowrap rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-sky-800">Funcionário → grupo</span> : <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-700">Externo</span>}</td>
                     <td className="px-4 py-2"><input type="checkbox" checked={g.active} onChange={(e) => void patch(g, { active: e.target.checked })} aria-label={`Ativar ${g.name}`} /></td>
                     <td className="px-4 py-2"><input type="number" min={0} max={100} step={0.5} defaultValue={g.weight} className="h-8 w-20 rounded-md border border-slate-300 px-2" onBlur={(e) => { const v = Number(e.target.value); if (v !== g.weight && v >= 0) void patch(g, { weight: v }); }} aria-label={`Peso de ${g.name}`} /></td>
                     <td className="px-4 py-2"><input defaultValue={g.keywords ?? ''} maxLength={1000} className="h-8 w-full min-w-48 rounded-md border border-slate-300 px-2 text-xs" onBlur={(e) => { if (e.target.value !== (g.keywords ?? '')) void patch(g, { keywords: e.target.value }); }} aria-label={`Palavras de ${g.name}`} /></td>

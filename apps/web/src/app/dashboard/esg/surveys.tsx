@@ -15,7 +15,7 @@ import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import { QuestionImportDialog, downloadQuestionTemplate } from './question-import';
 import { QuestionsDialog } from './questions';
-import { PILLARS, STATUS_LABELS, SURVEY_STATUS, dayBr, score, surveyUrl, whatsappShare, type EsgGroup, type EsgResults, type EsgSurvey, type EsgTopic } from '@/lib/esg';
+import { RELATION_HELP, isStaffGroup, PILLARS, STATUS_LABELS, SURVEY_STATUS, dayBr, score, surveyUrl, whatsappShare, type EsgGroup, type EsgResults, type EsgSurvey, type EsgTopic } from '@/lib/esg';
 
 type Form = {
   title: string; description: string; unitName: string; anonymous: boolean; requireJustification: boolean; requireAllTopics: boolean;
@@ -247,22 +247,35 @@ export function EsgSurveys({ year }: { year: number }) {
               {importedEdit && (
                 <div className="space-y-2 rounded-lg border p-3">
                   <p className="text-sm font-medium text-slate-800">Públicos que participam desta aplicação</p>
-                  <p className="text-xs text-slate-500">Desmarcar tira o público do formulário; o cadastro dele e as perguntas continuam. Para mudar perguntas, reimporte o CSV.</p>
-                  {editing.config.map((c) => (
-                    <label key={c.groupId} className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" checked={c.groupId in form.groups} onChange={(e) => setForm((f) => { const next = { ...f.groups }; if (e.target.checked) next[c.groupId] = []; else delete next[c.groupId]; return { ...f, groups: next }; })} />
-                      {c.label || groups.find((g) => g.id === c.groupId)?.name || '—'}
-                    </label>
-                  ))}
+                  <p className="text-xs text-slate-500">Desmarcar tira o público do formulário; o cadastro dele e as perguntas continuam. Para mudar perguntas, reimporte o CSV. {RELATION_HELP}</p>
+                  {([['Funcionários da empresa', true], ['Públicos externos', false]] as const).map(([title, staff]) => {
+                    const list = editing.config.map((c) => ({ c, name: c.label || groups.find((g) => g.id === c.groupId)?.name || '—' })).filter((x) => isStaffGroup(x.name) === staff);
+                    if (!list.length) return null;
+                    return (
+                      <div key={title} className="space-y-1">
+                        <p className="pt-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</p>
+                        {list.map(({ c, name }) => (
+                          <label key={c.groupId} className="flex items-center gap-2 text-sm">
+                            <input type="checkbox" checked={c.groupId in form.groups} onChange={(e) => setForm((f) => { const next = { ...f.groups }; if (e.target.checked) next[c.groupId] = []; else delete next[c.groupId]; return { ...f, groups: next }; })} />
+                            {name}
+                          </label>
+                        ))}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
               {!importedEdit && <div className="space-y-3">
                 <p className="text-sm font-medium text-slate-800">Públicos participantes e temas de cada um</p>
-                {activeGroups.map((g) => {
+                <p className="text-xs text-slate-500">{RELATION_HELP}</p>
+                {[...activeGroups].sort((a, b) => Number(isStaffGroup(b.name)) - Number(isStaffGroup(a.name))).map((g, i, arr) => {
                   const chosen = form.groups[g.id] ?? [];
                   const on = g.id in form.groups;
+                  const heading = i === 0 || isStaffGroup(arr[i - 1].name) !== isStaffGroup(g.name) ? (isStaffGroup(g.name) ? 'Funcionários da empresa' : 'Públicos externos') : null;
                   return (
-                    <div key={g.id} className="rounded-lg border p-3">
+                    <div key={g.id} className="space-y-1">
+                    {heading && <p className="pt-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{heading}</p>}
+                    <div className="rounded-lg border p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="flex items-center gap-2 text-sm font-medium">
                           <input type="checkbox" checked={on} onChange={(e) => setForm((f) => { const next = { ...f.groups }; if (e.target.checked) next[g.id] = next[g.id] ?? []; else delete next[g.id]; return { ...f, groups: next }; })} />
@@ -287,6 +300,7 @@ export function EsgSurveys({ year }: { year: number }) {
                         </div>
                       )}
                       {on && <p className="mt-1 text-xs text-slate-500">{chosen.length} tema(s) para este público.</p>}
+                    </div>
                     </div>
                   );
                 })}

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, Leaf, LoaderCircle, XCircle } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
+import { isStaffGroup } from '@/lib/esg';
 
 type PublicTopic = { id: string; code: string; name: string; description: string | null; pillarLabel: string };
 type Option = { value: string; label: string };
@@ -20,9 +21,8 @@ type Item = { id: string; heading: string; title: string; description: string | 
 type Answer = { impact?: number | null; financial?: number | null; justification: string };
 
 const DEVICE_KEY = 'checkon-esg-aparelho';
-/** Públicos internos (quem trabalha na empresa): primeiro a pessoa diz que é funcionária, depois escolhe o grupo. */
-const STAFF = /motorista|colaborador|gestor|gestao|supervis|administrativ|operacional|funcionari|empregad|lideranc/;
-const isStaff = (name: string) => STAFF.test(name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
+// Públicos internos: primeiro a pessoa diz que é funcionária, depois escolhe o grupo (regra única em lib/esg).
+const isStaff = isStaffGroup;
 const SCALE: Option[] = [
   { value: '1', label: 'Muito baixa' }, { value: '2', label: 'Baixa' }, { value: '3', label: 'Moderada' },
   { value: '4', label: 'Alta' }, { value: '5', label: 'Crítica' }, { value: 'NA', label: 'Não sei avaliar' },
