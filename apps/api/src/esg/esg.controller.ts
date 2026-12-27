@@ -41,6 +41,8 @@ export class EsgController {
   @Put('settings') saveSettings(@Body() dto: SettingsDto, @Req() req: Request) { return this.esg.saveSettings(dto, actor(req)); }
 
   @Get('groups') groups() { return this.esg.groups(); }
+  /** Respostas recebidas por público nos questionários do ano (para ver quem foi ouvido). */
+  @Get('groups/coverage') groupCoverage(@Query() q: YearQuery) { return this.esg.groupCoverage(yearOf(q)); }
   @Post('groups') createGroup(@Body() dto: GroupDto, @Req() req: Request) { return this.esg.createGroup(dto, actor(req)); }
   @Patch('groups/:id') updateGroup(@Param('id', ParseUUIDPipe) id: string, @Body() dto: GroupPatchDto, @Req() req: Request) { return this.esg.updateGroup(id, dto, actor(req)); }
   @Delete('groups/:id') removeGroup(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) { return this.esg.removeGroup(id, actor(req)); }
