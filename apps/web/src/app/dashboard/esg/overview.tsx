@@ -5,7 +5,7 @@ import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorBanner } from '@/components/page-states';
-import { PILLAR_COLORS, STATUS_BADGES, STATUS_LABELS, score, type EsgResults, type Pillar, type TopicResult } from '@/lib/esg';
+import { PILLAR_COLORS, STATUS_BADGES, STATUS_LABELS, criticalityOf, score, type EsgResults, type Pillar, type TopicResult } from '@/lib/esg';
 import { MatrixChart, TopicDetail } from './matrix';
 
 interface Overview {
@@ -22,14 +22,28 @@ interface Overview {
   ranking: { rank: number; id: string; code: string; name: string; impact: number | null; financial: number | null; status: string }[];
 }
 
-function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
+function Stat({ label, value, hint, onClick }: { label: string; value: string | number; hint?: string; onClick?: () => void }) {
+  const body = <><p className="text-sm text-slate-600">{label}</p><p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{value}</p>{hint && <p className="text-xs text-slate-500">{hint}</p>}</>;
   return (
-    <Card className="shadow-sm"><CardContent className="p-4">
-      <p className="text-sm text-slate-600">{label}</p>
-      <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{value}</p>
-      {hint && <p className="text-xs text-slate-500">{hint}</p>}
-    </CardContent></Card>
+    <Card className="shadow-sm">
+      {onClick
+        ? <button type="button" onClick={onClick} className="block w-full rounded-xl p-4 text-left hover:bg-slate-50" title={`Abrir ${label.toLowerCase()}`}>{body}</button>
+        : <CardContent className="p-4">{body}</CardContent>}
+    </Card>
   );
+}
+
+/** Código + nome do tema, clicável para abrir as notas por público. */
+function TopicLink({ code, name, onOpen }: { code: string; name: string; onOpen: () => void }) {
+  return <button type="button" onClick={onOpen} className="text-left hover:underline"><span className="font-mono text-xs text-slate-500">{code}</span> <span className="text-slate-900">{name}</span></button>;
+}
+
+/** Diferença entre anos com seta (sobe/desce), sem julgar se é bom ou ruim. */
+function Delta({ now, before }: { now: number | null; before: number | null }) {
+  if (now == null || before == null) return null;
+  const d = now - before;
+  if (Math.abs(d) < 0.005) return <span className="ml-1 text-xs text-slate-400">=</span>;
+  return <span className={`ml-1 text-xs ${d > 0 ? 'text-sky-700' : 'text-slate-500'}`}>{d > 0 ? '▲' : '▼'} {score(Math.abs(d))}</span>;
 }
 
 /** Visão geral do ano: números reais do sistema (sem dado ilustrativo). */
@@ -38,10 +52,17 @@ export function EsgOverview({ year, onTab }: { year: number; onTab: (aba: string
   const [results, setResults] = useState<EsgResults | null>(null);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
+  const [plans, setPlans] = useState<{ topicId: string | null; status: string; dueDate: string | null }[]>([]);
+  const [validated, setValidated] = useState(false);
   useEffect(() => {
     let alive = true;
-    Promise.all([api.get<Overview>('/esg/overview', { params: { year } }), api.get<EsgResults>('/esg/results', { params: { year } })])
-      .then(([o, r]) => { if (alive) { setData(o.data); setResults(r.data); setError(''); } })
+    Promise.all([
+      api.get<Overview>('/esg/overview', { params: { year } }),
+      api.get<EsgResults>('/esg/results', { params: { year } }),
+      api.get<{ topicId: string | null; status: string; dueDate: string | null }[]>('/esg/actions', { params: { year } }).catch(() => ({ data: [] })),
+      api.get<unknown[]>('/esg/validations', { params: { year } }).catch(() => ({ data: [] })),
+    ])
+      .then(([o, r, a, v]) => { if (alive) { setData(o.data); setResults(r.data); setPlans(a.data); setValidated(v.data.length > 0); setError(''); } })
       .catch((e) => { if (alive) setError(apiErrorMessage(e, 'Não foi possível carregar a visão geral.')); });
     return () => { alive = false; };
   }, [year]);
@@ -50,20 +71,54 @@ export function EsgOverview({ year, onTab }: { year: number; onTab: (aba: string
   if (!data || !results) return <p className="text-sm text-slate-500">Carregando…</p>;
   const t = data.totals;
   const maxPart = Math.max(1, ...data.participation.map((p) => p.responses));
+  const open = (id: string) => setSelected(id);
+
+  // Próximos passos, na ordem do trabalho, a partir do que está registrado.
+  const bands = results.settings.bands;
+  const criticalFrom = bands.length ? Math.max(...bands.map((b) => b.from)) : 4.5;
+  const covered = new Set(plans.filter((p) => ['PLANEJADO', 'EM_ANDAMENTO', 'CONCLUIDO'].includes(p.status)).map((p) => p.topicId));
+  const needPlan = results.topics.filter((x) => criticalityOf(x, criticalFrom) && !covered.has(x.id)).length;
+  const suggestions = plans.filter((p) => p.status === 'SUGERIDO').length;
+  const today = new Date().toISOString().slice(0, 10);
+  const late = plans.filter((p) => ['PLANEJADO', 'EM_ANDAMENTO'].includes(p.status) && p.dueDate && p.dueDate.slice(0, 10) < today).length;
+  const steps: { text: string; tab: string; label: string }[] = [];
+  if (!t.topics) steps.push({ text: `Cadastrar ou importar os temas de ${year}.`, tab: 'matriz', label: 'Matriz' });
+  else {
+    if (!t.surveys) steps.push({ text: 'Criar o questionário (ou cadastrar o modelo VISTEC).', tab: 'questionarios', label: 'Questionários' });
+    else if (!t.published && !t.responses) steps.push({ text: 'Publicar o questionário para os links receberem respostas.', tab: 'questionarios', label: 'Questionários' });
+    else if (!t.responses) steps.push({ text: 'Enviar os links ou o QR Code aos públicos: ainda não há respostas.', tab: 'questionarios', label: 'Compartilhar' });
+    if (data.uncoveredTopics.length && t.surveys) steps.push({ text: `${data.uncoveredTopics.length} tema(s) não aparecem em nenhum questionário.`, tab: 'questionarios', label: 'Questionários' });
+    if (t.responses && t.pending) steps.push({ text: `${t.pending} tema(s) sem avaliações suficientes: colete mais respostas ou registre outras consultas.`, tab: 'partes', label: 'Partes interessadas' });
+    if (needPlan) steps.push({ text: `${needPlan} tema(s) crítico(s) ou alto(s) sem plano de ação.`, tab: 'matriz', label: 'Ver na matriz' });
+    if (suggestions) steps.push({ text: `${suggestions} sugestão(ões) de plano aguardando aprovação.`, tab: 'planos', label: 'Planos de ação' });
+    if (late) steps.push({ text: `${late} plano(s) com prazo vencido.`, tab: 'planos', label: 'Planos de ação' });
+    if (t.responses && !validated) steps.push({ text: 'Registrar a validação da gestão (o relatório sai como leitura preliminar até lá).', tab: 'relatorios', label: 'Relatórios' });
+  }
 
   return (
     <div className="space-y-6">
-      {!t.topics && (
-        <Card className="border-amber-200 bg-amber-50 shadow-sm"><CardContent className="p-4 text-sm text-amber-900">
-          Nenhum tema cadastrado para {year}. Comece importando a matriz de materialidade da empresa em{' '}
-          <button type="button" className="font-semibold underline" onClick={() => onTab('matriz')}>Matriz de materialidade</button>.
-        </CardContent></Card>
-      )}
+      <Card className={`shadow-sm ${steps.length ? 'border-sky-200' : 'border-emerald-200'}`}>
+        <CardContent className="p-4">
+          {steps.length ? (
+            <>
+              <p className="mb-2 text-sm font-semibold text-slate-900">Próximos passos em {year}</p>
+              <ul className="space-y-1.5 text-sm">
+                {steps.map((st) => (
+                  <li key={st.text} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="text-slate-700">• {st.text}</span>
+                    <button type="button" className="w-fit shrink-0 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium hover:bg-slate-50" onClick={() => onTab(st.tab)}>{st.label}</button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : <p className="text-sm text-emerald-800">Tudo em dia em {year}: consulta feita, temas avaliados, planos cobrindo os temas críticos e validação registrada.</p>}
+        </CardContent>
+      </Card>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Temas cadastrados" value={t.topics} />
-        <Stat label="Respostas recebidas" value={t.responses} hint={`${t.published} de ${t.surveys} questionários publicados`} />
-        <Stat label="Grupos consultados" value={t.groupsConsulted} />
-        <Stat label="Temas prioritários" value={t.material} hint={`${t.pending} pendentes de avaliação`} />
+        <Stat label="Temas cadastrados" value={t.topics} onClick={() => onTab('matriz')} />
+        <Stat label="Respostas recebidas" value={t.responses} hint={`${t.published} de ${t.surveys} questionários publicados`} onClick={() => onTab('respostas')} />
+        <Stat label="Grupos consultados" value={t.groupsConsulted} onClick={() => onTab('partes')} />
+        <Stat label="Temas prioritários" value={t.material} hint={`${t.pending} pendentes de avaliação`} onClick={() => onTab('indicadores')} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-5">
@@ -81,7 +136,7 @@ export function EsgOverview({ year, onTab }: { year: number; onTab: (aba: string
             {!data.participation.length && <p className="text-sm text-slate-500">Nenhuma resposta recebida em {year}.</p>}
             {data.participation.map((p) => (
               <div key={p.group}>
-                <div className="flex justify-between text-sm"><span className="text-slate-800">{p.group}</span><span className="tabular-nums text-slate-600">{p.responses} respostas</span></div>
+                <div className="flex justify-between gap-2 text-sm"><span className="text-slate-800">{p.group}</span><span className="shrink-0 whitespace-nowrap tabular-nums text-slate-600">{p.responses} resposta(s)</span></div>
                 <div className="mt-1 h-2 rounded bg-slate-100"><div className="h-2 rounded bg-emerald-600" style={{ width: `${(p.responses / maxPart) * 100}%` }} /></div>
               </div>
             ))}
@@ -97,7 +152,7 @@ export function EsgOverview({ year, onTab }: { year: number; onTab: (aba: string
               <ul className="divide-y text-sm">
                 {data.topTopics.map((x) => (
                   <li key={x.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                    <span className="min-w-0"><span className="font-mono text-xs text-slate-500">{x.code}</span> <span className="text-slate-900">{x.name}</span></span>
+                    <span className="min-w-0"><TopicLink code={x.code} name={x.name} onOpen={() => open(x.id)} /></span>
                     <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums text-slate-700">I {score(x.impact.average)} · F {score(x.financial.average)}<span className={`rounded-md border px-1.5 py-0.5 ${STATUS_BADGES[x.status]}`}>{STATUS_LABELS[x.status]}</span></span>
                   </li>
                 ))}
@@ -124,19 +179,27 @@ export function EsgOverview({ year, onTab }: { year: number; onTab: (aba: string
         <Card className="shadow-sm">
           <CardHeader className="border-b"><CardTitle className="text-base">Temas críticos</CardTitle></CardHeader>
           <CardContent className="pt-3 text-sm">
-            {!data.critical.length ? <p className="text-slate-500">Nenhum tema na faixa crítica.</p> : data.critical.map((x) => <p key={x.id}><span className="font-mono text-xs text-slate-500">{x.code}</span> {x.name}</p>)}
+            {!data.critical.length ? <p className="text-slate-500">Nenhum tema na faixa crítica.</p> : data.critical.map((x) => <p key={x.id}><TopicLink code={x.code} name={x.name} onOpen={() => open(x.id)} /></p>)}
           </CardContent>
         </Card>
         <Card className="shadow-sm">
           <CardHeader className="border-b"><CardTitle className="text-base">Pendentes de avaliação ({data.pendingTopics.length})</CardTitle></CardHeader>
           <CardContent className="max-h-60 overflow-y-auto pt-3 text-sm">
-            {!data.pendingTopics.length ? <p className="text-slate-500">Todos os temas têm dados suficientes.</p> : data.pendingTopics.map((x) => <p key={x.id}><span className="font-mono text-xs text-slate-500">{x.code}</span> {x.name}</p>)}
+            {!data.pendingTopics.length ? <p className="text-slate-500">Todos os temas têm dados suficientes.</p> : data.pendingTopics.map((x) => <p key={x.id}><TopicLink code={x.code} name={x.name} onOpen={() => open(x.id)} /></p>)}
           </CardContent>
         </Card>
         <Card className="shadow-sm">
           <CardHeader className="border-b"><CardTitle className="text-base">Cobertura dos temas por público</CardTitle></CardHeader>
           <CardContent className="pt-3 text-sm">
-            {data.coverage.map((c) => <p key={c.groupId} className={c.active ? '' : 'text-slate-400'}>{c.name}: <span className="tabular-nums">{c.topics}</span> tema(s) em questionários{c.active ? '' : ' (inativo)'}</p>)}
+            <div className="space-y-2">
+              {data.coverage.filter((c) => c.active).map((c) => (
+                <div key={c.groupId}>
+                  <div className="flex justify-between gap-2"><span className="text-slate-800">{c.name}</span><span className="shrink-0 tabular-nums text-slate-600">{c.topics} de {t.topics}</span></div>
+                  <div className="mt-1 h-1.5 rounded bg-slate-100"><div className="h-1.5 rounded bg-sky-600" style={{ width: `${t.topics ? (c.topics / t.topics) * 100 : 0}%` }} /></div>
+                </div>
+              ))}
+              {data.coverage.some((c) => !c.active) && <p className="text-xs text-slate-400">Públicos inativos não aparecem aqui.</p>}
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -170,7 +233,7 @@ export function EsgOverview({ year, onTab }: { year: number; onTab: (aba: string
             <div className="max-h-96 overflow-auto"><table className="w-full text-sm">
               <thead className="sticky top-0 bg-slate-50 text-left text-xs uppercase text-slate-600"><tr><th className="px-4 py-2">#</th><th className="px-4 py-2">Tema</th><th className="px-4 py-2">Impacto</th><th className="px-4 py-2">Financeira</th></tr></thead>
               <tbody className="divide-y">{data.ranking.map((r) => (
-                <tr key={r.id}><td className="px-4 py-2 tabular-nums">{r.rank}</td><td className="px-4 py-2"><span className="font-mono text-xs text-slate-500">{r.code}</span> {r.name}</td><td className="px-4 py-2 tabular-nums">{score(r.impact)}</td><td className="px-4 py-2 tabular-nums">{score(r.financial)}</td></tr>
+                <tr key={r.id}><td className="px-4 py-2 tabular-nums">{r.rank}</td><td className="px-4 py-2"><TopicLink code={r.code} name={r.name} onOpen={() => open(r.id)} /></td><td className="px-4 py-2 tabular-nums">{score(r.impact)}</td><td className="px-4 py-2 tabular-nums">{score(r.financial)}</td></tr>
               ))}</tbody>
             </table></div>
           )}
@@ -184,7 +247,7 @@ export function EsgOverview({ year, onTab }: { year: number; onTab: (aba: string
             <div className="overflow-x-auto"><table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs uppercase text-slate-600"><tr><th className="px-4 py-2">Tema</th><th className="px-4 py-2">Impacto {year - 1}</th><th className="px-4 py-2">Impacto {year}</th><th className="px-4 py-2">Financeira {year - 1}</th><th className="px-4 py-2">Financeira {year}</th></tr></thead>
               <tbody className="divide-y">{data.comparison.map((c) => (
-                <tr key={c.code}><td className="px-4 py-2"><span className="font-mono text-xs text-slate-500">{c.code}</span> {c.name}</td><td className="px-4 py-2 tabular-nums">{score(c.impactBefore)}</td><td className="px-4 py-2 tabular-nums">{score(c.impactNow)}</td><td className="px-4 py-2 tabular-nums">{score(c.financialBefore)}</td><td className="px-4 py-2 tabular-nums">{score(c.financialNow)}</td></tr>
+                <tr key={c.code}><td className="px-4 py-2"><span className="font-mono text-xs text-slate-500">{c.code}</span> {c.name}</td><td className="px-4 py-2 tabular-nums">{score(c.impactBefore)}</td><td className="whitespace-nowrap px-4 py-2 tabular-nums">{score(c.impactNow)}<Delta now={c.impactNow} before={c.impactBefore} /></td><td className="px-4 py-2 tabular-nums">{score(c.financialBefore)}</td><td className="whitespace-nowrap px-4 py-2 tabular-nums">{score(c.financialNow)}<Delta now={c.financialNow} before={c.financialBefore} /></td></tr>
               ))}</tbody>
             </table></div>
           )}
