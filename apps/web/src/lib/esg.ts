@@ -137,6 +137,15 @@ const STAFF_WORDS = /motorista|colaborador|gestor|gestao|supervis|administrativ|
 export const isStaffGroup = (name: string) => STAFF_WORDS.test(name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
 export const RELATION_HELP = 'Funcionários: o participante escolhe "Funcionário(a) da empresa" e depois o grupo. Externos: aparecem direto em "Qual a sua relação com a empresa?".';
 
+/**
+ * Prazo de encerramento ("até o fim do dia"): a API grava 23:59:59 de Brasília (02:59 UTC do dia seguinte).
+ * Devolve o dia escolhido (AAAA-MM-DD) no horário de Brasília, para mostrar e para voltar ao formulário sem pular um dia.
+ */
+export function endDay(iso?: string | null): string {
+  if (!iso) return '';
+  return new Date(Date.parse(iso) - 3 * 3600_000).toISOString().slice(0, 10);
+}
+
 export function dayBr(iso?: string | null): string {
   if (!iso) return '—';
   const [y, m, d] = iso.slice(0, 10).split('-');

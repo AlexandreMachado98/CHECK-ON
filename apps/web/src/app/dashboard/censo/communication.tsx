@@ -5,6 +5,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { Copy, Mail, Printer } from 'lucide-react';
 import api from '@/lib/api';
 import { announcement, censusUrl, dayBr, plainAnnouncement, type CensusDetail } from '@/lib/census';
+import { endDay } from '@/lib/esg';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -29,7 +30,7 @@ export function CommunicationDialog({ census, onClose }: { census: CensusDetail;
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Divulgar — {census.title}</DialogTitle>
-          <DialogDescription>{census.status !== 'PUBLISHED' ? 'Publique o censo para o link receber respostas. ' : ''}Link, empresa e prazo entram sozinhos no comunicado.{census.endsAt ? ` Prazo: ${dayBr(census.endsAt)}.` : ''}</DialogDescription>
+          <DialogDescription>{census.status !== 'PUBLISHED' ? 'Publique o censo para o link receber respostas. ' : ''}Link, empresa e prazo entram sozinhos no comunicado.{census.endsAt ? ` Prazo: ${dayBr(endDay(census.endsAt))}.` : ''}</DialogDescription>
         </DialogHeader>
         {!logo ? <p className="text-sm text-slate-500">Carregando…</p> : (
           <div className="grid gap-4 md:grid-cols-[1fr_220px]">
