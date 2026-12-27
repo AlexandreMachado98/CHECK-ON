@@ -106,6 +106,12 @@ export class EsgService {
     return rows;
   }
 
+  /** Quantas respostas cada público deu nos questionários do ano. */
+  async groupCoverage(year: number) {
+    const rows = await this.prisma.esgResponse.groupBy({ by: ['groupId'], where: { survey: { referenceYear: year }, groupId: { not: null } }, _count: { _all: true } });
+    return rows.map((r) => ({ groupId: r.groupId as string, responses: r._count._all }));
+  }
+
   async createGroup(dto: GroupDto, actor: Actor) {
     const max = await this.prisma.esgStakeholderGroup.count();
     const g = await this.prisma.esgStakeholderGroup.create({ data: { name: dto.name.trim(), active: dto.active ?? true, weight: dto.weight ?? 1, keywords: clean(dto.keywords, 1000), order: max } as never });
