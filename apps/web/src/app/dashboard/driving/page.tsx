@@ -283,7 +283,7 @@ export default function DrivingPage() {
 
         <Card className={`shadow-sm ${showAverages ? 'xl:col-span-3' : 'xl:col-span-5'}`}>
           <CardHeader className="flex flex-col gap-3 border-b sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle className="text-base font-semibold text-slate-800">Avaliações</CardTitle>
+            <CardTitle className="shrink-0 text-base font-semibold text-slate-800">Avaliações{!loading && data ? <span className="ml-1 font-normal text-slate-500">({items.length}{status === 'OPEN' ? ' abertas' : status === 'TRATADA' ? ' tratadas' : ''})</span> : null}</CardTitle>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
@@ -323,7 +323,18 @@ export default function DrivingPage() {
           </CardHeader>
           <CardContent className="p-0">
             {!items.length ? (
-              <p className="px-6 py-10 text-center text-sm text-slate-500">{loading ? 'Carregando...' : search && data?.items.length ? 'Nenhuma avaliação para a busca.' : 'Nenhuma avaliação com estes filtros.'}</p>
+              <div className="px-6 py-10 text-center text-sm text-slate-500">
+                {loading ? 'Carregando...' : search && data?.items.length ? 'Nenhuma avaliação para a busca.'
+                  : status === 'OPEN' && !alertsOnly && !driver && vehicleId === 'ALL' && (summary?.count ?? 0) > 0
+                    ? <>
+                        <p>Nenhuma avaliação aberta: {summary!.count === 1 ? 'a avaliação do período já foi tratada' : `as ${summary!.count} avaliações do período já foram tratadas`}.</p>
+                        <button type="button" className="mt-2 text-sm font-medium text-sky-700 underline" onClick={() => setStatus('ALL')}>Ver todas</button>
+                      </>
+                    : <>
+                        <p>Nenhuma avaliação com estes filtros.</p>
+                        {(summary?.count ?? 0) > 0 && <button type="button" className="mt-2 text-sm font-medium text-sky-700 underline" onClick={() => { setSearch(''); setStatus('ALL'); setVehicleId('ALL'); setDriver(null); setAlertsOnly(false); }}>Ver todas do período</button>}
+                      </>}
+              </div>
             ) : (
               <>
               {manager && (

@@ -358,7 +358,7 @@ export default function ReportsPage() {
                 <CardHeader className="border-b border-slate-100">
                   <CardTitle className="text-base font-semibold text-slate-700 flex items-center gap-2">
                     <Truck className="h-4 w-4 text-slate-500" />
-                    Inspeções por Veículo
+                    Inspeções por veículo
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="pt-6">
@@ -374,8 +374,8 @@ export default function ReportsPage() {
                               <div className="h-full bg-brand-600 rounded-full" style={{ width: `${Math.max(v.pct, 5)}%` }}></div>
                             </div>
                           </div>
-                          <div className="w-16 text-right text-xs text-slate-500 font-medium ml-4">
-                            {v.count} vistoria{v.count > 1 ? 's' : ''}
+                          <div className="ml-4 w-24 shrink-0 text-right text-xs font-medium text-slate-500">
+                            {v.count} {v.count > 1 ? 'inspeções' : 'inspeção'}
                           </div>
                         </div>
                       ))}
@@ -388,7 +388,7 @@ export default function ReportsPage() {
                 <CardHeader className="border-b border-slate-100">
                   <CardTitle className="text-base font-semibold text-slate-700 flex items-center gap-2">
                     <AlertOctagon className="h-4 w-4 text-amber-500" />
-                    Ocorrências por Gravidade
+                    Não conformidades por gravidade
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="pt-6">

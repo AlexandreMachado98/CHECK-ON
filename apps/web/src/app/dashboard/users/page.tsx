@@ -265,8 +265,13 @@ export default function UsersPage() {
     }
   }
 
+  const [roleFilter, setRoleFilter] = useState('');
+  const roleCounts = [...users.reduce((m, u) => { const k = u.role?.name ?? ''; return m.set(k, (m.get(k) ?? 0) + 1); }, new Map<string, number>())]
+    .sort((a, b) => b[1] - a[1]);
+  const blockedCount = users.filter((u) => !u.isActive).length;
   const filteredUsers = users.filter(u =>
-    matchesSearch(search, u.name, u.email, u.employee?.name)
+    (!roleFilter || (roleFilter === '__bloqueados' ? !u.isActive : (u.role?.name ?? '') === roleFilter))
+    && matchesSearch(search, u.name, u.email, u.employee?.name, u.employee?.matricula)
   );
 
   return (
@@ -275,7 +280,7 @@ export default function UsersPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Usuários e acessos</h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-500">
-            Gerencie quem tem permissão para acessar o painel de administração e relatórios.
+            Quem entra no painel (gestores e administradores) e no aplicativo (supervisores, técnicos e motoristas).
           </p>
         </div>
 
@@ -322,7 +327,8 @@ export default function UsersPage() {
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
               <Input 
                 type="text" 
-                aria-label="Pesquisar por nome ou e-mail" 
+                aria-label="Pesquisar por nome, e-mail ou matrícula" 
+                placeholder="Nome, e-mail ou matrícula"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 h-9 text-sm bg-slate-50" 
@@ -330,6 +336,17 @@ export default function UsersPage() {
             </div>
           </div>
         </CardHeader>
+        {!loading && !loadError && users.length > 0 && (roleCounts.length > 1 || blockedCount > 0) && (
+          <div className="flex flex-wrap gap-2 border-b border-slate-100 px-4 py-2 text-xs">
+            <button type="button" onClick={() => setRoleFilter('')} className={`rounded-md border px-2 py-1 ${!roleFilter ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>Todos ({users.length})</button>
+            {roleCounts.map(([name, n]) => (
+              <button key={name} type="button" onClick={() => setRoleFilter(roleFilter === name ? '' : name)} className={`rounded-md border px-2 py-1 ${roleFilter === name ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
+                {users.find((u) => (u.role?.name ?? '') === name)?.role?.label ?? roleLabel(name)} ({n})
+              </button>
+            ))}
+            {blockedCount > 0 && <button type="button" onClick={() => setRoleFilter(roleFilter === '__bloqueados' ? '' : '__bloqueados')} className={`rounded-md border px-2 py-1 ${roleFilter === '__bloqueados' ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>Bloqueados ({blockedCount})</button>}
+          </div>
+        )}
         <CardContent className="p-0">
           {loading ? (
             <div className="p-10 text-center text-sm text-slate-500 flex flex-col items-center">
@@ -353,7 +370,7 @@ export default function UsersPage() {
             </div>
           ) : filteredUsers.length === 0 ? (
             <div className="px-6 py-10 text-center text-sm text-slate-500">
-              Nenhum usuário encontrado para a busca &quot;{search}&quot;.
+              {search ? <>Nenhum usuário encontrado para a busca &quot;{search}&quot;.</> : 'Nenhum usuário com esse filtro.'}
             </div>
           ) : (
             <Table>
@@ -374,9 +391,9 @@ export default function UsersPage() {
                       {/* Até tela grande: o perfil embaixo do nome (a coluna fica escondida). */}
                       <span className="block text-xs font-normal text-slate-500 xl:hidden">{u.role?.label ?? roleLabel(u.role?.name)}</span>
                     </TableCell>
-                    <TableCell className="text-slate-600 hidden sm:table-cell max-w-[16rem] break-words">
-                      {u.email || <span className="text-slate-500">Sem e-mail</span>}
-                      {u.employee && <span className="block text-xs text-slate-500">Colaborador: {u.employee.name}{u.employee.matricula ? ` · matrícula ${u.employee.matricula}` : ''}</span>}
+                    <TableCell className="text-slate-600 hidden sm:table-cell max-w-[18rem] whitespace-normal break-words">
+                      {u.email || <span className="text-slate-500">Sem e-mail{u.employee?.matricula ? ' · entra pela matrícula' : ''}</span>}
+                      {u.employee && <span className="block text-xs text-slate-500">{u.employee.name.trim().toLowerCase() === u.name.trim().toLowerCase() ? '' : `Colaborador: ${u.employee.name}`}{u.employee.name.trim().toLowerCase() !== u.name.trim().toLowerCase() && u.employee.matricula ? ' · ' : ''}{u.employee.matricula ? `Matrícula ${u.employee.matricula}` : ''}</span>}
                     </TableCell>
                     <TableCell className="hidden xl:table-cell">
                       <div className="inline-flex items-center text-sm font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
@@ -424,8 +441,9 @@ export default function UsersPage() {
                           className={`h-8 w-8 ${u.isActive ? 'text-slate-500 hover:text-rose-600 hover:bg-rose-50' : 'text-slate-500 hover:text-emerald-600 hover:bg-emerald-50'}`}
                           onClick={() => handleToggle(u)}
                           title={u.isActive ? "Bloquear acesso" : "Desbloquear acesso"}
+                          aria-label={`${u.isActive ? 'Bloquear' : 'Desbloquear'} o acesso de ${u.name}`}
                         >
-                          <ShieldOff className="h-4 w-4" />
+                          {u.isActive ? <ShieldOff className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
                         </Button>
                       </div>
                     </TableCell>
