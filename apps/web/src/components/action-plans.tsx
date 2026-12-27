@@ -51,8 +51,21 @@ export function PlanTabs({ tab, onTab, counts, outLabel = 'Descartadas', extra }
   );
 }
 
-/** Resumo do que pede atenção nos planos em execução. */
-export function PlanSummary<T extends PlanLike>({ plans, sug, out }: { plans: T[]; sug: string; out: string }) {
+export type PlanQuick = '' | 'ativos' | 'atrasados' | 'semResponsavel' | 'semPrazo' | 'concluidos';
+
+/** Filtro rápido dos planos (mesmas regras do resumo). */
+export function matchQuick(p: PlanLike, quick: PlanQuick, sug: string, out: string, today = todayIso()): boolean {
+  if (!quick) return true;
+  if (quick === 'concluidos') return p.status === 'CONCLUIDO';
+  if (!isOpen(p, sug, out)) return false;
+  if (quick === 'atrasados') return isLate(p, sug, out, today);
+  if (quick === 'semResponsavel') return !p.owner?.trim();
+  if (quick === 'semPrazo') return !p.dueDate;
+  return true;
+}
+
+/** Resumo do que pede atenção nos planos em execução. Com onPick, cada número filtra a lista. */
+export function PlanSummary<T extends PlanLike>({ plans, sug, out, quick = '', onPick }: { plans: T[]; sug: string; out: string; quick?: PlanQuick; onPick?: (q: PlanQuick) => void }) {
   const today = todayIso();
   const active = plans.filter((p) => isOpen(p, sug, out));
   const done = plans.filter((p) => p.status === 'CONCLUIDO').length;
@@ -60,19 +73,20 @@ export function PlanSummary<T extends PlanLike>({ plans, sug, out }: { plans: T[
   const noOwner = active.filter((p) => !p.owner?.trim()).length;
   const noDue = active.filter((p) => !p.dueDate).length;
   if (!active.length && !done) return null;
-  const tile = (n: number, label: string, warn = false) => (
-    <div className={`rounded-md border px-2 py-1.5 sm:px-3 sm:py-2 ${warn && n ? 'border-rose-200 bg-rose-50 text-rose-800' : 'bg-white text-slate-700'}`}>
-      <p className="text-base font-semibold leading-none sm:text-lg">{n}</p>
-      <p className="mt-1 text-[11px] leading-tight sm:text-xs">{label}</p>
-    </div>
-  );
+  const tile = (n: number, label: string, warn = false, key: PlanQuick = '') => {
+    const cls = `rounded-md border px-2 py-1.5 text-left sm:px-3 sm:py-2 ${warn && n ? 'border-rose-200 bg-rose-50 text-rose-800' : 'bg-white text-slate-700'} ${onPick && quick === key ? 'ring-2 ring-slate-800 ring-offset-1' : ''}`;
+    const body = <><p className="text-base font-semibold leading-none sm:text-lg">{n}</p><p className="mt-1 text-[11px] leading-tight sm:text-xs">{label}</p></>;
+    return onPick
+      ? <button type="button" className={`${cls} hover:bg-slate-50`} aria-pressed={quick === key} title={quick === key ? 'Mostrar todos' : `Mostrar só: ${label.toLowerCase()}`} onClick={() => onPick(quick === key ? '' : key)}>{body}</button>
+      : <div className={cls}>{body}</div>;
+  };
   return (
     <div className="mb-3 grid grid-cols-3 gap-1.5 sm:grid-cols-5 sm:gap-2">
-      {tile(active.length, 'Em execução')}
-      {tile(late, 'Atrasados', true)}
-      {tile(noOwner, 'Sem responsável', true)}
-      {tile(noDue, 'Sem prazo', true)}
-      {tile(done, 'Concluídos')}
+      {tile(active.length, 'Em execução', false, 'ativos')}
+      {tile(late, 'Atrasados', true, 'atrasados')}
+      {tile(noOwner, 'Sem responsável', true, 'semResponsavel')}
+      {tile(noDue, 'Sem prazo', true, 'semPrazo')}
+      {tile(done, 'Concluídos', false, 'concluidos')}
     </div>
   );
 }
