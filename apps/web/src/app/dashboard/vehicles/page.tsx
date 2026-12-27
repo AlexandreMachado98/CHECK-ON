@@ -86,7 +86,10 @@ function VehiclesContent() {
 
   async function changeStatus(vehicle: Vehicle, status: VehicleStatus) {
     const verb = status === 'BLOQUEADO' ? 'bloquear' : 'liberar';
-    if (!(await confirmAction({ message: `Deseja ${verb} o veículo ${vehicle.plate}?`, title: status === 'BLOQUEADO' ? 'Bloquear veículo' : 'Liberar veículo', confirmLabel: status === 'BLOQUEADO' ? 'Bloquear' : 'Liberar', danger: status === 'BLOQUEADO' }))) return;
+    const detail = status === 'BLOQUEADO'
+      ? ' O veículo aparece como bloqueado no portal e no aplicativo até alguém da gestão liberar.'
+      : status === 'ATENCAO' ? ` Ele tem ${vehicle._count?.ncs ?? 0} NC(s) ativa(s), então fica em "Atenção" até elas serem resolvidas.` : '';
+    if (!(await confirmAction({ message: `Deseja ${verb} o veículo ${vehicle.plate}?${detail}`, title: status === 'BLOQUEADO' ? 'Bloquear veículo' : 'Liberar veículo', confirmLabel: status === 'BLOQUEADO' ? 'Bloquear' : 'Liberar', danger: status === 'BLOQUEADO' }))) return;
     try {
       setSavingId(vehicle.id);
       setRowError(null);
@@ -305,6 +308,10 @@ function VehiclesContent() {
                         <TableCell className="text-sm text-slate-700 hidden lg:table-cell">{v.fleet?.name ?? '—'}</TableCell>
                         <TableCell className="whitespace-normal">
                           <VehicleStatusBadge status={status} />
+                          {/* Motivo do bloqueio quando não é a eletromecânica (essa já aparece no selo abaixo). */}
+                          {status === 'BLOQUEADO' && v.electromechanical?.state !== 'VENCIDA' && (
+                            <span className="mt-1 block text-[11px] font-medium text-rose-700">{activeNcs > 0 ? 'Motivo: não conformidade ativa' : 'Motivo: bloqueio manual da gestão'}</span>
+                          )}
                           {v.electromechanical && (
                             <button
                               type="button"
@@ -345,7 +352,7 @@ function VehiclesContent() {
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-9 w-9 p-0 text-xs sm:h-8 sm:w-auto sm:px-3"
+                              className="h-9 w-9 p-0 text-xs sm:h-8 sm:w-[6.5rem] sm:px-3"
                               disabled={savingId === v.id}
                               aria-label={`Liberar ${v.plate}`}
                               title="Liberar"
@@ -355,7 +362,7 @@ function VehiclesContent() {
                               <LockOpen className="h-4 w-4 sm:mr-1.5 sm:h-3.5 sm:w-3.5" /><span className="hidden sm:inline">Liberar</span>
                             </Button>
                           ) : (
-                            <Button size="sm" variant="outline" className="h-9 w-9 p-0 text-xs text-rose-700 sm:h-8 sm:w-auto sm:px-3" disabled={savingId === v.id} onClick={() => changeStatus(v, 'BLOQUEADO')} aria-label={`Bloquear ${v.plate}`} title="Bloquear">
+                            <Button size="sm" variant="outline" className="h-9 w-9 p-0 text-xs text-rose-700 sm:h-8 sm:w-[6.5rem] sm:px-3" disabled={savingId === v.id} onClick={() => changeStatus(v, 'BLOQUEADO')} aria-label={`Bloquear ${v.plate}`} title="Bloquear">
                               <Lock className="h-4 w-4 sm:mr-1.5 sm:h-3.5 sm:w-3.5" /><span className="hidden sm:inline">Bloquear</span>
                             </Button>
                           )}
