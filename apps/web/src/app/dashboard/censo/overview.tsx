@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { CENSUS_STATUS, dayBr, opportunities, pctText } from '@/lib/census';
+import { endDay } from '@/lib/esg';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorBanner } from '@/components/page-states';
@@ -59,7 +60,7 @@ export function CensusOverview({ censuses, selected, go }: CensusTabProps) {
         <Card className="shadow-sm">
           <CardHeader className="border-b py-3"><CardTitle className="text-base">{selected.title} <span className={`ml-2 rounded-md border px-2 py-0.5 text-xs font-normal ${CENSUS_STATUS[selected.status]?.badge}`}>{CENSUS_STATUS[selected.status]?.label}</span></CardTitle></CardHeader>
           <CardContent className="space-y-4 pt-4">
-            <p className="text-sm text-slate-600">{selected.referenceYear}{selected.unitName ? ` · ${selected.unitName}` : ''} · {selected.startsAt ? `de ${dayBr(selected.startsAt)} ` : ''}{selected.endsAt ? `até ${dayBr(selected.endsAt)}` : 'sem prazo'} · {selected.responses} resposta(s)</p>
+            <p className="text-sm text-slate-600">{selected.referenceYear}{selected.unitName ? ` · ${selected.unitName}` : ''} · {selected.startsAt ? `de ${dayBr(selected.startsAt)} ` : ''}{selected.endsAt ? `até ${dayBr(endDay(selected.endsAt))}` : 'sem prazo'} · {selected.responses} resposta(s)</p>
             {error && <ErrorBanner message={error} onRetry={() => void load()} />}
             {data && (
               <>

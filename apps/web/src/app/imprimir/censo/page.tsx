@@ -7,6 +7,7 @@ import { Printer } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { censusUrl, dayBr, type CensusDetail } from '@/lib/census';
+import { endDay } from '@/lib/esg';
 import type { Logo } from '@/app/dashboard/censo/communication';
 
 /** Cartaz A4 de divulgação do censo: logo oficial cadastrada (sem alteração), convite, QR Code, link e prazo. */
@@ -43,7 +44,7 @@ function Poster() {
         <QRCodeSVG value={url} size={260} level="M" includeMargin />
         <p className="text-base">Acesse o link ou escaneie o QR Code para participar:</p>
         <p className="break-all font-mono text-sm">{url}</p>
-        {census.endsAt && <p className="text-lg font-semibold">Participe até {dayBr(census.endsAt)}.</p>}
+        {census.endsAt && <p className="text-lg font-semibold">Participe até {dayBr(endDay(census.endsAt))}.</p>}
       </article>
     </main>
   );

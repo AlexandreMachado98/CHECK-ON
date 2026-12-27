@@ -5,6 +5,7 @@ import { Copy, Download, FileUp, ListChecks, Megaphone, Pencil, Plus, ShieldChec
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { CENSUS_STATUS, DEFAULT_TITLE, QUESTION_TYPES, dayBr, type Census, type CensusDetail } from '@/lib/census';
+import { endDay } from '@/lib/esg';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -20,7 +21,7 @@ const thisYear = () => new Date().getFullYear();
 /** Configuração da aplicação: título, ano, unidade, período, elegíveis, orientações e privacidade. */
 function SettingsDialog({ census, onClose, onSaved }: { census: CensusDetail; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState({
-    title: census.title, referenceYear: census.referenceYear, unitName: census.unitName ?? '', startsAt: census.startsAt?.slice(0, 10) ?? '', endsAt: census.endsAt?.slice(0, 10) ?? '',
+    title: census.title, referenceYear: census.referenceYear, unitName: census.unitName ?? '', startsAt: census.startsAt?.slice(0, 10) ?? '', endsAt: endDay(census.endsAt),
     eligibleCount: census.eligibleCount ? String(census.eligibleCount) : '', description: census.description ?? '', privacyNotice: census.privacyNotice ?? '',
     minGroupSize: String(census.minGroupSize), retentionMonths: census.retentionMonths ? String(census.retentionMonths) : '',
   });
@@ -215,7 +216,7 @@ export function CensusSurveys({ censuses, year, reload, go }: CensusTabProps) {
                 {c.status === 'DRAFT' && (c.dpoValid ? <span className="inline-flex items-center gap-1 text-xs text-emerald-700"><ShieldCheck className="h-3.5 w-3.5" />DPO validou</span> : <span className="text-xs text-amber-700">aguarda validação do DPO</span>)}
               </div>
               <p className="text-xs text-slate-600">
-                {c.referenceYear}{c.unitName ? ` · ${c.unitName}` : ''} · {c.questions} pergunta(s) · {c.responses} resposta(s){c.eligibleCount ? ` · ${c.eligibleCount} elegíveis` : ''} · {c.startsAt ? `de ${dayBr(c.startsAt)} ` : ''}{c.endsAt ? `até ${dayBr(c.endsAt)}` : 'sem prazo'}
+                {c.referenceYear}{c.unitName ? ` · ${c.unitName}` : ''} · {c.questions} pergunta(s) · {c.responses} resposta(s){c.eligibleCount ? ` · ${c.eligibleCount} elegíveis` : ''} · {c.startsAt ? `de ${dayBr(c.startsAt)} ` : ''}{c.endsAt ? `até ${dayBr(endDay(c.endsAt))}` : 'sem prazo'}
               </p>
               {c.responsesPurgedAt && <p className="text-xs text-slate-500">Respostas individuais descartadas em {dayBr(c.responsesPurgedAt)}; consolidado guardado.</p>}
               {c.status !== 'DRAFT' && c.eligibleCount ? (

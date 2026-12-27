@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Download, FileUp, Plus, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
+import { endDay } from '@/lib/esg';
 import { apiErrorMessage } from '@/lib/types';
 import { downloadCsv } from '@/lib/csv';
 import {
@@ -118,7 +119,7 @@ export function CensusQuestionsDialog({ mode, year, existing, censuses, onClose,
     setSaving(true);
     try {
       const base = existing
-        ? { title: title.trim(), description: existing.description, referenceYear: existing.referenceYear, unitName: existing.unitName, startsAt: existing.startsAt?.slice(0, 10) ?? null, endsAt: existing.endsAt?.slice(0, 10) ?? null, eligibleCount: existing.eligibleCount, privacyNotice: existing.privacyNotice, minGroupSize: existing.minGroupSize, retentionMonths: existing.retentionMonths }
+        ? { title: title.trim(), description: existing.description, referenceYear: existing.referenceYear, unitName: existing.unitName, startsAt: existing.startsAt?.slice(0, 10) ?? null, endsAt: endDay(existing.endsAt) || null, eligibleCount: existing.eligibleCount, privacyNotice: existing.privacyNotice, minGroupSize: existing.minGroupSize, retentionMonths: existing.retentionMonths }
         : { title: title.trim(), referenceYear: refYear };
       const { data } = await api.post<{ id: string; questions: number }>('/censo/censuses', {
         ...base, censusId: existing?.id, confirmReplace: !!existing, source: mode === 'import' ? 'csv' : 'manual',

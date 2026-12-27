@@ -3,6 +3,7 @@
 // Tipos, rótulos, leitura do CSV do questionário (Papa Parse: com ou sem BOM, ";" ou ",", aspas) e textos de
 // divulgação. O "|" separa as alternativas. Os resultados vêm sempre consolidados da API (grupos pequenos ocultos).
 
+import { endDay } from './esg';
 import Papa from 'papaparse';
 import { csvReadMessage } from './esg-import';
 
@@ -75,7 +76,7 @@ export function censusUrl(token: string) {
 
 /** Comunicado padrão com link, empresa e prazo inseridos automaticamente. */
 export function announcement(c: { title: string; publicToken: string; endsAt: string | null }, companyName: string) {
-  const deadline = c.endsAt ? `\n\nParticipe até ${dayBr(c.endsAt)}.` : '';
+  const deadline = c.endsAt ? `\n\nParticipe até ${dayBr(endDay(c.endsAt))}.` : '';
   return `*Censo de Diversidade e Inclusão – ${companyName}*
 
 Queremos conhecer melhor nossos colaboradores e construir um ambiente de trabalho cada vez mais respeitoso, inclusivo e igualitário.

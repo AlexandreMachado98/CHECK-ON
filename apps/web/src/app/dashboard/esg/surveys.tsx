@@ -15,7 +15,7 @@ import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import { QuestionImportDialog, downloadQuestionTemplate } from './question-import';
 import { QuestionsDialog } from './questions';
-import { RELATION_HELP, isStaffGroup, PILLARS, STATUS_LABELS, SURVEY_STATUS, dayBr, score, surveyUrl, whatsappShare, type EsgGroup, type EsgResults, type EsgSurvey, type EsgTopic } from '@/lib/esg';
+import { RELATION_HELP, endDay, isStaffGroup, todayLocal, PILLARS, STATUS_LABELS, SURVEY_STATUS, dayBr, score, surveyUrl, whatsappShare, type EsgGroup, type EsgResults, type EsgSurvey, type EsgTopic } from '@/lib/esg';
 
 type Form = {
   title: string; description: string; unitName: string; anonymous: boolean; requireJustification: boolean; requireAllTopics: boolean;
@@ -73,6 +73,13 @@ export function ShareDialog({ survey, onClose }: { survey: EsgSurvey; onClose: (
 }
 
 /** Questionários do ano: criar, editar (nova versão se já respondido), duplicar, publicar, encerrar, reabrir, compartilhar, exportar e excluir. */
+/** O que falta para o questionário andar (aparece em destaque no cartão). */
+function nextStep(s: EsgSurvey): string {
+  if (s.status === 'DRAFT') return s.kind === 'PERGUNTAS' ? 'conferir as perguntas e os vínculos com a matriz (Perguntas e links) e publicar.' : 'conferir os públicos e temas (Editar) e publicar.';
+  if (s.status === 'PUBLISHED') return s.responses ? 'acompanhar as respostas e encerrar no prazo para gerar as sugestões de plano.' : 'enviar os links ou o QR Code aos públicos (Compartilhar).';
+  return s.responses ? 'ver os resultados na Matriz e em Indicadores, e registrar a validação da gestão em Relatórios.' : 'encerrado sem respostas: reabra e divulgue, ou duplique para uma nova consulta.';
+}
+
 export function EsgSurveys({ year }: { year: number }) {
   const [surveys, setSurveys] = useState<EsgSurvey[]>([]);
   const [groups, setGroups] = useState<EsgGroup[]>([]);
@@ -97,7 +104,7 @@ export function EsgSurveys({ year }: { year: number }) {
     setEditing(s);
     setForm(s === 'new' ? emptyForm() : {
       title: s.title, description: s.description ?? '', unitName: s.unitName ?? '', anonymous: s.anonymous, requireJustification: s.requireJustification, requireAllTopics: s.requireAllTopics,
-      startsAt: s.startsAt?.slice(0, 10) ?? '', endsAt: s.endsAt?.slice(0, 10) ?? '', groups: Object.fromEntries(s.config.filter((c) => c.include !== false).map((c) => [c.groupId, c.topicIds])),
+      startsAt: s.startsAt?.slice(0, 10) ?? '', endsAt: endDay(s.endsAt), groups: Object.fromEntries(s.config.filter((c) => c.include !== false).map((c) => [c.groupId, c.topicIds])),
     });
   };
 
@@ -115,6 +122,7 @@ export function EsgSurveys({ year }: { year: number }) {
 
   async function save() {
     if (form.title.trim().length < 3) { notify('Informe o título.'); return; }
+    if (form.startsAt && form.endsAt && form.endsAt < form.startsAt) { notify('O encerramento não pode ser antes do início.'); return; }
     if (editing !== 'new' && editing && editing.responses > 0 && !(await confirmAction({ title: 'Questionário já respondido', message: `Ao salvar, o questionário passa para a versão ${editing.version + 1}. As ${editing.responses} respostas recebidas continuam ligadas à versão ${editing.version}.`, confirmLabel: 'Salvar nova versão' }))) return;
     setSaving(true);
     try {
@@ -139,6 +147,12 @@ export function EsgSurveys({ year }: { year: number }) {
 
   async function act(s: EsgSurvey, action: 'publish' | 'close' | 'reopen' | 'duplicate') {
     const labels = { publish: 'publicado', close: 'encerrado', reopen: 'reaberto', duplicate: 'duplicado' };
+    const confirms: Partial<Record<typeof action, { title: string; message: string; label: string }>> = {
+      publish: { title: `Publicar "${s.title}"?`, message: 'Os links passam a receber respostas. Depois de publicado, mudanças nas perguntas geram uma nova versão (as respostas recebidas ficam ligadas à versão em que foram dadas).', label: 'Publicar' },
+      close: { title: `Encerrar "${s.title}"?`, message: `Os links deixam de receber respostas (${s.responses} recebida(s)). O sistema gera as sugestões de plano de ação a partir dos resultados. Dá para reabrir depois.`, label: 'Encerrar' },
+    };
+    const conf = confirms[action];
+    if (conf && !(await confirmAction({ title: conf.title, message: conf.message, confirmLabel: conf.label }))) return;
     try {
       const { data } = await api.post<{ suggestionsCreated?: number }>(`/esg/surveys/${s.id}/${action}`);
       notify(`Questionário ${labels[action]}.${data?.suggestionsCreated ? ` ${data.suggestionsCreated} sugestão(ões) de plano de ação geradas: aprove em Planos de ação.` : ''}`, 'success');
@@ -191,7 +205,7 @@ export function EsgSurveys({ year }: { year: number }) {
         </div>
       )}
       {!topics.length && <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Para criar por temas, cadastre ou importe os temas de {year} em Matriz de materialidade. A importação de perguntas por CSV funciona sem eles (o vínculo com a matriz pode ser feito depois).</p>}
-      {!surveys.length ? <p className="text-sm text-slate-500">Nenhum questionário em {year}.</p> : surveys.map((s) => (
+      {!surveys.length ? <p className="rounded-md border border-dashed p-4 text-center text-sm text-slate-500">Nenhum questionário em {year}. Cadastre o questionário VISTEC acima, importe as perguntas de um CSV ou crie por temas da matriz.</p> : surveys.map((s) => (
         <Card key={s.id} className="shadow-sm">
           <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0 space-y-1">
@@ -204,21 +218,24 @@ export function EsgSurveys({ year }: { year: number }) {
                 {s.kind === 'PERGUNTAS'
                   ? `${s.config.filter((c) => c.include !== false).length} público(s) · ${s.questions} pergunta(s)`
                   : `${s.config.length} público(s) · ${new Set(s.config.flatMap((c) => c.topicIds)).size} tema(s)`} · {s.responses} resposta(s)
-                {s.unitName ? ` · ${s.unitName}` : ''} · {s.startsAt ? `de ${dayBr(s.startsAt)} ` : ''}{s.endsAt ? `até ${dayBr(s.endsAt)}` : 'sem prazo'}
+                {s.unitName ? ` · ${s.unitName}` : ''} · {s.startsAt ? `de ${dayBr(s.startsAt)} ` : ''}{s.endsAt ? `até ${dayBr(endDay(s.endsAt))}` : 'sem prazo'}
               </p>
               <p className="text-xs text-slate-500">{s.config.filter((c) => c.include !== false).map((c) => c.label || groups.find((g) => g.id === c.groupId)?.name).filter(Boolean).join(' · ')}</p>
+              {s.status === 'PUBLISHED' && s.endsAt && endDay(s.endsAt) < todayLocal() && <p className="text-xs font-medium text-rose-700">Prazo vencido em {dayBr(endDay(s.endsAt))}: os links já não aceitam respostas. Encerre para gerar as sugestões ou prorrogue em Editar.</p>}
+              <p className="text-xs font-medium text-sky-800">Próximo passo: {nextStep(s)}</p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2 lg:max-w-md lg:justify-end">
               {s.status === 'DRAFT' && <Button size="sm" onClick={() => void act(s, 'publish')}>Publicar</Button>}
+              {s.status === 'PUBLISHED' && <Button size="sm" onClick={() => setSharing(s)}><Share2 className="mr-1.5 h-4 w-4" />Compartilhar</Button>}
               {s.status === 'PUBLISHED' && <Button size="sm" variant="outline" onClick={() => void act(s, 'close')}>Encerrar</Button>}
               {s.status === 'CLOSED' && <Button size="sm" variant="outline" onClick={() => void act(s, 'reopen')}>Reabrir</Button>}
               {s.kind === 'PERGUNTAS' && <Button size="sm" variant="outline" onClick={() => setQuestionsOf(s.id)}><ListChecks className="mr-1.5 h-4 w-4" />Perguntas e links</Button>}
-              <Button size="sm" variant="outline" onClick={() => setSharing(s)}><Share2 className="mr-1.5 h-4 w-4" />Compartilhar</Button>
+              {s.status !== 'PUBLISHED' && <Button size="sm" variant="outline" onClick={() => setSharing(s)}><Share2 className="mr-1.5 h-4 w-4" />Compartilhar</Button>}
               <Button size="sm" variant="outline" onClick={() => open(s)}><Pencil className="mr-1.5 h-4 w-4" />Editar</Button>
-              <Button size="sm" variant="outline" onClick={() => void act(s, 'duplicate')}><Copy className="mr-1.5 h-4 w-4" />Duplicar</Button>
-              <a className="inline-flex h-8 items-center rounded-md border border-slate-300 px-3 text-sm hover:bg-slate-50" href={`/dashboard/esg?aba=respostas&ano=${s.referenceYear}&questionario=${s.id}`}>Respostas</a>
-              <Button size="sm" variant="outline" onClick={() => void exportSurvey(s)} disabled={!s.responses}><Download className="mr-1.5 h-4 w-4" />Exportar</Button>
-              <Button size="sm" variant="outline" className="border-rose-200 text-rose-700" onClick={() => void remove(s)}><Trash2 className="mr-1.5 h-4 w-4" />Excluir</Button>
+              <a className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-medium hover:bg-slate-50" href={`/dashboard/esg?aba=respostas&ano=${s.referenceYear}&questionario=${s.id}`}>Respostas ({s.responses})</a>
+              <Button size="sm" variant="ghost" title={s.responses ? 'Exportar respostas (planilha)' : 'Sem respostas para exportar'} aria-label={`Exportar respostas de ${s.title}`} onClick={() => void exportSurvey(s)} disabled={!s.responses}><Download className="h-4 w-4" /></Button>
+              <Button size="sm" variant="ghost" title="Duplicar (novo rascunho)" aria-label={`Duplicar ${s.title}`} onClick={() => void act(s, 'duplicate')}><Copy className="h-4 w-4" /></Button>
+              <Button size="sm" variant="ghost" className="text-rose-700" title="Excluir" aria-label={`Excluir ${s.title}`} onClick={() => void remove(s)}><Trash2 className="h-4 w-4" /></Button>
             </div>
           </CardContent>
         </Card>
