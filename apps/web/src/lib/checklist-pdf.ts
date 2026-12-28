@@ -272,6 +272,47 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
   doc.text(`Concluída em ${formatDateTime(checklist.completedAt)}`, pageWidth / 2, y + 45, { align: 'center' });
   y += signatureBlock + 4;
 
+  // ── Conferência do responsável (Supervisor ou TST) ──
+  const reviews = checklist.signatures ?? [];
+  const reviewBlock = 52;
+  if (y + reviewBlock > pageHeight - 16) {
+    doc.addPage();
+    y = MARGIN;
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(...TEXT);
+  doc.text('Conferência do responsável (Supervisor ou TST)', MARGIN, y + 4);
+  if (!reviews.length) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...MUTED);
+    doc.text('Aguardando a assinatura do Supervisor ou do TST.', MARGIN, y + 11);
+    y += 18;
+  } else {
+    const slot = contentWidth / Math.min(2, reviews.length);
+    const images = await Promise.all(reviews.slice(0, 2).map((r) => (r.imageUrl ? loadPhoto(r.imageUrl) : Promise.resolve(null))));
+    reviews.slice(0, 2).forEach((r, i) => {
+      const cx = MARGIN + slot * i + slot / 2;
+      const img = images[i];
+      if (img) {
+        const scale = Math.min(70 / img.width, 22 / img.height);
+        doc.addImage(img.data, 'JPEG', cx - (img.width * scale) / 2, y + 8 + (22 - img.height * scale), img.width * scale, img.height * scale);
+      }
+      doc.setDrawColor(148, 163, 184);
+      doc.line(cx - 40, y + 32, cx + 40, y + 32);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(...TEXT);
+      doc.text(r.userName, cx, y + 37, { align: 'center' });
+      doc.setFontSize(7.5);
+      doc.setTextColor(...MUTED);
+      doc.text(`${r.roleLabel ?? r.role} · assinado em ${formatDateTime(r.signedAt)}`, cx, y + 41, { align: 'center' });
+      if (r.contentHash) doc.text(`Código do conteúdo (SHA-256): ${r.contentHash.slice(0, 32)}…${r.intact === false ? ' · ALTERADO DEPOIS' : ''}`, cx, y + 45, { align: 'center' });
+    });
+    y += reviewBlock;
+  }
+
   // ── Fotos ──
   // Cada foto do item (até 3) ocupa um quadro, com a legenda do item.
   const withPhotos = answers.flatMap((answer) => {

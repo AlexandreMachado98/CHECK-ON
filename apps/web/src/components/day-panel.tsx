@@ -51,9 +51,15 @@ export function DayPanel() {
         api.get<{ items: NC[]; total: number }>('/ncs', { params: { page: 1, pageSize: 4, status: 'ACTIVE', sort: 'severity' } }),
         api.get<{ items: { kind: string; label: string; subject: { name: string }; daysLeft: number }[] }>('/expirations', { params: { days: 7 } }),
         api.get<{ received: number }>('/suggestions/summary'),
-      ]).then(([day, extra, ncs, exp, sug]) => {
+        // Checklists concluídos que ainda não têm a assinatura de conferência do Supervisor ou do TST.
+        api.get<{ total: number }>('/checklists', { params: { page: 1, pageSize: 1, signature: 'PENDING' } }),
+      ]).then(([day, extra, ncs, exp, sug, toSign]) => {
         if (!alive) return;
         const list: Pending[] = [];
+        if (toSign.status === 'fulfilled' && toSign.value.data.total > 0) {
+          const n = toSign.value.data.total;
+          list.push({ key: 'sign', tone: 'warn', title: `${n} ${n === 1 ? 'checklist aguardando' : 'checklists aguardando'} assinatura`, sub: 'Conferência do Supervisor ou do TST', action: 'Assinar', href: '/dashboard/executions?assinatura=pendente' });
+        }
         // Rota esquecida: trecho aberto há mais de 16 h. O gestor encerra ou corrige no relatório de rotas.
         if (day.status === 'fulfilled') {
           for (const r of day.value.data.forgottenRoutes ?? []) {

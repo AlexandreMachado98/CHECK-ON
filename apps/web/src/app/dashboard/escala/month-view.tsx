@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eraser, History, Repeat, Sparkles, UserCog, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search } from 'lucide-react';
+import { Eraser, History, Repeat, Sparkles, UserCog, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search, MoreHorizontal } from 'lucide-react';
 import api from '@/lib/api';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage } from '@/lib/types';
@@ -88,6 +88,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
   // Um dia de um motorista, editado direto na grade.
   const [cellEdit, setCellEdit] = useState<CellEdit | null>(null);
   const [covering, setCovering] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [continuing, setContinuing] = useState(false);
   const [reliefOpen, setReliefOpen] = useState(false);
   const [autoOpen, setAutoOpen] = useState(false);
@@ -162,43 +163,57 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1">
-          <Button variant="outline" size="icon" aria-label="Mês anterior" onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft className="h-4 w-4" /></Button>
-          <p className="w-44 text-center text-sm font-semibold text-slate-800">{monthTitle(month)}</p>
-          <Button variant="outline" size="icon" aria-label="Próximo mês" onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight className="h-4 w-4" /></Button>
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="icon" aria-label="Mês anterior" onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft className="h-4 w-4" /></Button>
+            <p className="w-40 text-center text-sm font-semibold text-slate-900">{monthTitle(month)}</p>
+            <Button variant="outline" size="icon" aria-label="Próximo mês" onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight className="h-4 w-4" /></Button>
+          </div>
+          <Button size="sm" onClick={() => setAdding(true)} disabled={!data}>
+            <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Incluir colaborador
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setCovering(true)} disabled={!data}>
+            <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Cobrir falta
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setAutoOpen(true)} disabled={!data}>
+            <Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />Escala automática
+          </Button>
+          {/* Ações de uso ocasional num menu, para a barra não virar duas linhas de botões. */}
+          <div className="relative">
+            <Button variant="outline" size="sm" onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen} aria-haspopup="menu" disabled={!data && !moreOpen}>
+              <MoreHorizontal className="mr-2 h-4 w-4" aria-hidden="true" />Mais ações<ChevronDown className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+            {moreOpen && (
+              <>
+                <div className="fixed inset-0 z-30" aria-hidden="true" onClick={() => setMoreOpen(false)} />
+                <div role="menu" className="absolute left-0 top-9 z-40 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+                  {[
+                    { label: 'Imprimir a escala do mês', icon: Printer, run: () => window.open(`/imprimir/escala?month=${month}`, '_blank') },
+                    { label: continuing ? 'Continuando…' : 'Continuar do mês anterior', icon: Repeat, run: continuePrevious, off: !data || continuing },
+                    { label: 'Folguistas', icon: UserCog, run: () => setReliefOpen(true), off: !data },
+                    { label: 'Restaurar escala (cópias)', icon: History, run: () => setRestoreOpen(true), off: !data },
+                    { label: 'Limpar escala', icon: Eraser, run: () => setClearOpen(true), off: !data, danger: true },
+                  ].map((a) => (
+                    <button key={a.label} type="button" role="menuitem" disabled={a.off} onClick={() => { setMoreOpen(false); void a.run(); }}
+                      className={`flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm disabled:opacity-50 ${a.danger ? 'border-t border-slate-100 text-rose-700 hover:bg-rose-50' : 'text-slate-700 hover:bg-slate-50'}`}>
+                      <a.icon className="h-4 w-4 shrink-0" aria-hidden="true" />{a.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+          <div className="relative w-full sm:ml-auto sm:w-60">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+            <Input className="pl-8" placeholder="Buscar motorista ou matrícula" aria-label="Motorista ou matrícula" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
         </div>
-        <p className="order-last basis-full text-xs text-slate-500">Clique num dia para definir o turno, o veículo e o destino (ou folga). Clique no nome para definir o mês inteiro; na coluna ESCALA, para escolher a escala.</p>
-        <Button variant="outline" size="sm" onClick={() => window.open(`/imprimir/escala?month=${month}`, '_blank')}>
-          <Printer className="mr-2 h-4 w-4" aria-hidden="true" />Imprimir
-        </Button>
-        <Button variant="outline" size="sm" onClick={continuePrevious} disabled={!data || continuing}>
-          <Repeat className="mr-2 h-4 w-4" aria-hidden="true" />{continuing ? 'Continuando…' : 'Continuar do mês anterior'}
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => setAutoOpen(true)} disabled={!data}>
-          <Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />Escala automática
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => setClearOpen(true)} disabled={!data}>
-          <Eraser className="mr-2 h-4 w-4" aria-hidden="true" />Limpar escala
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => setRestoreOpen(true)} disabled={!data}>
-          <History className="mr-2 h-4 w-4" aria-hidden="true" />Restaurar escala
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => setReliefOpen(true)} disabled={!data}>
-          <UserCog className="mr-2 h-4 w-4" aria-hidden="true" />Folguistas
-        </Button>
-        <Button size="sm" onClick={() => setAdding(true)} disabled={!data}>
-          <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Incluir colaborador
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => setCovering(true)} disabled={!data}>
-          <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Cobrir falta
-        </Button>
-        <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-          <input type="checkbox" checked={!hidePlate} onChange={toggleHidePlate} />Mostrar frota e placa
-        </label>
-        <div className="relative w-full sm:ml-auto sm:w-56">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
-          <Input className="pl-8" aria-label="Motorista ou matrícula" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-slate-500">Clique num dia para definir o turno, o veículo e o destino (ou folga). Clique no nome para definir o mês inteiro; na coluna ESCALA, para escolher a escala.</p>
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+            <input type="checkbox" checked={!hidePlate} onChange={toggleHidePlate} />Mostrar frota e placa
+          </label>
         </div>
       </div>
 

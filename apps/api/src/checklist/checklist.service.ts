@@ -26,8 +26,10 @@ export class ChecklistService {
     const { page, pageSize, skip, take } = pageArgs(query);
     const term = query.search?.trim();
     const where: Prisma.ChecklistWhereInput = {
-      ...(query.status && query.status !== 'ALL' ? { status: query.status } : {}),
+      // "Finalizado" inclui as sincronizadas (como nos relatórios do painel).
+      ...(query.status && query.status !== 'ALL' ? { status: query.status === 'COMPLETED' ? { in: ['COMPLETED', 'SYNCED'] } : query.status } : {}),
       ...(term ? { id: { in: await this.searchIds(term) } } : {}),
+      ...(query.signature === 'PENDING' ? { status: { in: ['COMPLETED', 'SYNCED'] }, signatures: { none: {} } } : query.signature === 'SIGNED' ? { signatures: { some: {} } } : {}),
     };
     const [items, total] = await Promise.all([
       this.prisma.checklist.findMany({
@@ -46,6 +48,7 @@ export class ChecklistService {
           template: { select: { id: true, name: true } },
           vehicle: { select: { id: true, plate: true, model: true, brand: true } },
           driver: { select: { id: true, name: true } },
+          signatures: { select: { userName: true, role: true, signedAt: true }, orderBy: { signedAt: 'asc' }, take: 2 },
         },
       }),
       this.prisma.checklist.count({ where }),

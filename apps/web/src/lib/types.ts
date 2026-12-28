@@ -287,6 +287,8 @@ export interface Checklist {
   /** Assinatura do colaborador ao concluir (imagem) e o nome de quem assinou. Inspeções antigas não têm. */
   signatureUrl?: string | null;
   signedName?: string | null;
+  /** Conferência do responsável (Supervisor ou TST). Na lista vêm só nome, perfil e data; no detalhe, completas. */
+  signatures?: ChecklistSignature[];
   /** Km do veículo (hodômetro) informado na inspeção. */
   odometerKm?: number | null;
   /** Aviso gravado no envio (veículo mudou de contrato, km com salto absurdo...). */
@@ -375,4 +377,17 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
 export function answerPhotoList(answer: { photoUrl?: string | null; photoUrls?: string[] | null }): string[] {
   const list = answer.photoUrls?.length ? answer.photoUrls : answer.photoUrl ? [answer.photoUrl] : [];
   return [...new Set(list.filter(Boolean))];
+}
+
+/** Assinatura eletrônica de conferência do checklist (Supervisor ou TST). intact = o conteúdo não mudou depois. */
+export interface ChecklistSignature {
+  id?: string;
+  userId?: string;
+  userName: string;
+  role: string;
+  roleLabel?: string;
+  imageUrl?: string;
+  signedAt: string;
+  contentHash?: string;
+  intact?: boolean;
 }
