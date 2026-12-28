@@ -9,7 +9,8 @@ import { Avatar, AvatarPicker } from '@/components/avatar';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 /** Emoji de perfil de quem está logado no portal: clica e escolhe outro. */
-export function MyAvatar({ user, className }: { user: AuthUser; className?: string }) {
+/** editable=false: só mostra (ex.: botão do menu no topo, que já tem o próprio clique). */
+export function MyAvatar({ user, className, editable = true }: { user: AuthUser; className?: string; editable?: boolean }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -32,6 +33,7 @@ export function MyAvatar({ user, className }: { user: AuthUser; className?: stri
     }
   }
 
+  if (!editable) return <Avatar emoji={user.avatar} name={user.name} className={className} />;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} title="Trocar emoji de perfil" aria-label="Trocar emoji de perfil" className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">

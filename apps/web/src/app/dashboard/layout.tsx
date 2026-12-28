@@ -458,15 +458,19 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
           <div className="relative">
             <button type="button" onClick={() => setUserMenuOpen((o) => !o)} aria-expanded={userMenuOpen} aria-haspopup="menu" className="flex items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500" aria-label={`Conta de ${user.name}`}>
-              <MyAvatar user={user} className="h-9 w-9 rounded-full bg-rail-950 text-sm text-rail-50 dark:bg-rail-800" />
+              <MyAvatar user={user} editable={false} className="h-9 w-9 rounded-full bg-rail-950 text-sm text-rail-50 dark:bg-rail-800" />
             </button>
             {userMenuOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setUserMenuOpen(false)} aria-hidden="true" />
                 <div role="menu" className="absolute right-0 top-11 z-50 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
-                  <div className="border-b border-slate-100 px-4 py-3">
-                    <p className="truncate text-sm font-semibold text-slate-900">{user.name}</p>
-                    <p className="truncate text-xs text-slate-500">{roleLabel(user.role)}{user.tenantName ? ` · ${user.tenantName}` : ''}</p>
+                  <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
+                    {/* Clicar aqui troca o emoji de perfil (o botão do topo só abre este menu). */}
+                    <MyAvatar user={user} className="h-10 w-10 rounded-full bg-rail-950 text-lg text-rail-50 dark:bg-rail-800" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">{user.name}</p>
+                      <p className="truncate text-xs text-slate-500">{roleLabel(user.role)}{user.tenantName ? ` · ${user.tenantName}` : ''}</p>
+                    </div>
                   </div>
                   <Link role="menuitem" href="/dashboard/conta" className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"><KeyRound className="h-4 w-4 text-slate-500" />Minha conta e senha</Link>
                   {canAccessPath(user.role, '/dashboard/settings') && <Link role="menuitem" href="/dashboard/settings" className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"><Settings className="h-4 w-4 text-slate-500" />Configurações</Link>}
