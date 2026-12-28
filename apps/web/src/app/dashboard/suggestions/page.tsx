@@ -18,6 +18,7 @@ import { confirmAction, notify } from '@/components/feedback';
 import { matchesSearch } from '@/lib/search';
 import { csvSafe, downloadCsv } from '@/lib/csv';
 import { useStoredUser } from '@/lib/use-stored-user';
+import { KpiStrip, PageHeader, Segmented } from '@/components/ops';
 
 type Status = 'RECEBIDA' | 'PRIORIZADA' | 'EM_ANDAMENTO' | 'RESOLVIDA' | 'ARQUIVADA';
 type Priority = 'ALTA' | 'MEDIA' | 'BAIXA';
@@ -249,62 +250,35 @@ export default function SuggestionsPage() {
 
   return (
     <>
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Sugestões de melhoria</h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-500">Enviadas pelos passageiros pelo QR Code do veículo, no contrato em que a placa está cadastrada.</p>
-        </div>
-        <Select value={days} onValueChange={(v) => setDays((v as string) || '90')}>
-          <SelectTrigger aria-label="Período" className="w-full sm:w-48"><SelectValue /></SelectTrigger>
-          <SelectContent>{PERIODS.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}</SelectContent>
-        </Select>
-      </div>
+      <PageHeader
+        title="Sugestões de melhoria"
+        subtitle="Enviadas pelos passageiros pelo QR Code do veículo, no contrato em que a placa está cadastrada."
+        actions={
+          <Select value={days} onValueChange={(v) => setDays((v as string) || '90')}>
+            <SelectTrigger aria-label="Período" className="w-full sm:w-48"><SelectValue /></SelectTrigger>
+            <SelectContent>{PERIODS.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}</SelectContent>
+          </Select>
+        }
+      />
 
       {error && <ErrorBanner message={error} onRetry={() => { setLoading(true); void load(); }} />}
 
-      <Card className="mb-6 shadow-sm">
-        <CardContent className="grid gap-4 p-4 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8 sm:p-6">
-          <div>
-            <p className="text-sm font-medium text-slate-600">Nota da empresa</p>
-            <div className="mt-1 flex items-center gap-2">
-              <span className="text-3xl font-bold tabular-nums text-slate-900">{loading || !score ? '—' : score.average === null ? '—' : score.average.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}</span>
-              {score?.average != null && <Stars value={score.average} size="h-5 w-5" />}
-            </div>
-            <p className="text-xs text-slate-600">{score ? (score.rated ? `${score.rated} ${score.rated === 1 ? 'avaliação' : 'avaliações'} de passageiros` : 'Sem avaliações ainda') : ''}</p>
-          </div>
-          <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-            <div><p className="text-2xl font-bold tabular-nums">{score?.prioritized ?? '—'}</p><p className="text-xs text-slate-600">Priorizadas</p></div>
-            <div><p className="text-2xl font-bold tabular-nums">{score?.resolved ?? '—'}</p><p className="text-xs text-slate-600">Resolvidas</p></div>
-            <div><p className="text-2xl font-bold tabular-nums">{score?.open ?? '—'}</p><p className="text-xs text-slate-600">Priorizadas em aberto</p></div>
-            <div><p className="text-2xl font-bold tabular-nums">{score ? (score.withDue ? `${score.onTime}/${score.withDue}` : '—') : '—'}</p><p className="text-xs text-slate-600">Resolvidas no prazo</p></div>
-          </div>
-          <p className="text-xs text-slate-600 sm:col-span-2">A nota conta só as sugestões priorizadas pelo gestor: é a média das notas que os passageiros deram às soluções. Sugestões arquivadas ficam de fora.</p>
-        </CardContent>
-      </Card>
+      <KpiStrip items={[
+        { key: 'nota', label: 'Nota da empresa', value: loading || !score || score.average === null ? '—' : <span className="inline-flex items-baseline gap-1.5">{score.average.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}<Stars value={score.average} size="h-4 w-4" /></span>, sub: score ? (score.rated ? `${score.rated} ${score.rated === 1 ? 'avaliação' : 'avaliações'}` : 'sem avaliações ainda') : '', title: 'Média das notas que os passageiros deram às soluções das sugestões priorizadas. Arquivadas ficam de fora.' },
+        { key: 'pri', label: 'Priorizadas', value: score?.prioritized ?? '—' },
+        { key: 'res', label: 'Resolvidas', value: score?.resolved ?? '—', tone: 'ok', ratio: score?.prioritized ? score.resolved / score.prioritized : null },
+        { key: 'open', label: 'Em aberto', value: score?.open ?? '—', sub: 'priorizadas', tone: score?.open ? 'warn' : 'ok' },
+        { key: 'prazo', label: 'Resolvidas no prazo', value: score ? (score.withDue ? `${score.onTime}/${score.withDue}` : '—') : '—', tone: score?.withDue && score.onTime < score.withDue ? 'warn' : 'ok', ratio: score?.withDue ? score.onTime / score.withDue : null },
+      ]} />
 
-      <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Situação">
-        {TABS.map((t) => {
-          const count = t === 'ALL' ? total : data?.counts[t] ?? 0;
-          const active = tab === t;
-          return (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => { setLoading(true); setTab(t); }}
-              className={`rounded-md border px-3 py-1.5 text-sm font-medium transition-colors ${active ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'}`}
-            >
-              {t === 'ALL' ? 'Todas' : STATUS[t].tab} <span className="ml-1 tabular-nums font-bold">{loading && !data ? '—' : count}</span>
-            </button>
-          );
-        })}
+      <div className="mb-3">
+        <Segmented label="Situação" value={tab} onChange={(t) => { setLoading(true); setTab(t); }} options={TABS.map((t) => ({ value: t, label: t === 'ALL' ? 'Todas' : STATUS[t].tab, count: loading && !data ? undefined : t === 'ALL' ? total : data?.counts[t] ?? 0 }))} />
       </div>
 
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
-          <Input aria-label="Buscar sugestões" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 bg-white pl-9 text-sm" />
+          <Input aria-label="Buscar sugestões" placeholder="Protocolo, texto, placa ou contrato" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 bg-white pl-9 text-sm" />
         </div>
         <Button variant="outline" size="sm" disabled={loading || items.length === 0} onClick={exportCsv} title="Planilha (.csv) das sugestões desta lista">
           <Download className="mr-2 h-4 w-4" />Exportar ({items.length})
@@ -362,7 +336,7 @@ export default function SuggestionsPage() {
                     {item.status === 'RESOLVIDA' && item.rating == null && <p className="text-xs text-slate-600">Aguardando a nota do passageiro.</p>}
                   </div>
                   {manager && (
-                    <div className="flex shrink-0 flex-wrap gap-2 lg:w-44 lg:flex-col">
+                    <div className="flex shrink-0 flex-wrap items-start gap-2 lg:max-w-[22rem] lg:justify-end">
                       {ACTIONS[item.status].map(({ action, label, primary }) => (
                         <Button
                           key={action}
@@ -376,13 +350,13 @@ export default function SuggestionsPage() {
                       ))}
                       <Button
                         size="sm"
-                        variant="outline"
-                        className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                        variant="ghost"
+                        className="text-rose-700 hover:bg-rose-50 hover:text-rose-800"
                         aria-label={`Excluir ${item.protocol}`}
+                        title="Excluir"
                         onClick={() => remove(item)}
                       >
-                        <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                        Excluir
+                        <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
                   )}
