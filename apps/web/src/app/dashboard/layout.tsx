@@ -23,7 +23,6 @@ import {
   ShieldCheck, 
   LogOut,
   Settings,
-  AlertTriangle,
   BarChart3,
   Menu,
   X,
@@ -40,7 +39,7 @@ import {
   Fuel,
   CalendarClock,
   CalendarDays,
-  ChevronDown, Bug, Leaf, Users2 } from 'lucide-react';
+  ChevronDown, ChevronsLeft, ChevronsRight, Search, Bug, Leaf, Users2, CornerDownLeft } from 'lucide-react';
 import { AppDownloadDialog } from '@/components/app-download';
 import { hardNavigate } from '@/lib/navigation';
 import { listenToWindowErrors } from '@/lib/report-error';
@@ -138,6 +137,27 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       return true;
     }
   });
+  // Menu em barra de ícones (tema Centro de Operações): estreito por padrão; quem expandir, fica expandido.
+  const [railOpen, setRailOpen] = useState(() => {
+    try { return typeof window !== 'undefined' && localStorage.getItem('menu.railOpen') === '1'; } catch { return false; }
+  });
+  const toggleRail = () => setRailOpen((open) => {
+    try { localStorage.setItem('menu.railOpen', open ? '0' : '1'); } catch {}
+    return !open;
+  });
+  // Nome do item ao passar o mouse na barra estreita (posição fixa: a barra rola e cortaria o balão).
+  const [tip, setTip] = useState<{ label: string; top: number } | null>(null);
+  // Busca de telas (Ctrl K) e menu do usuário no topo.
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen((o) => !o); }
+      if (e.key === 'Escape') { setPaletteOpen(false); setUserMenuOpen(false); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const toggleSetup = () => setSetupOpen((open) => {
     try { localStorage.setItem('menu.setupOpen', open ? '0' : '1'); } catch {}
     return !open;
@@ -184,6 +204,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   if (menuPath !== pathname) {
     setMenuPath(pathname);
     setMobileMenuOpen(false);
+    setPaletteOpen(false);
+    setUserMenuOpen(false);
+    setTip(null);
   }
 
   // Cada perfil só abre as telas dele (a API negaria as outras com 403).
@@ -263,173 +286,195 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const currentItem = menuItems.find(i => i.path === pathname)
     ?? menuItems.find(i => i.path !== '/dashboard' && pathname.startsWith(`${i.path}/`));
 
-  const sidebarContent = (
-    <div className="flex flex-col h-full bg-rail-950 text-rail-300">
-      {/* Brand */}
-      <div className="h-16 flex items-center justify-between px-6 border-b border-rail-800 bg-rail-950/50 shrink-0">
-        <div className="flex items-center">
-          <div className="h-8 w-8 rounded-lg bg-rail-50 flex items-center justify-center mr-3">
-            <ClipboardCheck className="h-5 w-5 text-rail-950" />
-          </div>
-          <span className="font-bold text-lg tracking-tight text-rail-50">CHECK-ON</span>
-        </div>
-        {/* Mobile Close Button */}
-        <button 
-          onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden p-1.5 text-rail-400 hover:text-rail-50 rounded-lg hover:bg-rail-800"
-          aria-label="Fechar menu"
-        >
-          <X className="h-5 w-5" />
-        </button>
+  // "CHECKLIST" -> "Checklist" (caminho no topo e títulos do menu expandido).
+  const groupLabel = (title: string) => title.charAt(0) + title.slice(1).toLowerCase();
+  const currentGroup = visibleGroups.find((g) => currentItem && g.items.includes(currentItem));
+  const isActivePath = (path: string) => pathname === path || (path !== '/dashboard' && pathname.startsWith(`${path}/`));
+  const showTip = (label: string) => (e: { currentTarget: HTMLElement }) => {
+    if (railOpen) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setTip({ label, top: r.top + r.height / 2 });
+  };
+
+  // Barra lateral. compact = só ícones (computador); no celular a gaveta abre sempre com os nomes.
+  const renderSidebar = (compact: boolean) => (
+    <div className="flex h-full flex-col bg-rail-950 text-rail-300">
+      <div className={`flex h-14 shrink-0 items-center ${compact ? 'justify-center' : 'justify-between px-4'}`}>
+        <Link href={homePathFor()} className="flex items-center gap-2.5" aria-label="CHECK-ON: início">
+          <span className="flex h-9 w-9 items-center justify-center rounded-[9px] bg-signal-500 text-rail-950 shadow-[0_0_0_1px_rgb(0_0_0/0.2)]">
+            <ClipboardCheck className="h-5 w-5" strokeWidth={2.4} />
+          </span>
+          {!compact && <span className="text-[15px] font-extrabold tracking-[0.06em] text-rail-50">CHECK-ON</span>}
+        </Link>
+        {!compact && (
+          <button onClick={() => setMobileMenuOpen(false)} className="rounded-lg p-1.5 text-rail-400 hover:bg-rail-800 hover:text-rail-50 lg:hidden" aria-label="Fechar menu">
+            <X className="h-5 w-5" />
+          </button>
+        )}
       </div>
-      
-      {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto py-6 custom-scrollbar px-3">
+
+      <nav className={`custom-scrollbar flex-1 overflow-y-auto py-3 ${compact ? 'px-3' : 'px-3'}`} onScroll={() => setTip(null)} aria-label="Menu principal">
         {visibleGroups.map((group, idx) => {
-          // Grupo recolhido (cadastros): abre ao clicar ou quando a tela atual é dele.
-          const hasActive = group.items.some((i) => pathname === i.path || pathname.startsWith(`${i.path}/`));
-          const closed = group.collapsible && !hasActive && !setupOpen;
+          const hasActive = group.items.some((i) => isActivePath(i.path));
+          const closed = !compact && group.collapsible && !hasActive && !setupOpen;
           return (
-          <div key={idx} className="mb-6">
-            {group.collapsible ? (
-              <button type="button" onClick={toggleSetup} aria-expanded={!closed} className="mb-2 flex w-full items-center justify-between px-4 text-left text-[11px] font-semibold uppercase tracking-wider text-rail-400 hover:text-rail-50">
-                {group.title}
-                <ChevronDown aria-hidden="true" className={`h-3.5 w-3.5 transition-transform ${closed ? '-rotate-90' : ''}`} />
-              </button>
-            ) : (
-              <p className="px-4 text-[11px] font-semibold text-rail-400 uppercase tracking-wider mb-2">
-                {group.title}
-              </p>
-            )}
-            {!closed && <div className="space-y-1">
-              {group.items.map((link) => {
-                const Icon = link.icon;
-                const isActive = pathname === link.path || (link.path !== '/dashboard' && pathname.startsWith(`${link.path}/`));
-                return (
-                  <Link
-                    key={link.path}
-                    href={link.path}
-                    prefetch
-                    aria-current={isActive ? 'page' : undefined}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={`flex h-11 w-full items-center rounded-md px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rail-300 focus-visible:ring-offset-2 focus-visible:ring-offset-rail-950 ${
-                      isActive
-                        ? 'bg-[#ffffff]/10 text-rail-50 shadow-[inset_3px_0_0_rgb(var(--c-brand-400))] hover:bg-[#ffffff]/15'
-                        : 'text-rail-400 hover:bg-rail-900 hover:text-rail-50'
-                    }`}
-                  >
-                    <Icon aria-hidden="true" className={`mr-3 h-4 w-4 shrink-0 ${isActive ? 'text-rail-50' : 'text-rail-400'}`} />
-                    <span className="truncate">{link.name}</span>
-                    {link.path === '/dashboard/escala' && extraPending > 0 && (
-                      <span className="ml-auto rounded-full bg-[#F5B544] px-2 py-0.5 text-[11px] font-bold text-rail-950" title="Avisos de trabalho fora da escala para confirmar">{extraPending}</span>
-                    )}
-                  </Link>
-                );
-              })}
-            </div>}
-          </div>
+            <div key={group.title} className={compact ? (idx ? 'mt-2 border-t border-rail-800/80 pt-2' : '') : 'mb-4'}>
+              {!compact && (group.collapsible ? (
+                <button type="button" onClick={toggleSetup} aria-expanded={!closed} className="mb-1 flex w-full items-center justify-between px-2.5 text-left text-[10.5px] font-semibold uppercase tracking-[0.08em] text-rail-400 hover:text-rail-50">
+                  {group.title}
+                  <ChevronDown aria-hidden="true" className={`h-3.5 w-3.5 transition-transform ${closed ? '-rotate-90' : ''}`} />
+                </button>
+              ) : (
+                <p className="mb-1 px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-rail-400">{group.title}</p>
+              ))}
+              {!closed && (
+                <div className={compact ? 'flex flex-col items-center gap-1' : 'space-y-0.5'}>
+                  {group.items.map((link) => {
+                    const Icon = link.icon;
+                    const active = isActivePath(link.path);
+                    const badge = link.path === '/dashboard/escala' && extraPending > 0 ? extraPending : 0;
+                    return (
+                      <Link
+                        key={link.path}
+                        href={link.path}
+                        prefetch
+                        aria-current={active ? 'page' : undefined}
+                        aria-label={compact ? link.name : undefined}
+                        onMouseEnter={compact ? showTip(link.name) : undefined}
+                        onMouseLeave={compact ? () => setTip(null) : undefined}
+                        onFocus={compact ? showTip(link.name) : undefined}
+                        onBlur={compact ? () => setTip(null) : undefined}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={`relative flex items-center rounded-[10px] text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500 ${
+                          compact ? 'h-10 w-10 justify-center' : 'h-10 w-full gap-3 px-2.5'
+                        } ${active ? 'bg-rail-800 text-signal-500 shadow-[inset_3px_0_0_rgb(var(--c-signal-500))]' : 'text-rail-400 hover:bg-rail-900 hover:text-rail-50'}`}
+                      >
+                        <Icon aria-hidden="true" className="h-[19px] w-[19px] shrink-0" />
+                        {!compact && <span className={`truncate ${active ? 'text-rail-50' : ''}`}>{link.name}</span>}
+                        {badge > 0 && (
+                          <span className={`rounded-full bg-signal-500 text-[10.5px] font-bold text-rail-950 ${compact ? 'absolute -right-1 -top-1 min-w-[18px] px-1 text-center leading-[18px]' : 'ml-auto px-2 py-0.5'}`} title="Avisos de trabalho fora da escala para confirmar">{badge}</span>
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           );
         })}
       </nav>
 
-      {/* User Profile Footer */}
-      <div className="p-4 border-t border-rail-800 bg-rail-950/50 shrink-0">
-        <div className="flex items-center gap-3 px-2 mb-3">
-          <MyAvatar user={user} className="h-9 w-9 rounded-full border border-rail-700 bg-rail-800 text-lg text-rail-300 dark:bg-rail-800 dark:text-rail-300" />
-          <div className="overflow-hidden">
-            <p className="text-sm font-medium text-rail-50 truncate">{user.name}</p>
-            <p className="text-xs text-rail-400 truncate">{roleLabel(user.role)}</p>
-            {user.tenantName && <p className="text-[11px] text-rail-400 truncate">{user.tenantName}</p>}
-          </div>
-        </div>
+      <div className={`shrink-0 border-t border-rail-800 py-2 ${compact ? 'flex flex-col items-center gap-1 px-3' : 'space-y-0.5 px-3'}`}>
+        {[
+          { key: 'app', label: 'Baixar o app (APK)', icon: Smartphone, onClick: () => setAppOpen(true) },
+          { key: 'sair', label: 'Sair da plataforma', icon: LogOut, onClick: handleLogout, danger: true },
+        ].map((b) => (
+          <button
+            key={b.key}
+            type="button"
+            onClick={b.onClick}
+            aria-label={compact ? b.label : undefined}
+            onMouseEnter={compact ? showTip(b.label) : undefined}
+            onMouseLeave={compact ? () => setTip(null) : undefined}
+            className={`flex items-center rounded-[10px] text-xs font-medium text-rail-400 transition-colors ${b.danger ? 'hover:bg-[#FF8A7E]/10 hover:text-[#FF8A7E]' : 'hover:bg-rail-900 hover:text-rail-50'} ${compact ? 'h-9 w-10 justify-center' : 'h-9 w-full gap-3 px-2.5'}`}
+          >
+            <b.icon aria-hidden="true" className="h-4 w-4 shrink-0" />
+            {!compact && b.label}
+          </button>
+        ))}
         <button
           type="button"
-          onClick={() => setAppOpen(true)}
-          className="mb-1 flex h-9 w-full items-center rounded-md px-4 text-xs text-rail-400 hover:bg-rail-900 hover:text-rail-50"
+          onClick={toggleRail}
+          aria-label={railOpen ? 'Recolher o menu' : 'Expandir o menu'}
+          onMouseEnter={compact ? showTip('Expandir o menu') : undefined}
+          onMouseLeave={compact ? () => setTip(null) : undefined}
+          className={`hidden items-center rounded-[10px] text-xs font-medium text-rail-400 hover:bg-rail-900 hover:text-rail-50 lg:flex ${compact ? 'h-9 w-10 justify-center' : 'h-9 w-full gap-3 px-2.5'}`}
         >
-          <Smartphone className="mr-2 h-4 w-4" />
-          Baixar o app (APK)
+          {railOpen ? <ChevronsLeft className="h-4 w-4" /> : <ChevronsRight className="h-4 w-4" />}
+          {!compact && 'Recolher o menu'}
         </button>
-        <Link
-          href="/dashboard/conta"
-          className="mb-1 flex h-9 w-full items-center rounded-md px-4 text-xs text-rail-400 hover:bg-rail-900 hover:text-rail-50"
-        >
-          <KeyRound className="mr-2 h-4 w-4" />
-          Minha conta e senha
-        </Link>
-        <Button 
-          variant="ghost" 
-          className="w-full justify-start text-rail-400 hover:text-[#FF8A7E] hover:bg-[#FF8A7E]/10 h-9 text-xs" 
-          onClick={handleLogout}
-        >
-          <LogOut className="mr-2 h-4 w-4" />
-          Sair da plataforma
-        </Button>
       </div>
     </div>
   );
 
-  return (
-    <div className="flex min-h-screen w-full bg-slate-50 overflow-x-clip">
-      
-      {/* Menu lateral fixo só a partir de 1024 px: no tablet ele tirava 256 px das tabelas. */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-rail-800 lg:flex">
-        {sidebarContent}
-      </aside>
+  // Busca de telas (Ctrl K): todas as telas que o perfil pode abrir, mais "Minha conta".
+  const paletteItems = [
+    ...visibleGroups.flatMap((g) => g.items.map((i) => ({ ...i, group: groupLabel(g.title) }))),
+    { name: 'Minha conta e senha', path: '/dashboard/conta', icon: KeyRound, group: 'Conta' },
+  ];
 
-      {/* Mobile Drawer (Backdrop + Slide-in) */}
+  return (
+    <div className="flex min-h-screen w-full overflow-x-clip bg-slate-100">
+      {/* Barra de ícones fixa a partir de 1024 px; expandida mostra os nomes. */}
+      <aside className={`sticky top-0 hidden h-screen shrink-0 flex-col lg:flex ${railOpen ? 'w-60' : 'w-16'}`}>
+        {renderSidebar(!railOpen)}
+      </aside>
+      {tip && !railOpen && (
+        <div role="tooltip" className="pointer-events-none fixed left-[70px] z-[60] -translate-y-1/2 whitespace-nowrap rounded-md bg-rail-950 px-2.5 py-1.5 text-xs font-semibold text-rail-50 shadow-lg ring-1 ring-rail-700" style={{ top: tip.top }}>
+          {tip.label}
+        </div>
+      )}
+
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          {/* Backdrop */}
-          <div 
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          {/* Drawer Body */}
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity" onClick={() => setMobileMenuOpen(false)} />
           <div role="dialog" aria-modal="true" aria-label="Menu principal" className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col shadow-2xl">
-            {sidebarContent}
+            {renderSidebar(false)}
           </div>
         </div>
       )}
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        
-        {/* Topbar */}
-        <header className="h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8 border-b bg-white shrink-0 shadow-sm">
-          <div className="flex items-center gap-3">
-            {/* Hamburger Button (Mobile only) */}
-            <Button 
-              variant="ghost" 
-              size="icon" 
-              className="lg:hidden text-slate-600 hover:text-slate-900"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Abrir menu"
-            >
-              <Menu className="h-5 w-5" />
-            </Button>
-            
-            {/* Context Breadcrumb / Section Name */}
-            <div className="flex items-center text-sm font-medium text-slate-700">
-              <span className="text-slate-500 hidden sm:inline">CHECK-ON /</span>
-              <span className="max-w-[48vw] truncate font-semibold text-slate-900 sm:ml-1.5">{currentItem?.name || (pathname === '/dashboard/conta' ? 'Minha conta' : 'Operação')}</span>
-            </div>
-          </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-3 sm:px-6">
+          <Button variant="ghost" size="icon" className="text-slate-600 hover:text-slate-900 lg:hidden" onClick={() => setMobileMenuOpen(true)} aria-label="Abrir menu">
+            <Menu className="h-5 w-5" />
+          </Button>
+          <nav aria-label="Você está em" className="flex min-w-0 items-center text-sm">
+            <span className="hidden shrink-0 text-slate-500 sm:inline">{currentGroup ? groupLabel(currentGroup.title) : 'CHECK-ON'}&nbsp;/&nbsp;</span>
+            <span className="truncate font-semibold text-slate-900">{currentItem?.name || (pathname === '/dashboard/conta' ? 'Minha conta' : 'Operação')}</span>
+          </nav>
 
-          {/* Quick Actions */}
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <NotificationCenter />
-            <Link href="/dashboard/ncs">
-              <Button variant="ghost" size="icon" className="text-slate-400 hover:text-amber-600 hover:bg-amber-50" title="Ver não conformidades">
-                <AlertTriangle className="h-5 w-5" />
-              </Button>
-            </Link>
-            <Link href="/dashboard/settings">
-              <Button variant="ghost" size="icon" className="text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Configurações">
-                <Settings className="h-5 w-5" />
-              </Button>
-            </Link>
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="ml-auto hidden h-9 w-72 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-500 hover:border-slate-300 md:flex xl:w-96"
+          >
+            <Search className="h-4 w-4" aria-hidden="true" />
+            Ir para uma tela…
+            <kbd className="ml-auto rounded border border-slate-200 bg-white px-1.5 font-mono text-[11px] font-semibold text-slate-500">Ctrl K</kbd>
+          </button>
+          <Button variant="ghost" size="icon" className="ml-auto text-slate-500 md:hidden" onClick={() => setPaletteOpen(true)} aria-label="Ir para uma tela">
+            <Search className="h-5 w-5" />
+          </Button>
+
+          {user.tenantName && (
+            <span className="hidden h-9 max-w-[16rem] items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-800 xl:flex" title="Empresa">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span className="truncate">{user.tenantName}</span>
+            </span>
+          )}
+          <ThemeToggle />
+          <NotificationCenter />
+
+          <div className="relative">
+            <button type="button" onClick={() => setUserMenuOpen((o) => !o)} aria-expanded={userMenuOpen} aria-haspopup="menu" className="flex items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500" aria-label={`Conta de ${user.name}`}>
+              <MyAvatar user={user} className="h-9 w-9 rounded-full bg-rail-950 text-sm text-rail-50 dark:bg-rail-800" />
+            </button>
+            {userMenuOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setUserMenuOpen(false)} aria-hidden="true" />
+                <div role="menu" className="absolute right-0 top-11 z-50 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+                  <div className="border-b border-slate-100 px-4 py-3">
+                    <p className="truncate text-sm font-semibold text-slate-900">{user.name}</p>
+                    <p className="truncate text-xs text-slate-500">{roleLabel(user.role)}{user.tenantName ? ` · ${user.tenantName}` : ''}</p>
+                  </div>
+                  <Link role="menuitem" href="/dashboard/conta" className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"><KeyRound className="h-4 w-4 text-slate-500" />Minha conta e senha</Link>
+                  {canAccessPath(user.role, '/dashboard/settings') && <Link role="menuitem" href="/dashboard/settings" className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"><Settings className="h-4 w-4 text-slate-500" />Configurações</Link>}
+                  <button role="menuitem" type="button" onClick={() => { setUserMenuOpen(false); setAppOpen(true); }} className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"><Smartphone className="h-4 w-4 text-slate-500" />Baixar o app (APK)</button>
+                  <button role="menuitem" type="button" onClick={handleLogout} className="flex w-full items-center gap-2.5 border-t border-slate-100 px-4 py-2 text-left text-sm text-rose-700 hover:bg-rose-50"><LogOut className="h-4 w-4" />Sair da plataforma</button>
+                </div>
+              </>
+            )}
           </div>
         </header>
 
@@ -445,19 +490,62 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        {/* Page Content with responsive padding */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto w-full max-w-7xl">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:px-8 lg:py-7">
+          <div className="mx-auto w-full max-w-[1400px]">
             {!user.impersonating && user.role !== 'SUPER_ADMIN' && <SubscriptionBanner />}
             {children}
           </div>
-          {/* Avisos e confirmações do portal (no lugar de alert/confirm do navegador). */}
           <FeedbackHost />
         </main>
-
       </div>
+      {paletteOpen && <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} onGo={(path) => { setPaletteOpen(false); router.push(path); }} />}
       {appOpen && <AppDownloadDialog onClose={() => setAppOpen(false)} />}
     </div>
   );
 }
 
+/** Ctrl K: digita parte do nome e Enter abre a tela (setas escolhem). */
+function CommandPalette({ items, onClose, onGo }: { items: { name: string; path: string; icon: typeof Building2; group: string }[]; onClose: () => void; onGo: (path: string) => void }) {
+  const [query, setQuery] = useState('');
+  const [index, setIndex] = useState(0);
+  const norm = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const q = norm(query.trim());
+  const shown = q ? items.filter((i) => norm(`${i.name} ${i.group}`).includes(q)) : items;
+  const pick = Math.min(index, Math.max(0, shown.length - 1));
+  return (
+    <div className="fixed inset-0 z-[70] flex items-start justify-center bg-slate-950/40 px-4 pt-[12vh] backdrop-blur-[2px]" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Ir para uma tela" className="w-full max-w-lg overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2 border-b border-slate-100 px-4">
+          <Search className="h-4 w-4 text-slate-400" aria-hidden="true" />
+          <input
+            autoFocus
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setIndex(0); }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') { e.preventDefault(); setIndex((i) => Math.min(i + 1, shown.length - 1)); }
+              if (e.key === 'ArrowUp') { e.preventDefault(); setIndex((i) => Math.max(i - 1, 0)); }
+              if (e.key === 'Enter' && shown[pick]) onGo(shown[pick].path);
+            }}
+            placeholder="Ir para… (ex.: veículos, escala, NC)"
+            aria-label="Nome da tela"
+            className="h-12 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
+          />
+          <kbd className="rounded border border-slate-200 px-1.5 font-mono text-[11px] text-slate-500">Esc</kbd>
+        </div>
+        <ul className="max-h-[52vh] overflow-y-auto py-1" role="listbox">
+          {!shown.length && <li className="px-4 py-6 text-center text-sm text-slate-500">Nenhuma tela com esse nome.</li>}
+          {shown.map((i, n) => (
+            <li key={i.path} role="option" aria-selected={n === pick}>
+              <button type="button" onMouseEnter={() => setIndex(n)} onClick={() => onGo(i.path)} className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm ${n === pick ? 'bg-slate-100 text-slate-950' : 'text-slate-700'}`}>
+                <i.icon className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                <span className="font-medium">{i.name}</span>
+                <span className="text-xs text-slate-400">{i.group}</span>
+                {n === pick && <CornerDownLeft className="ml-auto h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}

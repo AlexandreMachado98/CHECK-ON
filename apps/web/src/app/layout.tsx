@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import '@fontsource-variable/inter/opsz.css';
+import '@fontsource-variable/jetbrains-mono/wght.css';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -11,7 +13,7 @@ export const metadata: Metadata = {
   other: { google: 'notranslate' },
 };
 
-const THEME_SCRIPT = "try{if(location.pathname.indexOf('/dashboard')===0&&localStorage.getItem('theme')!=='light')document.documentElement.classList.add('dark')}catch(e){}";
+const THEME_SCRIPT = "try{if(location.pathname.indexOf('/dashboard')===0&&localStorage.getItem('theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}";
 
 export default function RootLayout({
   children,
@@ -21,7 +23,7 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" translate="no" className="notranslate" suppressHydrationWarning>
       <head>
-        {/* Tema do painel antes de pintar a tela (sem piscar): escuro por padrão; impressões e páginas públicas ficam claras. */}
+        {/* Tema do painel antes de pintar a tela (sem piscar): claro por padrão (tema Centro de Operações); escuro só para quem escolheu. Impressões e páginas públicas ficam claras. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="font-sans">

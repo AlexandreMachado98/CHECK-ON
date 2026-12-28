@@ -1,7 +1,7 @@
 import type { Config } from 'tailwindcss';
 
 // Cores do portal em variáveis (src/app/palette.css): o mesmo nome de classe vale no claro e no escuro.
-const HUES = ['brand', 'slate', 'emerald', 'rose', 'amber', 'sky', 'blue', 'orange', 'violet', 'purple', 'teal', 'red', 'green', 'yellow', 'indigo'];
+const HUES = ['brand', 'signal', 'slate', 'emerald', 'rose', 'amber', 'sky', 'blue', 'orange', 'violet', 'purple', 'teal', 'red', 'green', 'yellow', 'indigo'];
 const SHADES = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'];
 const themed = Object.fromEntries(
   HUES.map((hue) => [hue, Object.fromEntries(SHADES.map((s) => [s, `rgb(var(--c-${hue}-${s}) / <alpha-value>)`]))]),
@@ -25,10 +25,16 @@ const config: Config = {
       },
     },
     extend: {
+      // Inter (com tamanho óptico: fica mais "display" nos títulos grandes) e JetBrains Mono para placas e números.
+      // As duas vêm do próprio portal (@fontsource), sem chamar o Google.
+      fontFamily: {
+        sans: ['"Inter Variable"', 'Inter', 'ui-sans-serif', 'system-ui', 'Segoe UI', 'Roboto', 'sans-serif'],
+        mono: ['"JetBrains Mono Variable"', '"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
+      },
       colors: {
         ...themed,
         white: 'rgb(var(--c-white) / <alpha-value>)',
-        // Menu lateral: azul-noite no claro e preto no escuro (palette.css). Não inverte como as outras cores.
+        // Menu lateral: grafite no claro e preto no escuro (palette.css). Não inverte como as outras cores.
         rail: Object.fromEntries(['50', '300', '400', '700', '800', '900', '950'].map((s) => [s, `rgb(var(--c-rail-${s}) / <alpha-value>)`])),
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',

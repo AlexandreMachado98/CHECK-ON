@@ -5,15 +5,15 @@
 
 @layer base {
   :root {
-    --background: 210 40% 98%; /* slate-50 */
-    --foreground: 222.2 84% 4.9%;
+    --background: 220 14% 94%; /* fundo frio do tema Centro de Operações */
+    --foreground: 217 46% 10%;
     --card: 0 0% 100%; /* white */
     --card-foreground: 222.2 84% 4.9%;
     --popover: 0 0% 100%;
     --popover-foreground: 222.2 84% 4.9%;
     
-    /* Azul frota (blue 700): com texto branco dá 6,7:1. */
-    --primary: 224 76% 48%;
+    /* Grafite (#0B1220): botão principal escuro, com texto branco dá mais de 17:1. */
+    --primary: 221 49% 8%;
     --primary-foreground: 210 40% 98%;
     
     /* Slate 100 */
@@ -30,11 +30,11 @@
     --destructive: 346 87% 43%;
     --destructive-foreground: 210 40% 98%;
     
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 224 76% 48%;
+    --border: 216 15% 89%;
+    --input: 216 15% 84%;
+    --ring: 44 100% 48%;
     
-    --radius: 0.5rem;
+    --radius: 0.625rem;
   }
 
   /* Escuro em preto e branco (tela OLED): fundo preto puro, cinzas neutros e botões brancos. */
@@ -67,8 +67,12 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground antialiased selection:bg-primary/20 selection:text-primary;
+    @apply bg-background text-foreground antialiased selection:bg-signal-300/60 selection:text-slate-950;
   }
+  /* Títulos com espaçamento fechado (a Inter usa o corte "display" sozinha nos tamanhos grandes). */
+  h1, h2, h3 { letter-spacing: -0.012em; }
+  /* Placas e códigos de veículo: fonte técnica, como no painel de operações. */
+  .plate { font-family: theme('fontFamily.mono'); font-weight: 700; letter-spacing: 0.04em; }
 }
 
 .custom-scrollbar::-webkit-scrollbar { width: 6px; }

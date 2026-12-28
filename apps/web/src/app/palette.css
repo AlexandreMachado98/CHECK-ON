@@ -1,36 +1,47 @@
 /* Paleta do portal em variáveis: claro (padrão) e escuro (html.dark, opção B). Gerado a partir das cores do Tailwind; no escuro os tons se invertem (50 <-> 950) e o cinza é neutro sobre preto puro (bom para tela OLED). O verde também vira branco e cinza no escuro (botões, links, áreas); só o 500 (pontos e barras de "ok") continua verde. */
 :root {
-  /* Cor da marca (Azul frota): botões, links, ícones e item ativo. O verde (emerald) fica só para situação "ok". */
-  --c-brand-50: 239 246 255;
-  --c-brand-100: 219 234 254;
-  --c-brand-200: 191 219 254;
-  --c-brand-300: 147 197 253;
-  --c-brand-400: 96 165 250;
-  --c-brand-500: 59 130 246;
-  --c-brand-600: 37 99 235;
-  --c-brand-700: 29 78 216;
-  --c-brand-800: 30 64 175;
-  --c-brand-900: 30 58 138;
-  --c-brand-950: 23 37 84;
+  --c-signal-50: 255 250 230;
+  --c-signal-100: 255 242 194;
+  --c-signal-200: 255 227 128;
+  --c-signal-300: 255 211 64;
+  --c-signal-400: 255 196 20;
+  --c-signal-500: 245 183 0;
+  --c-signal-600: 214 150 0;
+  --c-signal-700: 168 112 0;
+  --c-signal-800: 128 84 4;
+  --c-signal-900: 102 66 8;
+  --c-signal-950: 61 38 2;
+  /* Cor da marca (grafite, tema "Centro de Operações"): botões, links, ícones e item ativo. O âmbar de sinalização (signal) marca o item ativo do menu e o logotipo; o verde (emerald) fica só para situação "ok". */
+  --c-brand-50: 241 243 247;
+  --c-brand-100: 227 231 238;
+  --c-brand-200: 199 207 220;
+  --c-brand-300: 154 166 186;
+  --c-brand-400: 107 120 144;
+  --c-brand-500: 74 87 112;
+  --c-brand-600: 44 56 80;
+  --c-brand-700: 28 38 56;
+  --c-brand-800: 19 28 44;
+  --c-brand-900: 14 22 38;
+  --c-brand-950: 11 18 32;
   --c-rail-50: 248 250 252;
-  --c-rail-300: 205 213 230;
-  --c-rail-400: 169 182 211;
-  --c-rail-700: 42 63 115;
-  --c-rail-800: 28 47 94;
-  --c-rail-900: 19 35 74;
-  --c-rail-950: 15 28 61;
+  --c-rail-300: 176 186 201;
+  --c-rail-400: 124 135 153;
+  --c-rail-700: 44 56 78;
+  --c-rail-800: 28 38 56;
+  --c-rail-900: 20 29 45;
+  --c-rail-950: 11 18 32;
   --c-white: 255 255 255;
-  --c-slate-50: 248 250 252;
-  --c-slate-100: 241 245 249;
-  --c-slate-200: 226 232 240;
-  --c-slate-300: 203 213 225;
-  --c-slate-400: 148 163 184;
-  --c-slate-500: 100 116 139;
-  --c-slate-600: 71 85 105;
-  --c-slate-700: 51 65 85;
-  --c-slate-800: 30 41 59;
-  --c-slate-900: 15 23 42;
-  --c-slate-950: 2 6 23;
+  --c-slate-50: 247 248 250;
+  --c-slate-100: 238 240 243;
+  --c-slate-200: 221 225 231;
+  --c-slate-300: 203 210 220;
+  --c-slate-400: 138 147 163;
+  --c-slate-500: 91 101 119;
+  --c-slate-600: 70 80 98;
+  --c-slate-700: 51 61 79;
+  --c-slate-800: 30 39 56;
+  --c-slate-900: 14 23 38;
+  --c-slate-950: 8 13 24;
   --c-emerald-50: 236 253 245;
   --c-emerald-100: 209 250 229;
   --c-emerald-200: 167 243 208;
@@ -177,6 +188,17 @@
 }
 
 html.dark {
+  --c-signal-50: 61 38 2;
+  --c-signal-100: 102 66 8;
+  --c-signal-200: 128 84 4;
+  --c-signal-300: 168 112 0;
+  --c-signal-400: 214 150 0;
+  --c-signal-500: 245 183 0;
+  --c-signal-600: 255 196 20;
+  --c-signal-700: 255 211 64;
+  --c-signal-800: 255 227 128;
+  --c-signal-900: 255 242 194;
+  --c-signal-950: 255 250 230;
   /* No escuro a marca segue preto e branco (OLED), como antes; o menu lateral é preto. */
   --c-brand-50: 15 15 15;
   --c-brand-100: 26 26 26;

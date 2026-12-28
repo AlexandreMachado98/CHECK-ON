@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 const KEY = 'theme';
 
 /**
- * Tema do painel: escuro (padrão) ou claro. O script do <head> aplica o tema salvo antes de pintar a tela; o ícone
+ * Tema do painel: claro (padrão) ou escuro. O script do <head> aplica o tema salvo antes de pintar a tela; o ícone
  * segue a classe "dark" pelo CSS, sem estado (o mesmo HTML no servidor e no navegador).
  */
 export function ThemeToggle() {
@@ -19,7 +19,7 @@ export function ThemeToggle() {
     } catch {
       /* navegador sem armazenamento */
     }
-    document.documentElement.classList.toggle('dark', stored !== 'light');
+    document.documentElement.classList.toggle('dark', stored === 'dark');
     return () => document.documentElement.classList.remove('dark');
   }, []);
 
