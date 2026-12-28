@@ -4,6 +4,7 @@
 // registro aparecem como "sem registro". As bibliotecas só carregam quando a pessoa pede o PDF.
 
 import { layoutMatrix } from './matrix-layout';
+import { loadPhoto } from './checklist-pdf';
 import { PILLARS, PILLAR_COLORS, STATUS_LABELS, dayBr, isoDayBr, score, type EsgSettings, type Pillar, type TopicResult } from './esg';
 
 type QStats = { average: number | null; valid: number; na: number };
@@ -197,11 +198,19 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
   });
   if (r.questions?.length) {
     heading('Resultados por pergunta');
-    const q = (d: QStats | null) => (d ? `${score(d.average)} (${d.valid}; NA ${score(naPctOf(d))}%)` : '—');
+    // Nota em cima; embaixo, quantas respostas valeram e o % de "não sei avaliar" (só quando houver).
+    const q = (d: QStats | null) => {
+      if (!d || !d.valid) return d?.na ? `Sem nota\nNA ${score(naPctOf(d))}%` : 'Sem resposta';
+      const na = naPctOf(d);
+      return `${score(d.average)}\n${d.valid} ${d.valid === 1 ? 'resposta' : 'respostas'}${na ? ` · NA ${score(na)}%` : ''}`;
+    };
+    note('Impacto e Financeira: média de 1 a 5, com o número de respostas válidas. NA = "Não sei avaliar" (fica fora da média).');
     tbl({
-      ...table, startY: y, head: [['Pergunta', 'Público', 'Texto', 'Temas', 'Impacto', 'Financeira']],
-      body: r.questions.map((x) => [x.externalId, x.group, x.text, `${x.topicCodes.join(', ') || '—'}${x.linkValidated ? '' : ' (vínculo pendente)'}`, q(x.impact), q(x.financial)]),
-      columnStyles: { 0: { cellWidth: 18 }, 2: { cellWidth: 60 } },
+      ...table, startY: y + 1, head: [['Pergunta', 'Público', 'Texto', 'Temas', 'Impacto', 'Financeira']],
+      body: r.questions.map((x) => [x.externalId, x.group, x.text, `${x.topicCodes.join(', ') || '—'}${x.linkValidated ? '' : '\n(vínculo pendente)'}`, q(x.impact), q(x.financial)]),
+      // Código numa linha só (OPERACIONAL-01 não quebra no meio); notas centralizadas.
+      columnStyles: { 0: { cellWidth: 27, fontSize: 7, fontStyle: 'bold' }, 1: { cellWidth: 30 }, 2: { cellWidth: 'auto' }, 3: { cellWidth: 21 }, 4: { cellWidth: 23, halign: 'center' }, 5: { cellWidth: 23, halign: 'center' } },
+      headStyles: { ...table.headStyles, halign: 'left' },
     });
   }
   if (r.uncoveredTopics) {
@@ -215,7 +224,8 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
   heading('Outras consultas e evidências documentais');
   tbl({
     ...table, startY: y, head: [['Data', 'Método', 'Registro', 'Público', 'Anexos']],
-    body: r.consultations.length ? r.consultations.map((c) => [dayBr(c.date), r.methods[c.method] ?? c.method, `${c.title}${c.description ? ` — ${c.description}` : ''}`, c.groupName ?? '—', c.attachmentUrls.length ? String(c.attachmentUrls.length) : 'Sem anexo']) : [['', '', 'Nenhum registro', '', '']],
+    body: r.consultations.length ? r.consultations.map((c) => [dayBr(c.date), r.methods[c.method] ?? c.method, `${c.title}${c.description ? ` — ${c.description}` : ''}`, c.groupName ?? '—', c.attachmentUrls.length ? `${c.attachmentUrls.length} (ver Anexos)` : 'Sem anexo']) : [['', '', 'Nenhum registro', '', '']],
+    columnStyles: { 0: { cellWidth: 20 }, 1: { cellWidth: 28 }, 3: { cellWidth: 32 }, 4: { cellWidth: 24 } },
   });
 
   // ── Validação ──
@@ -233,8 +243,61 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
   heading('Planos de ação');
   tbl({
     ...table, startY: y, head: [['Tema', 'Ação', 'Prioridade', 'Responsável', 'Prazo', 'Status', 'Evidência']],
-    body: r.actions.length ? r.actions.map((a) => [a.topic ? a.topic.code : '—', a.description, PRIORITY_LABEL[a.priority] ?? a.priority ?? '—', a.owner ?? '—', dayBr(a.dueDate), a.statusLabel, a.evidence ?? (a.evidenceUrls.length ? `${a.evidenceUrls.length} anexo(s)` : '—')]) : [['', 'Nenhum plano aprovado', '', '', '', '', '']],
+    body: r.actions.length ? r.actions.map((a) => [a.topic ? a.topic.code : '—', a.description, PRIORITY_LABEL[a.priority] ?? a.priority ?? '—', a.owner ?? '—', dayBr(a.dueDate), a.statusLabel, [a.evidence, a.evidenceUrls.length ? `${a.evidenceUrls.length} ${a.evidenceUrls.length === 1 ? 'anexo' : 'anexos'} (ver Anexos)` : ''].filter(Boolean).join('\n') || '—']) : [['', 'Nenhum plano aprovado', '', '', '', '', '']],
+    columnStyles: { 0: { cellWidth: 14, fontStyle: 'bold' }, 1: { cellWidth: 'auto' }, 2: { cellWidth: 18 }, 3: { cellWidth: 26 }, 4: { cellWidth: 19 }, 5: { cellWidth: 21 }, 6: { cellWidth: 34 } },
   });
+
+  // ── Anexos ── imagens dentro do PDF; PDF anexado vira link clicável (abre o arquivo no navegador).
+  const attachGroups = [
+    ...r.actions.filter((a) => a.evidenceUrls.length).map((a) => ({ title: `Plano de ação${a.topic ? ` · ${a.topic.code}` : ''}: ${a.description}`, urls: a.evidenceUrls })),
+    ...r.consultations.filter((c) => c.attachmentUrls.length).map((c) => ({ title: `Consulta / evidência · ${dayBr(c.date)}: ${c.title}`, urls: c.attachmentUrls })),
+  ];
+  if (attachGroups.length) {
+    heading('Anexos');
+    const colW = (pageWidth - MARGIN * 2 - 8) / 3;
+    const boxH = 46;
+    for (const g of attachGroups) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(...TEXT);
+      const titleLines = (doc.splitTextToSize(g.title, pageWidth - MARGIN * 2) as string[]).slice(0, 2);
+      const loaded = await Promise.all(g.urls.map(async (url, i) => ({ url, n: i + 1, pdf: /\.pdf(\?|$)/i.test(url), img: /\.pdf(\?|$)/i.test(url) ? null : await loadPhoto(url) })));
+      const images = loaded.filter((f) => f.img);
+      const others = loaded.filter((f) => !f.img);
+      // O título desce junto com o primeiro anexo (não fica sozinho no fim da página).
+      ensure(titleLines.length * 4 + 4 + (images.length ? boxH + 6 : 6));
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(...TEXT);
+      doc.text(titleLines, MARGIN, y + 5);
+      y += titleLines.length * 4 + 3;
+      for (let i = 0; i < images.length; i += 3) {
+        ensure(boxH + 6);
+        images.slice(i, i + 3).forEach((f, j) => {
+          const x = MARGIN + j * (colW + 4);
+          const img = f.img!;
+          const s = Math.min(colW / img.width, (boxH - 6) / img.height);
+          doc.setDrawColor(226, 232, 240);
+          doc.rect(x, y + 1, colW, boxH - 4);
+          doc.addImage(img.data, 'JPEG', x + (colW - img.width * s) / 2, y + 1 + (boxH - 6 - img.height * s) / 2, img.width * s, img.height * s);
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(7);
+          doc.setTextColor(...MUTED);
+          doc.textWithLink(`Anexo ${f.n} (imagem) · abrir original`, x, y + boxH + 0.5, { url: f.url });
+        });
+        y += boxH + 3;
+      }
+      for (const f of others) {
+        ensure(6);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(...BRAND);
+        doc.textWithLink(`Anexo ${f.n} (${f.pdf ? 'PDF' : 'arquivo'}) · clique para abrir`, MARGIN + 2, y + 4, { url: f.url });
+        y += 5.5;
+      }
+      y += 3;
+    }
+  }
 
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
