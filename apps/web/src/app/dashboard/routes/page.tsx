@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { Briefcase, CheckCircle2, ChevronDown, Clock, Download, Gauge, Layers, MapPin, MapPinned, Route as RouteIcon, Search, TriangleAlert, Users, X, ClipboardX, Trash2 } from 'lucide-react';
+import { Briefcase, CheckCircle2, ChevronDown, Clock, Download, Layers, MapPin, MapPinned, Search, TriangleAlert, X, ClipboardX, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { downloadCsv } from '@/lib/csv';
 import { dayBr, localIsoToday } from '@/lib/electromechanical';
@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ActionMenu, KpiStrip, PageHeader, ROW_EDGE, Segmented, type KpiTone } from '@/components/ops';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 const PERIODS = [
@@ -180,37 +181,29 @@ export default function RoutesPage() {
     setSearch('');
   }
 
-  const stats = [
-    { label: 'Km rodados', value: formatKm(summary.kmDriven), hint: summary.openLegs ? `${summary.openLegs} destino${summary.openLegs === 1 ? '' : 's'} em andamento` : `${summary.legs} destino${summary.legs === 1 ? '' : 's'}`, icon: Gauge, tone: 'bg-emerald-50 text-emerald-700' },
-    { label: 'Viagens', value: String(trips.length), hint: average != null ? `média de ${formatKm(average)} por viagem` : 'ida e volta', icon: RouteIcon, tone: 'bg-sky-50 text-sky-700' },
-    { label: 'Motoristas', value: String(summary.drivers), hint: 'com rota no período', icon: Users, tone: 'bg-violet-50 text-violet-700' },
-    { label: 'Dias sem checklist', value: String(summary.daysWithoutChecklist), hint: 'motorista e veículo no dia', icon: summary.daysWithoutChecklist ? ClipboardX : CheckCircle2, tone: summary.daysWithoutChecklist ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700' },
+  const stats: { label: string; value: string; hint: string; tone: KpiTone }[] = [
+    { label: 'Km rodados', value: formatKm(summary.kmDriven), hint: summary.openLegs ? `${summary.openLegs} destino${summary.openLegs === 1 ? '' : 's'} em andamento` : `${summary.legs} destino${summary.legs === 1 ? '' : 's'}`, tone: 'neutral' },
+    { label: 'Viagens', value: String(trips.length), hint: average != null ? `média de ${formatKm(average)} por viagem` : 'ida e volta', tone: 'neutral' },
+    { label: 'Motoristas', value: String(summary.drivers), hint: 'com rota no período', tone: 'neutral' },
+    { label: 'Dias sem checklist', value: String(summary.daysWithoutChecklist), hint: 'motorista e veículo no dia', tone: summary.daysWithoutChecklist ? 'warn' : 'ok' },
   ];
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Rotas e km</h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-500">
-            Km rodados em cada viagem, informados pelos motoristas no aplicativo. Veja por viagem, por frente de trabalho (com as vans usadas em cada uma) ou por motorista, e baixe em PDF ou CSV.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" disabled={loading || legs.length === 0} onClick={() => downloadCsv(`km-por-rota-${today}.csv`, routeExportRows(legs))} title="Planilha (.csv) de cada trecho, com o motorista completo, o contrato, a frente e o checklist do dia">
-            <Download className="mr-2 h-4 w-4" />Exportar destinos
-          </Button>
-          <Button variant="outline" size="sm" disabled={loading || blocks.length === 0} onClick={() => downloadCsv(frontFileName('csv'), frontExportRows(blocks))} title="Planilha (.csv) com os registros de km de cada van, agrupados por frente de trabalho">
-            <Download className="mr-2 h-4 w-4" />CSV por frente
-          </Button>
-          <Button size="sm" disabled={loading || blocks.length === 0 || pdfBusy} onClick={exportFrontPdf} title="Relatório em PDF, no layout do CHECK-ON, com o km de cada van em cada frente de trabalho">
+      <PageHeader
+        title="Rotas e km"
+        subtitle="Km rodados em cada viagem, informados pelos motoristas no aplicativo: por viagem, por frente de trabalho (com as vans de cada uma) ou por motorista."
+        actions={<>
+          <ActionMenu label="Exportar planilha" icon={Download} items={[
+            { label: 'Destinos (CSV)', hint: 'Cada trecho, com motorista, contrato, frente e checklist do dia', disabled: loading || legs.length === 0, onClick: () => downloadCsv(`km-por-rota-${today}.csv`, routeExportRows(legs)) },
+            { label: 'Por frente de trabalho (CSV)', hint: 'Km de cada van, agrupado por frente', disabled: loading || blocks.length === 0, onClick: () => downloadCsv(frontFileName('csv'), frontExportRows(blocks)) },
+            { label: 'Por motorista (CSV)', hint: 'Total de km de cada motorista', disabled: loading || totals.length === 0, onClick: () => downloadCsv(`km-por-motorista-${today}.csv`, driverExportRows(totals)) },
+          ]} />
+          <Button size="sm" disabled={loading || blocks.length === 0 || pdfBusy} onClick={exportFrontPdf} title="Relatório em PDF com o km de cada van em cada frente de trabalho">
             <Download className="mr-2 h-4 w-4" />{pdfBusy ? 'Gerando PDF...' : 'PDF por frente'}
           </Button>
-          <Button variant="outline" size="sm" disabled={loading || totals.length === 0} onClick={() => downloadCsv(`km-por-motorista-${today}.csv`, driverExportRows(totals))} title="Planilha (.csv) com o total de km de cada motorista">
-            <Download className="mr-2 h-4 w-4" />Exportar por motorista
-          </Button>
-        </div>
-      </div>
+        </>}
+      />
 
       {error && (
         <div role="alert" className="flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 sm:flex-row sm:items-center sm:justify-between">
@@ -287,7 +280,7 @@ export default function RoutesPage() {
             <Field label="Buscar" className={fronts.length > 0 ? 'col-span-2 lg:col-span-3' : 'col-span-2 lg:col-span-4'}>
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
-                <Input aria-label="Buscar rotas" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 pl-9 text-sm" />
+                <Input aria-label="Buscar rotas" placeholder="Destino, motorista, placa ou frente" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 pl-9 text-sm" />
               </div>
             </Field>
           </div>
@@ -299,36 +292,14 @@ export default function RoutesPage() {
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map(({ label, value, hint, icon: Icon, tone }) => (
-          <Card key={label} className="shadow-sm">
-            <CardContent className="flex items-start gap-3 p-4">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tone}`} aria-hidden="true"><Icon className="h-5 w-5" /></span>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-slate-600">{label}</p>
-                <p className="mt-0.5 text-xl font-bold tabular-nums leading-tight text-slate-900">{loading || !report ? '—' : value}</p>
-                <p className="mt-0.5 text-xs leading-snug text-slate-500">{loading || !report ? '' : hint}</p>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <KpiStrip items={stats.map((st) => ({ key: st.label, label: st.label, value: loading || !report ? '—' : st.value, sub: loading || !report ? '' : st.hint, tone: st.tone }))} />
 
       <div className="space-y-3">
-        <div role="tablist" aria-label="Visão" className="inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
-          {([['trips', `Viagens${loading ? '' : ` (${trips.length})`}`], ['fronts', `Por frente de trabalho${loading ? '' : ` (${blocks.length})`}`], ['drivers', `Por motorista${loading ? '' : ` (${totals.length})`}`]] as const).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={view === key}
-              onClick={() => setView(key)}
-              className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${view === key ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented label="Visão" value={view} onChange={setView} options={[
+          { value: 'trips', label: 'Viagens', count: loading ? undefined : trips.length },
+          { value: 'fronts', label: 'Por frente de trabalho', count: loading ? undefined : blocks.length },
+          { value: 'drivers', label: 'Por motorista', count: loading ? undefined : totals.length },
+        ]} />
 
         {view === 'fronts' ? (
           <RoutesByFront blocks={blocks} loading={loading} />
@@ -447,7 +418,7 @@ function TripItem({ trip, open, onToggle, onDelete, onEditLeg, duplicate, picked
   const status = STATUS_BADGE[trip.status];
   const panelId = `trip-${trip.tripId}`;
   return (
-    <li className="flex items-stretch">
+    <li className={`flex items-stretch ${ROW_EDGE[trip.status === 'OPEN' ? 'none' : trip.checklist.done ? 'ok' : 'warn']}`}>
       {picked !== undefined && (
         <label className="flex shrink-0 cursor-pointer items-center pl-4 sm:pl-5" title="Marcar para unificar">
           <input type="checkbox" className="h-4 w-4" checked={picked} onChange={(e) => onPick?.(e.target.checked)} aria-label={`Marcar a viagem ${trip.title} para unificar`} />

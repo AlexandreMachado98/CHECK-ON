@@ -1,9 +1,9 @@
 'use client';
 
-import { ErrorBanner } from '@/components/page-states';
+import { ClearFilters, ErrorBanner } from '@/components/page-states';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { Camera, Download, Fuel, Gauge, Receipt, Search } from 'lucide-react';
+import { Camera, Download, Search } from 'lucide-react';
 import api from '@/lib/api';
 import { downloadCsv } from '@/lib/csv';
 import { localIsoToday } from '@/lib/electromechanical';
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { KpiStrip, PageHeader, ROW_EDGE } from '@/components/ops';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 const PERIODS = [
@@ -51,6 +52,8 @@ interface FuelReport {
 
 const num = (n: number, digits = 2) => n.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const money = (n: number | null) => (n == null ? '—' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+/** Preço por litro fora de R$ 2 a R$ 15: provável valor ou litros digitados errado. */
+const needsCheck = (r: { pricePerLiter: number | null }) => r.pricePerLiter != null && (r.pricePerLiter < 2 || r.pricePerLiter > 15);
 const vehicleLabel = (v: FuelVehicle) => (v.prefix ? `${v.plate} · ${v.prefix}` : v.plate);
 
 /** Abastecimentos registrados pelos motoristas no app: litros, valor, km do painel e o consumo (km/l). */
@@ -79,9 +82,11 @@ export default function FuelPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  const [onlyCheck, setOnlyCheck] = useState(false);
+  const checkCount = useMemo(() => (report?.records ?? []).filter(needsCheck).length, [report]);
   const records = useMemo(
-    () => (report?.records ?? []).filter((r) => matchesSearch(search, r.vehicle.plate, r.vehicle.prefix, r.driver.name, r.station)),
-    [report, search],
+    () => (report?.records ?? []).filter((r) => (!onlyCheck || needsCheck(r)) && matchesSearch(search, r.vehicle.plate, r.vehicle.prefix, r.driver.name, r.station)),
+    [report, search, onlyCheck],
   );
   const average = useMemo(() => {
     const measured = (report?.vehicles ?? []).filter((v) => v.kmPerLiter != null);
@@ -110,15 +115,11 @@ export default function FuelPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Abastecimentos</h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-500">Registrados pelos motoristas no aplicativo, com a foto do cupom. O consumo (km/l) sai entre dois tanques cheios do mesmo veículo.</p>
-        </div>
-        <Button variant="outline" onClick={exportCsv} disabled={!records.length}>
-          <Download className="mr-2 h-4 w-4" aria-hidden="true" />Exportar CSV
-        </Button>
-      </div>
+      <PageHeader
+        title="Abastecimentos"
+        subtitle="Registrados pelos motoristas no aplicativo, com a foto do cupom. O consumo (km/l) sai entre dois tanques cheios do mesmo veículo."
+        actions={<Button variant="outline" size="sm" onClick={exportCsv} disabled={!records.length}><Download className="mr-2 h-4 w-4" aria-hidden="true" />Exportar CSV</Button>}
+      />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Select value={period} onValueChange={(v) => setPeriod(v as PeriodKey)}>
@@ -133,18 +134,19 @@ export default function FuelPage() {
         )}
         <div className="relative sm:ml-auto sm:w-72">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
-          <Input className="pl-8" aria-label="Placa, motorista ou posto" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input className="pl-8" aria-label="Placa, motorista ou posto" placeholder="Placa, motorista ou posto" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>
 
       {error && <ErrorBanner message={error} onRetry={() => void load()} />}
       {!datesOk && <p className="text-sm text-amber-800">Escolha a data inicial e a final (a inicial antes da final).</p>}
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card><CardContent className="flex items-center gap-3 p-4"><Fuel className="h-8 w-8 text-brand-700" aria-hidden="true" /><div><p className="text-xs text-slate-500">Litros no período</p><p className="text-xl font-bold text-slate-900">{report ? num(report.totals.liters) : '—'}</p><p className="text-xs text-slate-500">{report?.totals.count ?? 0} {report?.totals.count === 1 ? 'abastecimento' : 'abastecimentos'}</p></div></CardContent></Card>
-        <Card><CardContent className="flex items-center gap-3 p-4"><Receipt className="h-8 w-8 text-sky-700" aria-hidden="true" /><div><p className="text-xs text-slate-500">Gasto no período</p><p className="text-xl font-bold text-slate-900">{report ? money(report.totals.totalCost) : '—'}</p><p className="text-xs text-slate-500">{report && report.totals.liters > 0 ? `${money(report.totals.totalCost / report.totals.liters)} por litro em média` : ' '}</p></div></CardContent></Card>
-        <Card><CardContent className="flex items-center gap-3 p-4"><Gauge className="h-8 w-8 text-amber-600" aria-hidden="true" /><div><p className="text-xs text-slate-500">Consumo médio da frota</p><p className="text-xl font-bold text-slate-900">{average != null ? `${num(average)} km/l` : '—'}</p><p className="text-xs text-slate-500">média dos veículos com consumo medido</p></div></CardContent></Card>
-      </div>
+      <KpiStrip items={[
+        { key: 'l', label: 'Litros no período', value: report ? num(report.totals.liters) : '—', sub: `${report?.totals.count ?? 0} ${report?.totals.count === 1 ? 'abastecimento' : 'abastecimentos'}` },
+        { key: 'g', label: 'Gasto no período', value: report ? money(report.totals.totalCost) : '—', sub: report && report.totals.liters > 0 ? `${money(report.totals.totalCost / report.totals.liters)}/litro` : '' },
+        { key: 'c', label: 'Consumo médio da frota', value: average != null ? `${num(average)} km/l` : '—', sub: 'veículos medidos', title: 'Média dos veículos com consumo medido (entre dois tanques cheios)' },
+        { key: 'x', label: 'Para conferir', value: String(checkCount), sub: checkCount ? (onlyCheck ? 'mostrando só estes' : 'preço/litro fora do normal') : 'tudo normal', title: 'Preço por litro fora de R$ 2 a R$ 15: provável valor ou litros digitados errado. Clique para filtrar.', tone: checkCount ? 'warn' : 'ok', active: onlyCheck, onClick: checkCount ? () => setOnlyCheck((o) => !o) : undefined },
+      ]} />
 
       {!!report?.vehicles.length && (
         <Card>
@@ -155,8 +157,8 @@ export default function FuelPage() {
                 <TableHeader><TableRow><TableHead>Veículo</TableHead><TableHead className="text-right">Abastecimentos</TableHead><TableHead className="text-right">Litros</TableHead><TableHead className="text-right">Gasto</TableHead><TableHead className="text-right">Consumo</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {report.vehicles.map((v) => (
-                    <TableRow key={v.vehicle.id}>
-                      <TableCell className="font-medium">{vehicleLabel(v.vehicle)}{v.vehicle.model ? <span className="block text-xs text-slate-500">{v.vehicle.model}</span> : null}</TableCell>
+                    <TableRow key={v.vehicle.id} className="cursor-pointer" title="Ver os abastecimentos deste veículo" onClick={() => setSearch(v.vehicle.plate)}>
+                      <TableCell className="font-medium"><span className="plate">{vehicleLabel(v.vehicle)}</span>{v.vehicle.model ? <span className="block text-xs text-slate-500">{v.vehicle.model}</span> : null}</TableCell>
                       <TableCell className="text-right">{v.count}</TableCell>
                       <TableCell className="text-right">{num(v.liters)}</TableCell>
                       <TableCell className="text-right">{money(v.totalCost)}</TableCell>
@@ -172,11 +174,14 @@ export default function FuelPage() {
 
       <Card>
         <CardContent className="p-0">
-          <h2 className="border-b px-4 py-3 text-sm font-semibold text-slate-800">Abastecimentos</h2>
+          <div className="flex items-center justify-between border-b px-4 py-3">
+            <h2 className="text-sm font-semibold text-slate-800">Abastecimentos{!loading && <span className="ml-1.5 font-normal text-slate-400 tabular-nums">{records.length}</span>}</h2>
+            <ClearFilters active={!!search || onlyCheck} onClear={() => { setSearch(''); setOnlyCheck(false); }} />
+          </div>
           {loading ? (
             <p className="px-6 py-10 text-center text-sm text-slate-500">Carregando…</p>
           ) : !records.length ? (
-            <p className="px-6 py-10 text-center text-sm text-slate-500">Nenhum abastecimento no período. Os motoristas registram pelo aplicativo, em <strong>Abastecer</strong>.</p>
+            <p className="px-6 py-10 text-center text-sm text-slate-500">{search || onlyCheck ? 'Nenhum abastecimento com esse filtro.' : <>Nenhum abastecimento no período. Os motoristas registram pelo aplicativo, em <strong>Abastecer</strong>.</>}</p>
           ) : (
             <div className="overflow-x-auto">
               <Table>
@@ -188,15 +193,14 @@ export default function FuelPage() {
                 </TableHeader>
                 <TableBody>
                   {records.map((r) => (
-                    <TableRow key={r.id}>
+                    <TableRow key={r.id} className={ROW_EDGE[needsCheck(r) ? 'warn' : 'none']}>
                       <TableCell className="whitespace-nowrap">{format(new Date(r.filledAt), 'dd/MM HH:mm')}</TableCell>
-                      <TableCell className="whitespace-nowrap font-medium">{vehicleLabel(r.vehicle)}</TableCell>
+                      <TableCell className="plate whitespace-nowrap">{vehicleLabel(r.vehicle)}</TableCell>
                       <TableCell>{r.driver.name}{r.station ? <span className="block text-xs text-slate-500">{r.station}</span> : null}</TableCell>
                       <TableCell className="text-right">{r.odometerKm.toLocaleString('pt-BR')}</TableCell>
                       <TableCell className="text-right whitespace-nowrap">{num(r.liters)}{r.fuelType ? <span className="block text-xs text-slate-500">{FUEL_LABEL[r.fuelType] ?? r.fuelType}{r.fullTank ? '' : ' · parcial'}</span> : !r.fullTank ? <span className="block text-xs text-slate-500">parcial</span> : null}</TableCell>
                       <TableCell className="text-right whitespace-nowrap">{money(r.totalCost)}{r.pricePerLiter != null ? (
-                        // Fora de R$ 2 a R$ 15 por litro: provável valor ou litros digitados errado.
-                        r.pricePerLiter < 2 || r.pricePerLiter > 15
+                        needsCheck(r)
                           ? <span className="block text-xs font-semibold text-amber-700" title="Preço por litro fora do normal: confira o valor e os litros">{money(r.pricePerLiter)}/l · confira</span>
                           : <span className="block text-xs text-slate-500">{money(r.pricePerLiter)}/l</span>
                       ) : null}</TableCell>

@@ -19,6 +19,9 @@ import { MaintenancePlansDialog } from '@/components/maintenance-plans';
 import { MaintenanceStateBadge, MaintenanceVehicleDialog } from '@/components/maintenance-vehicle';
 import { MaintenanceRecordDialog, type RecordTarget } from '@/components/maintenance-record';
 import { useStoredUser } from '@/lib/use-stored-user';
+import { KpiStrip, PageHeader, ROW_EDGE, type KpiTone } from '@/components/ops';
+
+const STATE_TONE: Record<VehicleMaintenanceState, KpiTone> = { VENCIDA: 'bad', PROXIMA: 'warn', SEM_KM: 'neutral', EM_DIA: 'ok', SEM_PLANO: 'neutral' };
 
 const ALL = 'ALL';
 
@@ -72,16 +75,12 @@ export default function MaintenancePage() {
   const noPlans = overview !== null && overview.plans === 0;
 
   return (
-    <>
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Manutenção</h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-500">Revisões por km de cada veículo, com o km informado nas inspeções do aplicativo.</p>
-        </div>
-        <Button variant="outline" className="w-full shrink-0 sm:w-auto" onClick={() => setPlansOpen('list')}>
-          <ClipboardList className="mr-2 h-4 w-4" aria-hidden="true" /> Planos de manutenção ({plans.length})
-        </Button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Manutenção"
+        subtitle="Revisões por km de cada veículo, com o km informado nas inspeções do aplicativo."
+        actions={<Button variant="outline" size="sm" onClick={() => setPlansOpen('list')}><ClipboardList className="mr-2 h-4 w-4" aria-hidden="true" />Planos de manutenção ({plans.length})</Button>}
+      />
 
       {error && <ErrorBanner message={error} onRetry={() => { setLoading(true); void load(); }} />}
 
@@ -98,26 +97,21 @@ export default function MaintenancePage() {
         </Card>
       ) : (
         <>
-          <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar por situação">
-            {STATE_ORDER.map((state) => {
-              const count = overview?.summary[state] ?? 0;
-              if (state === 'SEM_PLANO' && count === 0) return null;
-              const active = stateFilter === state;
-              return (
-                <button
-                  key={state}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setStateFilter(active ? ALL : state)}
-                  className={`inline-flex items-center rounded-md border px-3 py-1.5 text-sm font-medium transition-colors ${active ? 'border-slate-900 bg-slate-900 text-white' : `${STATE_INFO[state].badge} hover:border-slate-400`}`}
-                >
-                  <span className={`mr-2 h-2 w-2 rounded-full ${STATE_INFO[state].dot}`} aria-hidden="true" />
-                  {STATE_INFO[state].plural}
-                  <span className="ml-2 tabular-nums font-bold">{loading ? '—' : count}</span>
-                </button>
-              );
-            })}
-          </div>
+          <KpiStrip items={STATE_ORDER.filter((st) => st !== 'SEM_PLANO' || (overview?.summary[st] ?? 0) > 0).map((st) => {
+            const count = overview?.summary[st] ?? 0;
+            const total = overview?.vehicles.length ?? 0;
+            return {
+              key: st,
+              label: STATE_INFO[st].plural,
+              value: loading ? '—' : count,
+              sub: stateFilter === st ? 'filtrando' : `de ${total} ${total === 1 ? 'veículo' : 'veículos'}`,
+              title: stateFilter === st ? 'Clique para ver todos' : 'Clique para ver só estes',
+              tone: STATE_TONE[st],
+              ratio: total ? count / total : null,
+              active: stateFilter === st,
+              onClick: count || stateFilter === st ? () => setStateFilter(stateFilter === st ? ALL : st) : undefined,
+            };
+          })} />
 
           <Card className="shadow-sm">
             <CardHeader className="flex flex-col gap-3 border-b sm:flex-row sm:items-center sm:justify-between">
@@ -125,7 +119,7 @@ export default function MaintenancePage() {
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
-                  <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar veículos" className="h-9 pl-8 sm:w-64" />
+                  <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar veículos" placeholder="Placa, prefixo, modelo ou frota" className="h-9 pl-8 sm:w-64" />
                 </div>
                 <Button
                   variant="outline"
@@ -151,7 +145,7 @@ export default function MaintenancePage() {
               {loading ? (
                 <p className="px-6 py-10 text-center text-sm text-slate-500">Carregando...</p>
               ) : vehicles.length === 0 ? (
-                <p className="px-6 py-10 text-center text-sm text-slate-500">Nenhum veículo nesta situação.</p>
+                <p className="px-6 py-10 text-center text-sm text-slate-500">{search || fleetFilter !== ALL ? 'Nenhum veículo com esse filtro.' : 'Nenhum veículo nesta situação.'}</p>
               ) : (
                 <Table>
                   <TableHeader>
@@ -167,10 +161,10 @@ export default function MaintenancePage() {
                     {vehicles.map((v) => {
                       const next = v.plans[0];
                       return (
-                        <TableRow key={v.id}>
+                        <TableRow key={v.id} className={ROW_EDGE[v.state === 'VENCIDA' ? 'bad' : v.state === 'PROXIMA' ? 'warn' : v.state === 'EM_DIA' ? 'ok' : 'none']}>
                           <TableCell className="whitespace-normal">
                             <span className="flex items-center justify-between gap-2 sm:block">
-                              <span className="font-bold tracking-wide text-slate-900">{v.plate}</span>
+                              <span className="plate text-slate-900">{v.plate}</span>
                               <span className="sm:hidden"><MaintenanceStateBadge state={v.state} /></span>
                             </span>
                             <span className="block text-xs text-slate-500">{[v.prefix && `Prefixo ${v.prefix}`, v.model, v.fleet?.name].filter(Boolean).join(' · ')}</span>
@@ -238,6 +232,6 @@ export default function MaintenancePage() {
       )}
       {vehicleId && <MaintenanceVehicleDialog vehicleId={vehicleId} manager={manager} onClose={() => setVehicleId(null)} onChanged={load} />}
       {recordTarget && <MaintenanceRecordDialog target={recordTarget} onClose={() => setRecordTarget(null)} onSaved={load} />}
-    </>
+    </div>
   );
 }

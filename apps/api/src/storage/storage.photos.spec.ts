@@ -53,4 +53,20 @@ describe('fotos servidas pela API', () => {
     expect(out.answers[0].textValue).toBe(stored); // só campos photoUrl
     expect(out.employee.photoUrl).toBeNull();
   });
+  it('o interceptor troca evidências e anexos ESG, fotos do relato, assinatura de conferência e o endereço do envio', async () => {
+    const interceptor = new PhotoUrlInterceptor(storage);
+    const req = { protocol: 'https', get: () => 'check-on-mu.vercel.app' };
+    const context = { getType: () => 'http', switchToHttp: () => ({ getRequest: () => req }) } as never;
+    const evidence = stored.replace(`checklist-photos/${TENANT}/${UUID}.jpg`, `esg-evidence/${TENANT}/${UUID}.pdf`);
+    const outside = 'https://exemplo.com.br/arquivo.pdf';
+    const out = (await lastValueFrom(
+      interceptor.intercept(context, { handle: () => of({ evidenceUrls: [evidence], attachmentUrls: [evidence, outside], reportPhotoUrls: [stored], signatures: [{ imageUrl: stored }], url: evidence }) }),
+    )) as { evidenceUrls: string[]; attachmentUrls: string[]; reportPhotoUrls: string[]; signatures: Array<{ imageUrl: string }>; url: string };
+    const api = 'https://check-on-mu.vercel.app/fotos';
+    expect(out.evidenceUrls).toEqual([`${api}/esg-evidence/${TENANT}/${UUID}.pdf`]);
+    expect(out.attachmentUrls).toEqual([`${api}/esg-evidence/${TENANT}/${UUID}.pdf`, outside]);
+    expect(out.reportPhotoUrls).toEqual([`${api}/checklist-photos/${TENANT}/${UUID}.jpg`]);
+    expect(out.signatures[0].imageUrl).toBe(`${api}/checklist-photos/${TENANT}/${UUID}.jpg`);
+    expect(out.url).toBe(`${api}/esg-evidence/${TENANT}/${UUID}.pdf`);
+  });
 });
