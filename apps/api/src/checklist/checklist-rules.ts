@@ -108,11 +108,13 @@ export function validateAnswers(
   const normalized: NormalizedAnswer[] = [];
   const itemsById = new Map(items.map((item) => [item.id, item]));
   const seen = new Set<string>();
+  // Item que não existe mais no modelo (o modelo mudou depois que o celular o baixou): um aviso só, em linguagem do gestor.
+  let unknownItems = 0;
 
   for (const answer of answers) {
     const item = itemsById.get(answer.itemId);
     if (!item) {
-      errors.push(`O item ${answer.itemId} não pertence a este template.`);
+      unknownItems++;
       continue;
     }
     if (seen.has(item.id)) {
@@ -185,6 +187,9 @@ export function validateAnswers(
     }
   }
 
+  if (unknownItems) {
+    errors.unshift(`${unknownItems === 1 ? '1 resposta é de um item que não existe mais' : `${unknownItems} respostas são de itens que não existem mais`} neste modelo de checklist: o modelo foi alterado depois que o celular o baixou. Peça ao motorista para abrir o aplicativo com internet e refazer a inspeção.`);
+  }
   return { errors, answers: normalized };
 }
 

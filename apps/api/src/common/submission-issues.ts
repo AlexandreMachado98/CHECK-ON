@@ -14,6 +14,19 @@ export function issueMessage(error: unknown): string {
 }
 
 /**
+ * Texto do aviso para mostrar ao gestor. Avisos antigos traziam o código interno de cada item que não existia
+ * mais no modelo ("O item 85a1... não pertence a este template."), um por item: viram uma frase só, com o que fazer.
+ */
+export function readableReason(reason: string): string {
+  const pattern = /O item [0-9a-f-]{8,} não pertence a este template\.\s*/gi;
+  const count = (reason.match(pattern) ?? []).length;
+  if (!count) return reason;
+  const rest = reason.replace(pattern, '').trim();
+  const head = `${count === 1 ? '1 resposta é de um item que não existe mais' : `${count} respostas são de itens que não existem mais`} neste modelo de checklist: o modelo foi alterado depois que o celular o baixou. Peça ao motorista para abrir o aplicativo com internet e refazer a inspeção.`;
+  return rest ? `${head} ${rest}` : head;
+}
+
+/**
  * Registra um envio do app com problema (recusado ou aceito com aviso) para o Painel do dia. Nunca derruba o envio:
  * se não der para registrar, só fica no log.
  */

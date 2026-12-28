@@ -31,6 +31,18 @@ describe('validateAnswers', () => {
     expect(answers.find((a) => a.itemId === 'obs')?.textValue).toBe('tudo certo');
   });
 
+  it('itens que não existem mais no modelo viram um aviso só, sem o código interno', () => {
+    const { errors } = validateAnswers(items, [
+      { itemId: 'pneu', isCompliant: true },
+      { itemId: 'km', numberValue: 10 },
+      { itemId: '85a13d2c-93a7-4e07-8901-c9f34fa75fab', isCompliant: true },
+      { itemId: 'e8bca319-fc7b-46a3-a275-678eb598a476', isCompliant: true },
+    ]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^2 respostas são de itens que não existem mais neste modelo/);
+    expect(errors[0]).not.toMatch(/85a13d2c/);
+  });
+
   it('aponta item obrigatório ausente ou sem valor', () => {
     const { errors } = validateAnswers(items, [{ itemId: 'km' }]);
     expect(errors).toHaveLength(2);

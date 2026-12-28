@@ -38,6 +38,7 @@ export function DayPanel() {
   const [pending, setPending] = useState<Pending[]>([]);
   const [pendingTotal, setPendingTotal] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -98,9 +99,9 @@ export function DayPanel() {
     };
   }, []);
 
-  const card = 'min-w-0 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm';
+  const card = 'min-w-0 rounded-xl border border-slate-200 bg-white p-5';
   if (failed && !today) return <p className="mb-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Não foi possível carregar o painel do dia.</p>;
-  if (!today) return <div className="mb-6 h-64 animate-pulse rounded-3xl bg-slate-100" aria-label="Carregando o painel do dia" />;
+  if (!today) return <div className="mb-6 h-64 animate-pulse rounded-xl bg-slate-200/60" aria-label="Carregando o painel do dia" />;
 
   const ck = delta(today.checklists.done, today.checklists.yesterday);
   const rt = delta(today.inRoute.now, today.inRoute.yesterday);
@@ -109,7 +110,7 @@ export function DayPanel() {
   const updated = new Date(today.updatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
   return (
-    <div className="mb-8 grid gap-4 lg:grid-cols-3">
+    <div className="mb-8 grid items-start gap-4 lg:grid-cols-3">
       <section className={`${card} lg:col-span-2`}>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-slate-900">Hoje até agora</h2>
@@ -141,7 +142,7 @@ export function DayPanel() {
         <div className="mt-2 flex h-20 items-end gap-1" role="img" aria-label={`Saídas por hora: ${hours.map(({ n, h }) => `${h}h ${n}`).join(', ')}`}>
           {hours.map(({ n, h }) => (
             <div key={h} className="flex flex-1 flex-col items-center gap-1">
-              <div className={`w-full rounded-md ${h <= today.hour ? 'bg-emerald-500' : 'bg-slate-200'} ${h === today.hour ? 'ring-2 ring-slate-900' : ''}`} style={{ height: `${Math.max(4, (n / maxBar) * 64)}px` }} title={`${h}h: ${n} ${n === 1 ? 'saída' : 'saídas'}`} />
+              <div className={`w-full rounded-md ${n > 0 && h <= today.hour ? 'bg-emerald-500' : 'bg-slate-200'} ${h === today.hour ? 'ring-2 ring-slate-900' : ''}`} style={{ height: `${Math.max(4, (n / maxBar) * 64)}px` }} title={`${h}h: ${n} ${n === 1 ? 'saída' : 'saídas'}`} />
               <span className={`text-[10px] ${h === today.hour ? 'font-bold text-slate-900' : 'text-slate-500'}`}>{h % 3 === 0 ? String(h).padStart(2, '0') : ''}</span>
             </div>
           ))}
@@ -156,15 +157,20 @@ export function DayPanel() {
         {!pending.length ? (
           <p className="mt-4 text-sm text-slate-600">Nada pendente agora.</p>
         ) : (
-          <ul className="mt-2">
-            {pending.slice(0, 5).map((p) => (
+          <ul className={`mt-2 ${showAll ? 'custom-scrollbar max-h-[26rem] overflow-y-auto pr-1' : ''}`}>
+            {(showAll ? pending : pending.slice(0, 5)).map((p) => (
               <li key={p.key} className="flex items-center gap-3 border-t border-slate-100 py-3 first:border-t-0">
-                <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[p.tone]}`} aria-hidden="true" />
-                <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-slate-900">{p.title}</p><p className="truncate text-xs text-slate-500">{p.sub}</p></div>
+                <span className={`h-2 w-2 shrink-0 self-start rounded-full ${DOT[p.tone]} mt-1.5`} aria-hidden="true" />
+                <div className="min-w-0 flex-1" title={`${p.title}\n${p.sub}`}><p className="line-clamp-2 break-words text-sm font-semibold text-slate-900">{p.title}</p><p className="line-clamp-2 break-words text-xs text-slate-500">{p.sub}</p></div>
                 <Link href={p.href} className="shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-100">{p.action}</Link>
               </li>
             ))}
           </ul>
+        )}
+        {pending.length > 5 && (
+          <button type="button" onClick={() => setShowAll(!showAll)} className="mt-1 w-full rounded-lg border border-slate-200 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            {showAll ? 'Mostrar menos' : `Ver todos (${pending.length})`}
+          </button>
         )}
       </section>
 

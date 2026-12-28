@@ -12,10 +12,11 @@ import api from '@/lib/api';
 import { apiErrorMessage, type EmState, type Vehicle, type VehicleStatus } from '@/lib/types';
 import { VEHICLE_STATUS, VehicleStatusBadge } from '@/lib/status';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Activity, AlertOctagon, Lock, Search, ShieldCheck, TriangleAlert, Truck, LockOpen, QrCode, Printer, FileUp, Download, Pencil, Trash2 } from 'lucide-react';
+import { KpiStrip, PageHeader, ROW_EDGE, Segmented } from '@/components/ops';
+import { Activity, AlertOctagon, Lock, Search, Truck, LockOpen, QrCode, Printer, FileUp, Download, Pencil, Trash2 } from 'lucide-react';
 import { VehicleQrDialog, openLabelsWindow } from '@/components/vehicle-qr';
 import { PassengerLabelsPrint, passengerUrl, type PassengerLabel } from '@/components/passenger-qr';
 import { formatKm } from '@/lib/utils';
@@ -28,11 +29,6 @@ import { ElectromechanicalDialog } from '@/components/electromechanical-dialog';
 import { VehicleEditDialog } from '@/components/vehicle-edit';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
-const TILES: { status: VehicleStatus; icon: React.ElementType; tone: string }[] = [
-  { status: 'LIBERADO', icon: ShieldCheck, tone: 'text-emerald-700' },
-  { status: 'ATENCAO', icon: TriangleAlert, tone: 'text-amber-700' },
-  { status: 'BLOQUEADO', icon: Lock, tone: 'text-rose-700' },
-];
 
 // useSearchParams (filtro ?em= vindo do painel) precisa de Suspense na página pré-renderizada.
 export default function VehiclesPage() {
@@ -108,6 +104,9 @@ function VehiclesContent() {
     return base;
   }, [vehicles]);
 
+  const activeTotal = counts.LIBERADO + counts.ATENCAO + counts.BLOQUEADO;
+  const blockedByEm = vehicles.filter((v) => v.isActive && v.status === 'BLOQUEADO' && v.electromechanical?.state === 'VENCIDA').length;
+  const emAlert = vehicles.filter((v) => v.isActive && (v.electromechanical?.state === 'VENCIDA' || v.electromechanical?.state === 'VENCE_EM_BREVE')).length;
   const filtered = vehicles.filter(v => {
     // Placa sem hífen no cadastro: "abc-1234" também encontra "ABC1234".
     const found = matchesSearch(search, v.plate, v.prefix, v.brand, v.model, v.fleet?.name) || matchesSearch(search.replace(/[^a-zA-Z0-9]/g, ''), v.plate);
@@ -166,14 +165,10 @@ function VehiclesContent() {
 
   return (
     <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Veículos</h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-500">
-            Situação operacional de cada veículo, calculada pelas não conformidades ativas.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+      <PageHeader
+        title="Veículos"
+        subtitle={`${counts.LIBERADO + counts.ATENCAO + counts.BLOQUEADO} ativos · situação calculada pelas não conformidades e pela inspeção eletromecânica`}
+        actions={<>
           {manager && (
             <Button
               variant="outline"
@@ -202,38 +197,25 @@ function VehiclesContent() {
           {manager && <Link href="/dashboard/fleets">
             <Button variant="outline"><Truck className="h-4 w-4 mr-2" />Cadastrar em frotas</Button>
           </Link>}
-        </div>
-      </div>
+        </>}
+      />
 
-      {/* No celular os três cabem lado a lado (antes ocupavam a primeira tela inteira). */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-6">
-        {TILES.map(({ status, icon: Icon, tone }) => {
-          const active = statusFilter === status;
-          return (
-            <button
-              key={status}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setStatusFilter(active ? 'ALL' : status)}
-              className={`text-left rounded-xl border bg-white p-3 sm:p-4 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${active ? 'border-slate-900 ring-1 ring-slate-900' : 'border-slate-200 hover:border-slate-300'}`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-500">{VEHICLE_STATUS[status].label}</span>
-                <Icon className={`hidden sm:block h-5 w-5 ${tone}`} />
-              </div>
-              {/* Carregando ou sem resposta da API: "—", não um 0 que parece frota toda liberada. */}
-              <p className={`text-xl sm:text-2xl font-bold ${loading || loadError ? 'text-slate-300' : tone}`}>{loading || loadError ? '—' : counts[status]}</p>
-              <p className="hidden sm:block text-xs text-slate-500">{VEHICLE_STATUS[status].description}</p>
-            </button>
-          );
-        })}
-      </div>
+      {/* Faixa de indicadores: cada número filtra a lista. "—" enquanto carrega (um 0 pareceria frota toda liberada). */}
+      <KpiStrip items={[
+        { key: 'lib', label: 'Liberados', value: loading || loadError ? '—' : counts.LIBERADO, sub: !loading && !loadError ? `de ${activeTotal}` : undefined, tone: 'ok', ratio: activeTotal ? counts.LIBERADO / activeTotal : 0, active: statusFilter === 'LIBERADO', onClick: () => setStatusFilter(statusFilter === 'LIBERADO' ? 'ALL' : 'LIBERADO'), title: VEHICLE_STATUS.LIBERADO.description },
+        { key: 'ate', label: 'Atenção', value: loading || loadError ? '—' : counts.ATENCAO, sub: 'NC ativa não crítica', tone: 'warn', ratio: activeTotal ? counts.ATENCAO / activeTotal : 0, active: statusFilter === 'ATENCAO', onClick: () => setStatusFilter(statusFilter === 'ATENCAO' ? 'ALL' : 'ATENCAO'), title: VEHICLE_STATUS.ATENCAO.description },
+        { key: 'blo', label: 'Bloqueados', value: loading || loadError ? '—' : counts.BLOQUEADO, sub: counts.BLOQUEADO ? [blockedByEm ? `${blockedByEm} eletromecânica` : '', counts.BLOQUEADO - blockedByEm ? `${counts.BLOQUEADO - blockedByEm} NC ou manual` : ''].filter(Boolean).join(' · ') : 'nenhum', tone: 'bad', ratio: activeTotal ? counts.BLOQUEADO / activeTotal : 0, active: statusFilter === 'BLOQUEADO', onClick: () => setStatusFilter(statusFilter === 'BLOQUEADO' ? 'ALL' : 'BLOQUEADO'), title: VEHICLE_STATUS.BLOQUEADO.description },
+        { key: 'em', label: 'Eletromecânica', value: loading || loadError ? '—' : emAlert, sub: 'vencendo ou vencida', tone: emAlert ? 'warn' : 'neutral', ratio: activeTotal ? emAlert / activeTotal : 0, active: emFilter === 'VENCIDA', onClick: () => setEmFilter(emFilter === 'VENCIDA' ? 'ALL' : 'VENCIDA'), title: 'Clique para ver só os vencidos' },
+      ]} />
 
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <CardTitle className="text-base font-semibold text-slate-700">
-            {statusFilter === 'ALL' ? 'Todos os veículos' : `Veículos com status ${VEHICLE_STATUS[statusFilter].label.toLowerCase()}`}
-          </CardTitle>
+          <Segmented label="Situação" value={statusFilter} onChange={setStatusFilter} options={[
+            { value: 'ALL', label: 'Todos', count: activeTotal },
+            { value: 'LIBERADO', label: 'Liberados', count: counts.LIBERADO },
+            { value: 'ATENCAO', label: 'Atenção', count: counts.ATENCAO },
+            { value: 'BLOQUEADO', label: 'Bloqueados', count: counts.BLOQUEADO },
+          ]} />
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           <Select value={emFilter} onValueChange={(val) => setEmFilter((val as EmState | 'ALL') || 'ALL')}>
             <SelectTrigger aria-label="Filtrar pela inspeção eletromecânica" className="h-9 text-sm bg-slate-50 sm:w-56"><SelectValue /></SelectTrigger>
@@ -293,9 +275,9 @@ function VehiclesContent() {
                     const status = (v.status ?? 'LIBERADO') as VehicleStatus;
                     const activeNcs = v._count?.ncs ?? 0;
                     return (
-                      <TableRow key={v.id} className={v.isActive ? '' : 'opacity-60'}>
-                        <TableCell>
-                          <span className="font-bold tracking-wide text-slate-900">{v.plate}</span>
+                      <TableRow key={v.id} className={`${v.isActive ? '' : 'opacity-60'} ${ROW_EDGE[status === 'BLOQUEADO' ? 'bad' : status === 'ATENCAO' ? 'warn' : 'ok']}`}>
+                        <TableCell className="pl-4">
+                          <span className="plate text-[13.5px] text-slate-900">{v.plate}</span>
                           {v.prefix && <span className="block text-xs text-slate-500">Prefixo {v.prefix}</span>}
                         </TableCell>
                         <TableCell className="text-sm text-slate-700 hidden md:table-cell">
