@@ -48,10 +48,11 @@ describe('ChecklistSignatureService.sign', () => {
     await svc.sign('c1', { ...tst, role: 'SUPERVISOR' });
     expect(prisma.checklistSignature.create.mock.calls[0][0].data.role).toBe('TST');
   });
-  it('só Supervisor ou TST assinam', async () => {
+  it('Supervisor, TST, gestor e administrador assinam; motorista não', async () => {
     const { svc } = service();
-    await expect(svc.sign('c1', { ...tst, role: 'GESTOR' })).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(svc.sign('c1', { ...tst, role: 'SUPERVISOR' })).resolves.toBeDefined();
+    await expect(svc.sign('c1', { ...tst, role: 'MOTORISTA' })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.sign('c1', { ...tst, role: 'SUPER_ADMIN' })).rejects.toBeInstanceOf(ForbiddenException);
+    for (const role of ['SUPERVISOR', 'GESTOR', 'ADMIN_EMPRESA']) await expect(svc.sign('c1', { ...tst, role })).resolves.toBeDefined();
   });
   it('não assina inspeção em andamento nem sem assinatura cadastrada', async () => {
     await expect(service({ status: 'IN_PROGRESS' }).svc.sign('c1', tst)).rejects.toBeInstanceOf(BadRequestException);

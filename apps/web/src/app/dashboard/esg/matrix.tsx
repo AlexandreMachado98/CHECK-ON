@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, FileUp, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, FileUp, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { layoutMatrix } from '@/lib/matrix-layout';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSection, DialogTitle } from '@/components/ui/dialog';
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import { SheetImportDialog, type SheetImportConfig } from '@/components/sheet-import';
@@ -417,35 +417,43 @@ export function EsgMatrix({ year }: { year: number }) {
 
       {editing && (
         <Dialog open onOpenChange={(o) => { if (!o) setEditing(null); }}>
-          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogContent className="sm:max-w-xl">
             <DialogHeader>
               <DialogTitle>{editing === 'new' ? 'Novo tema material' : `Editar ${editing.code}`}</DialogTitle>
-              <DialogDescription>Avaliações e classificação da gestão são opcionais e não aparecem para quem responde.</DialogDescription>
+              <DialogDescription>Quem responde vê só o nome e a descrição. A avaliação da gestão é opcional.</DialogDescription>
             </DialogHeader>
-            <div className="space-y-3">
-              <div className="grid grid-cols-3 gap-3">
-                <div><Label htmlFor="t-code">Código *</Label><Input id="t-code" maxLength={30} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} /></div>
-                <div className="col-span-2"><Label htmlFor="t-name">Nome do tema *</Label><Input id="t-name" maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-              </div>
-              <div><Label htmlFor="t-desc">Descrição</Label><textarea id="t-desc" rows={3} maxLength={2000} className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
-              <div><Label htmlFor="t-pillar">Pilar *</Label>
-                <select id="t-pillar" className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm" value={form.pillar} onChange={(e) => setForm({ ...form, pillar: e.target.value as Pillar })}>
-                  {(Object.keys(PILLARS) as Pillar[]).map((p) => <option key={p} value={p}>{PILLARS[p]}</option>)}
-                </select>
-              </div>
-              <fieldset><legend className="text-sm font-medium text-slate-800">Públicos relacionados</legend>
-                <div className="mt-1 grid gap-1 sm:grid-cols-2">
-                  {groups.map((g) => (
-                    <label key={g.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.groupIds.includes(g.id)} onChange={(e) => setForm({ ...form, groupIds: e.target.checked ? [...form.groupIds, g.id] : form.groupIds.filter((x) => x !== g.id) })} />{g.name}</label>
-                  ))}
+            <DialogSection title="Tema">
+              <div className="grid grid-cols-[7rem_1fr] gap-3">
+                <div><Label htmlFor="t-code">Código *</Label><Input id="t-code" maxLength={30} placeholder="Ex.: G03" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} /></div>
+                <div><Label htmlFor="t-pillar">Pilar *</Label>
+                  <select id="t-pillar" className="h-8 w-full border border-input bg-white px-2 text-sm" value={form.pillar} onChange={(e) => setForm({ ...form, pillar: e.target.value as Pillar })}>
+                    {(Object.keys(PILLARS) as Pillar[]).map((p) => <option key={p} value={p}>{PILLARS[p]}</option>)}
+                  </select>
                 </div>
-              </fieldset>
-              <div className="grid grid-cols-3 gap-3">
-                <div><Label htmlFor="t-imp">Impacto (gestão)</Label><Input id="t-imp" inputMode="decimal" placeholder="1 a 5" value={form.impactScore} onChange={(e) => setForm({ ...form, impactScore: e.target.value })} /></div>
-                <div><Label htmlFor="t-fin">Financeira (gestão)</Label><Input id="t-fin" inputMode="decimal" placeholder="1 a 5" value={form.financialScore} onChange={(e) => setForm({ ...form, financialScore: e.target.value })} /></div>
-                <div><Label htmlFor="t-cls">Classificação</Label><Input id="t-cls" maxLength={60} value={form.classification} onChange={(e) => setForm({ ...form, classification: e.target.value })} /></div>
               </div>
-            </div>
+              <div><Label htmlFor="t-name">Nome do tema *</Label><Input id="t-name" maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+              <div><Label htmlFor="t-desc">Descrição <span className="font-normal text-slate-400">(opcional)</span></Label><textarea id="t-desc" rows={2} maxLength={2000} placeholder="O que este tema cobre, em uma ou duas frases" className="w-full border border-input px-3 py-2 text-sm" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+            </DialogSection>
+            <DialogSection title="Públicos relacionados" hint={form.groupIds.length ? `${form.groupIds.length} selecionado(s)` : 'Marque quem é afetado por este tema.'} className="border-t border-slate-100 pt-4">
+              <div className="flex flex-wrap gap-2">
+                {groups.map((g) => {
+                  const on = form.groupIds.includes(g.id);
+                  return (
+                    <button key={g.id} type="button" aria-pressed={on} onClick={() => setForm({ ...form, groupIds: on ? form.groupIds.filter((x) => x !== g.id) : [...form.groupIds, g.id] })}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${on ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'}`}>
+                      {on && <Check className="h-3.5 w-3.5" aria-hidden="true" />}{g.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </DialogSection>
+            <DialogSection title="Avaliação da gestão" hint="Opcional. Notas de 1 a 5; não aparecem para quem responde." className="border-t border-slate-100 pt-4">
+              <div className="grid grid-cols-3 gap-3">
+                <div><Label htmlFor="t-imp">Impacto</Label><Input id="t-imp" inputMode="decimal" placeholder="1 a 5" value={form.impactScore} onChange={(e) => setForm({ ...form, impactScore: e.target.value })} /></div>
+                <div><Label htmlFor="t-fin">Financeira</Label><Input id="t-fin" inputMode="decimal" placeholder="1 a 5" value={form.financialScore} onChange={(e) => setForm({ ...form, financialScore: e.target.value })} /></div>
+                <div><Label htmlFor="t-cls">Classificação</Label><Input id="t-cls" maxLength={60} placeholder="Ex.: Alta" value={form.classification} onChange={(e) => setForm({ ...form, classification: e.target.value })} /></div>
+              </div>
+            </DialogSection>
             <DialogFooter>
               <Button variant="outline" onClick={() => setEditing(null)}>Cancelar</Button>
               <Button disabled={saving || !form.code.trim() || form.name.trim().length < 2} onClick={() => void save()}>{saving ? 'Salvando…' : 'Salvar'}</Button>

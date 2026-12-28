@@ -23,6 +23,9 @@ function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
   return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
 }
 
+/** Avisa o cabeçalho que ele deve trazer o X (assim o X fica junto do título, que não rola). */
+const CloseInHeader = React.createContext(false)
+
 function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
 }
@@ -65,14 +68,16 @@ function DialogContent({
         className={cn(
           "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto overscroll-contain rounded-2xl bg-popover p-6 text-sm text-popover-foreground shadow-[0_24px_70px_-16px_rgba(15,23,42,0.45)] ring-1 ring-slate-900/[0.06] duration-200 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-open:slide-in-from-bottom-2 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           !hasWidth && "sm:max-w-lg",
+          // Com cabeçalho, o X vai dentro dele (fixo no topo); sem cabeçalho, fica no canto.
+          "[&:has([data-slot=dialog-header])>[data-slot=dialog-close-corner]]:hidden",
           className
         )}
         {...props}
       >
-        {children}
+        <CloseInHeader.Provider value={showCloseButton}>{children}</CloseInHeader.Provider>
         {showCloseButton && (
           <DialogPrimitive.Close
-            data-slot="dialog-close"
+            data-slot="dialog-close-corner"
             render={
               <Button
                 variant="ghost"
@@ -91,13 +96,51 @@ function DialogContent({
   )
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * Cabeçalho fixo no topo da janela, com linha embaixo: o título e o X continuam à vista quando o formulário rola.
+ * O recuo negativo (first:) encaixa o cabeçalho na borda de cima quando ele é o primeiro item da janela.
+ */
+function DialogHeader({ className, children, ...props }: React.ComponentProps<"div">) {
+  const withClose = React.useContext(CloseInHeader)
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-1.5 pr-8", className)}
+      className={cn(
+        "relative flex flex-col gap-1.5 pr-10 first:sticky first:-top-6 first:z-20 first:-mx-6 first:-mt-6 first:rounded-t-2xl first:border-b first:border-slate-200/80 first:bg-popover/95 first:px-6 first:pt-5 first:pb-4 first:pr-14 supports-backdrop-filter:first:backdrop-blur",
+        className
+      )}
       {...props}
-    />
+    >
+      {children}
+      {withClose && (
+        <DialogPrimitive.Close
+          data-slot="dialog-close"
+          render={
+            <Button
+              variant="ghost"
+              className="absolute top-3.5 right-3.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              size="icon-sm"
+            />
+          }
+        >
+          <XIcon />
+          <span className="sr-only">Fechar</span>
+        </DialogPrimitive.Close>
+      )}
+    </div>
+  )
+}
+
+/** Bloco de um formulário em janela: título curto, explicação opcional e os campos. */
+function DialogSection({ title, hint, className, children, ...props }: Omit<React.ComponentProps<"section">, "title"> & { title: React.ReactNode; hint?: React.ReactNode }) {
+  return (
+    <section data-slot="dialog-section" className={cn("space-y-3", className)} {...props}>
+      <div>
+        <h3 className="text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase">{title}</h3>
+        {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+      </div>
+      {children}
+    </section>
   )
 }
 
@@ -170,6 +213,7 @@ export {
   DialogHeader,
   DialogOverlay,
   DialogPortal,
+  DialogSection,
   DialogTitle,
   DialogTrigger,
 }

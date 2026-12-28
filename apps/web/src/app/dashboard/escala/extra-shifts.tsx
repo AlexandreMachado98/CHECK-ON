@@ -284,7 +284,7 @@ export function CoverDialog({ options, initialDay, onClose, onPick }: {
         <div className="grid gap-3 sm:grid-cols-2">
           <VehicleFront options={options} vehicleId={vehicleId} setVehicleId={setVehicleId} workFrontId={workFrontId} setWorkFrontId={setWorkFrontId} idPrefix="cover" />
         </div>
-        <Input aria-label="Buscar colaborador ou matrícula" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Input aria-label="Buscar colaborador ou matrícula" placeholder="Buscar colaborador ou matrícula" value={search} onChange={(e) => setSearch(e.target.value)} />
         {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
         <ul className="max-h-[320px] divide-y overflow-y-auto rounded-lg border">
           {!list ? (

@@ -73,6 +73,13 @@
   h1, h2, h3 { letter-spacing: -0.012em; }
   /* Placas e códigos de veículo: fonte técnica, como no painel de operações. */
   .plate { font-family: theme('fontFamily.mono'); font-weight: 700; letter-spacing: 0.04em; }
+  /* Rótulo colado no campo: respiro entre o nome e o campo (quem já usa space-y-* continua com o próprio espaço). */
+  [data-slot=label] + :is([data-slot=input], select, textarea, button) { margin-top: 0.375rem; }
+  /* Caixas de seleção e listas nativas no mesmo padrão dos campos do portal. */
+  input[type=checkbox], input[type=radio] { accent-color: hsl(var(--primary)); width: 1rem; height: 1rem; }
+  select, textarea { border-radius: 0.5rem; }
+  select:focus-visible, textarea:focus-visible { outline: none; border-color: hsl(var(--ring)); box-shadow: 0 0 0 3px hsl(var(--ring) / 0.35); }
+  textarea { resize: vertical; }
 }
 
 .custom-scrollbar::-webkit-scrollbar { width: 6px; }

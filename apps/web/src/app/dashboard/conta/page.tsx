@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { SignaturePad, loadMySignature } from '@/components/signature-pad';
+import { SIGNER_ROLES, SignaturePad, loadMySignature } from '@/components/signature-pad';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ChangePasswordForm } from '@/components/change-password-form';
 import { ChangeEmailForm } from '@/components/change-email-form';
@@ -32,7 +32,7 @@ export default function AccountPage() {
         <p className="mt-1 max-w-3xl text-sm text-slate-500">Seus dados de acesso e a sua senha.</p>
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
-        {(user.role === 'SUPERVISOR' || user.role === 'TST') && <MySignatureCard />}
+        {SIGNER_ROLES.includes(user.role ?? '') && <MySignatureCard />}
         <Card className="border-slate-200 shadow-sm">
           <CardHeader className="border-b border-slate-100 pb-4">
             <CardTitle className="text-lg text-slate-800">Seu login</CardTitle>
@@ -83,7 +83,7 @@ export default function AccountPage() {
   );
 }
 
-/** Assinatura usada na conferência dos checklists (Supervisor e TST). */
+/** Assinatura usada na conferência dos checklists (Supervisor, TST, gestor e administrador). */
 function MySignatureCard() {
   const [url, setUrl] = useState<string | null | undefined>(undefined);
   useEffect(() => { loadMySignature().then((s) => setUrl(s.signatureUrl)).catch(() => setUrl(null)); }, []);
