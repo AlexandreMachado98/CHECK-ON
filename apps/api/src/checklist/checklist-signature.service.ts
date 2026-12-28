@@ -2,11 +2,11 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
-import { SUPERVISOR, TST } from '../role/role-definitions';
+import { ADMIN_EMPRESA, GESTOR, SUPERVISOR, TST } from '../role/role-definitions';
 
-/** Quem confere (assina) os checklists dos colaboradores: basta um dos dois. */
-export const SIGNER_ROLES = [SUPERVISOR, TST];
-const ROLE_LABEL: Record<string, string> = { [SUPERVISOR]: 'Supervisor', [TST]: 'Técnico de segurança (TST)' };
+/** Quem confere (assina) os checklists dos colaboradores: basta um. O registro guarda o perfil de quem assinou. */
+export const SIGNER_ROLES = [SUPERVISOR, TST, GESTOR, ADMIN_EMPRESA];
+const ROLE_LABEL: Record<string, string> = { [SUPERVISOR]: 'Supervisor', [TST]: 'Técnico de segurança (TST)', [GESTOR]: 'Gestor', [ADMIN_EMPRESA]: 'Administrador da empresa' };
 
 export interface SignerContext {
   id: string;
@@ -66,7 +66,7 @@ export class ChecklistSignatureService {
    * Guarda nome, perfil, data e hora, IP, navegador e o código do conteúdo: se o checklist mudar depois, dá para ver.
    */
   async sign(checklistId: string, signer: SignerContext) {
-    if (!SIGNER_ROLES.includes(signer.role)) throw new ForbiddenException('Só o Supervisor ou o Técnico de segurança (TST) assinam a conferência do checklist.');
+    if (!SIGNER_ROLES.includes(signer.role)) throw new ForbiddenException('Só Supervisor, Técnico de segurança (TST), gestor ou administrador da empresa assinam a conferência do checklist.');
     const [user, record] = await Promise.all([
       // Perfil real do cadastro: no login o TST vale como Supervisor nas permissões, mas a assinatura registra quem ele é.
       this.prisma.user.findFirst({ where: { id: signer.id }, select: { name: true, signatureUrl: true, role: { select: { name: true } } } }),

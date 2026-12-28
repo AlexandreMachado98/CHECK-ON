@@ -58,7 +58,7 @@ export function DayPanel() {
         const list: Pending[] = [];
         if (toSign.status === 'fulfilled' && toSign.value.data.total > 0) {
           const n = toSign.value.data.total;
-          list.push({ key: 'sign', tone: 'warn', title: `${n} ${n === 1 ? 'checklist aguardando' : 'checklists aguardando'} assinatura`, sub: 'Conferência do Supervisor ou do TST', action: 'Assinar', href: '/dashboard/executions?assinatura=pendente' });
+          list.push({ key: 'sign', tone: 'warn', title: `${n} ${n === 1 ? 'checklist aguardando' : 'checklists aguardando'} assinatura`, sub: 'Conferência do responsável', action: 'Assinar', href: '/dashboard/executions?assinatura=pendente' });
         }
         // Rota esquecida: trecho aberto há mais de 16 h. O gestor encerra ou corrige no relatório de rotas.
         if (day.status === 'fulfilled') {

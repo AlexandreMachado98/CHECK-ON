@@ -282,12 +282,12 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(...TEXT);
-  doc.text('Conferência do responsável (Supervisor ou TST)', MARGIN, y + 4);
+  doc.text('Conferência do responsável', MARGIN, y + 4);
   if (!reviews.length) {
     doc.setFont('helvetica', 'italic');
     doc.setFontSize(8.5);
     doc.setTextColor(...MUTED);
-    doc.text('Aguardando a assinatura do Supervisor ou do TST.', MARGIN, y + 11);
+    doc.text('Aguardando a assinatura de um responsável.', MARGIN, y + 11);
     y += 18;
   } else {
     const slot = contentWidth / Math.min(2, reviews.length);

@@ -3,7 +3,7 @@
 import { ErrorState, ClearFilters } from '@/components/page-states';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { SignaturePad, loadMySignature } from '@/components/signature-pad';
+import { SIGNER_LABEL, SIGNER_ROLES, SignaturePad, loadMySignature } from '@/components/signature-pad';
 import type { ChecklistSignature } from '@/lib/types';
 import api from '@/lib/api';
 import { apiErrorMessage, type Checklist, type ChecklistAnswer, type PageResult, answerPhotoList } from '@/lib/types';
@@ -46,7 +46,7 @@ function Executions() {
   // Conferência do responsável: ?assinatura=pendente abre já filtrado (aviso do Painel do dia).
   const [signFilter, setSignFilter] = useState<'ALL' | 'PENDING' | 'SIGNED'>(useSearchParams().get('assinatura') === 'pendente' ? 'PENDING' : 'ALL');
   const me = useStoredUser();
-  const canSign = me?.role === 'SUPERVISOR' || me?.role === 'TST';
+  const canSign = SIGNER_ROLES.includes(me?.role ?? '');
   const [mySignature, setMySignature] = useState<string | null | undefined>(undefined);
   const [signing, setSigning] = useState(false);
   const [selectedChecklist, setSelectedChecklist] = useState<Checklist | null>(null);
@@ -519,7 +519,7 @@ function Executions() {
               </div>
 
               <div>
-                <h4 className="mb-2 text-sm font-semibold text-slate-800">Conferência do responsável (Supervisor ou TST)</h4>
+                <h4 className="mb-2 text-sm font-semibold text-slate-800">Conferência do responsável</h4>
                 {!!selectedChecklist.signatures?.length && (
                   <div className="grid gap-3 sm:grid-cols-2">
                     {selectedChecklist.signatures.map((sg) => (
@@ -534,7 +534,7 @@ function Executions() {
                     ))}
                   </div>
                 )}
-                {!selectedChecklist.signatures?.length && <p className="text-xs text-amber-700">Aguardando a assinatura do Supervisor ou do TST.</p>}
+                {!selectedChecklist.signatures?.length && <p className="text-xs text-amber-700">Aguardando a assinatura de um responsável (Supervisor, TST, gestor ou administrador).</p>}
                 {canSign && selectedChecklist.status !== 'IN_PROGRESS' && !signedByMe(selectedChecklist) && !detailLoading && (
                   <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
                     {mySignature === undefined ? <p className="text-xs text-slate-500">Carregando a sua assinatura…</p>
@@ -544,7 +544,7 @@ function Executions() {
                             <img src={mySignature} alt="Sua assinatura" className="h-12 w-auto max-w-[10rem] rounded border bg-white object-contain p-1" />
                             <p className="text-xs text-slate-600">Ao assinar, você confirma que conferiu este checklist. Ficam registrados seu nome, perfil, data, hora e o código do conteúdo.</p>
                           </div>
-                          <Button size="sm" onClick={() => void handleSign()} disabled={signing}>{signing ? 'Assinando…' : `Assinar como ${me?.role === 'TST' ? 'TST' : 'Supervisor'}`}</Button>
+                          <Button size="sm" onClick={() => void handleSign()} disabled={signing}>{signing ? 'Assinando…' : `Assinar como ${SIGNER_LABEL[me?.role ?? ''] ?? 'responsável'}`}</Button>
                         </div>
                       ) : (
                         <div className="space-y-2">

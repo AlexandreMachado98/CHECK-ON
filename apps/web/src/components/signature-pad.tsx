@@ -7,6 +7,10 @@ import { apiErrorMessage } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { confirmAction, notify } from '@/components/feedback';
 
+/** Perfis que assinam a conferência dos checklists (basta um). */
+export const SIGNER_ROLES = ['SUPERVISOR', 'TST', 'GESTOR', 'ADMIN_EMPRESA'];
+export const SIGNER_LABEL: Record<string, string> = { SUPERVISOR: 'Supervisor', TST: 'TST', GESTOR: 'Gestor', ADMIN_EMPRESA: 'Administrador' };
+
 export interface MySignature { signatureUrl: string | null; updatedAt: string | null; canSign: boolean }
 
 /** Lê a assinatura salva do usuário logado (Supervisor/TST). */
