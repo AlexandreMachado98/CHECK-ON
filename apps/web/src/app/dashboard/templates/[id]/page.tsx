@@ -425,7 +425,7 @@ export default function TemplateBuilderPage() {
           <div className="flex items-center gap-3">
             <h1 className="text-xl font-bold tracking-tight text-slate-900">{template.name}</h1>
             <Badge variant="outline" className={template.isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500'}>
-              {template.isActive ? 'Operacional' : 'Rascunho'}
+              {template.isActive ? 'Ativo no app' : 'Inativo (não aparece no app)'}
             </Badge>
           </div>
           <p className="text-xs text-slate-500 mt-1">{template.description || 'Sem descrição'}</p>
@@ -448,8 +448,10 @@ export default function TemplateBuilderPage() {
             size="sm" 
             className="shadow-sm text-xs"
             onClick={async () => {
+              if (template.isActive && !(await confirmAction({ title: 'Desativar modelo', message: `"${template.name}" deixa de aparecer no aplicativo na hora. As inspeções já feitas continuam no histórico.`, confirmLabel: 'Desativar', danger: true }))) return;
               try {
                 await api.patch(`/templates/${template.id}`, { isActive: !template.isActive });
+                notify(template.isActive ? 'Modelo desativado: não aparece mais no aplicativo.' : 'Modelo ativo: já aparece no aplicativo.', 'success');
                 await fetchTemplate();
               } catch (error) {
                 const message = (error as { response?: { data?: { message?: string | string[] } } }).response?.data?.message;
