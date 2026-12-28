@@ -95,7 +95,7 @@ export function summarize(answers: ChecklistAnswer[]) {
 }
 
 /** Foto reduzida em JPEG (data URL), ou null se não abrir. */
-async function loadPhoto(url: string): Promise<{ data: string; width: number; height: number } | null> {
+export async function loadPhoto(url: string): Promise<{ data: string; width: number; height: number } | null> {
   try {
     const response = await fetch(url);
     if (!response.ok) return null;
