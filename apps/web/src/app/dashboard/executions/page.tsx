@@ -8,7 +8,8 @@ import { Pagination } from '@/components/pagination';
 import { useDebounced } from '@/lib/use-debounced';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { PageHeader, ROW_EDGE, Segmented } from '@/components/ops';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ClipboardList, Search, Activity, Calendar, Car, User, Clock, ArrowRight, MessageSquare, Download, Trash2 } from 'lucide-react';
@@ -20,7 +21,6 @@ import { ptBR } from 'date-fns/locale';
 import { photoAtWidth } from '@/lib/photo-url';
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { notify, confirmAction } from '@/components/feedback';
 import { formatKm } from '@/lib/utils';
 import { useStoredUser } from '@/lib/use-stored-user';
@@ -142,18 +142,18 @@ export default function ExecutionsPage() {
 
   return (
     <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Inspeções</h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-500">
-            Histórico completo de checklists e vistorias executadas em campo.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Inspeções"
+        subtitle={loading ? 'Checklists feitos pelos motoristas no aplicativo.' : `${total} ${total === 1 ? 'inspeção' : 'inspeções'}${hasFilters ? ' com os filtros' : ''} · clique numa linha para ver os itens, as fotos e a assinatura.`}
+      />
 
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <CardTitle className="text-base font-semibold text-slate-700">Histórico de execuções</CardTitle>
+          <Segmented label="Situação" value={statusFilter === 'SYNCED' ? 'COMPLETED' : statusFilter} onChange={setStatusFilter} options={[
+            { value: 'ALL', label: 'Todas' },
+            { value: 'IN_PROGRESS', label: 'Em andamento' },
+            { value: 'COMPLETED', label: 'Finalizadas' },
+          ]} />
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-60">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
@@ -166,16 +166,6 @@ export default function ExecutionsPage() {
               />
             </div>
             <ClearFilters active={!!search.trim() || statusFilter !== 'ALL'} onClear={() => { setSearch(''); setStatusFilter('ALL'); }} />
-            <Select value={statusFilter} onValueChange={(val) => setStatusFilter(val || 'ALL')}>
-              <SelectTrigger aria-label="Filtrar por situação" className="h-9 w-36 text-xs bg-slate-50">
-                <SelectValue placeholder="Todos os status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Todos os status</SelectItem>
-                <SelectItem value="IN_PROGRESS">Em andamento</SelectItem>
-                <SelectItem value="COMPLETED">Finalizado</SelectItem>
-              </SelectContent>
-            </Select>
           </div>
         </CardHeader>
         <CardContent className="p-0">
@@ -215,7 +205,7 @@ export default function ExecutionsPage() {
               </TableHeader>
               <TableBody>
                 {filteredChecklists.map((c) => (
-                  <TableRow key={c.id} className="hover:bg-slate-50/50 transition-colors cursor-pointer" onClick={() => openDetails(c)}>
+                  <TableRow key={c.id} className={`cursor-pointer transition-colors ${ROW_EDGE[c.status === 'IN_PROGRESS' ? 'warn' : (c.ncCount ?? c.answers?.filter((x) => !x.isCompliant).length ?? 0) > 0 ? 'bad' : 'ok']}`} onClick={() => openDetails(c)}>
                     <TableCell>
                       <div className="flex flex-col">
                         <span className="font-medium text-slate-900 flex items-center">
@@ -236,7 +226,7 @@ export default function ExecutionsPage() {
                       {c.vehicle ? (
                         <div className="flex items-center">
                           <Car className="h-4 w-4 mr-2 text-slate-500" />
-                          <span className="font-medium">{c.vehicle.plate}</span>
+                          <span className="plate text-[13px] text-slate-900">{c.vehicle.plate}</span>
                         </div>
                       ) : (
                         <span className="text-slate-500 text-sm">N/D</span>

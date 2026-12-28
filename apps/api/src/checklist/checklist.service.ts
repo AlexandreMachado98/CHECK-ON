@@ -26,7 +26,8 @@ export class ChecklistService {
     const { page, pageSize, skip, take } = pageArgs(query);
     const term = query.search?.trim();
     const where: Prisma.ChecklistWhereInput = {
-      ...(query.status && query.status !== 'ALL' ? { status: query.status } : {}),
+      // "Finalizado" inclui as sincronizadas (como nos relatórios do painel).
+      ...(query.status && query.status !== 'ALL' ? { status: query.status === 'COMPLETED' ? { in: ['COMPLETED', 'SYNCED'] } : query.status } : {}),
       ...(term ? { id: { in: await this.searchIds(term) } } : {}),
     };
     const [items, total] = await Promise.all([

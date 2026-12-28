@@ -8,22 +8,15 @@ import { useDebounced } from '@/lib/use-debounced';
 import { apiErrorMessage, type NC, type PageResult } from '@/lib/types';
 import { NcSeverityBadge, NcStatusBadge, VehicleStatusBadge } from '@/lib/status';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { KpiStrip, PageHeader, ROW_EDGE, Segmented } from '@/components/ops';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { NcTreatmentDialog } from '@/components/nc-treatment-dialog';
-import { AlertOctagon, Activity, Calendar, Camera, Lock, MessageSquare, Repeat, Search, Truck, Wrench } from 'lucide-react';
+import { AlertOctagon, Activity, Calendar, Camera, Lock, MessageSquare, Search, Truck, Wrench } from 'lucide-react';
 import { format } from 'date-fns';
 
-const STATUS_FILTERS = [
-  { value: 'ACTIVE', label: 'Ativas (abertas e em tratativa)' },
-  { value: 'OPEN', label: 'Abertas' },
-  { value: 'IN_PROGRESS', label: 'Em tratativa' },
-  { value: 'RESOLVED', label: 'Resolvidas' },
-  { value: 'CLOSED', label: 'Encerradas' },
-  { value: 'ALL', label: 'Todas' },
-];
 
 function itemOf(nc: NC) {
   return nc.item ?? nc.answer?.item ?? null;
@@ -94,24 +87,24 @@ export default function NCsPage() {
 
   return (
     <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Não conformidades</h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-500">
-            Falhas apontadas nas inspeções. Resolver as NCs de um veículo recalcula o status dele.
-          </p>
-        </div>
-      </div>
+      <PageHeader title="Não conformidades" subtitle="Falhas apontadas nas inspeções. Resolver as NCs de um veículo recalcula a situação dele." />
 
-      <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-6">
-        <SummaryTile label="NCs ativas" value={counts?.active ?? null} icon={AlertOctagon} tone="text-slate-900" />
-        <SummaryTile label="Críticas ativas (veículo bloqueado)" value={counts?.critical ?? null} icon={Lock} tone="text-rose-700" />
-        <SummaryTile label="Com reincidência" value={counts?.recurrent ?? null} icon={Repeat} tone="text-amber-700" />
-      </div>
+      <KpiStrip items={[
+        { key: 'act', label: 'NCs ativas', value: counts?.active ?? '—', sub: 'abertas ou em tratativa', tone: counts?.active ? 'warn' : 'neutral', ratio: counts && counts.active ? 1 : 0, active: statusFilter === 'ACTIVE' && severityFilter === 'ALL', onClick: () => { setStatusFilter('ACTIVE'); setSeverityFilter('ALL'); } },
+        { key: 'crit', label: 'Críticas ativas', value: counts?.critical ?? '—', sub: 'veículo bloqueado', tone: counts?.critical ? 'bad' : 'neutral', ratio: counts && counts.active ? counts.critical / counts.active : 0, active: statusFilter === 'ACTIVE' && severityFilter === 'CRITICAL', onClick: () => { setStatusFilter('ACTIVE'); setSeverityFilter('CRITICAL'); } },
+        { key: 'rec', label: 'Com reincidência', value: counts?.recurrent ?? '—', sub: 'o mesmo item voltou a falhar', tone: counts?.recurrent ? 'warn' : 'neutral', ratio: counts && counts.active ? counts.recurrent / counts.active : 0 },
+      ]} />
 
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="pb-3 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <CardTitle className="text-base font-semibold text-slate-700">Painel de tratativas</CardTitle>
+          <Segmented label="Situação da NC" value={statusFilter} onChange={setStatusFilter} options={[
+            { value: 'ACTIVE', label: 'Ativas' },
+            { value: 'OPEN', label: 'Abertas' },
+            { value: 'IN_PROGRESS', label: 'Em tratativa' },
+            { value: 'RESOLVED', label: 'Resolvidas' },
+            { value: 'CLOSED', label: 'Encerradas' },
+            { value: 'ALL', label: 'Todas' },
+          ]} />
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
@@ -124,14 +117,6 @@ export default function NCsPage() {
               />
             </div>
             <ClearFilters active={!!search.trim() || statusFilter !== 'ACTIVE' || severityFilter !== 'ALL'} onClear={() => { setSearch(''); setStatusFilter('ACTIVE'); setSeverityFilter('ALL'); }} />
-            <Select value={statusFilter} onValueChange={(val) => setStatusFilter(val || 'ACTIVE')}>
-              <SelectTrigger aria-label="Filtrar por situação da NC" className="h-9 w-56 text-xs bg-slate-50">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                {STATUS_FILTERS.map(f => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
             <Select value={severityFilter} onValueChange={(val) => setSeverityFilter(val || 'ALL')}>
               <SelectTrigger aria-label="Filtrar por gravidade" className="h-9 w-40 text-xs bg-slate-50">
                 <SelectValue placeholder="Severidade" />
@@ -187,7 +172,7 @@ export default function NCsPage() {
                     const item = itemOf(nc);
                     const vehicle = vehicleOf(nc);
                     return (
-                      <TableRow key={nc.id} className="hover:bg-slate-50/50 transition-colors cursor-pointer" onClick={() => startTreatment(nc)}>
+                      <TableRow key={nc.id} className={`cursor-pointer transition-colors ${ROW_EDGE[nc.status === 'RESOLVED' || nc.status === 'CLOSED' ? 'none' : nc.severity === 'CRITICAL' || nc.severity === 'HIGH' ? 'bad' : nc.severity === 'MEDIUM' ? 'warn' : 'none']}`} onClick={() => startTreatment(nc)}>
                         <TableCell className="hidden md:table-cell">
                           <div className="flex items-center text-slate-900 font-medium whitespace-nowrap">
                             <Calendar className="h-3.5 w-3.5 mr-2 text-slate-500" />
@@ -205,7 +190,7 @@ export default function NCsPage() {
                             {vehicle && (
                               <span className="flex items-center text-xs font-medium text-slate-700">
                                 <Truck className="h-3.5 w-3.5 mr-1 text-slate-500" />
-                                {vehicle.plate}
+                                <span className="plate">{vehicle.plate}</span>
                               </span>
                             )}
                             <NcSeverityBadge severity={nc.severity} />
@@ -223,7 +208,7 @@ export default function NCsPage() {
                             <div className="flex flex-col gap-1">
                               <span className="flex items-center font-medium whitespace-nowrap">
                                 <Truck className="h-3.5 w-3.5 mr-1.5 text-slate-500" />
-                                {vehicle.plate}
+                                <span className="plate">{vehicle.plate}</span>
                               </span>
                               <VehicleStatusBadge status={vehicle.status} />
                             </div>
@@ -264,20 +249,5 @@ export default function NCsPage() {
 
       <NcTreatmentDialog nc={editTarget} onClose={() => setEditTarget(null)} onSaved={fetchNCs} />
     </>
-  );
-}
-
-function SummaryTile({ label, value, icon: Icon, tone }: { label: string; value: number | null; icon: React.ElementType; tone: string }) {
-  return (
-    // No celular os três cabem lado a lado (antes ocupavam a primeira tela inteira).
-    <Card className="border-slate-200 shadow-sm py-0">
-      <CardContent className="p-3 sm:p-4 flex items-start sm:items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-[11px] leading-tight sm:text-xs font-medium text-slate-500">{label}</p>
-          <p className={`mt-1 text-xl sm:text-2xl font-bold ${value === null ? 'text-slate-300' : tone}`}>{value ?? '—'}</p>
-        </div>
-        <Icon className={`hidden sm:block h-5 w-5 shrink-0 ${tone} opacity-70`} />
-      </CardContent>
-    </Card>
   );
 }
