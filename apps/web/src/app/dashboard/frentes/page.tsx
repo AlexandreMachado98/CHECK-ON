@@ -2,7 +2,7 @@
 
 import { ErrorBanner } from '@/components/page-states';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, Edit2, Layers, Plus, Power } from 'lucide-react';
+import { Activity, Edit2, Layers, Plus, Power, Search } from 'lucide-react';
 import api from '@/lib/api';
 import { canManage } from '@/lib/roles';
 import { matchesSearch } from '@/lib/search';
@@ -12,11 +12,12 @@ import { useUnits } from '@/components/unit-picker';
 import { confirmAction, notify } from '@/components/feedback';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PageHeader, Segmented } from '@/components/ops';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 const ALL = 'ALL';
@@ -56,7 +57,9 @@ export default function WorkFrontsPage() {
   );
   useEffect(() => { void load(); }, [load]);
 
-  const shown = fronts.filter((f) => (unitFilter === ALL || f.unitId === unitFilter) && matchesSearch(search, f.name, f.unit.name));
+  const [state, setState] = useState<'ALL' | 'ON' | 'OFF'>('ALL');
+  const shown = fronts.filter((f) => (unitFilter === ALL || f.unitId === unitFilter) && (state === 'ALL' || (state === 'ON') === f.isActive) && matchesSearch(search, f.name, f.unit.name));
+  const activeCount = fronts.filter((f) => f.isActive).length;
 
   function startCreate() {
     setEditing(null);
@@ -110,26 +113,26 @@ export default function WorkFrontsPage() {
   const canSave = name.trim().length > 0 && (!!editing || unitId !== '');
 
   return (
-    <>
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Frentes de trabalho</h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-500">
-            Cadastre as frentes de trabalho de cada contrato. No aplicativo, o motorista escolhe uma ao iniciar a rota, e ela aparece no relatório Rotas e km.
-          </p>
-        </div>
-        {manager && (
-          <Button onClick={startCreate} disabled={!unitsLoaded || activeUnits.length === 0} className="w-full sm:w-auto">
+    <div className="space-y-6">
+      <PageHeader
+        title="Frentes de trabalho"
+        subtitle="Cadastre as frentes de trabalho de cada contrato. No aplicativo, o motorista escolhe uma ao iniciar a rota, e ela aparece no relatório Rotas e km."
+        actions={manager && (
+          <Button size="sm" onClick={startCreate} disabled={!unitsLoaded || activeUnits.length === 0}>
             <Plus className="mr-2 h-4 w-4" />Nova frente de trabalho
           </Button>
         )}
-      </div>
+      />
 
       {error && <ErrorBanner message={error} onRetry={() => void load()} />}
 
       <Card className="shadow-sm">
         <CardHeader className="flex flex-col gap-3 border-b sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className="text-base font-semibold text-slate-800">Frentes cadastradas ({loaded ? shown.length : '—'})</CardTitle>
+          <Segmented label="Situação" value={state} onChange={setState} options={[
+            { value: 'ALL', label: 'Todas', count: loaded ? fronts.length : undefined },
+            { value: 'ON', label: 'Ativas', count: loaded ? activeCount : undefined },
+            { value: 'OFF', label: 'Inativas', count: loaded ? fronts.length - activeCount : undefined },
+          ]} />
           <div className="flex flex-col gap-2 sm:flex-row">
             {activeUnits.length > 1 && (
               <Select value={unitFilter} onValueChange={(v) => setUnitFilter((v as string) || ALL)}>
@@ -140,7 +143,10 @@ export default function WorkFrontsPage() {
                 </SelectContent>
               </Select>
             )}
-            <Input aria-label="Buscar frentes de trabalho" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-full text-sm sm:w-64" />
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+              <Input aria-label="Buscar frentes de trabalho" placeholder="Frente ou contrato" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-full pl-8 text-sm sm:w-64" />
+            </div>
           </div>
         </CardHeader>
         <CardContent className="p-0">
@@ -165,7 +171,7 @@ export default function WorkFrontsPage() {
               </TableHeader>
               <TableBody>
                 {shown.map((front) => (
-                  <TableRow key={front.id}>
+                  <TableRow key={front.id} className={front.isActive ? '' : 'opacity-70'}>
                     <TableCell className="font-medium text-slate-900">
                       <div className="flex items-center">
                         <Layers className="mr-2 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
@@ -232,6 +238,6 @@ export default function WorkFrontsPage() {
           </form>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }

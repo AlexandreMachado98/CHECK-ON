@@ -172,30 +172,30 @@ export default function FleetsPage() {
 
   return (
     <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Frotas</h1>
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-[26px]">Frotas</h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Gerencie os agrupamentos da sua operação e cadastre os veículos vinculados a cada frota.
           </p>
         </div>
 
-        {manager && <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" className="shrink-0 shadow-xs" onClick={() => setImportOpen(true)} title="Cadastrar várias frotas de uma vez a partir de uma planilha">
+        {manager && <div className="flex flex-wrap gap-2 sm:justify-end">
+          <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} title="Cadastrar várias frotas de uma vez a partir de uma planilha">
             <FileUp className="mr-2 h-4 w-4 text-slate-500" aria-hidden="true" />
             Importar planilha
           </Button>
-          <Button 
-            variant="outline" 
-            className="shrink-0 shadow-xs" 
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setIsDialogOpen(true)}
           >
             <FolderOpen className="mr-2 h-4 w-4 text-slate-500" />
             Nova frota
           </Button>
 
-          <Button 
-            className="shrink-0 shadow-sm bg-brand-700 hover:bg-brand-800 text-white" 
+          <Button
+            size="sm"
             onClick={() => {
               if (activeFleets.length === 0) {
                 notify('Cadastre (ou reative) uma frota primeiro para associar seu veículo.', 'info');
@@ -256,13 +256,15 @@ export default function FleetsPage() {
       </div>
 
       <Card className="border-slate-200 shadow-sm">
-        <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
-          <CardTitle className="text-base font-semibold text-slate-700">Relação de frotas</CardTitle>
-          <div className="relative w-64 hidden sm:block">
+        <CardHeader className="flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="text-base font-semibold text-slate-700">Relação de frotas{!loading && <span className="ml-1.5 font-normal tabular-nums text-slate-400">{filteredFleets.length}</span>}</CardTitle>
+          {/* Antes a busca sumia no celular (hidden sm:block). */}
+          <div className="relative w-full sm:w-64">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
             <Input 
               type="text" 
-              aria-label="Buscar frota" 
+              aria-label="Buscar frota"
+              placeholder="Nome ou descrição da frota"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-9 h-9 text-sm" 
@@ -357,7 +359,7 @@ export default function FleetsPage() {
                           }`}
                         >
                           <span className={`mr-1.5 h-1.5 w-1.5 rounded-full inline-block ${fleet.isActive ? 'bg-emerald-500' : 'bg-slate-400'}`}></span>
-                          {fleet.isActive ? 'Em operação' : 'Inativo'}
+                          {fleet.isActive ? 'Em operação' : 'Inativa'}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">

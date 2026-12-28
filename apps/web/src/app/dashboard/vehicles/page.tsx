@@ -51,7 +51,9 @@ function VehiclesContent() {
   const [passengerLoading, setPassengerLoading] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [search, setSearch] = useState('');
+  const urlSearch = useSearchParams().get('busca');
+  // ?busca= vem dos links de outras telas (ex.: Vencimentos): abre já filtrado na placa.
+  const [search, setSearch] = useState(urlSearch ?? '');
   const [statusFilter, setStatusFilter] = useState<VehicleStatus | 'ALL'>('ALL');
   // Filtro da eletromecânica; o aviso do painel abre com ?em=VENCIDA (ou VENCE_EM_BREVE).
   const emFromUrl = useSearchParams().get('em');

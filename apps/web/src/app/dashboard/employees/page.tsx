@@ -1,7 +1,8 @@
 'use client';
 
 import { DriverRatingLine, useDriverAverages } from '@/components/driver-rating';
-import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { matchesSearch } from '@/lib/search';
 import api from '@/lib/api';
@@ -606,7 +607,16 @@ function buildPayload(data: EmployeeFormData, withUnits: boolean) {
   };
 }
 
+// useSearchParams (?busca= vindo de Vencimentos) precisa de Suspense na página pré-renderizada.
 export default function EmployeesPage() {
+  return (
+    <Suspense fallback={null}>
+      <Employees />
+    </Suspense>
+  );
+}
+
+function Employees() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const { active: units } = useUnits();
   // Contratos aparecem sempre que a empresa tem alguma (com um só, ele já vem marcado).
@@ -636,7 +646,8 @@ export default function EmployeesPage() {
   const [importOpen, setImportOpen] = useState(false);
   // Impressão dos crachás em lote: cartões da lista atual e a janela aberta no clique.
   const [badgeBatch, setBadgeBatch] = useState<{ cards: BadgeCard[]; skipped: number; win: Window } | null>(null);
-  const [search, setSearch] = useState('');
+  const urlSearch = useSearchParams().get('busca');
+  const [search, setSearch] = useState(urlSearch ?? '');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [accessTarget, setAccessTarget] = useState<Employee | null>(null);
   const [issued, setIssued] = useState<{ name: string; credentials: AccessCredentials } | null>(null);
