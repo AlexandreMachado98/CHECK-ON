@@ -1,6 +1,8 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 /**
  * Peças do tema "Centro de Operações": cabeçalho de página, faixa de indicadores e filtro segmentado.
@@ -51,9 +53,9 @@ export function KpiStrip({ items }: { items: Kpi[] }) {
         const body = (
           <>
             <span className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">{k.label}</span>
-            <span className={`mt-1 flex items-baseline gap-2 text-[26px] font-bold leading-tight tabular-nums ${tone.text}`}>
-              {k.value}
-              {k.sub && <span className="truncate text-xs font-medium text-slate-500">{k.sub}</span>}
+            <span className={`mt-1 flex flex-wrap items-baseline gap-x-2 text-[26px] font-bold leading-tight tabular-nums ${tone.text}`}>
+              <span className="shrink-0 whitespace-nowrap">{k.value}</span>
+              {k.sub && <span className="w-full text-xs leading-snug font-medium text-slate-500 sm:w-auto sm:min-w-0 sm:flex-1 sm:truncate" title={typeof k.sub === 'string' ? k.sub : undefined}>{k.sub}</span>}
             </span>
             <span className="mt-2.5 block h-1 overflow-hidden rounded-full bg-slate-100">
               <span className={`block h-full rounded-full ${tone.bar}`} style={{ width: `${Math.round(Math.min(1, Math.max(0, k.ratio ?? 0)) * 100)}%` }} />
@@ -98,3 +100,37 @@ export const ROW_EDGE: Record<'ok' | 'warn' | 'bad' | 'none', string> = {
   bad: 'shadow-[inset_3px_0_0_rgb(var(--c-rose-500))]',
   none: '',
 };
+
+export interface MenuAction { label: string; hint?: string; onClick: () => void; disabled?: boolean }
+
+/** Botão com lista de ações (ex.: exportações): junta botões secundários num só lugar. Fecha com clique fora ou Esc. */
+export function ActionMenu({ label, icon: Icon, items, align = 'right' }: { label: string; icon?: React.ElementType; items: MenuAction[]; align?: 'left' | 'right' }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+  return (
+    <div className="relative">
+      <Button variant="outline" size="sm" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" disabled={items.every((i) => i.disabled)}>
+        {Icon && <Icon className="mr-2 h-4 w-4" aria-hidden="true" />}{label}<ChevronDown className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
+      </Button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-30" aria-hidden="true" onClick={() => setOpen(false)} />
+          <div role="menu" className={`absolute top-9 z-40 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl ${align === 'right' ? 'right-0' : 'left-0'}`}>
+            {items.map((i) => (
+              <button key={i.label} type="button" role="menuitem" disabled={i.disabled} onClick={() => { setOpen(false); i.onClick(); }}
+                className="block w-full px-3.5 py-2 text-left hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">
+                <span className="block text-sm font-medium text-slate-800">{i.label}</span>
+                {i.hint && <span className="block text-xs text-slate-500">{i.hint}</span>}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
