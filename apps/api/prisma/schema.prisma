@@ -96,6 +96,7 @@ model Tenant {
   diEvidence           DiEvidence[]
   diActionPlans        DiActionPlan[]
   diLogs               DiAuditLog[]
+  checklistSignatures  ChecklistSignature[]
 }
 
 // ---------------------------------------------------------
@@ -140,6 +141,9 @@ model User {
   role                    Role      @relation(fields: [roleId], references: [id])
   employeeId              String?   @unique
   avatar                  String?
+  // Assinatura salva do responsável (Supervisor/TST): imagem desenhada ou importada, usada ao assinar checklists.
+  signatureUrl            String?
+  signatureUpdatedAt      DateTime?
   employee                Employee? @relation(fields: [employeeId], references: [id])
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
@@ -543,6 +547,8 @@ model Checklist {
   updatedAt DateTime @updatedAt
 
   answers         ChecklistAnswer[]
+  // Conferência do responsável (Supervisor ou TST): basta uma assinatura para contar como conferido.
+  signatures      ChecklistSignature[]
   drivingFeedback DrivingFeedback[]
 
   @@unique([tenantId, clientId])
@@ -1520,4 +1526,26 @@ model DiAuditLog {
   at        DateTime @default(now())
 
   @@index([tenantId, at(sort: Desc)])
+}
+
+/// Assinatura eletrônica de conferência de um checklist pelo responsável (Supervisor ou TST), feita no portal.
+/// Guarda uma cópia da imagem e dos dados de quem assinou (o histórico não muda se o usuário mudar depois)
+/// e o código (SHA-256) do conteúdo do checklist no momento da assinatura, para provar que nada mudou depois.
+model ChecklistSignature {
+  id          String    @id @default(uuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  checklistId String
+  checklist   Checklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+  userId      String
+  userName    String
+  role        String
+  imageUrl    String
+  contentHash String
+  ip          String?
+  userAgent   String?
+  signedAt    DateTime  @default(now())
+
+  @@unique([checklistId, userId])
+  @@index([tenantId, signedAt(sort: Desc)])
 }

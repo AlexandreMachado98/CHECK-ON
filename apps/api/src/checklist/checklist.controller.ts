@@ -3,6 +3,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { MAX_IMAGE_BYTES } from '../storage/storage.service';
 import type { Request, Response } from 'express';
 import { ChecklistService } from './checklist.service';
+import { ChecklistSignatureService, SIGNER_ROLES } from './checklist-signature.service';
 import { ChecklistExecutionService, AuthenticatedUser } from './checklist-execution.service';
 import { SubmitChecklistDto, SyncChecklistsDto } from './dto/submit-checklist.dto';
 import { ChecklistPageQueryDto } from '../common/pagination';
@@ -21,6 +22,7 @@ export class ChecklistController {
   constructor(
     private readonly service: ChecklistService,
     private readonly execution: ChecklistExecutionService,
+    private readonly signatures: ChecklistSignatureService,
   ) {}
 
   /**
@@ -70,9 +72,43 @@ export class ChecklistController {
     return this.service.findPage(query);
   }
 
+  /** Assinatura salva do responsável logado (Supervisor/TST): para assinar a conferência dos checklists. */
+  @Get('signature/me')
+  @Roles(...OPERATION_ROLES)
+  mySignature(@Req() req: Request) {
+    const user = req.user as AuthenticatedUser;
+    return this.signatures.mine(user.id, user.role);
+  }
+
+  /** Grava a assinatura do responsável (campo multipart "file": PNG desenhado na tela ou imagem importada). */
+  @Post('signature/me')
+  @Roles(...SIGNER_ROLES)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES } }))
+  saveMySignature(@Req() req: Request, @UploadedFile() file?: { buffer: Buffer; mimetype: string }) {
+    const user = req.user as AuthenticatedUser;
+    return this.signatures.saveMine({ id: user.id, role: user.role, tenantId: user.tenantId }, file);
+  }
+
+  @Delete('signature/me')
+  @Roles(...SIGNER_ROLES)
+  removeMySignature(@Req() req: Request) {
+    return this.signatures.removeMine((req.user as AuthenticatedUser).id);
+  }
+
   @Get(':id')
   @Roles(...OPERATION_ROLES)
-  findOne(@Param('id') id: string) { return this.service.findOne(id); }
+  async findOne(@Param('id') id: string) {
+    const record = await this.service.findOne(id);
+    return { ...record, signatures: await this.signatures.list(id) };
+  }
+
+  /** Conferência do checklist: o Supervisor ou o TST assina com a assinatura salva. Basta um dos dois. */
+  @Post(':id/sign')
+  @Roles(...SIGNER_ROLES)
+  sign(@Param('id') id: string, @Req() req: Request) {
+    const user = req.user as AuthenticatedUser;
+    return this.signatures.sign(id, { id: user.id, role: user.role, tenantId: user.tenantId, ip: req.ip ?? null, userAgent: req.get('user-agent') ?? null });
+  }
 
   /**
    * Exclui a inspeção (com respostas, fotos, assinatura e as NCs abertas por ela). Não tem como desfazer:
