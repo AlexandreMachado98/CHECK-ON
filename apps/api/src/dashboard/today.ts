@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ACTIVE_NC_STATUSES } from '../checklist/checklist-rules';
 import { localDay } from '../route/route-rules';
 import { dashboardTimeZone, startOfDayInTimeZone } from './time-zone';
+import { readableReason } from '../common/submission-issues';
 
 const DAY_MS = 86_400_000;
 
@@ -136,7 +137,7 @@ export class TodayService {
         plate: l.vehicle.plate,
         place: l.kind === 'IDA' ? `para ${l.destinationName ?? 'destino'}` : `de ${l.originName ?? 'partida'}`,
       })),
-      submissionIssues: issues.map((i) => ({ ...i, createdAt: i.createdAt.toISOString() })),
+      submissionIssues: issues.map((i) => ({ ...i, reason: readableReason(i.reason), createdAt: i.createdAt.toISOString() })),
       departures: departuresByHour(legs.filter((l) => l.startedAt >= start).map((l) => l.startedAt), timeZone),
       schedule: usesSchedule
         ? { scheduled: working.length, started: working.filter((a) => begun(a.driverId)).length, fronts: [...fronts].map(([name, f]) => ({ name, ...f })).sort((a, b) => b.scheduled - a.scheduled) }

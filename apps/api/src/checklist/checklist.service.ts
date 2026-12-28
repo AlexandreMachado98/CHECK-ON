@@ -7,6 +7,7 @@ import { withAnsweredItem } from './answer-snapshot';
 import { ChecklistPageQueryDto, Page, pageArgs } from '../common/pagination';
 import { SEARCH_LIMIT, containsPattern, currentTenantId, plain } from '../common/search-sql';
 import { Prisma } from '@prisma/client';
+import { readableReason } from '../common/submission-issues';
 
 @Injectable()
 export class ChecklistService {
@@ -116,7 +117,7 @@ export class ChecklistService {
           select: { kind: true, userName: true, reason: true, createdAt: true },
         })
       : [];
-    return { ...record, answers: record.answers.map(withAnsweredItem), notices };
+    return { ...record, answers: record.answers.map(withAnsweredItem), notices: notices.map((n) => ({ ...n, reason: readableReason(n.reason) })) };
   }
 
   /**
