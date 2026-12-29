@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Bug, CheckCircle2, RotateCcw } from 'lucide-react';
+import { CheckCircle2, RotateCcw } from 'lucide-react';
+import { KpiStrip, PageHeader, ROW_EDGE, Segmented } from '@/components/ops';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { notify } from '@/components/feedback';
@@ -72,25 +73,18 @@ export default function SystemErrorsPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><Bug className="h-6 w-6" aria-hidden="true" />Erros do sistema</h1>
-        <p className="text-sm text-slate-500">Erros inesperados do servidor, telas do portal que quebraram e o app fechando sozinho. O mesmo erro soma as vezes. Sem dados pessoais: e-mails, CPFs e ids são apagados antes de guardar.</p>
-      </div>
+      <PageHeader title="Erros do sistema" subtitle="Erros inesperados do servidor, telas do portal que quebraram e o app fechando sozinho. O mesmo erro soma as vezes. Sem dados pessoais: e-mails, CPFs e ids são apagados antes de guardar." />
 
-      {data && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Card><CardContent className="p-4"><p className="text-xs text-slate-500">Erros em aberto</p><p className={`text-2xl font-bold ${data.open ? 'text-rose-700' : 'text-emerald-700'}`}>{data.open}</p></CardContent></Card>
-          <Card><CardContent className="p-4"><p className="text-xs text-slate-500">Aconteceram nas últimas 24 h</p><p className={`text-2xl font-bold ${data.last24h ? 'text-amber-700' : 'text-emerald-700'}`}>{data.last24h}</p></CardContent></Card>
-        </div>
-      )}
+      <KpiStrip items={[
+        { key: 'o', label: 'Erros em aberto', value: data ? data.open : '—', sub: data?.open ? 'precisam de análise' : 'tudo em dia', tone: data?.open ? 'bad' : 'ok' },
+        { key: 'd', label: 'Nas últimas 24 h', value: data ? data.last24h : '—', sub: data?.last24h ? 'aconteceram hoje' : 'nenhum hoje', tone: data?.last24h ? 'warn' : 'ok' },
+      ]} />
 
-      <div className="flex flex-wrap gap-2">
-        {(['OPEN', 'RESOLVED', 'ALL'] as const).map((s) => (
-          <Button key={s} size="sm" variant={status === s ? 'default' : 'outline'} onClick={() => setStatus(s)}>
-            {s === 'OPEN' ? 'Em aberto' : s === 'RESOLVED' ? 'Resolvidos' : 'Todos'}
-          </Button>
-        ))}
-      </div>
+      <Segmented label="Situação" value={status} onChange={setStatus} options={[
+        { value: 'OPEN', label: 'Em aberto' },
+        { value: 'RESOLVED', label: 'Resolvidos' },
+        { value: 'ALL', label: 'Todos' },
+      ]} />
 
       {error && <ErrorState message={error} onRetry={() => void load()} />}
       {data && data.items.length === 0 && (
@@ -99,7 +93,7 @@ export default function SystemErrorsPage() {
 
       <div className="space-y-2">
         {data?.items.map((e) => (
-          <Card key={e.id} className={e.resolvedAt ? 'opacity-70' : ''}>
+          <Card key={e.id} className={`${e.resolvedAt ? 'opacity-70' : ''} ${ROW_EDGE[e.resolvedAt ? 'ok' : e.source === 'API' ? 'bad' : 'warn']}`}>
             <CardContent className="space-y-2 p-4">
               <div className="flex flex-wrap items-start gap-2">
                 <span className={`rounded px-2 py-0.5 text-xs font-semibold ${SOURCE[e.source].className}`}>{SOURCE[e.source].label}</span>
