@@ -13,6 +13,7 @@ import { MaintenanceModule } from './maintenance/maintenance.module';
 import { DrivingModule } from './driving/driving.module';
 import { SuggestionModule } from './suggestion/suggestion.module';
 import { ElectromechanicalModule } from './electromechanical/em.module';
+import { RequirementModule } from './requirement/requirement.module';
 import { VehicleModule } from './vehicle/vehicle.module';
 import { TemplateModule } from './template/template.module';
 import { ChecklistModule } from './checklist/checklist.module';
@@ -45,6 +46,7 @@ import { TenantInterceptor } from './tenant/tenant.interceptor';
     DrivingModule,
     SuggestionModule,
     ElectromechanicalModule,
+    RequirementModule,
     VehicleModule,
     TemplateModule,
     ChecklistModule,

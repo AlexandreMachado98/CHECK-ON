@@ -67,6 +67,10 @@ function templateFilter(unitIds: string[]) {
   return { OR: [{ allUnits: true }, { units: { some: { unitId: inUnits(unitIds) } } }] };
 }
 
+function requirementFilter(unitIds: string[]) {
+  return { OR: [{ unitId: null }, { unitId: inUnits(unitIds) }] };
+}
+
 /**
  * Filtro de cada modelo para o escopo. Modelos fora da lista não dependem de frente
  * (empresa, perfis, departamentos) ou só são lidos através de um registro já filtrado.
@@ -98,6 +102,11 @@ export function unitScopeFilter(model: string, scope: UnitScope): Record<string,
     case 'ElectromechanicalInspection':
     case 'ElectromechanicalRelease':
       return { vehicle: vehicleFilter(unitIds) };
+    case 'LegalRequirement':
+      // Requisitos da empresa toda (sem frente) e os das suas frentes.
+      return requirementFilter(unitIds);
+    case 'RequirementCheck':
+      return { requirement: requirementFilter(unitIds) };
     case 'Suggestion':
       // Frente gravada no envio (a da placa naquele momento).
       return { unitId: inUnits(unitIds) };

@@ -64,6 +64,8 @@ model Tenant {
   suggestions        Suggestion[]
   electromechanical  ElectromechanicalInspection[]
   emReleases         ElectromechanicalRelease[]
+  legalRequirements  LegalRequirement[]
+  requirementChecks  RequirementCheck[]
 }
 
 // ---------------------------------------------------------
@@ -238,11 +240,12 @@ model Unit {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  fleets      Fleet[]
-  users       UserUnit[]
-  employees   EmployeeUnit[]
-  templates   TemplateUnit[]
-  suggestions Suggestion[]
+  fleets       Fleet[]
+  users        UserUnit[]
+  employees    EmployeeUnit[]
+  templates    TemplateUnit[]
+  suggestions  Suggestion[]
+  requirements LegalRequirement[]
 
   @@index([tenantId])
 }
@@ -721,4 +724,76 @@ model ElectromechanicalRelease {
   createdAt DateTime  @default(now())
 
   @@index([tenantId, vehicleId])
+}
+
+// ---------------------------------------------------------
+// REQUISITOS LEGAIS E CONTRATUAIS (matriz com verificação periódica)
+// ---------------------------------------------------------
+
+// Linha da matriz: o que a empresa precisa cumprir, de onde vem a obrigação (lei, norma ou cláusula
+// do contrato), quem responde e de quanto em quanto tempo o atendimento é verificado.
+model LegalRequirement {
+  id            String             @id @default(uuid())
+  tenantId      String
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  // Frente de trabalho / contrato a que se aplica. Sem frente: vale para a empresa toda.
+  unitId        String?
+  unit          Unit?              @relation(fields: [unitId], references: [id], onDelete: NoAction)
+  // LEGAL ou CONTRATUAL
+  kind          String
+  title         String
+  // Ex.: "Lei 13.103/2015" ou "Contrato 045/2026, cláusula 8.3"
+  source        String
+  description   String?
+  // EMPRESA, VEICULO ou MOTORISTA
+  scope         String             @default("EMPRESA")
+  // Nome ou cargo de quem responde pelo requisito.
+  responsible   String
+  // Periodicidade da verificação, em dias.
+  frequencyDays Int
+  // O que comprova o atendimento (ex.: "laudo de cada veículo").
+  evidence      String?
+  // Indicador do próprio sistema mostrado junto: ELETROMECANICA, CHECKLIST, MANUTENCAO ou TREINAMENTOS.
+  indicator     String?
+  nextCheckAt   DateTime           @db.Date
+  lastCheckAt   DateTime?          @db.Date
+  // ATENDE, PARCIAL ou NAO_ATENDE (o da verificação mais recente)
+  lastResult    String?
+  isActive      Boolean            @default(true)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  checks        RequirementCheck[]
+
+  @@index([tenantId, isActive, nextCheckAt])
+  @@index([unitId])
+}
+
+// Verificação do atendimento: resultado, evidência e, quando não atende, a ação corretiva.
+model RequirementCheck {
+  id             String           @id @default(uuid())
+  tenantId       String
+  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  requirementId  String
+  requirement    LegalRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  checkedAt      DateTime         @db.Date
+  result         String
+  notes          String?
+  // Fotos da evidência (mesmo armazenamento das fotos de inspeção da empresa).
+  evidenceUrls   String[]         @default([])
+  // Documento que comprova: número, onde está arquivado, link interno.
+  evidenceRef    String?
+  // Como estava o indicador do sistema na hora da verificação.
+  indicatorText  String?
+  actionPlan     String?
+  actionOwner    String?
+  actionDueAt    DateTime?        @db.Date
+  actionDoneAt   DateTime?
+  actionDoneNote String?
+  actionDoneBy   String?
+  byId           String?
+  byName         String?
+  createdAt      DateTime         @default(now())
+
+  @@index([tenantId, requirementId])
+  @@index([requirementId, checkedAt])
 }

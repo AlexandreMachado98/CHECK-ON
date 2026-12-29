@@ -29,7 +29,8 @@ import {
   Lightbulb,
   Building2,
   KeyRound,
-  Briefcase
+  Briefcase,
+  Scale
 } from 'lucide-react';
 import { hardNavigate } from '@/lib/navigation';
 
@@ -71,6 +72,7 @@ const MENU_GROUPS = [
     title: 'ANÁLISE & SISTEMA',
     items: [
       { name: 'Relatórios', path: '/dashboard/reports', icon: BarChart3 },
+      { name: 'Requisitos legais', path: '/dashboard/requirements', icon: Scale },
       { name: 'Configurações', path: '/dashboard/settings', icon: Settings },
     ]
   }

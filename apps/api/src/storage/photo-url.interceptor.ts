@@ -10,6 +10,8 @@ export function apiBaseUrl(req: Request): string {
 
 /** Campos com imagem do armazenamento: fotos dos itens e assinatura do colaborador. */
 const PHOTO_KEYS = new Set(['photoUrl', 'signatureUrl']);
+/** Listas de fotos: tratativa das NCs e evidências das verificações de requisitos. */
+const PHOTO_LIST_KEYS = new Set(['photoUrls', 'evidenceUrls']);
 
 /**
  * Nas respostas, todo campo "photoUrl" (e "signatureUrl") passa a apontar para a rota /fotos da API.
@@ -36,6 +38,7 @@ export class PhotoUrlInterceptor implements NestInterceptor {
     for (const key of Object.keys(record)) {
       const item = record[key];
       if (PHOTO_KEYS.has(key) && typeof item === 'string' && item) record[key] = this.storage.displayUrl(item, base);
+      else if (PHOTO_LIST_KEYS.has(key) && Array.isArray(item)) record[key] = item.map((url) => (typeof url === 'string' && url ? this.storage.displayUrl(url, base) : url));
       else if (item && typeof item === 'object') record[key] = this.rewrite(item, base, depth + 1);
     }
     return record;

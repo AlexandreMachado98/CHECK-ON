@@ -47,6 +47,7 @@ const COMPANY_PATHS = [
   '/dashboard/employees',
   '/dashboard/users',
   '/dashboard/reports',
+  '/dashboard/requirements',
   '/dashboard/settings',
 ];
 /** Frentes de trabalho: só o administrador cadastra (os demais veem só as frentes deles). */
@@ -65,6 +66,7 @@ const SUPERVISOR_PATHS = [
   '/dashboard/maintenance',
   '/dashboard/employees',
   '/dashboard/reports',
+  '/dashboard/requirements',
 ];
 
 const PATHS_BY_ROLE: Record<string, string[]> = {

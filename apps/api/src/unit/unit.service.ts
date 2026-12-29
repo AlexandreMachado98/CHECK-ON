@@ -44,6 +44,9 @@ export class UnitService {
     if (unit._count.fleets > 0) {
       throw new ConflictException('Esta frente tem frotas. Mova as frotas para outra frente ou desative a frente.');
     }
+    if (await this.prisma.legalRequirement.count({ where: { unitId: id } })) {
+      throw new ConflictException('Esta frente tem requisitos legais e contratuais na matriz. Mude a frente deles ou desative a frente.');
+    }
     return this.prisma.unit.delete({ where: { id } });
   }
 

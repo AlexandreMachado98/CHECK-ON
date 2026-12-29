@@ -53,4 +53,17 @@ describe('fotos servidas pela API', () => {
     expect(out.answers[0].textValue).toBe(stored); // só campos photoUrl
     expect(out.employee.photoUrl).toBeNull();
   });
+
+  it('listas de fotos (tratativa da NC e evidências de requisito) também passam pela rota /fotos', async () => {
+    const interceptor = new PhotoUrlInterceptor(storage);
+    const req = { protocol: 'https', get: () => 'check-on-mu.vercel.app' };
+    const context = { getType: () => 'http', switchToHttp: () => ({ getRequest: () => req }) } as never;
+    const out = (await lastValueFrom(
+      interceptor.intercept(context, { handle: () => of({ checks: [{ evidenceUrls: [stored] }], actions: [{ photoUrls: [stored] }], tags: [stored] }) }),
+    )) as { checks: Array<{ evidenceUrls: string[] }>; actions: Array<{ photoUrls: string[] }>; tags: string[] };
+    const shown = `https://check-on-mu.vercel.app/fotos/checklist-photos/${TENANT}/${UUID}.jpg`;
+    expect(out.checks[0].evidenceUrls).toEqual([shown]);
+    expect(out.actions[0].photoUrls).toEqual([shown]);
+    expect(out.tags).toEqual([stored]);
+  });
 });
