@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { PageHeader } from '@/components/ops';
 import api from '@/lib/api';
 import { apiErrorMessage, type Unit } from '@/lib/types';
 import { useUnits } from '@/components/unit-picker';
@@ -81,18 +83,11 @@ export default function FrentesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Contratos</h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-500">
-            Separe a operação por contrato. Cada frota pertence a um contrato, e gestores, supervisores e
-            motoristas só veem os contratos em que estão vinculados.
-          </p>
-        </div>
-        <Button className="shrink-0 bg-brand-700 text-white hover:bg-brand-800" onClick={startCreate}>
-          <Plus className="mr-2 h-4 w-4" /> Novo contrato
-        </Button>
-      </div>
+      <PageHeader
+        title="Contratos"
+        subtitle="Separe a operação por contrato. Cada frota pertence a um contrato, e gestores, supervisores e motoristas só veem os contratos em que estão vinculados."
+        actions={<Button size="sm" onClick={startCreate}><Plus className="mr-2 h-4 w-4" />Novo contrato</Button>}
+      />
 
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="border-b border-slate-100 pb-3">
@@ -129,9 +124,10 @@ export default function FrentesPage() {
                     </TableCell>
                     <TableCell className="hidden text-slate-600 sm:table-cell">{unit.client || <span className="text-slate-300">—</span>}</TableCell>
                     <TableCell className="hidden whitespace-normal text-xs text-slate-500 md:table-cell">
-                      {unit._count?.fleets ?? 0} {unit._count?.fleets === 1 ? 'frota' : 'frotas'} ·{' '}
-                      {unit._count?.employees ?? 0} {unit._count?.employees === 1 ? 'colaborador' : 'colaboradores'} ·{' '}
-                      {unit._count?.users ?? 0} {unit._count?.users === 1 ? 'gestor/supervisor' : 'gestores/supervisores'}
+                      {/* Cada vínculo abre a tela onde ele é cadastrado. */}
+                      <Link href="/dashboard/fleets" className="hover:text-slate-900 hover:underline">{unit._count?.fleets ?? 0} {unit._count?.fleets === 1 ? 'frota' : 'frotas'}</Link> ·{' '}
+                      <Link href="/dashboard/employees" className="hover:text-slate-900 hover:underline">{unit._count?.employees ?? 0} {unit._count?.employees === 1 ? 'colaborador' : 'colaboradores'}</Link> ·{' '}
+                      <Link href="/dashboard/users" className="hover:text-slate-900 hover:underline">{unit._count?.users ?? 0} {unit._count?.users === 1 ? 'gestor/supervisor' : 'gestores/supervisores'}</Link>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
                       <Badge

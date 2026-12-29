@@ -27,11 +27,12 @@ import { BadgesPrint, openBadgesWindow, type BadgeCard } from '@/components/badg
 import { EmployeeImportDialog } from '@/components/employee-import';
 import {
   Activity, AlertTriangle, BriefcaseBusiness, Building2, CalendarDays, Check, CheckCircle2,
-  Briefcase, Clock3, Copy, Edit2, ExternalLink, GraduationCap, Hash, KeyRound, Plus, QrCode, RotateCcw, Search,
-  ShieldCheck, ShieldOff, Smartphone, Trash2, Users,
-  Printer, FileUp,
+  Clock3, Copy, Edit2, ExternalLink, GraduationCap, Hash, KeyRound, Plus, QrCode, RotateCcw, Search,
+  ShieldCheck, ShieldOff, Trash2, Users,
+FileUp,
 } from 'lucide-react';
 import { useAppOrigin, useStoredUser } from '@/lib/use-stored-user';
+import { ActionMenu, KpiStrip } from '@/components/ops';
 
 
 const ROLE_COLOR: Record<string, string> = {
@@ -649,6 +650,8 @@ function Employees() {
   const urlSearch = useSearchParams().get('busca');
   const [search, setSearch] = useState(urlSearch ?? '');
   const [roleFilter, setRoleFilter] = useState('ALL');
+  // Filtro pelos indicadores do topo: sem acesso ao app / inativos.
+  const [quick, setQuick] = useState<'ALL' | 'NO_ACCESS' | 'INACTIVE'>('ALL');
   const [accessTarget, setAccessTarget] = useState<Employee | null>(null);
   const [issued, setIssued] = useState<{ name: string; credentials: AccessCredentials } | null>(null);
   // Supervisor consulta: não cadastra, não edita e não cria acessos.
@@ -766,8 +769,31 @@ function Employees() {
   const filteredEmployees = employees.filter((employee) => {
     const job = employee.jobTitle || '';
     const found = matchesSearch(search, employee.name, employee.matricula, employee.departmentName);
-    return found && (roleFilter === 'ALL' || job === roleFilter);
+    const quickOk = quick === 'ALL' || (quick === 'INACTIVE' ? !employee.isActive : employee.isActive && !employee.user);
+    return found && quickOk && (roleFilter === 'ALL' || job === roleFilter);
   });
+  const activeCount = employees.filter((e) => e.isActive).length;
+  const withAccess = employees.filter((e) => e.isActive && e.user?.isActive).length;
+  const noAccess = employees.filter((e) => e.isActive && !e.user).length;
+
+  function printBadges() {
+    const active = filteredEmployees.filter((e) => e.isActive);
+    const origin = (process.env.NEXT_PUBLIC_APP_URL || window.location.origin).replace(/\/$/, '');
+    const company = getStoredUser()?.tenantName || '';
+    const cards: BadgeCard[] = active.filter((e) => e.badgeToken).map((e) => ({
+      id: e.id,
+      name: e.name,
+      role: roleLabelMap[e.jobTitle || ''] || e.jobTitle || 'Função não informada',
+      matricula: e.matricula || 'Não informada',
+      company: e.tenant?.name || company,
+      avatar: e.avatar ?? null,
+      url: `${origin}/badge/${e.badgeToken}`,
+    }));
+    if (!cards.length) { notify('Nenhum colaborador da lista tem crachá gerado ainda.', 'info'); return; }
+    const win = openBadgesWindow();
+    if (!win) { notify('O navegador bloqueou a janela de impressão. Permita janelas deste site e tente de novo.'); return; }
+    setBadgeBatch({ cards, skipped: active.length - cards.length, win });
+  }
 
   const formFromEmployee = (employee: Employee): EmployeeFormData => ({
     ...EMPTY_FORM,
@@ -797,56 +823,26 @@ function Employees() {
 
   return (
     <>
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Colaboradores</h1>
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-[26px]">Colaboradores</h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-500">Cadastros, treinamentos e crachás digitais com validade conferível por QR.</p>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-wrap gap-2 sm:justify-end">
+        {/* Ações secundárias num menu só; no topo ficam importar e cadastrar. */}
+        <ActionMenu label="Mais ações" items={[
+          ...(manager ? [{ label: `Imprimir crachás (${filteredEmployees.filter((e) => e.isActive).length})`, hint: 'Colaboradores ativos da lista, 10 por folha A4', disabled: loading || !filteredEmployees.some((e) => e.isActive), onClick: printBadges }] : []),
+          { label: 'Instalar o app', hint: 'QR Code para instalar o aplicativo no celular do motorista', onClick: () => setAppOpen(true) },
+          ...(manager ? [{ label: 'Funções', hint: 'Cadastrar e editar as funções dos colaboradores', onClick: () => setFunctionsOpen(true) }] : []),
+        ]} />
         {manager && (
-          <Button
-            variant="outline"
-            className="w-full shrink-0 sm:w-auto"
-            disabled={loading || !filteredEmployees.some((e) => e.isActive)}
-            title="Crachás dos colaboradores ativos da lista, 10 por folha A4"
-            onClick={() => {
-              const active = filteredEmployees.filter((e) => e.isActive);
-              const origin = (process.env.NEXT_PUBLIC_APP_URL || window.location.origin).replace(/\/$/, '');
-              const company = getStoredUser()?.tenantName || '';
-              const cards: BadgeCard[] = active.filter((e) => e.badgeToken).map((e) => ({
-                id: e.id,
-                name: e.name,
-                role: roleLabelMap[e.jobTitle || ''] || e.jobTitle || 'Função não informada',
-                matricula: e.matricula || 'Não informada',
-                company: e.tenant?.name || company,
-                avatar: e.avatar ?? null,
-                url: `${origin}/badge/${e.badgeToken}`,
-              }));
-              if (!cards.length) { notify('Nenhum colaborador da lista tem crachá gerado ainda.', 'info'); return; }
-              const win = openBadgesWindow();
-              if (!win) { notify('O navegador bloqueou a janela de impressão. Permita janelas deste site e tente de novo.'); return; }
-              setBadgeBatch({ cards, skipped: active.length - cards.length, win });
-            }}
-          >
-            <Printer className="mr-2 h-4 w-4" aria-hidden="true" /> Imprimir crachás ({filteredEmployees.filter((e) => e.isActive).length})
-          </Button>
-        )}
-        <Button variant="outline" className="w-full shrink-0 sm:w-auto" onClick={() => setAppOpen(true)} title="QR Code para instalar o aplicativo no celular do motorista">
-          <Smartphone className="mr-2 h-4 w-4" aria-hidden="true" /> Instalar o app
-        </Button>
-        {manager && (
-          <Button variant="outline" className="w-full shrink-0 sm:w-auto" onClick={() => setFunctionsOpen(true)} title="Cadastrar e editar as funções dos colaboradores">
-            <Briefcase className="mr-2 h-4 w-4" aria-hidden="true" /> Funções
-          </Button>
-        )}
-        {manager && (
-          <Button variant="outline" className="w-full shrink-0 sm:w-auto" onClick={() => setImportOpen(true)} title="Cadastrar vários colaboradores de uma vez a partir de uma planilha">
+          <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} title="Cadastrar vários colaboradores de uma vez a partir de uma planilha">
             <FileUp className="mr-2 h-4 w-4" aria-hidden="true" /> Importar planilha
           </Button>
         )}
         {manager && <Dialog open={createOpen} onOpenChange={(open) => { if (open) setCreateOpen(true); else void requestClose(() => setCreateOpen(false)); }}>
           {/* O próprio Trigger vira o botão (antes era um botão dentro de outro). */}
-          <DialogTrigger render={<Button className="w-full shrink-0 shadow-sm sm:w-auto" />}>
+          <DialogTrigger render={<Button size="sm" />}>
               <Plus className="mr-2 h-4 w-4" aria-hidden="true" /> Cadastrar colaborador
             </DialogTrigger>
           <DialogContent className="w-[calc(100vw-2rem)] max-w-none max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl">
@@ -869,9 +865,16 @@ function Employees() {
         </div>
       </div>
 
+      <KpiStrip items={[
+        { key: 'a', label: 'Colaboradores ativos', value: loading ? '—' : activeCount, sub: employees.length > activeCount ? `de ${employees.length} cadastrados` : 'cadastrados' },
+        { key: 'c', label: 'Com acesso ao app', value: loading ? '—' : withAccess, tone: 'ok', ratio: activeCount ? withAccess / activeCount : null },
+        { key: 's', label: 'Sem acesso', value: loading ? '—' : noAccess, sub: quick === 'NO_ACCESS' ? 'filtrando' : 'ainda não entram no app', tone: noAccess ? 'warn' : 'ok', ratio: activeCount ? noAccess / activeCount : null, active: quick === 'NO_ACCESS', title: 'Clique para ver só quem ainda não tem acesso', onClick: () => setQuick(quick === 'NO_ACCESS' ? 'ALL' : 'NO_ACCESS') },
+        { key: 'i', label: 'Inativos', value: loading ? '—' : employees.length - activeCount, sub: quick === 'INACTIVE' ? 'filtrando' : 'desligados ou afastados', active: quick === 'INACTIVE', title: 'Clique para ver só os inativos', onClick: () => setQuick(quick === 'INACTIVE' ? 'ALL' : 'INACTIVE') },
+      ]} />
+
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className="text-base font-semibold text-slate-700">Relação de colaboradores</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-700">Relação de colaboradores{!loading && <span className="ml-1.5 font-normal tabular-nums text-slate-400">{filteredEmployees.length}</span>}</CardTitle>
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
             <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
@@ -881,6 +884,7 @@ function Employees() {
                 onChange={(event) => setSearch(event.target.value)}
                 className="h-9 bg-slate-50 pl-9 text-sm"
                 aria-label="Buscar colaboradores"
+                placeholder="Nome, matrícula ou setor"
               />
             </div>
             <Select value={roleFilter} onValueChange={(value) => setRoleFilter(value || 'ALL')}>

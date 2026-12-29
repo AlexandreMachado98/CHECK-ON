@@ -143,9 +143,9 @@ export default function SettingsPage() {
 
   return (
     <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Configurações</h1>
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-[26px]">Configurações</h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Dados da sua empresa, regras de operação, plano e segurança dos acessos.
           </p>
