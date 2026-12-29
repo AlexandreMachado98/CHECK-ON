@@ -95,6 +95,7 @@ describe('Telas principais do gestor', () => {
     '/dashboard/users',
     '/dashboard/routes',
     '/dashboard/fuel',
+    '/dashboard/bafometro',
     '/dashboard/maintenance',
     '/dashboard/vencimentos',
     '/dashboard/settings',
@@ -261,6 +262,115 @@ describe('Planilha de km', () => {
     assert.deepEqual(rowOf(book['Por veículo'], plate).slice(4, 8), [145, 120, 25, 80]);
     assert.equal(book.Registros.rows.filter((r) => r[5] === plate).length, 2);
     await assertHealthy(page, 'rotas / planilha filtrada');
+    await page.close();
+  });
+});
+
+describe('Bafômetro', () => {
+  const serial = `BAF-${RUN}`;
+  // PNG de 1 pixel: o suficiente para a API aceitar como imagem.
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  let overId;
+  let driverName;
+
+  before(async () => {
+    // Quem liga a função é o administrador da empresa: o da plataforma entra no painel dela.
+    const platform = await apiToken(SUPER);
+    const tenants = await api(platform, 'GET', '/admin/tenants');
+    const alpha = (Array.isArray(tenants) ? tenants : tenants.items ?? tenants.data).find((t) => /alpha/i.test(t.name));
+    const inside = await api(platform, 'POST', `/admin/tenants/${alpha.id}/access`);
+    await api(inside.access_token, 'PATCH', '/company', { breathEnabled: true, breathLimit: 0 });
+
+    const token = await apiToken(GESTOR);
+    const device = await api(token, 'POST', '/breath-devices', { brand: 'Etilo', model: 'E2E', serialNumber: serial, calibrationExpiresAt: '2020-01-01' });
+    // Dois motoristas: um testado pelo próprio gestor (vínculo) e depois trocado, para o gestor poder decidir.
+    driverName = `=Bafo ${RUN}`;
+    const driver = await api(token, 'POST', '/employees', { name: driverName, jobTitle: 'MOTORISTA', matricula: `BF-${RUN}` });
+    const other = await api(token, 'POST', '/employees', { name: `Outro ${RUN}`, jobTitle: 'MOTORISTA', matricula: `BO-${RUN}` });
+    const me = await api(token, 'GET', '/auth/me');
+    await api(token, 'PATCH', `/users/${me.id}`, { employeeId: driver.id });
+    const app = await apiToken(GESTOR);
+    const upload = async () => {
+      const form = new FormData();
+      form.append('file', new Blob([PNG], { type: 'image/png' }), 'foto.png');
+      const res = await fetch(`${API}/mobile/breath-tests/photos`, { method: 'POST', headers: { authorization: `Bearer ${app}` }, body: form });
+      assert.equal(res.status, 201, await res.clone().text());
+      return (await res.json()).photoKey;
+    };
+    const photoKey = await upload();
+    const send = (body) => api(app, 'POST', '/mobile/breath-tests', { clientId: randomUUID(), deviceId: device.id, photoKey, signatureKey: photoKey, ...body });
+    const over = { clientId: randomUUID(), resultMgL: 0.12, testedAt: new Date(Date.now() - 40 * 60_000).toISOString() };
+    assert.equal((await send(over)).status, 'ACIMA');
+    assert.equal((await send(over)).result, 'DUPLICATE');
+    // O app recebe o próprio teste e o aparelho no pacote do dia.
+    const pack = await api(app, 'GET', '/mobile/bootstrap');
+    assert.equal(pack.breath.tests.at(-1).status, 'ACIMA');
+    assert.ok(pack.breath.devices.some((d) => d.id === device.id && d.calibrationExpired));
+    // Foto e assinatura não têm endereço público.
+    for (const url of [`${API}/uploads/${photoKey}`, `${API}/fotos/${photoKey}`, `${API}/storage/fotos/${photoKey}`]) assert.notEqual((await fetch(url)).status, 200, url);
+    const report = await api(token, 'GET', '/breath-tests?period=7d');
+    overId = report.tests.find((t) => t.driver.name === driverName).id;
+    assert.ok(!JSON.stringify(report).includes('breath-photos'));
+    assert.equal((await fetch(`${API}/breath-tests/${overId}/photo`)).status, 401);
+    assert.equal((await fetch(`${API}/breath-tests/${overId}/photo`, { headers: { authorization: `Bearer ${token}` } })).status, 200);
+    // Ninguém decide sobre o próprio teste.
+    const own = await fetch(`${API}/breath-tests/${overId}/decision`, { method: 'PUT', headers: { authorization: `Bearer ${app}`, 'content-type': 'application/json' }, body: JSON.stringify({ decision: 'LIBERADO', note: 'eu mesmo' }) });
+    assert.equal(own.status, 403);
+    await api(app, 'PATCH', `/users/${me.id}`, { employeeId: other.id });
+    // O outro motorista sai para rota sem teste: vira pendência.
+    const [unit] = await api(token, 'GET', '/units');
+    const fleet = await api(token, 'POST', '/fleets', { name: `Frota BF ${RUN}`, unitId: unit.id });
+    const letter = () => String.fromCharCode(65 + Math.floor(Math.random() * 26));
+    const vehicle = await api(token, 'POST', '/vehicles', { plate: `B${letter()}${letter()}${String(Date.now()).slice(-4)}`, fleetId: fleet.id });
+    const { results } = await api(await apiToken(GESTOR), 'POST', '/routes/sync', { legs: [{ clientId: randomUUID(), tripId: randomUUID(), vehicleId: vehicle.id, kind: 'IDA', destinationName: 'Obra', startKm: 100, startedAt: new Date().toISOString() }] });
+    assert.equal(results[0].status, 'CREATED', JSON.stringify(results));
+  });
+
+  test('gestor vê a foto, corrige, decide e baixa a planilha e os PDFs', async () => {
+    const page = await newPage();
+    await login(page, GESTOR);
+    await page.goto(`${PORTAL}/dashboard/bafometro`, { waitUntil: 'networkidle' });
+    await page.getByRole('row', { name: new RegExp(driverName) }).getByText('Não pode dirigir').waitFor();
+    await page.getByRole('tab', { name: 'Histórico' }).click();
+    await page.getByRole('button', { name: `Ver o teste de ${driverName}` }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByAltText('Foto do visor do bafômetro').waitFor();
+    await dialog.getByLabel('Justificativa *').fill('Aguardando novo teste');
+    await dialog.getByRole('button', { name: 'Afastar' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: `Ver o teste de ${driverName}` }).click();
+    await dialog.getByRole('button', { name: 'Corrigir resultado' }).click();
+    await dialog.getByLabel('Resultado que está na foto (mg/L) *').fill('0,10');
+    await dialog.getByLabel('Motivo da correção *').fill('Digitado errado');
+    await dialog.getByRole('button', { name: 'Salvar correção' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+
+    const [sheet] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Baixar planilha' }).click()]);
+    assert.match(sheet.suggestedFilename(), /^bafometro-\d{4}-\d{2}-\d{2}\.xlsx$/);
+    const book = readXlsx(await sheet.path());
+    assert.deepEqual(Object.keys(book), ['Resumo', 'Por motorista', 'Registros', 'Pendências', 'Aparelhos']);
+    const row = book.Registros.rows.find((r) => r[2] === driverName);
+    assert.deepEqual([row[5], row[6], row[7], row[11]], ['Acima do limite', 0.1, 0, 'Afastado']);
+    assert.match(row[14], /Era 0,12 mg\/L/);
+    assert.ok(book.Pendências.rows.some((r) => r[4] === 'Saiu para rota sem teste válido'), 'saída sem teste');
+    assert.equal(book.Aparelhos.rows.find((r) => r[2] === serial)[4], 'Vencida');
+    for (const { xml } of Object.values(book)) assert.ok(!xml.includes('<f>'));
+
+    const [pdf] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Relatório PDF' }).click()]);
+    assert.match(pdf.suggestedFilename(), /^bafometro-.*\.pdf$/);
+    assert.equal(readFileSync(await pdf.path()).subarray(0, 4).toString(), '%PDF');
+    await page.getByRole('button', { name: `Ver o teste de ${driverName}` }).click();
+    const [single] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Baixar PDF' }).click()]);
+    assert.match(single.suggestedFilename(), /^teste-bafometro-.*\.pdf$/);
+    if (process.env.E2E_OUT) {
+      for (const file of [sheet, pdf, single]) await file.saveAs(`${process.env.E2E_OUT}/${file.suggestedFilename()}`);
+      await page.screenshot({ path: `${process.env.E2E_OUT}/detalhe.png` });
+      await page.keyboard.press('Escape');
+      await page.screenshot({ path: `${process.env.E2E_OUT}/historico.png` });
+      await page.getByRole('tab', { name: 'Hoje' }).click();
+      await page.screenshot({ path: `${process.env.E2E_OUT}/hoje.png` });
+    }
+    await assertHealthy(page, 'bafômetro');
     await page.close();
   });
 });

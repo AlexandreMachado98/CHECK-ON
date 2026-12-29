@@ -35,6 +35,14 @@ model Tenant {
   autoBlockCriticalNc Boolean   @default(true)
   // Função Escala: desligada, o app do motorista não mostra nada de escala.
   scheduleEnabled     Boolean   @default(true)
+  // Bafômetro no início do turno: desligado até a empresa ligar. breathEnabledAt: a partir de quando cobrar o teste.
+  breathEnabled       Boolean   @default(false)
+  breathEnabledAt     DateTime?
+  // Limite em mg/L de ar expirado (0 = tolerância zero) e por quantas horas o teste vale.
+  breathLimit         Float     @default(0)
+  breathValidHours    Int       @default(12)
+  // Sem teste, o app não deixa iniciar a rota. Desligado: só avisa. Acima do limite sempre bloqueia.
+  breathBlockRoute    Boolean   @default(false)
   // "Revogar todas as sessões": tokens emitidos antes deste instante deixam de valer
   sessionsRevokedAt   DateTime?
   // Assinatura (controlada pelo DDS Master): TESTE, MENSAL ou ANUAL.
@@ -77,6 +85,8 @@ model Tenant {
   scheduleSnapshots    ScheduleSnapshot[]
   schedulePublications SchedulePublication[]
   fuelRecords          FuelRecord[]
+  breathTests          BreathTest[]
+  breathDevices        BreathDevice[]
   workFronts           WorkFront[]
   jobFunctions         JobFunction[]
   esgTopics            EsgTopic[]
@@ -258,6 +268,7 @@ model Employee {
   assignments     Assignment[]
   extraShifts     ExtraShift[]
   fuelRecords     FuelRecord[]
+  breathTests     BreathTest[]
 
   @@index([tenantId, isActive])
   @@index([tenantId, matricula])
@@ -893,6 +904,67 @@ model WorkFront {
 
 /// Abastecimento registrado pelo motorista no app: litros, valor e km do painel (com a foto do cupom).
 /// O consumo (km/l) sai da diferença de km entre dois abastecimentos do mesmo veículo.
+// Aparelho de bafômetro (etilômetro) da empresa. Só desativa: os testes guardam o aparelho usado.
+model BreathDevice {
+  id                   String       @id @default(uuid())
+  tenantId             String
+  tenant               Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brand                String
+  model                String?
+  serialNumber         String
+  calibrationExpiresAt DateTime?    @db.Date
+  isActive             Boolean      @default(true)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  tests                BreathTest[]
+
+  @@unique([tenantId, serialNumber])
+}
+
+// Teste de bafômetro do início do turno, registrado pelo motorista no app. Dado sensível: fotos só com login.
+model BreathTest {
+  id             String        @id @default(uuid())
+  tenantId       String
+  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  driverId       String
+  driver         Employee      @relation(fields: [driverId], references: [id])
+  deviceId       String?
+  device         BreathDevice? @relation(fields: [deviceId], references: [id])
+  // UUID gerado no celular (o envio sem internet pode se repetir sem duplicar).
+  clientId       String
+  // APROVADO, ACIMA (do limite) ou NAO_REALIZADO.
+  status         String
+  resultMgL      Float?
+  // Limite da empresa no momento do envio.
+  limitMgL       Float
+  testNumber     String?
+  // NAO_REALIZADO: RECUSA, APARELHO ou OUTRO.
+  reason         String?
+  note           String?
+  // Chaves no armazenamento (nunca endereço público).
+  photoKey       String?
+  signatureKey   String?
+  deviceInfo     String?
+  testedAt       DateTime
+  // Decisão do gestor: LIBERADO ou AFASTADO.
+  decision       String?
+  decidedById    String?
+  decidedByName  String?
+  decidedAt      DateTime?
+  decisionNote   String?
+  // Correção do resultado digitado: o valor original fica guardado.
+  originalResult Float?
+  editedByName   String?
+  editedAt       DateTime?
+  editNote       String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([tenantId, clientId])
+  @@index([tenantId, testedAt])
+  @@index([tenantId, driverId, testedAt])
+}
+
 model FuelRecord {
   id         String   @id @default(uuid())
   tenantId   String

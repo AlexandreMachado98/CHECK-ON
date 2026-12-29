@@ -7,6 +7,7 @@ import java.util.UUID
 object FieldRules {
     const val AVARIA = "AVARIA"
     const val ABASTECIMENTO = "ABASTECIMENTO"
+    const val BAFOMETRO = "BAFOMETRO"
     const val MAX_PHOTOS = 3
     const val MAX_DESCRIPTION = 1000
 
@@ -119,7 +120,10 @@ object FieldRules {
     )
 
     /** "Pneu" para avaria, "45,5 L" para abastecimento: a linha da fila de envio. */
-    fun title(item: FieldReport): String =
-        if (item.kind == AVARIA) "Avaria: ${CATEGORIES[item.category] ?: "Outro problema"}"
-        else "Abastecimento: ${"%.2f".format(java.util.Locale.forLanguageTag("pt-BR"), item.liters ?: 0.0)} L"
+    fun title(item: FieldReport): String = when (item.kind) {
+        AVARIA -> "Avaria: ${CATEGORIES[item.category] ?: "Outro problema"}"
+        // Sem o resultado: a tela inicial pode ser vista por outras pessoas.
+        BAFOMETRO -> "Bafômetro"
+        else -> "Abastecimento: ${"%.2f".format(java.util.Locale.forLanguageTag("pt-BR"), item.liters ?: 0.0)} L"
+    }
 }

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.checkon.app.data.BreathRules
 import com.checkon.app.data.RouteLeg
 import com.checkon.app.data.RouteMessage
 import com.checkon.app.data.RouteRules
@@ -85,6 +86,7 @@ fun RouteHomeCard(legs: List<RouteLeg>, enabled: Boolean, onClick: () -> Unit) {
 @Composable
 fun RouteScreen(
     vm: AppViewModel,
+    onBreath: () -> Unit = {},
     /** Abre o veículo (para começar o checklist dele pelo caminho normal). */
     onOpenVehicle: (vehicleId: String) -> Unit = {},
     /** Abre a inspeção já preparada (checklist do veículo novo, preenchido com as respostas do anterior). */
@@ -97,6 +99,13 @@ fun RouteScreen(
     // Escala de hoje (portal): veículo, frente e destino da nova rota já vêm dela; o motorista pode mudar.
     val assignment = RouteRules.assignmentFor(bootstrap?.assignment, java.time.LocalDate.now())
     val state = RouteRules.state(legs)
+    // Bafômetro: sem liberação, não abre rota nova. A volta só trava com resultado acima do limite ou afastamento.
+    val breath = bootstrap?.breath
+    val breathLog by vm.breathLog.collectAsState()
+    val now = maxOf(rememberNow(), Instant.now())
+    val breathGate = BreathRules.gate(breath, breathLog, now)
+    val breathPending = breath != null && BreathRules.state(BreathRules.merge(breath.tests, breathLog), now, breath.validHours) == BreathRules.State.PENDENTE
+    val blocked = breathGate == BreathRules.Gate.BLOCK
     var newRoute by rememberSaveable { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var pickedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -167,7 +176,8 @@ fun RouteScreen(
         } else when (state) {
             is RouteRules.State.Idle -> {
                 RouteRules.lastTripSummary(legs)?.let { Banner("Rota concluída", it, Tone.Success) }
-                NewIdaForm(
+                BreathNotice(breathGate, breathPending, onBreath)
+                if (!blocked) NewIdaForm(
                     vehicles = vehicles,
                     fronts = fronts,
                     initialVehicleId = pickedId ?: assignment?.vehicleId ?: last?.vehicleId,
@@ -186,7 +196,8 @@ fun RouteScreen(
                         "Se você está voltando de lá, toque em \"Voltar para a volta\". Uma rota nova deixa essa ida sem volta.",
                         Tone.Warning,
                     )
-                    NewIdaForm(
+                    BreathNotice(breathGate, breathPending, onBreath)
+                    if (!blocked) NewIdaForm(
                         vehicles = vehicles,
                         fronts = fronts,
                         initialVehicleId = pickedId ?: state.ida.vehicleId,
@@ -204,7 +215,8 @@ fun RouteScreen(
                     SecondaryButton("Voltar para a volta", onClick = { newRoute = false })
                 } else {
                     val arrival = state.ida.endKm ?: state.ida.startKm
-                    LegForm(
+                    if (blocked && !breathPending) BreathNotice(breathGate, false, onBreath)
+                    else LegForm(
                         formKey = "volta-${state.ida.clientId}",
                         title = "Iniciar a volta",
                         subtitle = "${state.ida.vehicleLabel}${state.ida.workFrontName?.let { " · $it" } ?: ""} · chegou em ${state.ida.destinationName ?: "destino"} com ${Rules.formatKm(arrival)}.",

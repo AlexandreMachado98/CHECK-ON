@@ -7,6 +7,7 @@ import { DAMAGE_CATEGORIES, type DamageCategory } from './field-reports';
 import { MaintenanceService } from '../maintenance/maintenance.service';
 import { AssignmentService } from '../assignment/assignment';
 import { ExtraShiftService } from '../assignment/extra-shift';
+import { BreathService } from '../breath/breath.service';
 import { effectiveVehicleStatus, emStatus } from '../electromechanical/em-rules';
 
 /** NCs que ainda exigem atenção no veículo (as mesmas usadas na regra de reincidência). */
@@ -87,6 +88,7 @@ export class MobileService {
     @Optional() private readonly maintenance?: MaintenanceService,
     @Optional() private readonly assignments?: AssignmentService,
     @Optional() private readonly extraShifts?: ExtraShiftService,
+    @Optional() private readonly breath?: BreathService,
   ) {}
 
   /** Pacote que o app baixa com internet para conseguir operar offline. */
@@ -160,8 +162,11 @@ export class MobileService {
     const assignment = showSchedule && userId && this.assignments ? await this.assignments.todayFor(userId).catch(() => null) : null;
     // Escalado, de folga ou sem escala hoje, e o aviso de trabalho fora da escala (com quem pode liberar).
     const workStatus = showSchedule && userId && this.extraShifts ? await this.extraShifts.workStatusFor(userId).catch(() => null) : null;
+    // Bafômetro do início do turno (nulo: função desligada ou login sem colaborador). Falha aqui não derruba o pacote.
+    const breath = userId && this.breath ? await this.breath.forApp(userId).catch(() => null) : null;
     return {
       serverTime: new Date().toISOString(),
+      breath,
       driver,
       assignment,
       workStatus,

@@ -43,7 +43,7 @@ export class ManagerPanelService {
     if (!since || Number.isNaN(since.getTime())) return { serverTime, items: [] };
     // No máximo 3 dias para trás: celular desligado muito tempo não recebe uma enxurrada de avisos velhos.
     const from = new Date(Math.max(since.getTime(), now.getTime() - 3 * 86_400_000));
-    const [ncs, extras, day] = await Promise.all([
+    const [ncs, extras, day, breath] = await Promise.all([
       this.prisma.nonConformity.findMany({
         where: { createdAt: { gt: from }, severity: { in: ['CRITICAL', 'HIGH'] }, status: { in: ACTIVE_NC_STATUSES } },
         orderBy: { createdAt: 'desc' },
@@ -57,6 +57,12 @@ export class ManagerPanelService {
         select: { id: true, createdAt: true, reason: true, authorizerName: true, driver: { select: { name: true } } },
       }),
       this.today.today(now),
+      this.prisma.breathTest.findMany({
+        where: { createdAt: { gt: from }, status: { in: ['ACIMA', 'NAO_REALIZADO'] }, decision: null },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: { id: true, createdAt: true, driver: { select: { name: true } } },
+      }),
     ]);
     const items = managerAlerts({
       ncs: ncs.map((nc) => ({
@@ -69,6 +75,7 @@ export class ManagerPanelService {
       })),
       extraShifts: extras.map((x) => ({ id: x.id, createdAt: x.createdAt, driverName: x.driver.name, reasonLabel: EXTRA_REASONS[x.reason as keyof typeof EXTRA_REASONS] ?? x.reason, authorizerName: x.authorizerName })),
       forgottenRoutes: day.forgottenRoutes,
+      breath: breath.map((b) => ({ id: b.id, createdAt: b.createdAt, driverName: b.driver.name })),
     });
     return { serverTime, items };
   }
@@ -124,6 +131,7 @@ export function managerAlerts(input: {
   ncs: { id: string; severity: string; createdAt: Date; text: string; vehicleLabel: string; vehicleBlocked: boolean }[];
   extraShifts: { id: string; createdAt: Date; driverName: string; reasonLabel: string; authorizerName: string | null }[];
   forgottenRoutes: { id: string; startedAt: string; driver: string; plate: string; place: string }[];
+  breath?: { id: string; createdAt: Date; driverName: string }[];
 }): ManagerAlert[] {
   const items: ManagerAlert[] = [];
   for (const nc of input.ncs) {
@@ -144,6 +152,10 @@ export function managerAlerts(input: {
   }
   for (const r of input.forgottenRoutes) {
     items.push({ id: `rota:${r.id}`, title: `Rota esquecida aberta: ${r.driver}`, text: `${r.plate} ${r.place}, aberta desde ${r.startedAt.slice(8, 10)}/${r.startedAt.slice(5, 7)}.`, at: r.startedAt });
+  }
+  // Discreto de propósito: o aviso aparece na tela bloqueada do celular, sem o resultado.
+  for (const b of input.breath ?? []) {
+    items.push({ id: `bafometro:${b.id}`, title: 'Bafômetro: decisão pendente', text: `O registro de ${b.driverName} precisa da sua decisão. Veja no portal, em Bafômetro.`, at: b.createdAt.toISOString() });
   }
   return items;
 }

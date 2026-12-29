@@ -39,6 +39,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val lastSync = repository.lastSync
     /** Destinos da rota na tela (sem as viagens descartadas, que só esperam o envio para sumir do servidor). */
     val fieldReports = repository.fieldReports
+    val breathLog = repository.breathLog
     val routes: StateFlow<List<com.checkon.app.data.RouteLeg>> = repository.routes
         .map(RouteRules::visible)
         .stateIn(viewModelScope, SharingStarted.Eagerly, RouteRules.visible(repository.routes.value))
@@ -280,6 +281,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Guarda o relato de avaria ou o abastecimento e tenta enviar. Devolve false se o celular está sem espaço. */
     suspend fun addFieldReport(item: com.checkon.app.data.FieldReport): Boolean {
         val saved = repository.addFieldReport(item)
+        if (saved) syncNow()
+        return saved
+    }
+
+    /** Teste de bafômetro: vale na hora e vai para o gestor assim que houver internet. */
+    suspend fun addBreathTest(item: com.checkon.app.data.FieldReport, limit: Double): Boolean {
+        val saved = repository.addBreathTest(item, limit)
         if (saved) syncNow()
         return saved
     }

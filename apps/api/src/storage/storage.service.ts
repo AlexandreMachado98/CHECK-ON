@@ -170,6 +170,30 @@ export class StorageService {
     return `${this.driver.publicBaseUrl}/${key}`;
   }
 
+  /**
+   * Foto do visor e assinatura do bafômetro: dado sensível. Devolve só a chave (nunca um endereço público) e fica fora
+   * da rota aberta /fotos; quem entrega é a API, com login e permissão.
+   */
+  async uploadBreathPhoto(fileBuffer: Buffer, mimetype: string, tenantId: string): Promise<string> {
+    if (!/^[A-Za-z0-9-]+$/.test(tenantId)) throw new BadRequestException('Empresa inválida.');
+    const url = await this.storeImage(fileBuffer, mimetype, `breath-photos/${tenantId}`);
+    return url.slice(this.driver.publicBaseUrl.length + 1);
+  }
+
+  isBreathPhotoKey(key: string, tenantId: string): boolean {
+    const prefix = `breath-photos/${tenantId}/`;
+    return key.startsWith(prefix) && /^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(key.slice(prefix.length));
+  }
+
+  async getBreathPhoto(key: string, tenantId: string): Promise<StoredFile | null> {
+    return this.isBreathPhotoKey(key, tenantId) ? this.driver.get(key) : null;
+  }
+
+  async deleteTenantBreathPhotos(tenantId: string): Promise<number> {
+    if (!/^[A-Za-z0-9-]+$/.test(tenantId)) throw new BadRequestException('Empresa inválida.');
+    return this.driver.removePrefix(`breath-photos/${tenantId}/`);
+  }
+
   /** Exclusão definitiva da empresa: apaga a pasta inteira das fotos de inspeção dela. */
   async deleteTenantChecklistPhotos(tenantId: string): Promise<number> {
     if (!/^[A-Za-z0-9-]+$/.test(tenantId)) throw new BadRequestException('Empresa inválida.');

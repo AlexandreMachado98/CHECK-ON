@@ -84,6 +84,7 @@ import com.checkon.app.ui.ManagerVehicleKmScreen
 import com.checkon.app.ui.MANAGER_TABS
 import com.checkon.app.data.ManagerRules
 import com.checkon.app.ui.LoginScreen
+import com.checkon.app.ui.BreathScreen
 import com.checkon.app.ui.ChangePasswordScreen
 import com.checkon.app.ui.Palette
 import com.checkon.app.ui.QueueScreen
@@ -142,6 +143,7 @@ private val TITLES = mapOf(
     "history/{id}" to "Inspeção",
     "damage" to "Relatar avaria",
     "fuel" to "Abastecimento",
+    "breath" to "Bafômetro",
     "team" to "Equipe de hoje",
     "team/{id}" to "Motorista",
     "gestao" to "Painel de gerência",
@@ -262,6 +264,7 @@ private fun AppNavigation(vm: AppViewModel) {
                         onHistory = { nav.navigate("history") },
                         onDamage = { nav.navigate("damage") },
                         onFuel = { nav.navigate("fuel") },
+                        onBreath = { nav.navigate("breath") },
                         onTeam = { nav.navigate("team") },
                     )
                 }
@@ -312,6 +315,13 @@ private fun AppNavigation(vm: AppViewModel) {
                         nav.popBackStack()
                     })
                 }
+                composable("breath") {
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    BreathScreen(vm, onApproved = {
+                        android.widget.Toast.makeText(context, "Teste aprovado e guardado.", android.widget.Toast.LENGTH_LONG).show()
+                        nav.popBackStack()
+                    })
+                }
                 composable("history") { HistoryScreen(vm, onOpen = { nav.navigate("history/$it") }) }
                 composable("history/{id}") { back -> HistoryDetailScreen(vm, back.arguments?.getString("id") ?: "") }
                 composable("vehicles") { VehiclesScreen(vm, onVehicle = { nav.navigate("vehicle/$it") }) }
@@ -344,6 +354,7 @@ private fun AppNavigation(vm: AppViewModel) {
                 composable("route") {
                     RouteScreen(
                         vm,
+                        onBreath = { nav.navigate("breath") },
                         onOpenVehicle = { nav.navigate("vehicle/$it") },
                         onOpenInspection = { v, t -> nav.navigate("inspection/$v/$t") },
                     )

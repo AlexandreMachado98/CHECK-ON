@@ -38,6 +38,8 @@ async function bootstrap() {
 
   if (storageDriver() === 'local') {
     const uploadsDirectory = resolve(process.env.UPLOADS_DIRECTORY || 'uploads');
+    // Bafômetro: dado sensível, só pela API com login.
+    app.use('/uploads/breath-photos', (_req: express.Request, res: express.Response) => { res.sendStatus(404); });
     app.use('/uploads', express.static(uploadsDirectory, { dotfiles: 'deny', index: false, maxAge: '1d' }));
   }
 

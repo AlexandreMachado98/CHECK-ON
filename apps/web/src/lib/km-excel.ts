@@ -1,80 +1,23 @@
 import { format } from 'date-fns';
-import type { CellObject, Feature, Row, Sheet, SheetData } from 'write-excel-file/browser';
+import type { CellObject, Row, SheetData } from 'write-excel-file/browser';
+import { ALERT, BOLD, BRAND, BRAND_DARK, CENTER, HEAT, MUTED, PERCENT, SOFT, TOTAL, WARN, WARN_TEXT, cell, date, downloadXlsx, excelTitle, header, lines, span, widths, type ExcelContext, type ExcelSheet } from './excel-kit';
 import { countBy, groupRows, kmControl, kmPeriods, sumKm } from './km-control';
 import type { RouteRow } from './routes';
 import { frontTotals } from './routes-front';
 
-export interface KmExcelContext {
-  companyName?: string | null;
-  generatedBy?: string | null;
-  periodText: string;
-  /** Filtros ativos da tela; vazio se não há. */
-  filtersText?: string;
-  /** O relatório passou do limite e só trouxe os primeiros trechos. */
-  truncatedAt?: number | null;
-}
+export type KmExcelContext = ExcelContext;
 
-const BRAND = '#059669';
-const BRAND_DARK = '#047857';
-const SOFT = '#ECFDF5';
-const TEXT = '#0F172A';
-const MUTED = '#64748B';
-const LINE = '#E2E8F0';
-const WARN = '#FEF3C7';
-const WARN_TEXT = '#92400E';
-const HEAT = ['#ECFDF5', '#D1FAE5', '#A7F3D0'];
-
-type Style = Partial<Omit<CellObject, 'value' | 'type'>>;
-type Value = string | number | Date | null | undefined;
-/** Arquivos que a biblioteca aceita no navegador (ela não exporta este tipo). */
-type FileContent = File | Blob | ArrayBuffer;
-type KmSheet = Sheet<FileContent> & { data: SheetData; filterColumns?: number; headerRow?: number };
-
-const TOTAL: Style = { fontWeight: 'bold', backgroundColor: SOFT, topBorderColor: BRAND, topBorderStyle: 'thin' };
-const ALERT: Style = { fontWeight: 'bold', backgroundColor: WARN, textColor: WARN_TEXT };
-const PERCENT: Style = { format: '0.0%' };
-const BOLD: Style = { fontWeight: 'bold' };
-const CENTER: Style = { align: 'center', indent: undefined };
-
-/** Texto sempre vai como texto (nunca como fórmula); número e data vão como número e data, para somar e filtrar. */
-function cell(value: Value, style: Style = {}): CellObject {
-  const base: Style = { alignVertical: 'center', textColor: TEXT, bottomBorderColor: LINE, bottomBorderStyle: 'thin' };
-  if (typeof value === 'number') return { ...base, align: 'right', format: '#,##0', ...style, value, type: Number } as CellObject;
-  if (value instanceof Date) return { ...base, align: 'center', format: 'dd/mm/yyyy', ...style, value, type: Date } as CellObject;
-  return { ...base, align: 'left', indent: 1, ...style, value: value || undefined, type: String } as CellObject;
-}
-
-const span = (value: string, columns: number, style: Style): Row =>
-  [{ alignVertical: 'center', ...style, value, type: String, columnSpan: columns } as CellObject, ...Array<null>(columns - 1).fill(null)];
-
-/** Cabeçalho da tabela; os nomes que começam com "#" são de colunas numéricas (à direita). */
-const header = (names: string[]): Row => names.map((name) => ({
-  value: name.replace(/^#/, ''), type: String, fontWeight: 'bold', textColor: '#FFFFFF', backgroundColor: BRAND, alignVertical: 'center', wrap: true, height: 32,
-  ...(name.startsWith('#') ? { align: 'right' } : { align: 'left', indent: 1 }),
-}) as CellObject);
-
-const widths = (list: number[]) => list.map((width) => ({ width }));
 const time = (iso: string | null) => (iso ? format(new Date(iso), 'HH:mm') : '');
-const date = (day: string) => new Date(`${day}T00:00:00Z`);
 const tripOf = (r: RouteRow) => r.tripId;
 const driverOf = (r: RouteRow) => r.driver.id;
-const lines = (text: string, width: number) => Math.max(1, Math.ceil(text.length / width));
-
 /** Monta as abas da planilha completa de km. `shown`: trechos filtrados na tela; `all`: todos do período. */
-export function kmSheets(shown: RouteRow[], all: RouteRow[], context: KmExcelContext, now = new Date()): KmSheet[] {
+export function kmSheets(shown: RouteRow[], all: RouteRow[], context: KmExcelContext, now = new Date()): ExcelSheet[] {
   const rows = [...shown].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   const fronts = frontTotals(rows);
   const { vehicles, checks } = kmControl(rows, all);
   const totalKm = sumKm(rows);
   const filtered = !!context.filtersText;
-
-  const title = (text: string, columns: number): SheetData => [
-    span(text, columns, { fontSize: 16, fontWeight: 'bold', textColor: '#FFFFFF', backgroundColor: BRAND_DARK, height: 32, indent: 1, align: 'left' }),
-    span([context.companyName, `Período: ${context.periodText}`, context.filtersText].filter(Boolean).join('  ·  '), columns, { textColor: BRAND_DARK, backgroundColor: SOFT, height: 20, indent: 1, align: 'left' }),
-    ...(context.truncatedAt ? [span(`Atenção: relatório incompleto. O período tem mais de ${context.truncatedAt.toLocaleString('pt-BR')} destinos e só os primeiros estão aqui. Baixe períodos menores.`, columns, { ...ALERT, height: 20, indent: 1, align: 'left' })] : []),
-  ];
-  const note = (text: string, columns: number) => span(text, columns, { fontSize: 9, textColor: MUTED, indent: 1, align: 'left' });
-  const headerRow = context.truncatedAt ? 4 : 3;
+  const { title, note, headerRow } = excelTitle(context, 'destinos');
   const table = { stickyRowsCount: headerRow, headerRow, orientation: 'landscape' as const };
 
   // ── Resumo ────────────────────────────────────────────────────────────────
@@ -85,7 +28,7 @@ export function kmSheets(shown: RouteRow[], all: RouteRow[], context: KmExcelCon
     ['A CONFERIR', checks.length, checks.length > 0],
   ];
   const maxFront = Math.max(1, ...fronts.map((f) => f.km));
-  const summary: KmSheet = {
+  const summary: ExcelSheet = {
     sheet: 'Resumo', orientation: 'landscape', showGridLines: false, columns: widths([30, 24, 13, 12, 12, 12, 13, 28]),
     data: [
       ...title('Controle de km', 8),
@@ -105,7 +48,7 @@ export function kmSheets(shown: RouteRow[], all: RouteRow[], context: KmExcelCon
   };
 
   // ── Por frente ────────────────────────────────────────────────────────────
-  const byFront: KmSheet = {
+  const byFront: ExcelSheet = {
     sheet: 'Por frente', ...table, columns: widths([30, 24, 12, 12, 12, 12, 11, 10, 12, 36]),
     data: [
       ...title('Km por frente de trabalho e veículo', 10),
@@ -126,7 +69,7 @@ export function kmSheets(shown: RouteRow[], all: RouteRow[], context: KmExcelCon
   // ── Por veículo ───────────────────────────────────────────────────────────
   const vehicleColumns = filtered ? 11 : 10;
   const total = (pick: (v: (typeof vehicles)[number]) => number) => vehicles.reduce((sum, v) => sum + pick(v), 0);
-  const byVehicle: KmSheet = {
+  const byVehicle: ExcelSheet = {
     sheet: 'Por veículo', ...table, columns: widths([12, 12, 13, 13, 13, 12, 13, ...(filtered ? [13] : []), 10, 10, 50]),
     data: [
       ...title('Controle de km por veículo', vehicleColumns),
@@ -150,7 +93,7 @@ export function kmSheets(shown: RouteRow[], all: RouteRow[], context: KmExcelCon
     .sort((a, b) => b.km - a.km || a.vehicle.plate.localeCompare(b.vehicle.plate));
   const maxCell = Math.max(1, ...daily.flatMap((d) => [...d.per.values()]));
   const perColumn = new Map([...groupRows(rows, (r) => keyOf(r.day))].map(([key, l]) => [key, sumKm(l)]));
-  const byDay: KmSheet = {
+  const byDay: ExcelSheet = {
     sheet: `Km por ${unit}`, ...table, stickyColumnsCount: 2, columns: widths([12, 12, ...columns.map(() => (unit === 'dia' ? 8 : 10)), 12]),
     data: [
       // Em períodos curtos a tabela é estreita: o título ocupa mais colunas para não cortar o texto.
@@ -169,7 +112,7 @@ export function kmSheets(shown: RouteRow[], all: RouteRow[], context: KmExcelCon
   };
 
   // ── Registros ─────────────────────────────────────────────────────────────
-  const records: KmSheet = {
+  const records: ExcelSheet = {
     sheet: 'Registros', ...table, filterColumns: 14, columns: widths([12, 9, 10, 27, 22, 11, 11, 28, 11, 32, 12, 12, 11, 15]),
     data: [
       ...title('Registros de km', 14),
@@ -183,7 +126,7 @@ export function kmSheets(shown: RouteRow[], all: RouteRow[], context: KmExcelCon
   };
 
   // ── A conferir ────────────────────────────────────────────────────────────
-  const review: KmSheet = {
+  const review: ExcelSheet = {
     sheet: 'A conferir', ...table, ...(checks.length ? { filterColumns: 7 } : {}), columns: widths([24, 12, 11, 11, 28, 27, 66]),
     data: [
       ...title('Registros a conferir', 7),
@@ -200,39 +143,7 @@ export function kmSheets(shown: RouteRow[], all: RouteRow[], context: KmExcelCon
   return [summary, byFront, byVehicle, byDay, records, review];
 }
 
-const columnLetter = (count: number) => String.fromCharCode(64 + count);
-
-/** O que a biblioteca não tem pronto: filtro no cabeçalho, folha A4 com a largura em uma página e cabeçalho repetido na impressão. */
-function printAndFilter(sheets: KmSheet[]): Feature<FileContent> {
-  return {
-    files: {
-      transform: {
-        'xl/worksheets/sheet{id}.xml': {
-          transform: (xml, _options, { sheetIndex }) => {
-            const { filterColumns, headerRow, data } = sheets[sheetIndex];
-            let out = xml;
-            if (filterColumns) out = out.replace('</sheetData>', `</sheetData><autoFilter ref="A${headerRow}:${columnLetter(filterColumns)}${data.length}"/>`);
-            out = out.replace(/<sheetPr>.*?<\/sheetPr>|<sheetPr[^>]*\/>/, '').replace(/<worksheet[^>]*>/, (tag) => `${tag}<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`);
-            return out.replace(/<pageSetup[^>]*>/, '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>');
-          },
-        },
-        'xl/workbook.xml': {
-          transform: (xml) => {
-            const names = sheets
-              .map((s, i) => (s.headerRow ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${s.sheet}'!$1:$${s.headerRow}</definedName>` : ''))
-              .join('');
-            return xml.replace(/<definedNames\/>|<definedNames><\/definedNames>/, () => `<definedNames>${names}</definedNames>`);
-          },
-        },
-      },
-    },
-  };
-}
-
-/** Baixa a planilha completa de km (.xlsx). A biblioteca só carrega quando a pessoa pede o arquivo. */
+/** Baixa a planilha completa de km (.xlsx). */
 export async function downloadKmExcel(shown: RouteRow[], all: RouteRow[], context: KmExcelContext, now = new Date()): Promise<void> {
-  const { default: writeXlsxFile } = await import('write-excel-file/browser');
-  const sheets = kmSheets(shown, all, context, now);
-  await writeXlsxFile(sheets, { features: [printAndFilter(sheets)], fontFamily: 'Calibri', fontSize: 10 })
-    .toFile(`controle-de-km-${format(now, 'yyyy-MM-dd')}.xlsx`);
+  await downloadXlsx(kmSheets(shown, all, context, now), `controle-de-km-${format(now, 'yyyy-MM-dd')}.xlsx`);
 }

@@ -144,8 +144,35 @@ data class Bootstrap(
     val openNcs: List<OpenNc> = emptyList(),
     /** Frentes de trabalho ativas dos contratos da pessoa (escolhe uma ao iniciar a rota). */
     val workFronts: List<WorkFront> = emptyList(),
+    /** Bafômetro do início do turno. Nulo: a empresa não usa, login sem colaborador ou API antiga. */
+    val breath: BreathConfig? = null,
     /** Quando o celular baixou estes dados (preenchido no app, em milissegundos). */
     val downloadedAt: Long = 0,
+)
+
+/** Regras do bafômetro, aparelhos ativos e os testes recentes de quem está logado. */
+@Serializable
+data class BreathConfig(
+    val limitMgL: Double = 0.0,
+    val validHours: Int = 12,
+    /** Sem teste, não inicia a rota (desligado: só avisa). */
+    val blockRoute: Boolean = false,
+    val devices: List<BreathDevice> = emptyList(),
+    val tests: List<BreathMoment> = emptyList(),
+)
+
+@Serializable
+data class BreathDevice(val id: String, val label: String, val calibrationExpired: Boolean = false)
+
+/** Um teste na conta da situação do motorista. [status]: APROVADO, ACIMA ou NAO_REALIZADO. [decision]: LIBERADO ou AFASTADO. */
+@Serializable
+data class BreathMoment(
+    val clientId: String,
+    val status: String,
+    val resultMgL: Double? = null,
+    val testedAt: String,
+    val decision: String? = null,
+    val decidedAt: String? = null,
 )
 
 /** Frente de trabalho cadastrada pelo gestor num contrato; o motorista escolhe uma ao iniciar a rota. */
@@ -408,8 +435,8 @@ data class InspectionKmPayload(val odometerKm: Int, val note: String? = null)
 
 
 /**
- * Relato de avaria ou abastecimento feito no app, guardado no celular até ser enviado (funciona sem internet).
- * [kind]: AVARIA ou ABASTECIMENTO. As fotos ficam na área privada do app até subirem ([uploaded]: foto local -> endereço).
+ * Relato de avaria, abastecimento ou teste de bafômetro feito no app, guardado no celular até ser enviado (funciona sem internet).
+ * [kind]: AVARIA, ABASTECIMENTO ou BAFOMETRO (sem veículo; [description] é a observação). As fotos ficam na área privada do app até subirem ([uploaded]: foto local -> endereço).
  */
 @Serializable
 data class FieldReport(
@@ -430,11 +457,37 @@ data class FieldReport(
     val fuelType: String? = null,
     val station: String? = null,
     val fullTank: Boolean = true,
+    // Bafômetro (a assinatura também está em localPhotos, para subir e ser limpa como as fotos)
+    val breathResult: Double? = null,
+    val breathReason: String? = null,
+    val breathDeviceId: String? = null,
+    val breathTestNumber: String? = null,
+    val signatureLocal: String? = null,
     val localPhotos: List<String> = emptyList(),
     val uploaded: Map<String, String> = emptyMap(),
     /** Motivo da recusa do servidor (dado inválido): não reenvia; a pessoa lê e descarta. */
     val error: String? = null,
 )
+
+@Serializable
+data class BreathTestPayload(
+    val clientId: String,
+    val resultMgL: Double? = null,
+    val deviceId: String? = null,
+    val testNumber: String? = null,
+    val reason: String? = null,
+    val note: String? = null,
+    val photoKey: String? = null,
+    val signatureKey: String,
+    val testedAt: String,
+)
+
+@Serializable
+data class BreathPhotoResponse(val photoKey: String)
+
+/** Resposta do registro do bafômetro. [result]: CREATED ou DUPLICATE. */
+@Serializable
+data class BreathTestResult(val result: String, val clientId: String, val status: String)
 
 @Serializable
 data class DamageReportPayload(

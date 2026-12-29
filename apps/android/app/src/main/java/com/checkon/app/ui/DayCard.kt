@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.ReportProblem
@@ -43,10 +44,10 @@ import com.checkon.app.data.TodayAssignment
  * do turno) e o botão do próximo passo.
  */
 @Composable
-fun DayCard(day: DayRules.Day, assignment: TodayAssignment?, enabled: Boolean, onChecklist: () -> Unit, onRoute: () -> Unit, scheduleVisible: Boolean = true) {
+fun DayCard(day: DayRules.Day, assignment: TodayAssignment?, enabled: Boolean, onChecklist: () -> Unit, onRoute: () -> Unit, scheduleVisible: Boolean = true, onBreath: () -> Unit = {}) {
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            ProgressRing(day.done, 3)
+            ProgressRing(day.done, day.steps.size)
             Column(Modifier.weight(1f)) {
                 Text(if (assignment != null) "SEU TURNO" else "SEU DIA", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Palette.PrimaryDark, letterSpacing = 1.sp)
                 val shift = assignment?.let { a -> if (a.shiftStart != null && a.shiftEnd != null) "${a.shiftStart}–${a.shiftEnd}" else null }
@@ -56,8 +57,8 @@ fun DayCard(day: DayRules.Day, assignment: TodayAssignment?, enabled: Boolean, o
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            DayRules.Step.entries.forEachIndexed { i, step ->
-                val done = i < day.done
+            day.steps.forEachIndexed { i, step ->
+                val done = step in day.finished
                 val current = step == day.next
                 Box(
                     Modifier
@@ -69,8 +70,8 @@ fun DayCard(day: DayRules.Day, assignment: TodayAssignment?, enabled: Boolean, o
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        "${if (done) "✓" else (i + 1).toString()} · ${step.label}",
-                        fontSize = 12.sp,
+                        "${if (done) "✓" else (i + 1).toString()} · ${if (day.steps.size > 3) step.short else step.label}",
+                        fontSize = if (day.steps.size > 3) 10.5.sp else 12.sp,
                         fontWeight = if (current || done) FontWeight.Bold else FontWeight.Medium,
                         color = if (current) Palette.PrimaryDark else if (done) Palette.Text else Palette.Muted,
                         textAlign = TextAlign.Center,
@@ -82,8 +83,18 @@ fun DayCard(day: DayRules.Day, assignment: TodayAssignment?, enabled: Boolean, o
         val action = DayRules.action(day)
         PrimaryButton(
             action,
-            onClick = { if (day.next == DayRules.Step.CHECKLIST) onChecklist() else onRoute() },
-            icon = if (day.next == DayRules.Step.CHECKLIST) Icons.AutoMirrored.Filled.Assignment else Icons.Filled.Place,
+            onClick = {
+                when (day.next) {
+                    DayRules.Step.BAFOMETRO -> onBreath()
+                    DayRules.Step.CHECKLIST -> onChecklist()
+                    else -> onRoute()
+                }
+            },
+            icon = when (day.next) {
+                DayRules.Step.BAFOMETRO -> Icons.Filled.Air
+                DayRules.Step.CHECKLIST -> Icons.AutoMirrored.Filled.Assignment
+                else -> Icons.Filled.Place
+            },
             enabled = enabled && day.next != null,
             modifier = Modifier.fillMaxWidth(),
         )
