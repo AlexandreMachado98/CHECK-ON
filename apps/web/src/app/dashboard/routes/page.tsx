@@ -12,6 +12,7 @@ import { MergeTripsDialog } from './merge-dialog';
 import { buildTimeline, driverExportRows, driverTotals, groupTrips, routeExportRows, summarizeRoutes, type RouteReport, type RouteRow, type RouteTrip, type TimelineItem } from '@/lib/routes';
 import { apiErrorMessage } from '@/lib/types';
 import { frontExportRows, frontTotals } from '@/lib/routes-front';
+import { downloadKmExcel } from '@/lib/km-excel';
 import { downloadFrontPdf, frontFileName } from '@/lib/routes-pdf';
 import { RoutesByFront } from '@/components/routes-fronts';
 import { canManage } from '@/lib/roles';
@@ -50,6 +51,7 @@ export default function RoutesPage() {
   const user = useStoredUser();
   const manager = canManage(user?.role);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [excelBusy, setExcelBusy] = useState(false);
   const [period, setPeriod] = useState<PeriodKey>('30d');
   const [from, setFrom] = useState(() => `${localIsoToday().slice(0, 8)}01`);
   const [to, setTo] = useState(() => localIsoToday());
@@ -139,7 +141,7 @@ export default function RoutesPage() {
     }
   }
 
-  /** Texto do período e dos filtros que vão no cabeçalho do PDF. */
+  /** Texto do período e dos filtros que vão no cabeçalho do PDF e da planilha. */
   function reportContext() {
     const days = legs.map((r) => r.day).sort();
     const label = period === 'custom' ? '' : PERIODS.find((p) => p.key === period)?.label ?? '';
@@ -162,6 +164,17 @@ export default function RoutesPage() {
       notify('Não foi possível gerar o PDF. Tente de novo.');
     } finally {
       setPdfBusy(false);
+    }
+  }
+
+  async function exportExcel() {
+    setExcelBusy(true);
+    try {
+      await downloadKmExcel(legs, all, { ...reportContext(), truncatedAt: report?.truncated ? report.maxRows : null });
+    } catch {
+      notify('Não foi possível gerar a planilha. Tente de novo.');
+    } finally {
+      setExcelBusy(false);
     }
   }
 
@@ -194,7 +207,8 @@ export default function RoutesPage() {
         title="Rotas e km"
         subtitle="Km rodados em cada viagem, informados pelos motoristas no aplicativo: por viagem, por frente de trabalho (com as vans de cada uma) ou por motorista."
         actions={<>
-          <ActionMenu label="Exportar planilha" icon={Download} items={[
+          <ActionMenu label={excelBusy ? 'Gerando planilha...' : 'Exportar planilha'} icon={Download} items={[
+            { label: 'Planilha completa (Excel)', hint: 'Resumo, km por frente, por veículo e por dia, registros e pendências', disabled: loading || legs.length === 0 || excelBusy, onClick: exportExcel },
             { label: 'Destinos (CSV)', hint: 'Cada trecho, com motorista, contrato, frente e checklist do dia', disabled: loading || legs.length === 0, onClick: () => downloadCsv(`km-por-rota-${today}.csv`, routeExportRows(legs)) },
             { label: 'Por frente de trabalho (CSV)', hint: 'Km de cada van, agrupado por frente', disabled: loading || blocks.length === 0, onClick: () => downloadCsv(frontFileName('csv'), frontExportRows(blocks)) },
             { label: 'Por motorista (CSV)', hint: 'Total de km de cada motorista', disabled: loading || totals.length === 0, onClick: () => downloadCsv(`km-por-motorista-${today}.csv`, driverExportRows(totals)) },

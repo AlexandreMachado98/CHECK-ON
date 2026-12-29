@@ -216,7 +216,7 @@ export function KmDashboard() {
 
             <div className="mt-4 text-right">
               <Link href="/dashboard/routes" className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">
-                Ver o relatório completo e baixar em PDF ou CSV<ArrowRight className="h-4 w-4" aria-hidden="true" />
+                Ver o relatório completo e baixar em PDF ou Excel<ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
           </>
