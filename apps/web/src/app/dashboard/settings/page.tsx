@@ -13,6 +13,7 @@ import { apiErrorMessage } from '@/lib/types';
 import { clearSession, getStoredUser, setLoginNotice } from '@/lib/session';
 import { confirmAction } from '@/components/feedback';
 import { useStoredUser } from '@/lib/use-stored-user';
+import { BreathSettings } from '@/components/breath-settings';
 import { hardNavigate } from '@/lib/navigation';
 
 type Company = {
@@ -26,6 +27,10 @@ type Company = {
   phone: string | null;
   autoBlockCriticalNc: boolean;
   scheduleEnabled?: boolean;
+  breathEnabled?: boolean;
+  breathLimit?: number;
+  breathValidHours?: number;
+  breathBlockRoute?: boolean;
   sessionsRevokedAt: string | null;
   storageUsed: string | number;
   createdAt: string;
@@ -310,6 +315,7 @@ export default function SettingsPage() {
                       <div className="w-11 h-6 bg-slate-200 rounded-full peer peer-disabled:opacity-50 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                     </label>
                   </div>
+                  <BreathSettings company={company} disabled={!canEdit || saving} save={save} />
                 </CardContent>
               </Card>
             )}

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.AlertDialog
@@ -214,11 +215,14 @@ fun HomeScreen(
     onHistory: () -> Unit = {},
     onDamage: () -> Unit = {},
     onFuel: () -> Unit = {},
+    onBreath: () -> Unit = {},
     onTeam: () -> Unit = {},
 ) {
     val session by vm.session.collectAsState()
     val routeLegs by vm.routes.collectAsState()
     val fieldReports by vm.fieldReports.collectAsState()
+    val breathLog by vm.breathLog.collectAsState()
+    val now = rememberNow()
     val bootstrap by vm.bootstrap.collectAsState()
     val queue by vm.queue.collectAsState()
     val history by vm.history.collectAsState()
@@ -330,10 +334,13 @@ fun HomeScreen(
             val checklistToday = history.any { com.checkon.app.data.DayRules.isOn(it.completedAt, today) } ||
                 queue.any { com.checkon.app.data.DayRules.isOn(it.payload.completedAt, today) }
             val routeState = RouteRules.state(routeLegs)
+            val breath = bootstrap?.breath
+            val breathState = breath?.let { com.checkon.app.data.BreathRules.state(com.checkon.app.data.BreathRules.merge(it.tests, breathLog), maxOf(now, java.time.Instant.now()), it.validHours) }
             val dayState = com.checkon.app.data.DayRules.day(
                 checklistToday = checklistToday,
                 routeToday = routeLegs.any { com.checkon.app.data.DayRules.isOn(it.startedAt, today) },
                 routeOpen = routeState !is RouteRules.State.Idle,
+                breathOk = breathState?.let { it == com.checkon.app.data.BreathRules.State.OK },
             )
             DayCard(
                 dayState,
@@ -342,7 +349,11 @@ fun HomeScreen(
                 onChecklist = { draft?.takeIf { draftAvailable }?.let { onResumeDraft(it.vehicleId, it.templateId) } ?: onNewInspection() },
                 onRoute = onRoute,
                 scheduleVisible = bootstrap?.scheduleVisible != false,
+                onBreath = onBreath,
             )
+            // Discreto: a tela inicial pode ser vista por outras pessoas.
+            if (breathState == com.checkon.app.data.BreathRules.State.BLOQUEADO) Banner("Fale com o seu gestor antes de dirigir", "Os detalhes estão na tela Bafômetro.", Tone.Danger)
+            if (breathState != null) SecondaryButton("Bafômetro", icon = Icons.Filled.Air, onClick = onBreath)
             todayAssignment?.notes?.takeIf { it.isNotBlank() }?.let { Muted("Recado da escala: $it") }
             QuickActions(enabled = bootstrap != null, onInspection = onNewInspection, onDamage = onDamage, onFuel = onFuel, onRoute = onRoute)
 
@@ -601,7 +612,7 @@ private fun FieldReportsCard(vm: AppViewModel, items: List<com.checkon.app.data.
     if (items.isEmpty()) return
     val scope = rememberCoroutineScope()
     AppCard(accent = if (items.any { it.error != null }) Palette.Danger else Palette.Warning) {
-        Text("Avarias e abastecimentos", fontWeight = FontWeight.Bold, color = Palette.Text)
+        Text("Registros para enviar", fontWeight = FontWeight.Bold, color = Palette.Text)
         items.forEach { item ->
             Column {
                 Text("${com.checkon.app.data.FieldRules.title(item)} · ${item.vehicleLabel}", color = Palette.Text)

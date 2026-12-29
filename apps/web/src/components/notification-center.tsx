@@ -38,7 +38,8 @@ export function NotificationCenter() {
     Promise.allSettled([
       api.get<{ submissionIssues?: { id: string; kind: string; userName: string | null; vehicleLabel: string | null; reason: string; accepted: boolean; createdAt: string }[]; forgottenRoutes?: { id: string; startedAt: string; driver: string; plate: string; place: string }[] }>('/dashboard/today'),
       api.get<{ id: string; createdAt: string; driver: { name: string }; reasonLabel: string; authorizerName: string }[]>('/assignments/extra-shifts'),
-    ]).then(([today, extra]) => {
+      api.get<{ id: string; createdAt: string; driverName: string }[]>('/breath-tests/pending'),
+    ]).then(([today, extra, breath]) => {
       const list: Item[] = [];
       if (today.status === 'fulfilled') {
         for (const i of today.value.data.submissionIssues ?? []) {
@@ -52,6 +53,11 @@ export function NotificationCenter() {
       if (extra.status === 'fulfilled') {
         for (const e of extra.value.data) {
           list.push({ key: `x${e.id}`, at: e.createdAt, tone: 'info', title: `${e.driver.name}: trabalho fora da escala`, sub: `${e.reasonLabel} · liberado por ${e.authorizerName}`, href: '/dashboard/escala' });
+        }
+      }
+      if (breath.status === 'fulfilled') {
+        for (const b of breath.value.data) {
+          list.push({ key: `b${b.id}`, at: b.createdAt, tone: 'bad', title: `${b.driverName}: bafômetro`, sub: 'Espera a decisão do gestor', href: '/dashboard/bafometro' });
         }
       }
       setItems(list.sort((a, b) => b.at.localeCompare(a.at)));

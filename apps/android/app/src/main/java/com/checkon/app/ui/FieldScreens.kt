@@ -89,7 +89,7 @@ internal fun rememberPhotoTaker(vm: AppViewModel, onAdded: (String) -> Unit, onF
 }
 
 @Composable
-private fun SmallThumb(path: String, onRemove: () -> Unit) {
+internal fun SmallThumb(path: String, onRemove: () -> Unit) {
     val targetPx = with(LocalDensity.current) { 80.dp.roundToPx() }
     var bitmap by remember(path) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(path) { bitmap = Photos.decodeThumbnail(path, targetPx)?.asImageBitmap() }

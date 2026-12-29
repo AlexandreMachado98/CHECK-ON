@@ -15,6 +15,7 @@ import { EmployeeModule } from './employee/employee.module';
 import { FleetModule } from './fleet/fleet.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
 import { DrivingModule } from './driving/driving.module';
+import { BreathModule } from './breath/breath.module';
 import { RouteModule } from './route/route.module';
 import { ExpirationModule } from './expiration/expiration';
 import { AssignmentModule } from './assignment/assignment';
@@ -59,6 +60,7 @@ import { TenantInterceptor } from './tenant/tenant.interceptor';
     MaintenanceModule,
     DrivingModule,
     RouteModule,
+    BreathModule,
     ExpirationModule,
     AssignmentModule,
     ExtraShiftModule,

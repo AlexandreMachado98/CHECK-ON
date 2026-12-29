@@ -103,6 +103,11 @@ export function unitScopeFilter(model: string, scope: UnitScope): Record<string,
     case 'Assignment':
       // Escala: a do veículo dos contratos ou a de motorista dos contratos (escala ainda sem veículo).
       return { OR: [{ vehicle: vehicleFilter(unitIds) }, { driver: { units: { some: { unitId: inUnits(unitIds) } } } }] };
+    case 'BreathTest': {
+      // Bafômetro: os motoristas dos contratos e, sempre, o próprio teste.
+      const own = scope.employeeId ? [{ driverId: scope.employeeId }] : [];
+      return { OR: [...own, { driver: { units: { some: { unitId: inUnits(unitIds) } } } }] };
+    }
     case 'WorkFront':
       // Frente de trabalho: a do contrato (unitId), como a sugestão.
       return { unitId: inUnits(unitIds) };

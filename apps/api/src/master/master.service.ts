@@ -311,6 +311,7 @@ export class MasterService {
       await tx.checklistAnswer.deleteMany({ where: { tenantId: id } });
       await tx.checklist.deleteMany({ where: { tenantId: id } });
       await tx.fuelRecord.deleteMany({ where: { tenantId: id } });
+      await tx.breathTest.deleteMany({ where: { tenantId: id } });
       await tx.tenant.delete({ where: { id } });
     });
     this.sessionCache.invalidateTenant(id);
@@ -323,6 +324,11 @@ export class MasterService {
       photosRemoved += await this.storage.deleteTenantChecklistPhotos(id);
     } catch (error) {
       this.logger.warn(`Pasta de fotos da empresa ${id} não removida: ${(error as Error).message}`);
+    }
+    try {
+      photosRemoved += await this.storage.deleteTenantBreathPhotos(id);
+    } catch (error) {
+      this.logger.warn(`Fotos do bafômetro da empresa ${id} não removidas: ${(error as Error).message}`);
     }
     // Fotos de crachá dos funcionários ficam numa pasta comum: uma a uma.
     for (const url of photos.filter((u) => !u.includes(`/checklist-photos/${id}/`))) {

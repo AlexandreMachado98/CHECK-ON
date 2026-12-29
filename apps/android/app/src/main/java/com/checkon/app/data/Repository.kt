@@ -36,6 +36,9 @@ class Repository(
     private val _fieldReports = MutableStateFlow<List<FieldReport>>(emptyList())
     /** Relatos de avaria e abastecimentos ainda no celular (não enviados ou recusados). */
     val fieldReports: StateFlow<List<FieldReport>> = _fieldReports
+    private val _breathLog = MutableStateFlow<List<BreathMoment>>(emptyList())
+    /** Testes de bafômetro feitos neste celular nas últimas 48 h. */
+    val breathLog: StateFlow<List<BreathMoment>> = _breathLog
     private val fieldLock = Mutex()
 
     private fun userId(): String? = sessions.current()?.user?.id
@@ -64,6 +67,7 @@ class Repository(
         _history.value = emptyList()
         _routes.value = emptyList()
         _fieldReports.value = emptyList()
+        _breathLog.value = emptyList()
     }
 
     suspend fun reloadQueue() {
@@ -72,6 +76,7 @@ class Repository(
         _history.setFor(id, store.readHistory(id))
         _routes.setFor(id, store.readRoutes(id))
         _fieldReports.setFor(id, store.readFieldReports(id))
+        _breathLog.setFor(id, store.readBreath(id))
     }
 
     suspend fun cachedBootstrap(): Bootstrap? = userId()?.let { store.readBootstrap(it) }
@@ -238,6 +243,30 @@ class Repository(
         }
     }
 
+    /** Guarda o teste de bafômetro para enviar; ele já vale na hora, com o limite da empresa. false: celular sem espaço. */
+    suspend fun addBreathTest(item: FieldReport, limit: Double): Boolean {
+        val id = userId() ?: return true
+        // Primeiro a situação: se faltar espaço na fila, ela volta atrás e nada fica pela metade.
+        val moment = BreathRules.moment(item, limit)
+        try {
+            _breathLog.setFor(id, store.updateBreath(id) { log -> BreathRules.prune(log, java.time.Instant.now()) + moment })
+        } catch (e: java.io.IOException) {
+            return false
+        }
+        if (addFieldReport(item)) return true
+        forgetBreath(id, item.clientId)
+        return false
+    }
+
+    /** Teste que o servidor recusou (ou que não coube no celular) não conta para a situação do motorista. */
+    private suspend fun forgetBreath(id: String, clientId: String) {
+        try {
+            _breathLog.setFor(id, store.updateBreath(id) { log -> log.filter { it.clientId != clientId } })
+        } catch (e: java.io.IOException) {
+            _breathLog.setFor(id, _breathLog.value.filter { it.clientId != clientId })
+        }
+    }
+
     /** Tira da fila (recusado pelo servidor ou desistência) e apaga as fotos. */
     suspend fun discardFieldReport(clientId: String) {
         val id = userId() ?: return
@@ -263,12 +292,16 @@ class Repository(
                         item = item.copy(localPhotos = item.localPhotos - path)
                         continue
                     }
-                    val url = api.uploadPhoto(file)
+                    val url = if (item.kind == FieldRules.BAFOMETRO) api.uploadBreathPhoto(file) else api.uploadPhoto(file)
                     item = item.copy(uploaded = item.uploaded + (path to url))
                     val saved = item
                     _fieldReports.setFor(id, store.updateFieldReports(id) { list -> list.map { if (it.clientId == saved.clientId) saved else it } })
                 }
-                if (item.kind == FieldRules.AVARIA) api.damageReport(FieldRules.damagePayload(item)) else api.fuelRecord(FieldRules.fuelPayload(item))
+                when (item.kind) {
+                    FieldRules.AVARIA -> api.damageReport(FieldRules.damagePayload(item))
+                    FieldRules.BAFOMETRO -> api.breathTest(BreathRules.payload(item))
+                    else -> api.fuelRecord(FieldRules.fuelPayload(item))
+                }
                 val done = item
                 _fieldReports.setFor(id, store.updateFieldReports(id) { list -> list.filter { it.clientId != done.clientId } })
                 done.localPhotos.forEach { photos.delete(it) }
@@ -278,6 +311,7 @@ class Repository(
                 if (e.offline || e.status !in 400..499 || e.status == 408 || e.status == 429) return false
                 val message = e.message ?: "O servidor recusou este registro."
                 val failed = item
+                if (failed.kind == FieldRules.BAFOMETRO) forgetBreath(id, failed.clientId)
                 try {
                     _fieldReports.setFor(id, store.updateFieldReports(id) { list -> list.map { if (it.clientId == failed.clientId) failed.copy(error = message) else it } })
                 } catch (io: java.io.IOException) {

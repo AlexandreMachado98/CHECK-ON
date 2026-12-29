@@ -16,6 +16,11 @@ const COMPANY_SELECT = {
   phone: true,
   autoBlockCriticalNc: true,
   scheduleEnabled: true,
+  breathEnabled: true,
+  breathEnabledAt: true,
+  breathLimit: true,
+  breathValidHours: true,
+  breathBlockRoute: true,
   sessionsRevokedAt: true,
   storageUsed: true,
   createdAt: true,
@@ -51,7 +56,13 @@ export class CompanyService {
       const other = await this.prisma.tenant.findFirst({ where: { code: dto.code, NOT: { id } }, select: { id: true } });
       if (other) throw new ConflictException('Este código já é usado por outra empresa.');
     }
-    return this.prisma.tenant.update({ where: { id }, data: dto, select: COMPANY_SELECT });
+    // Ao ligar o bafômetro, a cobrança do teste começa agora: as rotas antigas não viram pendência.
+    let breathEnabledAt: Date | undefined;
+    if (dto.breathEnabled) {
+      const current = await this.prisma.tenant.findUnique({ where: { id }, select: { breathEnabled: true } });
+      if (!current?.breathEnabled) breathEnabledAt = new Date();
+    }
+    return this.prisma.tenant.update({ where: { id }, data: { ...dto, ...(breathEnabledAt ? { breathEnabledAt } : {}) }, select: COMPANY_SELECT });
   }
 
   /**

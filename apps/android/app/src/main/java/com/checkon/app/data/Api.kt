@@ -262,19 +262,27 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
             authorized { it.url("$baseUrl/mobile/vehicles/$vehicleId/ncs").get() },
         )
 
-    suspend fun uploadPhoto(file: File): String {
-        val text = authorized {
-            val body: RequestBody = MultipartBody.Builder().setType(MultipartBody.FORM)
-                // Foto da câmera é JPEG; a assinatura é PNG.
-                .addFormDataPart(
-                    "file",
-                    if (file.extension.equals("png", true)) "assinatura.png" else "foto.jpg",
-                    file.asRequestBody((if (file.extension.equals("png", true)) "image/png" else "image/jpeg").toMediaType()),
-                )
-                .build()
-            it.url("$baseUrl/checklists/photos").post(body)
-        }
-        return parse(PhotoResponse.serializer(), text).photoUrl
+    suspend fun uploadPhoto(file: File): String = parse(PhotoResponse.serializer(), upload(file, "checklists/photos")).photoUrl
+
+    /** Foto do visor ou assinatura do bafômetro: área protegida. Devolve a chave, não um endereço. */
+    suspend fun uploadBreathPhoto(file: File): String = parse(BreathPhotoResponse.serializer(), upload(file, "mobile/breath-tests/photos")).photoKey
+
+    /** Teste de bafômetro. A API grava pelo clientId: reenviar não duplica. */
+    suspend fun breathTest(payload: BreathTestPayload): BreathTestResult {
+        val body = AppJson.encodeToString(BreathTestPayload.serializer(), payload)
+        return parse(BreathTestResult.serializer(), authorized { it.url("$baseUrl/mobile/breath-tests").post(body.toRequestBody(json)) })
+    }
+
+    private suspend fun upload(file: File, path: String): String = authorized {
+        val body: RequestBody = MultipartBody.Builder().setType(MultipartBody.FORM)
+            // Foto da câmera é JPEG; a assinatura é PNG.
+            .addFormDataPart(
+                "file",
+                if (file.extension.equals("png", true)) "assinatura.png" else "foto.jpg",
+                file.asRequestBody((if (file.extension.equals("png", true)) "image/png" else "image/jpeg").toMediaType()),
+            )
+            .build()
+        it.url("$baseUrl/$path").post(body)
     }
 
     /** Envia trechos da rota. A API grava pelo clientId: reenviar o mesmo trecho não duplica. */

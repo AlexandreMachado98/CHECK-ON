@@ -27,7 +27,7 @@ import {
   Menu,
   X,
   FolderTree,
-  Wrench,
+  Wind, Wrench,
   Star,
   Lightbulb,
   Building2,
@@ -73,6 +73,7 @@ const MENU_GROUPS: { title: string; collapsible?: boolean; items: { name: string
       { name: 'Escala', path: '/dashboard/escala', icon: CalendarDays },
       { name: 'Rotas e km', path: '/dashboard/routes', icon: Route },
       { name: 'Abastecimentos', path: '/dashboard/fuel', icon: Fuel },
+      { name: 'Bafômetro', path: '/dashboard/bafometro', icon: Wind },
     ]
   },
   {

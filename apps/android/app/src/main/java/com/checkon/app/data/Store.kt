@@ -141,6 +141,18 @@ class LocalStore(context: Context) {
             next
         }
 
+    private val breathSerializer = ListSerializer(BreathMoment.serializer())
+    suspend fun readBreath(userId: String): List<BreathMoment> = lock.withLock { read(file(userId, "breath.json"), breathSerializer) ?: emptyList() }
+
+    /** Testes de bafômetro feitos neste celular: valem na hora, antes de o servidor confirmar. */
+    suspend fun updateBreath(userId: String, change: (List<BreathMoment>) -> List<BreathMoment>): List<BreathMoment> =
+        lock.withLock {
+            val f = file(userId, "breath.json")
+            val next = change(read(f, breathSerializer) ?: emptyList())
+            write(f, breathSerializer, next)
+            next
+        }
+
     private val routesSerializer = ListSerializer(RouteLeg.serializer())
     suspend fun readRoutes(userId: String): List<RouteLeg> = lock.withLock { read(file(userId, "routes.json"), routesSerializer) ?: emptyList() }
 
