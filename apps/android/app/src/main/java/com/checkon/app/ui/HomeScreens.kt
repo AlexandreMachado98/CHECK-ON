@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.AlertDialog
@@ -353,9 +352,8 @@ fun HomeScreen(
             )
             // Discreto: a tela inicial pode ser vista por outras pessoas.
             if (breathState == com.checkon.app.data.BreathRules.State.BLOQUEADO) Banner("Fale com o seu gestor antes de dirigir", "Os detalhes estão na tela Bafômetro.", Tone.Danger)
-            if (breathState != null) SecondaryButton("Bafômetro", icon = Icons.Filled.Air, onClick = onBreath)
             todayAssignment?.notes?.takeIf { it.isNotBlank() }?.let { Muted("Recado da escala: $it") }
-            QuickActions(enabled = bootstrap != null, onInspection = onNewInspection, onDamage = onDamage, onFuel = onFuel, onRoute = onRoute)
+            QuickActions(enabled = bootstrap != null, onInspection = onNewInspection, onDamage = onDamage, onFuel = onFuel, onRoute = onRoute, onBreath = onBreath.takeIf { breathState != null })
 
             // CNH vencida ou perto de vencer (validade cadastrada no portal).
             com.checkon.app.data.VehicleRules.cnhLine(bootstrap?.driver)?.let {
