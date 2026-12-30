@@ -100,7 +100,13 @@ export async function loadPhoto(url: string): Promise<{ data: string; width: num
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(bitmap.width * scale);
     canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const context = canvas.getContext('2d');
+    if (context) {
+      // Assinatura vem em PNG transparente: sem o fundo branco, o JPEG pinta o transparente de preto.
+      context.fillStyle = '#FFFFFF';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    }
     bitmap.close();
     return { data: canvas.toDataURL('image/jpeg', 0.72), width: canvas.width, height: canvas.height };
   } catch {
