@@ -94,19 +94,30 @@ fun ScheduleScreen(vm: AppViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 w.days.forEachIndexed { i, d ->
                     val today = d.day == w.today
+                    // Dia de trabalho em destaque (verde); folga apagada; hoje preenchido (com a borda grossa se for trabalho).
+                    val bg = when {
+                        today -> Palette.Primary
+                        d.working -> Palette.PrimarySoft
+                        else -> Palette.Background
+                    }
                     Column(
                         Modifier
                             .weight(1f)
-                            .height(62.dp)
+                            .height(70.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(if (today) Palette.Primary else Palette.Surface)
-                            .border(1.dp, if (today) Palette.Primary else Palette.Border, RoundedCornerShape(16.dp)),
+                            .background(bg)
+                            .border(if (d.working) 2.dp else 1.dp, if (d.working || today) Palette.Primary else Palette.Border, RoundedCornerShape(16.dp)),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        val fg = if (today) Palette.contentOn(Palette.Primary) else if (d.working) Palette.Text else Palette.Muted
+                        val fg = when {
+                            today -> Palette.contentOn(Palette.Primary)
+                            d.working -> Palette.PrimaryDark
+                            else -> Palette.Muted
+                        }
                         Text(WEEKDAYS.getOrElse(i) { "" }, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = fg)
                         Text(d.day.takeLast(2).trimStart('0'), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = fg)
+                        Text(if (d.working) "Trab." else "Folga", fontSize = 9.sp, fontWeight = if (d.working) FontWeight.Bold else FontWeight.Normal, color = fg)
                     }
                 }
             }
@@ -133,7 +144,15 @@ fun ScheduleScreen(vm: AppViewModel) {
                     "${formatHours(w.hours)} de ${w.limit} h",
                     fontSize = 22.sp, fontWeight = FontWeight.Bold, color = if (over) Palette.Danger else Palette.Text,
                 )
-                Muted(if (over) "Acima do limite da semana: fale com o gestor." else "Dias de folga: ${w.days.count { !it.working }}")
+                // Sem contar folgas: numa 4x2 a semana pode ter 3 dias sem escala e isso parece "folga 3x na semana".
+                val worked = w.days.count { it.working }
+                Muted(
+                    if (over) "Acima do limite da semana: fale com o gestor."
+                    else listOfNotNull(
+                        w.scale?.let { "Escala ${it.lowercase()}" },
+                        "$worked ${if (worked == 1) "dia" else "dias"} de trabalho nesta semana",
+                    ).joinToString(" · "),
+                )
             }
 
             w.days.firstOrNull { it.day == w.today }?.notes?.takeIf { it.isNotBlank() }?.let { Banner("Recado da escala de hoje", it, Tone.Info) }
