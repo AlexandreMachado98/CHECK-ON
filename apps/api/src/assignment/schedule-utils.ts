@@ -73,15 +73,17 @@ export const sameDay = (a: PatternDay, b: PatternDay) => (!a && !b) || (!!a && !
 
 /**
  * Menor ciclo (2 a 14 dias) que repete o mês anterior: cada dia igual ao de [p] dias antes (trabalho ou folga, e o
- * mesmo turno). Conferido nas últimas quatro semanas; sem ciclo claro, devolve null.
+ * mesmo turno). Conferido nas últimas quatro semanas; sem ciclo claro, devolve null. Dias em [unknown] (ausência
+ * marcada: férias, atestado...) não contam: não são folga da escala, só não dá para saber o que seriam.
  */
-export function detectPeriod(days: string[], byDay: Map<string, PatternDay>): number | null {
+export function detectPeriod(days: string[], byDay: Map<string, PatternDay>, unknown: Set<string> = new Set()): number | null {
   const tail = days.slice(-28);
   if (!tail.some((d) => byDay.get(d))) return null;
   for (let p = 2; p <= 14; p++) {
     let checked = 0;
     let ok = true;
     for (let i = p; i < tail.length; i++) {
+      if (unknown.has(tail[i]) || unknown.has(tail[i - p])) continue;
       checked++;
       if (!sameDay(byDay.get(tail[i]) ?? null, byDay.get(tail[i - p]) ?? null)) {
         ok = false;
@@ -98,6 +100,16 @@ export function sourceDay(day: string, last: string, period: number): string {
   const diff = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${last}T00:00:00Z`)) / DAY_MS);
   const back = Math.ceil(diff / period) * period;
   return new Date(Date.parse(`${day}T00:00:00Z`) - back * DAY_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * Como [sourceDay], mas pulando os dias de ausência ([unknown]): volta um ciclo de cada vez até achar um dia que diz se
+ * era trabalho ou folga. Antes de [first] (sem dados), devolve null.
+ */
+export function knownSourceDay(day: string, last: string, period: number, unknown: Set<string>, first: string): string | null {
+  let source = sourceDay(day, last, period);
+  while (unknown.has(source)) source = new Date(Date.parse(`${source}T00:00:00Z`) - period * DAY_MS).toISOString().slice(0, 10);
+  return source >= first ? source : null;
 }
 
 /** O que uma cópia da escala cobre: ao restaurar, isto é apagado e as linhas da cópia voltam. */

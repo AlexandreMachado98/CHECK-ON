@@ -7,7 +7,7 @@ import { localDay } from '../route/route-rules';
 import { parseScale, planCoverage, sundayDebtOf } from './coverage-plan';
 import { PRINT_NOTES, RULES, WORK_SCALES, checkSchedule, scaleRhythmIssues, sundayStreakIssues, monthLimit, rulesFor, scaleOf, type Issue, type ScheduleDay } from './labor-rules';
 import { SchedulePublicationDto, AutoScheduleDto, BulkAssignmentDto, ClearScheduleDto, ContinueMonthDto, CopyAssignmentsDto, LegendDto, PlanMemberDto, PlanMonthDto, SaveAssignmentDto, ScheduleMarkDto, ShiftMonthDto, VehicleMonthDto, WorkDaysDto, WorkFrontMonthDto, WorkScaleDto } from './assignment.dto';
-import { CYCLES, DAY_MS, MAX_SNAPSHOTS, PatternDay, SCALE_PERIOD, SnapshotScope, clean, continuingIndex, dayDate, daysInRange, detectPeriod, isAutoWorkDay, isCustomCode, isShiftCode, legendItems, markedKeys, monthDays, type LegendItem, monthRange, newIssues, realization, shiftDay, shiftsOverlap, sourceDay, vehicleLabel } from './schedule-utils';
+import { CYCLES, DAY_MS, MAX_SNAPSHOTS, PatternDay, SCALE_PERIOD, SnapshotScope, clean, continuingIndex, dayDate, daysInRange, detectPeriod, isAutoWorkDay, isCustomCode, isShiftCode, knownSourceDay, legendItems, markedKeys, monthDays, type LegendItem, monthRange, newIssues, realization, shiftDay, shiftsOverlap, vehicleLabel } from './schedule-utils';
 
 @Injectable()
 export class AssignmentService {
@@ -621,14 +621,21 @@ export class AssignmentService {
     const prevMonth = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
     const prevDays = monthDays(prevMonth);
     const last = prevDays[prevDays.length - 1];
-    const [prevRows, current, people] = await Promise.all([
+    const [prevRows, current, people, prevMarks] = await Promise.all([
       this.prisma.assignment.findMany({
         where: { day: { gte: dayDate(prevDays[0]), lte: dayDate(last) }, driver: { isActive: true } },
         select: { driverId: true, day: true, shiftStart: true, shiftEnd: true, vehicleId: true, workFrontId: true, destinationName: true },
       }),
       this.prisma.assignment.findMany({ where: { day: { gte: dayDate(days[0]), lte: dayDate(days[days.length - 1]) } }, select: { driverId: true, day: true } }),
       this.prisma.employee.findMany({ where: { isActive: true }, select: { id: true, name: true, workScale: true } }),
+      // Ausências do mês anterior (férias, atestado...): não são folga da escala; o ciclo passa por cima delas.
+      markedKeys(this.prisma, null, prevDays[0], last),
     ]);
+    const absentPrev = new Map<string, Set<string>>();
+    for (const key of prevMarks) {
+      const [driverId, day] = key.split('|');
+      absentPrev.set(driverId, (absentPrev.get(driverId) ?? new Set()).add(day));
+    }
     const refs = await this.usableRefs(days);
     const byDriver = new Map<string, Map<string, PatternDay>>();
     for (const r of prevRows) {
@@ -647,7 +654,8 @@ export class AssignmentService {
     for (const [driverId, pattern] of byDriver) {
       const who = person.get(driverId);
       if (!who || (only && !only.has(driverId))) continue;
-      const detected = detectPeriod(prevDays, pattern);
+      const absent = absentPrev.get(driverId) ?? new Set<string>();
+      const detected = detectPeriod(prevDays, pattern, absent);
       const registered = SCALE_PERIOD[who.workScale ?? ''];
       // O mês anterior não segue a escala cadastrada (ex.: ritmo de 5x2 numa 4x2): copiar espalharia a bagunça.
       if (registered && detected && detected !== registered) {
@@ -657,7 +665,10 @@ export class AssignmentService {
       const period = detected ?? registered ?? 7;
       const target = days
         .filter((d) => !taken.has(`${driverId}|${d}`))
-        .map((d) => ({ day: d, from: pattern.get(sourceDay(d, last, period)) ?? null }))
+        .map((d) => {
+          const source = knownSourceDay(d, last, period, absent, prevDays[0]);
+          return { day: d, from: source ? pattern.get(source) ?? null : null };
+        })
         .filter((t): t is { day: string; from: NonNullable<PatternDay> } => !!t.from);
       if (!target.length) continue;
       const { errors } = newIssues(

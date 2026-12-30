@@ -582,6 +582,8 @@ data class WeekSchedule(
     /** Horas de trabalho na semana (sem o intervalo) e o limite da lei para a semana. */
     val hours: Double = 0.0,
     val limit: Int = 44,
+    /** Escala cadastrada do colaborador (ex.: "4X2", "12X36"); nulo sem escala cadastrada. */
+    val scale: String? = null,
 )
 
 @Serializable

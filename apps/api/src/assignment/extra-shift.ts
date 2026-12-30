@@ -194,7 +194,9 @@ export class ExtraShiftService {
         notes: r.notes,
       };
     });
-    return { today, from: days[0], to: days[6], hidden: visible.size === 0, days: list, hours: Math.round(hours * 10) / 10, limit: weeklyLimit(days[0]) };
+    // Escala cadastrada (ex.: 4X2): o app mostra o ritmo, porque contar folgas numa semana engana (4x2 não cabe em 7 dias).
+    const person = await this.prisma.employee.findFirst({ where: { id: account.employeeId }, select: { workScale: true } }).catch(() => null);
+    return { today, from: days[0], to: days[6], hidden: visible.size === 0, days: list, hours: Math.round(hours * 10) / 10, limit: weeklyLimit(days[0]), scale: person?.workScale ?? null };
   }
 
   /** Aviso do app: "fui chamado para trabalhar hoje", com quem liberou. Repetir o envio só atualiza o aviso. */
