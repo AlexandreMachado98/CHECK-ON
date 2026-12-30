@@ -105,7 +105,6 @@ O `vercel.json` da raiz publica os dois apps num único projeto e num único dom
 | --- | --- |
 | `DATABASE_URL`, `DIRECT_URL` | URLs do Neon. O build roda `prisma migrate deploy` sempre que `DIRECT_URL` existe, **menos em Preview** (deploys de PR). Sem essas variáveis o preview ainda compila, mas a API dele não acessa banco. O log do build mostra "prisma migrate deploy pulado" quando a migração não roda. Para testar a API no preview, use as URLs da branch `dev` (já migrada com `npx prisma migrate deploy`). Nunca use as de produção em Preview. |
 | `JWT_SECRET` | 32+ caracteres (`openssl rand -base64 48`) |
-| `SIGNATURE_SEAL_KEY` | Chave do selo das assinaturas digitais da conferência (`openssl rand -hex 32`). Defina uma vez e **não troque**: sem ela, o selo usa o `JWT_SECRET`, e trocar o `JWT_SECRET` faria as assinaturas antigas aparecerem como "chave anterior" na verificação. |
 | `CORS_ORIGINS` | O domínio do projeto, ex.: `https://checkon.vercel.app` |
 | `PUBLIC_API_URL` | `https://<dominio>/api` |
 | `S3_*`, `STORAGE_PUBLIC_URL` | Armazenamento das fotos (o disco das funções da Vercel não é persistente) |

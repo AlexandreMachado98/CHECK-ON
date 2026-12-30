@@ -19,9 +19,6 @@ services:
         value: production
       - key: JWT_SECRET
         generateValue: true
-      # Selo das assinaturas digitais: definida uma vez, nunca trocar (os selos antigos dependem dela).
-      - key: SIGNATURE_SEAL_KEY
-        generateValue: true
       - key: JWT_EXPIRES_IN
         value: 1d
       - key: DATABASE_URL

@@ -6,7 +6,6 @@ import { ChecklistService } from './checklist.service';
 import { ChecklistSignatureService, SIGNER_ROLES } from './checklist-signature.service';
 import { ChecklistExecutionService, AuthenticatedUser } from './checklist-execution.service';
 import { SubmitChecklistDto, SyncChecklistsDto } from './dto/submit-checklist.dto';
-import { RevokeSignatureDto, SignChecklistDto } from './dto/sign-checklist.dto';
 import { ChecklistPageQueryDto } from '../common/pagination';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -73,12 +72,27 @@ export class ChecklistController {
     return this.service.findPage(query);
   }
 
-  /** Quem vai assinar a conferência (nome, perfil, e-mail e a declaração), para a janela de assinatura. */
+  /** Assinatura salva do responsável logado (Supervisor/TST): para assinar a conferência dos checklists. */
   @Get('signature/me')
   @Roles(...OPERATION_ROLES)
   mySignature(@Req() req: Request) {
     const user = req.user as AuthenticatedUser;
     return this.signatures.mine(user.id, user.role);
+  }
+
+  /** Grava a assinatura do responsável (campo multipart "file": PNG desenhado na tela ou imagem importada). */
+  @Post('signature/me')
+  @Roles(...SIGNER_ROLES)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES } }))
+  saveMySignature(@Req() req: Request, @UploadedFile() file?: { buffer: Buffer; mimetype: string }) {
+    const user = req.user as AuthenticatedUser;
+    return this.signatures.saveMine({ id: user.id, role: user.role, tenantId: user.tenantId }, file);
+  }
+
+  @Delete('signature/me')
+  @Roles(...SIGNER_ROLES)
+  removeMySignature(@Req() req: Request) {
+    return this.signatures.removeMine((req.user as AuthenticatedUser).id);
   }
 
   @Get(':id')
@@ -88,21 +102,12 @@ export class ChecklistController {
     return { ...record, signatures: await this.signatures.list(id) };
   }
 
-  /** Conferência do checklist: assinatura eletrônica avançada (senha da conta + aceite). Basta um responsável. */
+  /** Conferência do checklist: o Supervisor ou o TST assina com a assinatura salva. Basta um dos dois. */
   @Post(':id/sign')
   @Roles(...SIGNER_ROLES)
-  sign(@Param('id') id: string, @Body() dto: SignChecklistDto, @Req() req: Request) {
+  sign(@Param('id') id: string, @Req() req: Request) {
     const user = req.user as AuthenticatedUser;
-    return this.signatures.sign(id, { id: user.id, role: user.role, tenantId: user.tenantId, ip: req.ip ?? null, userAgent: req.get('user-agent') ?? null }, dto);
-  }
-
-  /** Exclui uma assinatura da conferência (a própria; gestor e administrador, qualquer uma), com senha e motivo. */
-  @Post(':id/signatures/:signatureId/revoke')
-  @HttpCode(HttpStatus.OK)
-  @Roles(...SIGNER_ROLES)
-  revokeSignature(@Param('id') id: string, @Param('signatureId') signatureId: string, @Body() dto: RevokeSignatureDto, @Req() req: Request) {
-    const user = req.user as AuthenticatedUser;
-    return this.signatures.revoke(id, signatureId, { id: user.id, role: user.role, tenantId: user.tenantId }, dto);
+    return this.signatures.sign(id, { id: user.id, role: user.role, tenantId: user.tenantId, ip: req.ip ?? null, userAgent: req.get('user-agent') ?? null });
   }
 
   /**
