@@ -9,7 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { legalRiskOf, useLegalRisk } from './legal';
-import { BASE_CODES, RETIRED_CODES } from './sheet';
+import { BASE_CODES } from './sheet';
+import { COLOR_KEYS, KIND_LABEL, LEGEND_COLORS, SUGGESTED_CODES, isCustomCode, type LegendColor, type LegendItem, type LegendKind } from '@/lib/schedule-legend';
 
 const selectClass = 'h-9 w-full rounded-md border border-input bg-white px-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
 const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', weekday: 'short', timeZone: 'UTC' });
@@ -176,52 +177,128 @@ const BASE_LABELS: Record<string, string> = {
   T: 'Trabalho (T1, T2... = horários da legenda de turnos)',
 };
 
-/** Legenda da escala: muda a descrição das siglas e acrescenta siglas próprias da empresa. Vale para todos os meses. */
-export function LegendDialog({ legend, monthCodes, onClose, onSaved }: { legend: { code: string; label: string }[]; monthCodes: string[]; onClose: () => void; onSaved: () => void }) {
+type Draft = { code: string; label: string; kind: LegendKind; color: LegendColor };
+
+/**
+ * Legenda da escala, em três partes: a descrição das siglas fixas (F e T), o nome dos turnos do mês (T1, T2...) e as
+ * siglas da empresa (ausência ou trabalho, com cor), que depois marcam os dias na grade. Vale para todos os meses.
+ */
+export function LegendDialog({ legend, monthCodes, onClose, onSaved }: { legend: LegendItem[]; monthCodes: string[]; onClose: () => void; onSaved: () => void }) {
   const saved = new Map(legend.map((i) => [i.code, i.label]));
-  const initial = [
-    ...BASE_CODES.map((code) => ({ code, label: saved.get(code) ?? BASE_LABELS[code], fixed: true })),
-    ...monthCodes.filter((c) => !BASE_CODES.includes(c)).map((code) => ({ code, label: saved.get(code) ?? '', fixed: true })),
-    ...legend.filter((i) => !BASE_CODES.includes(i.code) && !RETIRED_CODES.includes(i.code) && !monthCodes.includes(i.code)).map((i) => ({ ...i, fixed: false })),
-  ];
-  const [items, setItems] = useState(initial);
+  const [fixed, setFixed] = useState(BASE_CODES.map((code) => ({ code, label: saved.get(code) ?? BASE_LABELS[code] })));
+  const shiftCodesOfMonth = monthCodes.filter((c) => /^T\d+$/.test(c));
+  const [shifts, setShifts] = useState(shiftCodesOfMonth.map((code) => ({ code, label: saved.get(code) ?? '' })));
+  const [custom, setCustom] = useState<Draft[]>(
+    legend.filter((i) => isCustomCode(i.code)).map((i) => ({ code: i.code, label: i.label, kind: i.kind ?? 'AUSENCIA', color: i.color ?? 'cinza' })),
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const set = (k: number, patch: Partial<{ code: string; label: string }>) => setItems((all) => all.map((it, i) => (i === k ? { ...it, ...patch } : it)));
+  const setOne = (k: number, patch: Partial<Draft>) => setCustom((all) => all.map((it, i) => (i === k ? { ...it, ...patch } : it)));
+  const taken = new Set(custom.map((c) => c.code.trim().toUpperCase()));
+  const suggestions = SUGGESTED_CODES.filter((s) => !taken.has(s.code));
+
   async function save() {
     setSaving(true);
     setError('');
     try {
-      // Só vai o que difere do padrão (sigla padrão com o texto padrão não precisa ser gravada).
-      const out = items
-        .map((i) => ({ code: i.code.trim().toUpperCase(), label: i.label.trim() }))
-        .filter((i) => i.code && i.label && BASE_LABELS[i.code] !== i.label);
-      await api.put('/assignments/legend', { items: out });
+      const items = [
+        // Sigla fixa com o texto padrão não precisa ser gravada.
+        ...fixed.filter((i) => i.label.trim() && i.label.trim() !== BASE_LABELS[i.code]).map((i) => ({ code: i.code, label: i.label.trim() })),
+        ...shifts.filter((i) => i.label.trim()).map((i) => ({ code: i.code, label: i.label.trim() })),
+        // Nomes de turno de outros meses continuam gravados.
+        ...legend.filter((i) => /^T\d+$/.test(i.code) && !shiftCodesOfMonth.includes(i.code)).map((i) => ({ code: i.code, label: i.label })),
+        ...custom.map((i) => ({ code: i.code.trim().toUpperCase(), label: i.label.trim(), kind: i.kind, color: i.color })).filter((i) => i.code || i.label),
+      ];
+      const bad = items.find((i) => !i.code || !i.label);
+      if (bad) throw new Error(bad.code ? `Escreva a descrição da sigla ${bad.code}.` : 'Escreva a sigla de cada linha (até 8 letras ou números).');
+      await api.put('/assignments/legend', { items });
       notify('Legenda salva.', 'success');
       onSaved();
     } catch (err) {
-      setError(apiErrorMessage(err, 'Não foi possível salvar a legenda.'));
+      setError(err instanceof Error && !('isAxiosError' in err) ? err.message : apiErrorMessage(err, 'Não foi possível salvar a legenda.'));
     } finally {
       setSaving(false);
     }
   }
+
+  const swatch = (code: string, color: { bg: string; fg: string }) => (
+    <span className="inline-flex h-9 w-14 shrink-0 items-center justify-center rounded-md text-sm font-bold" style={{ backgroundColor: color.bg, color: color.fg }}>{code || '—'}</span>
+  );
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Legenda da escala</DialogTitle>
-          <DialogDescription>Mude a descrição das siglas ou acrescente siglas da sua empresa. Vale para a tela e a impressão, em todos os meses.</DialogDescription>
+          <DialogTitle>Legenda e siglas da escala</DialogTitle>
+          <DialogDescription>Mude a descrição das siglas, dê nome aos turnos e crie siglas da empresa para marcar os dias (férias, atestado, treinamento…). Vale para a tela e a impressão, em todos os meses.</DialogDescription>
         </DialogHeader>
-        <div className="max-h-[55vh] space-y-2 overflow-y-auto pr-1">
-          {items.map((it, k) => (
-            <div key={k} className="flex items-center gap-2">
-              <Input aria-label="Sigla" className="w-20 shrink-0 font-semibold uppercase" maxLength={8} value={it.code} disabled={it.fixed} onChange={(e) => set(k, { code: e.target.value })} />
-              <Input aria-label={`Descrição de ${it.code || 'nova sigla'}`} maxLength={120} value={it.label} onChange={(e) => set(k, { label: e.target.value })} />
-              {!it.fixed && <Button type="button" variant="ghost" size="sm" className="shrink-0 text-rose-700" onClick={() => setItems((all) => all.filter((_, i) => i !== k))}>Tirar</Button>}
+        <div className="max-h-[60vh] space-y-5 overflow-y-auto pr-1">
+          <section className="space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Siglas fixas</h3>
+            {fixed.map((it, k) => (
+              <div key={it.code} className="flex items-center gap-2">
+                {swatch(it.code, it.code === 'F' ? { bg: '#c7ccd3', fg: '#1e293b' } : { bg: '#a5d15a', fg: '#1f2a10' })}
+                <Input aria-label={`Descrição de ${it.code}`} maxLength={120} value={it.label} onChange={(e) => setFixed((all) => all.map((x, i) => (i === k ? { ...x, label: e.target.value } : x)))} />
+              </div>
+            ))}
+          </section>
+
+          {shifts.length > 0 && (
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Turnos deste mês</h3>
+              <p className="text-xs text-slate-500">Os horários saem da escala; aqui você dá um nome (ex.: Manhã, Noite). Sem nome, aparece só o horário.</p>
+              {shifts.map((it, k) => (
+                <div key={it.code} className="flex items-center gap-2">
+                  {swatch(it.code, { bg: '#a5d15a', fg: '#1f2a10' })}
+                  <Input aria-label={`Nome do turno ${it.code}`} placeholder="Nome do turno (opcional)" maxLength={120} value={it.label} onChange={(e) => setShifts((all) => all.map((x, i) => (i === k ? { ...x, label: e.target.value } : x)))} />
+                </div>
+              ))}
+            </section>
+          )}
+
+          <section className="space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Siglas da empresa</h3>
+            <p className="text-xs text-slate-500">
+              <strong className="font-semibold text-slate-700">Ausência</strong>: o dia fica sem trabalho e a escala automática pula esses dias (férias, atestado, falta).{' '}
+              <strong className="font-semibold text-slate-700">Trabalho</strong>: dia de trabalho com outra sigla (treinamento, integração).
+            </p>
+            {custom.length === 0 && <p className="rounded-lg border border-dashed border-slate-300 p-3 text-center text-sm text-slate-500">Nenhuma sigla da empresa ainda. Use as sugestões abaixo ou acrescente uma.</p>}
+            {custom.map((it, k) => (
+              <div key={k} className="space-y-2 rounded-lg border border-slate-200 p-2.5">
+                <div className="flex items-center gap-2">
+                  {swatch(it.code.trim().toUpperCase(), LEGEND_COLORS[it.color])}
+                  <Input aria-label="Sigla" className="w-24 shrink-0 font-semibold uppercase" maxLength={8} value={it.code} onChange={(e) => setOne(k, { code: e.target.value.replace(/[^a-zA-Z0-9]/g, '') })} />
+                  <Input aria-label={`Descrição de ${it.code || 'nova sigla'}`} placeholder="Descrição" maxLength={120} value={it.label} onChange={(e) => setOne(k, { label: e.target.value })} />
+                  <Button type="button" variant="ghost" size="sm" className="shrink-0 text-rose-700" onClick={() => setCustom((all) => all.filter((_, i) => i !== k))}>Tirar</Button>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pl-16">
+                  <div role="radiogroup" aria-label={`Tipo da sigla ${it.code}`} className="inline-flex overflow-hidden rounded-md border border-slate-200 text-xs font-semibold">
+                    {(['AUSENCIA', 'TRABALHO'] as LegendKind[]).map((kind) => (
+                      <button key={kind} type="button" role="radio" aria-checked={it.kind === kind} onClick={() => setOne(k, { kind })}
+                        className={`px-2.5 py-1 ${it.kind === kind ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{KIND_LABEL[kind]}</button>
+                    ))}
+                  </div>
+                  <div role="radiogroup" aria-label={`Cor da sigla ${it.code}`} className="flex items-center gap-1.5">
+                    {COLOR_KEYS.map((key) => (
+                      <button key={key} type="button" role="radio" aria-checked={it.color === key} aria-label={LEGEND_COLORS[key].name} title={LEGEND_COLORS[key].name} onClick={() => setOne(k, { color: key })}
+                        className={`h-6 w-6 rounded-full border border-slate-300 ${it.color === key ? 'ring-2 ring-slate-900 ring-offset-1' : ''}`} style={{ backgroundColor: LEGEND_COLORS[key].bg }} />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setCustom((all) => [...all, { code: '', label: '', kind: 'AUSENCIA', color: 'cinza' }])}>Acrescentar sigla</Button>
+              {suggestions.length > 0 && <span className="text-xs text-slate-500">Sugestões:</span>}
+              {suggestions.map((sg) => (
+                <button key={sg.code} type="button" onClick={() => setCustom((all) => [...all, { ...sg }])} title={`${sg.label} (${KIND_LABEL[sg.kind].toLowerCase()})`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white py-0.5 pl-0.5 pr-2.5 text-xs text-slate-700 hover:bg-slate-50">
+                  <span className="rounded-full px-1.5 py-0.5 text-[11px] font-bold" style={{ backgroundColor: LEGEND_COLORS[sg.color].bg, color: LEGEND_COLORS[sg.color].fg }}>{sg.code}</span>{sg.label}
+                </button>
+              ))}
             </div>
-          ))}
+          </section>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => setItems((all) => [...all, { code: '', label: '', fixed: false }])}>Acrescentar sigla</Button>
         {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>

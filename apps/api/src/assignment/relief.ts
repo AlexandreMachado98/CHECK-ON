@@ -7,7 +7,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { OPERATION_ROLES } from '../role/role-definitions';
 import { PrismaService } from '../prisma/prisma.service';
-import { clean, dayDate, monthDays, newIssues } from './assignment';
+import { clean, dayDate, markedKeys, monthDays, newIssues } from './assignment';
 import { rulesFor, type ScheduleDay } from './labor-rules';
 
 /**
@@ -149,7 +149,9 @@ export class ReliefService {
       m.set(r.day.toISOString().slice(0, 10), { start: r.shiftStart, end: r.shiftEnd, vehicleId: r.vehicleId, workFrontId: r.workFrontId, destinationName: r.destinationName });
       byDriver.set(r.driverId, m);
     }
-    const reliefDays = new Set(byDriver.get(relief.id)?.keys() ?? []);
+    // Dias em que o folguista já trabalha ou está ausente (férias, atestado...): nesses ele não cobre ninguém.
+    const reliefMarked = await markedKeys(this.prisma, [relief.id], days[0], days[days.length - 1]);
+    const reliefDays = new Set([...(byDriver.get(relief.id)?.keys() ?? []), ...[...reliefMarked].map((k) => k.split('|')[1])]);
     // Veículo do posto: só se ninguém estiver com ele no dia (no 1x1, o parceiro de quem folga usa o mesmo veículo).
     const busy = new Set(
       (await this.prisma.assignment.findMany({ where: { day: range, vehicleId: { not: null } }, select: { day: true, vehicleId: true } }))

@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { KIND_LABEL, customColor, isCustomCode, type DayMark, type LegendItem } from '@/lib/schedule-legend';
 
 /**
  * Escala do mês no formato da planilha da empresa: blocos por contrato e escala, com rota, frota/placa, escala,
@@ -8,10 +9,10 @@ import type { ReactNode } from 'react';
  * bloco; observações, legendas e totais no fim. Só apresenta os dados: a conferência legal continua na API.
  */
 
-export interface SheetCell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
+export interface SheetCell { code?: string | null; vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; risk: string | null }
 export interface SheetDriver { id: string; name: string; matricula: string | null; workScale?: string | null; isRelief?: boolean }
 export interface WorkScale { code: string; label: string; daily: number; until: string | null; agreement: boolean; note: string }
-export interface SheetRow { driver: SheetDriver; days: Record<string, SheetCell>; issues: { severity: 'ERRO' | 'ALERTA' }[] }
+export interface SheetRow { driver: SheetDriver; days: Record<string, SheetCell>; marks?: Record<string, DayMark>; issues: { severity: 'ERRO' | 'ALERTA' }[] }
 export interface SheetData {
   month: string;
   days: string[];
@@ -22,8 +23,8 @@ export interface SheetData {
   /** Escalas que o gestor pode escolher e o limite legal de horas do mês. */
   scales?: WorkScale[];
   monthLimit?: number;
-  /** Legenda editada pela empresa (sigla -> descrição); o que não está aqui usa o texto padrão. */
-  legend?: { code: string; label: string }[];
+  /** Legenda editada pela empresa (descrição das siglas fixas e dos turnos, e as siglas da empresa com tipo e cor). */
+  legend?: LegendItem[];
 }
 
 const WEEKDAYS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
@@ -209,7 +210,7 @@ export function ScheduleSheet({
         hours: cells.reduce((s, c) => s + (c.start && c.end ? hoursOf(c) : dailyOf(row.driver.workScale)), 0),
       };
     })
-    .filter((l) => showEmpty || l.worked > 0 || !!include?.has(l.row.driver.id));
+    .filter((l) => showEmpty || l.worked > 0 || Object.keys(l.row.marks ?? {}).length > 0 || !!include?.has(l.row.driver.id));
 
   const groups = new Map<string, Line[]>();
   for (const l of lines) {
@@ -245,6 +246,7 @@ export function ScheduleSheet({
   const info = hidePlate ? 4 : 5;
   const cols = info + days.length + 2;
   const legendMap = new Map((data.legend ?? []).map((i) => [i.code, i.label]));
+  const customItem = new Map((data.legend ?? []).filter((i) => isCustomCode(i.code)).map((i) => [i.code, i]));
 
   return (
     <div className={`schedule-sheet ${s.text} text-slate-900`} style={{ printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
@@ -341,9 +343,13 @@ export function ScheduleSheet({
                   </td>
                   {days.map((d) => {
                     const c = l.row.days[d];
-                    const code = c ? (c.start && c.end ? codes.get(`${c.start}-${c.end}`) ?? 'T' : 'T') : 'F';
-                    const color = colorOf(code);
-                    const title = c ? [c.start && c.end ? `${c.start}–${c.end}` : 'Sem horário', c.vehicle, c.front, c.destination, c.notes, c.risk ? `Fora da lei (${c.risk})` : null].filter(Boolean).join(' · ') : 'Folga';
+                    const mark = c ? undefined : l.row.marks?.[d];
+                    // Sigla do dia: ausência marcada, sigla de trabalho da empresa, turno (T, T1...) ou folga.
+                    const custom = mark?.code ?? c?.code ?? null;
+                    const code = custom ?? (c ? (c.start && c.end ? codes.get(`${c.start}-${c.end}`) ?? 'T' : 'T') : 'F');
+                    const color = custom ? customColor(customItem.get(custom)) : colorOf(code);
+                    const markText = mark ? [customItem.get(mark.code)?.label ?? mark.code, mark.notes, mark.by ? `marcado por ${mark.by}` : null].filter(Boolean).join(' · ') : null;
+                    const title = c ? [c.code ? customItem.get(c.code)?.label ?? c.code : null, c.start && c.end ? `${c.start}–${c.end}` : 'Sem horário', c.vehicle, c.front, c.destination, c.notes, c.risk ? `Fora da lei (${c.risk})` : null].filter(Boolean).join(' · ') : markText ?? 'Folga';
                     const style = { backgroundColor: color.bg, color: color.fg, boxShadow: c?.risk ? 'inset 0 0 0 2px #dc2626' : undefined };
                     return (
                       <td key={d} className={`${s.day} rounded-sm p-0 text-center font-semibold`} style={style}>
@@ -415,16 +421,17 @@ export function ScheduleSheet({
               <span className="inline-block min-w-[2.6em] rounded-sm px-1 text-center font-bold" style={{ backgroundColor: colorOf(code).bg, color: colorOf(code).fg }}>{code}</span>{legendMap.get(code) ?? label}
             </p>
           ))}
-          {(data.legend ?? []).filter((i) => !BASE_CODES.includes(i.code) && !RETIRED_CODES.includes(i.code) && ![...codes.values()].includes(i.code)).map((i) => (
+          {[...customItem.values()].map((i) => (
             <p key={i.code} className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">
-              <span className="inline-block min-w-[2.6em] rounded-sm bg-slate-200 px-1 text-center font-bold text-slate-900">{i.code}</span>{i.label}
+              <span className="inline-block min-w-[2.6em] rounded-sm px-1 text-center font-bold" style={{ backgroundColor: customColor(i).bg, color: customColor(i).fg }}>{i.code}</span>
+              {i.label}{i.kind && <span className="text-[0.85em] text-slate-500">({KIND_LABEL[i.kind].toLowerCase()})</span>}
             </p>
           ))}
           <p className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">
             <span className="inline-block min-w-[2.6em] rounded-sm bg-white px-1 text-center font-bold" style={{ boxShadow: 'inset 0 0 0 2px #dc2626' }}>!</span>Gravado fora da lei, com risco assumido
           </p>
           {onEditLegend && (
-            <button type="button" onClick={onEditLegend} className="w-full border-t border-slate-200 px-2 py-1 text-center font-semibold text-[#1d4ed8] hover:bg-slate-50 print:hidden">Editar legenda</button>
+            <button type="button" onClick={onEditLegend} className="w-full border-t border-slate-200 px-2 py-1 text-center font-semibold text-[#1d4ed8] hover:bg-slate-50 print:hidden">Editar legenda e siglas</button>
           )}
         </div>
       </div>

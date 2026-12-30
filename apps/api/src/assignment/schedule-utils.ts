@@ -1,6 +1,7 @@
 /** Regras puras da escala: dias, ciclos das escalas, conferência das mudanças (sem banco). */
 import { BadRequestException } from '@nestjs/common';
 import { checkSchedule, type Issue, type ScheduleDay } from './labor-rules';
+import type { PrismaService } from '../prisma/prisma.service';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -20,11 +21,47 @@ export function shiftsOverlap(a: { start: string | null; end: string | null }, b
 }
 
 /** Legenda gravada (JSON sigla -> descrição) em lista, na ordem em que foi salva. */
-export function legendItems(value: unknown): { code: string; label: string }[] {
+/** Siglas fixas da escala: F (folga) e T (trabalho; T1, T2... pelo horário do turno). A empresa só muda a descrição delas. */
+export const FIXED_CODES = ['F', 'T'];
+/** Siglas antigas do dia de trabalho (hoje é sempre T): não podem virar sigla da empresa. */
+export const RETIRED_CODES = ['D', 'N', 'DN'];
+/** Sigla de turno (T1, T2...): nome do horário na legenda de turnos. */
+export const isShiftCode = (code: string) => /^T\d+$/.test(code);
+/** Ausência (férias, atestado...: o dia não tem trabalho) ou trabalho (treinamento, integração...: dia de trabalho com outra sigla). */
+export const LEGEND_KINDS = ['AUSENCIA', 'TRABALHO'] as const;
+export type LegendKind = (typeof LEGEND_KINDS)[number];
+/** Cores que a empresa escolhe para as próprias siglas (o portal desenha cada uma). */
+export const LEGEND_COLORS = ['azul', 'roxo', 'rosa', 'vermelho', 'laranja', 'amarelo', 'verde', 'cinza'] as const;
+export type LegendColor = (typeof LEGEND_COLORS)[number];
+
+export interface LegendItem {
+  code: string;
+  label: string;
+  /** Só nas siglas da empresa (nas fixas e nos turnos fica vazio). */
+  kind: LegendKind | null;
+  color: LegendColor | null;
+}
+
+/** Sigla da empresa (não é F, T, turno nem sigla antiga). */
+export const isCustomCode = (code: string) => !FIXED_CODES.includes(code) && !RETIRED_CODES.includes(code) && !isShiftCode(code);
+
+/**
+ * Legenda gravada na empresa. Formato antigo: { sigla: "descrição" } (as siglas da empresa viram ausência, em cinza).
+ * Formato novo: { sigla: { label, kind, color } }.
+ */
+export function legendItems(value: unknown): LegendItem[] {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
-  return Object.entries(value as Record<string, unknown>)
-    .filter(([, label]) => typeof label === 'string' && label.trim())
-    .map(([code, label]) => ({ code, label: String(label) }));
+  const out: LegendItem[] = [];
+  for (const [code, raw] of Object.entries(value as Record<string, unknown>)) {
+    const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
+    const label = typeof raw === 'string' ? raw : typeof obj?.label === 'string' ? obj.label : '';
+    if (!label.trim()) continue;
+    const custom = isCustomCode(code);
+    const kind = custom ? (LEGEND_KINDS.includes(obj?.kind as LegendKind) ? (obj!.kind as LegendKind) : 'AUSENCIA') : null;
+    const color = custom ? (LEGEND_COLORS.includes(obj?.color as LegendColor) ? (obj!.color as LegendColor) : 'cinza') : null;
+    out.push({ code, label: String(label), kind, color });
+  }
+  return out;
 }
 
 /** Ciclo de cada escala em dias (5X1 = 5 de trabalho + 1 de folga = 6). 5X2, 4X3 e 6X1 seguem a semana. */
@@ -218,3 +255,16 @@ export function realization(assignedVehicleId: string | null, legs: { vehicleId:
 }
 
 export const vehicleLabel = (v: { plate: string; prefix: string | null }) => (v.prefix ? `${v.plate} · ${v.prefix}` : v.plate);
+
+/**
+ * Dias com ausência marcada ("colaborador|AAAA-MM-DD") no período: as gravações da escala não escalam trabalho neles.
+ * [driverIds] vazio ou nulo: todos os colaboradores da empresa.
+ */
+export async function markedKeys(prisma: PrismaService, driverIds: string[] | null, from: string, to: string): Promise<Set<string>> {
+  if (driverIds && !driverIds.length) return new Set();
+  const rows = await prisma.scheduleMark.findMany({
+    where: { day: { gte: dayDate(from), lte: dayDate(to) }, ...(driverIds ? { driverId: { in: driverIds } } : {}) },
+    select: { driverId: true, day: true },
+  });
+  return new Set(rows.map((r) => `${r.driverId}|${r.day.toISOString().slice(0, 10)}`));
+}

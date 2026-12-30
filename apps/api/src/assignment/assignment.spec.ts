@@ -20,6 +20,7 @@ function build(opts: { busy?: unknown[]; driver?: unknown; vehicle?: unknown; fr
       findFirst: vi.fn().mockResolvedValue(opts.row ?? null),
       createMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
+    scheduleMark: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
   };
   const cls = { get: vi.fn().mockReturnValue('t1') };

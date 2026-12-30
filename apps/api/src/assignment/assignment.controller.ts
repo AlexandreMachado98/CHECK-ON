@@ -5,7 +5,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { OPERATION_ROLES } from '../role/role-definitions';
-import { SchedulePublicationDto, AssignmentCandidatesQuery, AssignmentDayQuery, AssignmentMonthQuery, AutoScheduleDto, BulkAssignmentDto, ClearScheduleDto, ContinueMonthDto, CopyAssignmentsDto, FrontMembersQuery, LegendDto, PlanMonthDto, SaveAssignmentDto, ShiftMonthDto, SnapshotsQuery, VehicleMonthDto, WorkFrontMonthDto, WorkScaleDto } from './assignment.dto';
+import { SchedulePublicationDto, AssignmentCandidatesQuery, AssignmentDayQuery, AssignmentMonthQuery, AutoScheduleDto, BulkAssignmentDto, ClearScheduleDto, ContinueMonthDto, CopyAssignmentsDto, FrontMembersQuery, LegendDto, PlanMonthDto, SaveAssignmentDto, ScheduleMarkDto, ShiftMonthDto, SnapshotsQuery, VehicleMonthDto, WorkFrontMonthDto, WorkScaleDto } from './assignment.dto';
 import { AssignmentService } from './assignment.service';
 
 export const userIdOf = (req: Request) => (req.user as { id: string }).id;
@@ -107,6 +107,12 @@ export class AssignmentController {
   @Put('legend')
   saveLegend(@Body() dto: LegendDto) {
     return this.service.saveLegend(dto);
+  }
+
+  /** Ausência da legenda (férias, atestado...) num período do colaborador; sem sigla, tira as marcas. */
+  @Put('mark')
+  mark(@Body() dto: ScheduleMarkDto, @Req() req: Request) {
+    return this.service.mark(dto, userIdOf(req));
   }
 
   @Put('front')
