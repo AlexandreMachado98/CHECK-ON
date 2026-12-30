@@ -21,7 +21,7 @@ export function Pagination({ page, pageSize, total, onPageChange, noun = 'regist
   return (
     <div className="flex flex-col items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 text-xs text-slate-500 sm:flex-row">
       <span>
-        {first}–{last} de {total} {noun}
+        {first.toLocaleString('pt-BR')}–{last.toLocaleString('pt-BR')} de {total.toLocaleString('pt-BR')} {noun}
       </span>
       {pages > 1 && (
         <div className="flex items-center gap-2">

@@ -181,7 +181,7 @@ function Executions() {
     <>
       <PageHeader
         title="Inspeções"
-        subtitle={loading ? 'Checklists feitos pelos motoristas no aplicativo.' : `${total} ${total === 1 ? 'inspeção' : 'inspeções'}${hasFilters ? ' com os filtros' : ''} · clique numa linha para ver os itens, as fotos e a assinatura.`}
+        subtitle={loading ? 'Checklists feitos pelos motoristas no aplicativo.' : `${total.toLocaleString('pt-BR')} ${total === 1 ? 'inspeção' : 'inspeções'}${hasFilters ? ' com os filtros' : ''} · clique numa linha para ver os itens, as fotos e a assinatura.`}
       />
 
       <Card className="border-slate-200 shadow-sm">

@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { formatCount } from '@/lib/utils';
 
 /**
  * Peças do tema "Centro de Operações": cabeçalho de página, faixa de indicadores e filtro segmentado.
@@ -54,7 +55,7 @@ export function KpiStrip({ items }: { items: Kpi[] }) {
           <>
             <span className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">{k.label}</span>
             <span className={`mt-1 flex flex-wrap items-baseline gap-x-2 text-[26px] font-bold leading-tight tabular-nums ${tone.text}`}>
-              <span className="shrink-0 whitespace-nowrap">{k.value}</span>
+              <span className="shrink-0 whitespace-nowrap">{typeof k.value === 'number' ? formatCount(k.value) : k.value}</span>
               {k.sub && <span className="w-full text-xs leading-snug font-medium text-slate-500 sm:w-auto sm:min-w-0 sm:flex-1 sm:truncate" title={typeof k.sub === 'string' ? k.sub : undefined}>{k.sub}</span>}
             </span>
             <span className="mt-2.5 block h-1 overflow-hidden rounded-full bg-slate-100">
@@ -85,7 +86,7 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
         return (
           <button key={o.value} type="button" role="tab" aria-selected={on} onClick={() => onChange(o.value)}
             className={`whitespace-nowrap px-3 py-1.5 text-[13px] font-semibold transition-colors ${i ? 'border-l border-slate-200' : ''} ${on ? 'bg-rail-950 text-white dark:bg-slate-900 dark:text-slate-50' : 'text-slate-600 hover:bg-slate-50'}`}>
-            {o.label}{o.count != null && <span className={`ml-1.5 tabular-nums ${on ? 'opacity-80' : 'text-slate-400'}`}>{o.count}</span>}
+            {o.label}{o.count != null && <span className={`ml-1.5 tabular-nums ${on ? 'opacity-80' : 'text-slate-400'}`}>{formatCount(o.count)}</span>}
           </button>
         );
       })}

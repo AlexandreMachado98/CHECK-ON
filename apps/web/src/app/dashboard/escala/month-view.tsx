@@ -227,7 +227,19 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
           {!data ? (
             <p className="p-4 text-sm text-slate-500">Carregando…</p>
           ) : !rows.length ? (
-            <p className="p-4 text-sm text-slate-500">Nenhum motorista encontrado.</p>
+            <p className="p-4 text-sm text-slate-500">{search.trim() ? 'Nenhum motorista com essa busca.' : 'Nenhum motorista cadastrado. Cadastre os motoristas em Colaboradores.'}</p>
+          ) : !rows.some((r) => Object.keys(r.days).length > 0 || added.has(r.driver.id)) ? (
+            // A grade só mostra quem tem dias no mês (ou foi incluído): sem ninguém, no lugar da planilha vazia, o que fazer.
+            <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
+              <p className="text-base font-semibold text-slate-900">{search.trim() ? 'Ninguém com essa busca tem escala no mês.' : `Ninguém tem escala em ${monthTitle(month).toLowerCase()} ainda.`}</p>
+              <p className="max-w-lg text-sm text-slate-600">
+                {data.rows.length.toLocaleString('pt-BR')} {data.rows.length === 1 ? 'motorista pode' : 'motoristas podem'} entrar na escala. A escala automática preenche o mês seguindo a escala de cada um (5x2, 12x36…) e confere a lei antes de gravar.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button size="sm" onClick={() => setAutoOpen(true)}><Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />Escala automática</Button>
+                <Button size="sm" variant="outline" onClick={() => setAdding(true)}><UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Incluir colaborador</Button>
+              </div>
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <ScheduleSheet
