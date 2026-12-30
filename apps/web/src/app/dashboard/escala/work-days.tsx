@@ -1,10 +1,10 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { CalendarDays, Eraser, Repeat } from 'lucide-react';
+import { CalendarDays, Eraser, Repeat, UserMinus } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
-import { notify } from '@/components/feedback';
+import { confirmAction, notify } from '@/components/feedback';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -64,9 +64,9 @@ function usual(cells: DayCell[]) {
  * Ao gravar, os dias novos ganham o horário escolhido e os dias desmarcados saem da escala (folga). Dias com ausência
  * (férias, atestado...) e os que já passaram não mudam.
  */
-export function WorkDaysDialog({ row, month, monthLabel, days, scales, options, onClose, onSaved, onWeekdays }: {
+export function WorkDaysDialog({ row, month, monthLabel, days, scales, options, onClose, onSaved, onRemoved, onWeekdays }: {
   row: Row; month: string; monthLabel: string; days: string[]; scales: WorkScale[]; options: Options;
-  onClose: () => void; onSaved: () => void; onWeekdays?: () => void;
+  onClose: () => void; onSaved: () => void; onRemoved?: () => void; onWeekdays?: () => void;
 }) {
   const today = localIsoToday();
   const initial = useMemo(() => new Set(Object.keys(row.days).filter((d) => days.includes(d))), [row.days, days]);
@@ -154,6 +154,38 @@ export function WorkDaysDialog({ row, month, monthLabel, days, scales, options, 
       onSaved();
     } catch (err) {
       setError(apiErrorMessage(err, 'Não foi possível salvar os dias de trabalho.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /**
+   * Tira o colaborador da escala do mês: apaga os dias de trabalho e as marcas de ausência do período (com os dias que
+   * já passaram só se a caixinha estiver marcada). Sem nada no mês, ele sai da grade.
+   */
+  async function removeFromSchedule() {
+    const first = from ?? days[0];
+    const last = days[days.length - 1];
+    const period = from ? `de ${Number(first.slice(8))}/${first.slice(5, 7)} até o fim do mês` : `de ${monthLabel} inteiro`;
+    const ok = await confirmAction({
+      title: `Remover ${row.driver.name} da escala?`,
+      message: `Os dias de trabalho e as ausências marcadas (férias, atestado...) ${period} saem da escala.${from ? ' Os dias que já passaram ficam como estão.' : ''} Os outros meses não mudam.`,
+      confirmLabel: 'Remover da escala',
+      danger: true,
+    });
+    if (!ok) return;
+    setSaving(true);
+    setError('');
+    try {
+      const [work] = await Promise.all([
+        api.post<{ removed: number }>('/assignments/bulk', { driverId: row.driver.id, from: first, to: last, weekdays: [0, 1, 2, 3, 4, 5, 6], clear: true }),
+        api.put('/assignments/mark', { driverId: row.driver.id, from: first, to: last, code: null }),
+      ]);
+      const n = work.data.removed;
+      notify(`${row.driver.name} saiu da escala${n ? ` (${n} ${n === 1 ? 'dia de trabalho apagado' : 'dias de trabalho apagados'})` : ''}.`, 'success');
+      (onRemoved ?? onSaved)();
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Não foi possível remover da escala.'));
     } finally {
       setSaving(false);
     }
@@ -271,7 +303,12 @@ export function WorkDaysDialog({ row, month, monthLabel, days, scales, options, 
 
         {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
         <DialogFooter className="gap-2 sm:justify-between">
-          {onWeekdays ? <Button type="button" variant="ghost" onClick={onWeekdays} disabled={saving}>Aplicar por dia da semana</Button> : <span />}
+          <div className="flex flex-col gap-1 sm:flex-row">
+            <Button type="button" variant="ghost" className="text-rose-700 hover:bg-rose-50 hover:text-rose-800" onClick={() => void removeFromSchedule()} disabled={saving}>
+              <UserMinus className="mr-2 h-4 w-4" aria-hidden="true" />Remover da escala
+            </Button>
+            {onWeekdays && <Button type="button" variant="ghost" onClick={onWeekdays} disabled={saving}>Aplicar por dia da semana</Button>}
+          </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
             <Button type="button" onClick={() => void save()} disabled={saving}>{saving ? 'Salvando…' : 'Salvar dias de trabalho'}</Button>
