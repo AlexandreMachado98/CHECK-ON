@@ -6,6 +6,7 @@
 import { isoDayBr } from './esg';
 import { QUESTION_TYPES, dayBr, opportunities, pctText, ppText, type CensusDetail, type CensusHistory, type CensusResults, type Distribution, type HistoryPoint, type Rate } from './census';
 import { downloadXlsx, type XlsxValue } from './esg-excel';
+import { CHART, MARGIN, MUTED, TEXT, createPdf } from './pdf-kit';
 
 export interface CensusReport {
   organization: { name: string; cnpj: string | null } | null;
@@ -18,11 +19,7 @@ export interface CensusReport {
   labels: { evidence: Record<string, string>; priority: Record<string, string>; status: Record<string, string> };
 }
 
-const BRAND: [number, number, number] = [5, 150, 105];
-const TEXT: [number, number, number] = [15, 23, 42];
-const MUTED: [number, number, number] = [100, 116, 139];
-const BAR: [number, number, number] = [37, 125, 224];
-const M = 14;
+const M = MARGIN;
 
 const OBJECTIVE = 'Conhecer o perfil de diversidade dos colaboradores e a percepção sobre respeito, inclusão, igualdade de oportunidades e canais de denúncia, para orientar ações de diversidade e inclusão e compor a análise ESG.';
 const rateText = (r: Rate | null) => (!r ? 'Pergunta não aplicada' : r.insufficient ? `Dados insuficientes (${r.valid} válidas)` : r.suppressed ? `Oculto: grupo com menos do mínimo de pessoas (${r.valid} válidas; ${r.abstentions} abstenções)` : `${pctText(r.pct)} (${r.numerator} de ${r.valid} válidas; ${r.abstentions} abstenções)`);
@@ -51,33 +48,26 @@ async function imageData(url: string): Promise<{ data: string; w: number; h: num
 
 /** sentAt: data de envio informada na tela (AAAA-MM-DD); a hora real da geração também sai, para rastreabilidade. */
 export async function downloadCensusPdf(r: CensusReport, sentAt: string): Promise<void> {
-  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  const W = doc.internal.pageSize.getWidth();
-  const H = doc.internal.pageSize.getHeight();
+  const [pdf, logo] = await Promise.all([createPdf('portrait'), r.logoUrl ? imageData(r.logoUrl) : null]);
+  const { doc } = pdf;
+  const F = pdf.font;
   const res = r.results;
   const c = r.census;
   let y = 0;
-  const lastY = () => (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? M;
-  const table = { margin: { left: M, right: M }, styles: { fontSize: 8, cellPadding: 1.4, textColor: TEXT }, headStyles: { fillColor: BRAND, textColor: [255, 255, 255] as [number, number, number] } };
-  const tbl = (opts: Parameters<typeof autoTable>[1]) => { autoTable(doc, opts); y = lastY(); };
-  const ensure = (h: number) => { if (y + h > H - M) { doc.addPage(); y = M; } };
-  const heading = (t: string) => { y += 7; ensure(14); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...BRAND); doc.text(t, M, y); y += 3; };
-  const note = (t: string, size = 9) => {
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(size); doc.setTextColor(...TEXT);
-    const lines = doc.splitTextToSize(t, W - 2 * M) as string[];
-    ensure(lines.length * 4.2 + 2); doc.text(lines, M, y + 4); y += lines.length * 4.2 + 2;
-  };
+  const tbl = (opts: Parameters<typeof pdf.table>[0]) => { y = pdf.table({ styles: { fontSize: 8 }, ...opts }) - 3; };
+  const ensure = (h: number) => { y = pdf.ensure(y, h); };
+  const heading = (t: string) => { y = pdf.section(t, y + 3); };
+  const note = (t: string, size = 9) => { y = pdf.paragraph(t, y, { size }); };
   const bars = (title: string, d: Distribution | null) => {
     if (!d) return;
     ensure(12);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...TEXT); doc.text(title, M, y + 5); y += 7;
+    doc.setFont(F, 'bold'); doc.setFontSize(9); doc.setTextColor(...TEXT); doc.text(title, M, y + 5); y += 7;
     if (d.insufficient) { note(`Dados insuficientes (${d.valid} respostas válidas; mínimo ${res.k}).`); return; }
     for (const i of d.items) {
       ensure(6);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...TEXT);
+      doc.setFont(F, 'normal'); doc.setFontSize(8); doc.setTextColor(...TEXT);
       doc.text((doc.splitTextToSize(i.label, 60) as string[])[0], M, y + 3.5);
-      if (!i.suppressed) { doc.setFillColor(...BAR); doc.rect(M + 62, y + 0.8, Math.max(0.5, ((i.pct ?? 0) / 100) * 90), 3.2, 'F'); }
+      if (!i.suppressed) pdf.bar(M + 62, y + 0.9, 90, (i.pct ?? 0) / 100, CHART, 3);
       doc.setTextColor(...MUTED);
       doc.text(i.suppressed ? `oculto (<${res.k})` : `${i.count} · ${pctText(i.pct)}`, M + 156, y + 3.5);
       y += 5;
@@ -87,32 +77,33 @@ export async function downloadCensusPdf(r: CensusReport, sentAt: string): Promis
   };
 
   // ── Capa ──
-  const logo = r.logoUrl ? await imageData(r.logoUrl) : null;
-  y = 40;
-  if (logo) {
-    const maxW = 70, maxH = 35;
-    const scale = Math.min(maxW / logo.w, maxH / logo.h);
-    const w = logo.w * scale, h = logo.h * scale;
-    try { doc.addImage(logo.data, (W - w) / 2, y, w, h); y += h + 12; } catch { y += 4; }
-  }
-  doc.setTextColor(...TEXT); doc.setFont('helvetica', 'bold'); doc.setFontSize(20);
-  for (const line of doc.splitTextToSize(c.title, W - 40) as string[]) { doc.text(line, W / 2, y + 10, { align: 'center' }); y += 9; }
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(12);
-  doc.text('Relatório do Censo de Diversidade e Inclusão', W / 2, y + 14, { align: 'center' });
-  doc.text(`Ano de referência: ${c.referenceYear}${c.unitName ? ` · ${c.unitName}` : ''}`, W / 2, y + 22, { align: 'center' });
-  doc.text(`${r.organization?.name ?? ''}${r.organization?.cnpj ? ` · CNPJ ${r.organization.cnpj}` : ''}`, W / 2, y + 30, { align: 'center' });
-  doc.setFontSize(9); doc.setTextColor(...MUTED);
-  doc.setFontSize(11); doc.setTextColor(...TEXT);
-  doc.text(`Data de envio: ${isoDayBr(sentAt)}`, W / 2, H - 28, { align: 'center' });
-  doc.setFontSize(8); doc.setTextColor(...MUTED);
-  doc.text(`Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}`, W / 2, H - 21, { align: 'center' });
+  const inclusion = res.indicators.inclusion;
+  pdf.cover({
+    kind: 'Censo de Diversidade e Inclusão',
+    title: c.title,
+    subtitle: `Ano de referência ${c.referenceYear}${c.unitName ? ` · ${c.unitName}` : ''}`,
+    logo: logo ? { data: logo.data, w: logo.w, h: logo.h } : null,
+    highlights: [
+      { label: 'Respostas válidas', value: res.responses.toLocaleString('pt-BR') },
+      { label: 'Participação estimada', value: res.participation.pct != null ? pctText(res.participation.pct) : '—' },
+      { label: 'Índice de inclusão', value: inclusion && !inclusion.insufficient && !inclusion.suppressed ? pctText(inclusion.pct) : '—' },
+    ],
+    meta: [
+      ['Empresa', r.organization?.name],
+      ['CNPJ', r.organization?.cnpj],
+      ['Data de envio', isoDayBr(sentAt)],
+      ['Período', `${c.startsAt ? dayBr(c.startsAt) : dayBr(c.publishedAt)} a ${c.endsAt ? dayBr(c.endsAt) : c.closedAt ? dayBr(c.closedAt) : 'em andamento'}`],
+      ['Gerado em', new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })],
+    ],
+    notice: 'Resultados consolidados e anônimos',
+  });
 
-  doc.addPage(); y = M;
+  y = pdf.newPage() - 3;
   heading('Objetivo do censo'); note(c.description ? `${OBJECTIVE}\n\nOrientações aos participantes: ${c.description}` : OBJECTIVE);
   heading('Metodologia'); for (const m of methodology(res)) note(`• ${m}`);
   if (c.dpoApprovedAt) note(`Tratamento dos dados validado por ${c.dpoName}${c.dpoRole ? ` (${c.dpoRole})` : ''} em ${dayBr(c.dpoApprovedAt)}.`);
   heading('Período de aplicação e participação');
-  tbl({ ...table, startY: y + 1, theme: 'plain', body: [
+  tbl({ startY: y + 1, alternateRowStyles: { fillColor: [255, 255, 255] }, body: [
     ['Período', `${c.startsAt ? dayBr(c.startsAt) : dayBr(c.publishedAt)} a ${c.endsAt ? dayBr(c.endsAt) : c.closedAt ? dayBr(c.closedAt) : 'em andamento'}`],
     ['Situação', c.status === 'CLOSED' ? 'Encerrado' : c.status === 'PUBLISHED' ? 'Publicado' : 'Rascunho'],
     ['Colaboradores elegíveis', c.eligibleCount != null ? String(c.eligibleCount) : 'Não informado'],
@@ -122,7 +113,7 @@ export async function downloadCensusPdf(r: CensusReport, sentAt: string): Promis
 
   heading('Resultados consolidados');
   if (res.insufficient) note(`Dados insuficientes: ${res.responses} respostas (mínimo ${res.k}). Nenhum resultado é exibido.`);
-  tbl({ ...table, startY: y + 1, head: [['Indicador', 'Resultado']], body: [
+  tbl({ startY: y + 1, head: [['Indicador', 'Resultado']], body: [
     ['Índice de inclusão', rateText(res.indicators.inclusion)],
     ['Índice de igualdade de oportunidades', rateText(res.indicators.equality)],
     ['Relatos de discriminação (sofridos ou presenciados)', rateText(res.indicators.discrimination)],
@@ -145,7 +136,7 @@ export async function downloadCensusPdf(r: CensusReport, sentAt: string): Promis
   const rows = ([['Participação estimada', r.history.participation], ['Índice de inclusão', r.history.inclusion], ['Igualdade de oportunidades', r.history.equality], ['Relatos de discriminação', r.history.discrimination], ['Canais de denúncia', r.history.channels], ['Pessoas com deficiência', r.history.pcd]] as [string, HistoryPoint[]][])
     .flatMap(([label, pts]) => pts.map((p) => [label, `${p.year} · ${p.title}`, pctText(p.value), p.comparable ? ppText(p.diffPP) : p.note ?? 'primeira aplicação']));
   if (r.history.applications.length < 2) note('Sem aplicação anterior para comparar.');
-  else tbl({ ...table, startY: y + 1, head: [['Indicador', 'Aplicação', 'Valor', 'Diferença']], body: rows });
+  else tbl({ startY: y + 1, head: [['Indicador', 'Aplicação', 'Valor', 'Diferença']], body: rows });
 
   heading('Oportunidades de melhoria');
   const ops = res.insufficient ? [] : opportunities(res);
@@ -153,11 +144,11 @@ export async function downloadCensusPdf(r: CensusReport, sentAt: string): Promis
 
   heading('Planos de ação');
   if (!r.actions.length) note('Nenhum plano de ação registrado para este censo.');
-  else tbl({ ...table, startY: y + 1, head: [['Indicador', 'Ação', 'Responsável', 'Prazo', 'Prioridade', 'Situação', 'Evidência / eficácia']], body: r.actions.map((a) => [a.indicator ?? '—', a.description, a.owner ?? '—', dayBr(a.dueDate), r.labels.priority[a.priority] ?? a.priority, r.labels.status[a.status] ?? a.status, [a.evidence, a.evidenceUrls.length ? `${a.evidenceUrls.length} anexo(s)` : null, a.effectiveness ? `Eficácia: ${a.effectiveness}` : null].filter(Boolean).join('\n') || '—']) });
+  else tbl({ startY: y + 1, head: [['Indicador', 'Ação', 'Responsável', 'Prazo', 'Prioridade', 'Situação', 'Evidência / eficácia']], body: r.actions.map((a) => [a.indicator ?? '—', a.description, a.owner ?? '—', dayBr(a.dueDate), r.labels.priority[a.priority] ?? a.priority, r.labels.status[a.status] ?? a.status, [a.evidence, a.evidenceUrls.length ? `${a.evidenceUrls.length} anexo(s)` : null, a.effectiveness ? `Eficácia: ${a.effectiveness}` : null].filter(Boolean).join('\n') || '—']) });
 
   heading('Evidências da divulgação e complementares');
   if (!r.evidences.length) note('Nenhuma evidência registrada.');
-  else tbl({ ...table, startY: y + 1, head: [['Data', 'Tipo', 'Registro', 'Anexos']], body: r.evidences.map((e) => [dayBr(e.date), r.labels.evidence[e.kind] ?? e.kind, `${e.title}${e.description ? ` — ${e.description}` : ''}`, e.attachmentUrls.length ? String(e.attachmentUrls.length) : 'sem anexo']) });
+  else tbl({ startY: y + 1, head: [['Data', 'Tipo', 'Registro', 'Anexos']], body: r.evidences.map((e) => [dayBr(e.date), r.labels.evidence[e.kind] ?? e.kind, `${e.title}${e.description ? ` — ${e.description}` : ''}`, e.attachmentUrls.length ? String(e.attachmentUrls.length) : 'sem anexo']) });
 
   heading('Responsável pela análise');
   note(c.analystName ? `${c.analystName}${c.analysisSummary ? `: ${c.analysisSummary}` : ''}` : 'Não registrado.');
@@ -165,11 +156,9 @@ export async function downloadCensusPdf(r: CensusReport, sentAt: string): Promis
   note(c.validatedAt ? `${c.validatedByName}${c.validationRole ? ` (${c.validationRole})` : ''} em ${dayBr(c.validatedAt)}: ${c.validationDecision}` : 'Validação da gestão ainda não registrada.');
 
   heading('Questionário aplicado');
-  tbl({ ...table, startY: y + 1, head: [['ID', 'Seção', 'Pergunta', 'Tipo', 'Alternativas']], body: c.questions.map((q) => [q.externalId, q.section, q.text, QUESTION_TYPES[q.type], q.options.join(' | ')]), columnStyles: { 0: { cellWidth: 14 }, 2: { cellWidth: 55 } } });
+  tbl({ startY: y + 1, head: [['ID', 'Seção', 'Pergunta', 'Tipo', 'Alternativas']], body: c.questions.map((q) => [q.externalId, q.section, q.text, QUESTION_TYPES[q.type], q.options.join(' | ')]), columnStyles: { 0: { cellWidth: 14 }, 2: { cellWidth: 55 } } });
 
-  const pages = doc.getNumberOfPages();
-  for (let i = 2; i <= pages; i++) { doc.setPage(i); doc.setFontSize(7); doc.setTextColor(...MUTED); doc.text(`${c.title} · página ${i} de ${pages}`, M, H - 6); }
-  doc.save(`censo-diversidade-${c.referenceYear}.pdf`);
+  pdf.save(`censo-diversidade-${c.referenceYear}.pdf`, { title: `${c.title} · ${c.referenceYear}`, company: r.organization?.name, notice: 'Resultados consolidados e anônimos' });
 }
 
 export async function downloadCensusXlsx(r: CensusReport, sentAt: string): Promise<void> {

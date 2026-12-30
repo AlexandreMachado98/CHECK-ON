@@ -4,6 +4,8 @@
 // filtrados pela empresa e pelos contratos de quem está logado. Aqui só se formata.
 
 import { formatDateTime } from './checklist-pdf';
+import { DANGER, GOOD, MARGIN, MUTED, TEXT, WARN, createPdf, type Rgb } from './pdf-kit';
+import { downloadTable, type SheetValue } from './excel-kit';
 
 export type PeriodKey = '7d' | '30d' | '90d' | '12m' | 'all' | 'custom';
 
@@ -156,139 +158,138 @@ export function passengerLines(p: PassengerTotals): [string, string][] {
   ];
 }
 
-/** Planilha (CSV) que o Excel abre direto em português: ";" entre colunas e acentos preservados. */
-export function reportCsv(report: Report, rows: VehicleReportRow[], context: ReportContext = {}): string {
-  const cell = (value: string | number) => {
-    const text = String(value);
-    return /[";\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-  const line = (values: (string | number)[]) => values.map(cell).join(';');
-  const header = [
-    line(['Relatório de inspeções', context.companyName ?? '']),
-    line(['Período', describePeriod(report.period)]),
-    line(['Contrato', report.unit ? report.unit.name : 'Todos os contratos']),
-    line(['Inspeções', report.inspections.total]),
-    line(['Conformidade', percent(report.complianceRate)]),
-    line(['Não conformidades abertas no período', report.ncs.total]),
-    ...(report.previous
-      ? [line(['Período anterior', describePrevious(report.previous)]), line(['Inspeções no anterior', report.previous.inspections.total]), line(['Conformidade no anterior', percent(report.previous.complianceRate)])]
-      : []),
-    ...(report.passengers ? passengerLines(report.passengers).map(([label, value]) => line([label, value])) : []),
-    line(['Gerado em', `${formatDateTime(new Date().toISOString())}${context.generatedBy ? ` por ${context.generatedBy}` : ''}`]),
-    '',
-  ];
-  // BOM: sem ele o Excel abre os acentos errados.
-  return '﻿' + [...header, line(VEHICLE_COLUMNS), ...rows.map((row) => line(vehicleCells(row)))].join('\r\n') + '\r\n';
-}
-
-function saveFile(content: BlobPart, type: string, fileName: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export function downloadReportCsv(report: Report, rows: VehicleReportRow[], context: ReportContext = {}) {
-  saveFile(reportCsv(report, rows, context), 'text/csv;charset=utf-8', reportFileName(report, 'csv'));
-}
-
-const BRAND: [number, number, number] = [5, 150, 105];
-const TEXT: [number, number, number] = [15, 23, 42];
-const MUTED: [number, number, number] = [100, 116, 139];
-const MARGIN = 14;
-
-/** PDF do relatório: resumo, comparação, gravidade das NCs e a tabela por veículo. */
-export async function downloadReportPdf(report: Report, rows: VehicleReportRow[], context: ReportContext = {}) {
-  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
-  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const lastY = () => (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? MARGIN;
-
-  doc.setFillColor(...BRAND);
-  doc.rect(0, 0, pageWidth, 22, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
-  doc.text('Relatório de inspeções', MARGIN, 10);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  const subtitle = [context.companyName, report.unit ? `Contrato: ${report.unit.name}` : 'Todos os contratos', describePeriod(report.period)].filter(Boolean).join(' · ');
-  doc.text(subtitle, MARGIN, 17);
-
+/** Planilha (.xlsx): aba de resumo (com a comparação e os canais do passageiro) e a aba por veículo. */
+export async function downloadReportXlsx(report: Report, rows: VehicleReportRow[], context: ReportContext = {}) {
   const prev = report.previous;
-  const compare = (current: number | null, previous: number | null | undefined, kind: 'count' | 'points', higherIsBetter: boolean) =>
-    // A fonte padrão do PDF não tem o sinal de menos tipográfico (−): vai o hífen comum.
-    delta(current, previous, kind, higherIsBetter)?.text.replace('−', '-') ?? '-';
-  autoTable(doc, {
-    startY: 28,
-    head: [['', 'No período', ...(prev ? [`Anterior (${describePrevious(prev)})`, 'Variação'] : [])]],
-    body: [
-      ['Inspeções', String(report.inspections.total), ...(prev ? [String(prev.inspections.total), compare(report.inspections.total, prev.inspections.total, 'count', true)] : [])],
-      ['Conformidade (sem nenhum item reprovado)', percent(report.complianceRate), ...(prev ? [percent(prev.complianceRate), compare(report.complianceRate, prev.complianceRate, 'points', true)] : [])],
-      ['Inspeções com problema', String(report.inspections.withNc), ...(prev ? [String(prev.inspections.withNc), compare(report.inspections.withNc, prev.inspections.withNc, 'count', false)] : [])],
-      ['Não conformidades abertas', String(report.ncs.total), ...(prev ? [String(prev.ncs.total), compare(report.ncs.total, prev.ncs.total, 'count', false)] : [])],
-      ['Dessas, ainda ativas', String(report.ncs.active), ...(prev ? [String(prev.ncs.active), ''] : [])],
+  const summary: SheetValue[][] = [
+    ['Indicador', 'No período', ...(prev ? [`Anterior (${describePrevious(prev)})`] : [])],
+    ['Inspeções', report.inspections.total, ...(prev ? [prev.inspections.total] : [])],
+    ['Inspeções concluídas', report.inspections.completed, ...(prev ? [prev.inspections.completed] : [])],
+    ['Conformidade (%)', report.complianceRate, ...(prev ? [prev.complianceRate] : [])],
+    ['Inspeções com problema', report.inspections.withNc, ...(prev ? [prev.inspections.withNc] : [])],
+    ['Não conformidades abertas no período', report.ncs.total, ...(prev ? [prev.ncs.total] : [])],
+    ['Dessas, ainda ativas', report.ncs.active, ...(prev ? [prev.ncs.active] : [])],
+    ['NCs críticas', report.ncs.bySeverity.CRITICAL ?? 0],
+    ['NCs altas', report.ncs.bySeverity.HIGH ?? 0],
+    ['NCs médias', report.ncs.bySeverity.MEDIUM ?? 0],
+    ['NCs baixas', report.ncs.bySeverity.LOW ?? 0],
+    ...(report.passengers ? passengerLines(report.passengers) : []),
+  ];
+    const vehicles: SheetValue[][] = [
+    VEHICLE_COLUMNS,
+    ...rows.map((row) => [
+      row.plate, row.prefix, row.model, row.fleet, row.unit, STATUS_LABEL[row.status] ?? row.status, row.inspections, row.withNc,
+      row.complianceRate, row.ncsOpened, row.activeNcs, row.lastInspection ? formatDateTime(row.lastInspection) : 'Sem inspeção no período',
+    ]),
+  ];
+  const subtitle = [report.unit ? `Contrato: ${report.unit.name}` : 'Todos os contratos', `Período: ${describePeriod(report.period)}`].join('  ·  ');
+  await downloadTable(reportFileName(report, 'xlsx'), [
+    { name: 'Resumo', title: 'Relatório de inspeções', rows: summary, note: 'Conformidade: inspeções sem nenhum item reprovado, em % das concluídas.' },
+    { name: 'Por veículo', title: `Inspeções por veículo (${rows.length.toLocaleString('pt-BR')})`, rows: vehicles, note: 'Conformidade em %.' },
+  ], { subtitle, companyName: context.companyName, generatedBy: context.generatedBy });
+}
+
+/** PDF do relatório: capa com os números do período, comparação, gravidade das NCs, canais do passageiro e a tabela por veículo. */
+export async function downloadReportPdf(report: Report, rows: VehicleReportRow[], context: ReportContext = {}) {
+  const pdf = await createPdf('landscape');
+  const prev = report.previous;
+  const contract = report.unit ? `${report.unit.name}${report.unit.client ? ` · ${report.unit.client}` : ''}` : 'Todos os contratos';
+  const conformity = report.complianceRate;
+  pdf.cover({
+    kind: 'Relatório gerencial',
+    title: 'Relatório de inspeções',
+    subtitle: `${contract} · ${describePeriod(report.period)}`,
+    highlights: [
+      { label: 'Inspeções', value: report.inspections.total.toLocaleString('pt-BR') },
+      { label: 'Conformidade', value: percent(conformity), tone: conformity == null ? 'neutral' : conformity >= 90 ? 'good' : conformity >= 70 ? 'warn' : 'bad' },
+      { label: 'NCs abertas no período', value: report.ncs.total.toLocaleString('pt-BR'), tone: report.ncs.total ? 'warn' : 'good' },
+      { label: 'NCs ainda ativas', value: report.ncs.active.toLocaleString('pt-BR'), tone: report.ncs.active ? 'bad' : 'good' },
     ],
-    theme: 'grid',
-    styles: { fontSize: 9, textColor: TEXT },
-    headStyles: { fillColor: [241, 245, 249], textColor: TEXT, fontStyle: 'bold' },
-    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 80 } },
-    margin: { left: MARGIN, right: MARGIN },
+    meta: [
+      ['Empresa', context.companyName],
+      ['Contrato', contract],
+      ['Período', describePeriod(report.period)],
+      ['Comparado com', prev ? describePrevious(prev) : null],
+      ['Gerado em', formatDateTime(new Date().toISOString())],
+      ['Gerado por', context.generatedBy],
+    ],
   });
 
-  const severity = report.ncs.bySeverity;
-  autoTable(doc, {
-    startY: lastY() + 6,
-    head: [['NCs por gravidade', 'Crítica', 'Alta', 'Média', 'Baixa']],
-    body: [['Quantidade', ...['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((key) => String(severity[key] ?? 0))]],
-    theme: 'grid',
-    styles: { fontSize: 9, textColor: TEXT, halign: 'center' },
-    headStyles: { fillColor: [241, 245, 249], textColor: TEXT, fontStyle: 'bold' },
-    columnStyles: { 0: { halign: 'left', fontStyle: 'bold', cellWidth: 80 } },
-    margin: { left: MARGIN, right: MARGIN },
+  let y = pdf.newPage();
+  const compare = (current: number | null, previous: number | null | undefined, kind: 'count' | 'points', higherIsBetter: boolean) => delta(current, previous, kind, higherIsBetter);
+  const deltas: (Delta | null)[] = [];
+  const line = (label: string, current: number | null, previous: number | null | undefined, kind: 'count' | 'points', higherIsBetter: boolean, show: (v: number | null) => string) => {
+    const d = prev ? compare(current, previous, kind, higherIsBetter) : null;
+    deltas.push(d);
+    return [label, show(current), ...(prev ? [show(previous ?? null), d?.text ?? '–'] : [])];
+  };
+  const count = (v: number | null) => (v == null ? '–' : v.toLocaleString('pt-BR'));
+  y = pdf.kpis([
+    { label: 'Inspeções', value: count(report.inspections.total), hint: `${count(report.inspections.completed)} concluídas` },
+    { label: 'Conformidade', value: percent(conformity), tone: conformity == null ? 'neutral' : conformity >= 90 ? 'good' : conformity >= 70 ? 'warn' : 'bad', hint: 'Sem nenhum item reprovado' },
+    { label: 'Com problema', value: count(report.inspections.withNc), tone: report.inspections.withNc ? 'warn' : 'neutral', hint: 'Inspeções com algum item reprovado' },
+    { label: 'NCs abertas', value: count(report.ncs.total), hint: `${count(report.ncs.active)} ainda ativas` },
+  ], y);
+
+  y = pdf.section('Resumo do período', y, prev ? `Comparado com ${describePrevious(prev)}` : undefined);
+  const summary = [
+    line('Inspeções', report.inspections.total, prev?.inspections.total, 'count', true, count),
+    line('Conformidade (sem nenhum item reprovado)', report.complianceRate, prev?.complianceRate, 'points', true, percent),
+    line('Inspeções com problema', report.inspections.withNc, prev?.inspections.withNc, 'count', false, count),
+    line('Não conformidades abertas', report.ncs.total, prev?.ncs.total, 'count', false, count),
+    ['Dessas, ainda ativas', count(report.ncs.active), ...(prev ? [count(prev.ncs.active), ''] : [])],
+  ];
+  y = pdf.table({
+    startY: y,
+    head: [['Indicador', 'No período', ...(prev ? ['Período anterior', 'Variação'] : [])]],
+    body: summary,
+    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 100 }, 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right', fontStyle: 'bold' } },
+    headStyles: { halign: 'left' },
+    didParseCell: (data) => {
+      if (data.section === 'head' && data.column.index > 0) data.cell.styles.halign = 'right';
+      if (data.section !== 'body' || data.column.index !== 3) return;
+      const tone = deltas[data.row.index]?.tone;
+      data.cell.styles.textColor = tone === 'good' ? GOOD : tone === 'bad' ? DANGER : MUTED;
+    },
   });
+
+  // Gravidade: barras proporcionais ao total de NCs do período.
+  y = pdf.section('Não conformidades por gravidade', y);
+  const severity = report.ncs.bySeverity;
+  const levels: [string, string, Rgb][] = [['CRITICAL', 'Crítica', DANGER], ['HIGH', 'Alta', [234, 88, 12]], ['MEDIUM', 'Média', [217, 119, 6]], ['LOW', 'Baixa', [100, 116, 139]]];
+  const most = Math.max(1, ...levels.map(([key]) => severity[key] ?? 0));
+  y = pdf.ensure(y, levels.length * 7 + 4);
+  const { doc } = pdf;
+  for (const [key, label, color] of levels) {
+    const value = severity[key] ?? 0;
+    doc.setFont(pdf.font, 'normal').setFontSize(9).setTextColor(...TEXT).text(label, MARGIN, y + 3.4);
+    pdf.bar(MARGIN + 30, y + 0.6, pdf.width - 60, value / most, color, 3.6);
+    doc.setFont(pdf.font, 'bold').text(value.toLocaleString('pt-BR'), pdf.W - MARGIN, y + 3.4, { align: 'right' });
+    y += 7;
+  }
+  y += 4;
 
   if (report.passengers) {
-    autoTable(doc, {
-      startY: lastY() + 6,
-      head: [['Canais do passageiro (QR do veículo)', 'No período']],
-      body: passengerLines(report.passengers),
-      theme: 'grid',
-      styles: { fontSize: 9, textColor: TEXT },
-      headStyles: { fillColor: [241, 245, 249], textColor: TEXT, fontStyle: 'bold' },
-      columnStyles: { 0: { fontStyle: 'bold', cellWidth: 110 } },
-      margin: { left: MARGIN, right: MARGIN },
-    });
+    y = pdf.section('Canais do passageiro (QR do veículo)', y);
+    y = pdf.table({ startY: y, head: [['Indicador', 'No período']], body: passengerLines(report.passengers), columnStyles: { 0: { cellWidth: 140 }, 1: { fontStyle: 'bold' } } });
   }
 
-  doc.setTextColor(...TEXT);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.text(`Por veículo (${rows.length})`, MARGIN, lastY() + 10);
-  autoTable(doc, {
-    startY: lastY() + 13,
+  y = pdf.section(`Por veículo (${rows.length.toLocaleString('pt-BR')})`, y);
+  pdf.table({
+    startY: y,
     head: [VEHICLE_COLUMNS],
     body: rows.map(vehicleCells),
-    theme: 'striped',
-    styles: { fontSize: 7.5, textColor: TEXT, cellPadding: 1.5 },
-    headStyles: { fillColor: BRAND, textColor: [255, 255, 255], fontStyle: 'bold' },
-    margin: { left: MARGIN, right: MARGIN },
+    styles: { fontSize: 7.4, cellPadding: { top: 1.5, bottom: 1.5, left: 1.8, right: 1.8 } },
+    columnStyles: { 0: { fontStyle: 'bold' }, 6: { halign: 'right' }, 7: { halign: 'right' }, 8: { halign: 'right' }, 9: { halign: 'right' }, 10: { halign: 'right' } },
+    didParseCell: (data) => {
+      if (data.section !== 'body' || data.column.index !== 5) return;
+      const status = rows[data.row.index]?.status;
+      if (status === 'BLOQUEADO') data.cell.styles.textColor = DANGER;
+      else if (status === 'ATENCAO') data.cell.styles.textColor = WARN;
+      else data.cell.styles.textColor = GOOD;
+      data.cell.styles.fontStyle = 'bold';
+    },
   });
 
-  const pages = doc.getNumberOfPages();
-  const footer = `Gerado em ${formatDateTime(new Date().toISOString())}${context.generatedBy ? ` por ${context.generatedBy}` : ''} · CHECK-ON`;
-  for (let page = 1; page <= pages; page++) {
-    doc.setPage(page);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(...MUTED);
-    doc.text(footer, MARGIN, pageHeight - 6);
-    doc.text(`Página ${page} de ${pages}`, pageWidth - MARGIN, pageHeight - 6, { align: 'right' });
-  }
-  doc.save(reportFileName(report, 'pdf'));
+  pdf.save(reportFileName(report, 'pdf'), { title: `Relatório de inspeções · ${describePeriod(report.period)}`, company: context.companyName, generatedBy: context.generatedBy });
 }

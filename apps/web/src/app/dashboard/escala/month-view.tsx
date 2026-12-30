@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eraser, History, Repeat, Sparkles, UserCog, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search, MoreHorizontal } from 'lucide-react';
+import { Eraser, History, Repeat, Sparkles, Tags, UserCog, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search, MoreHorizontal } from 'lucide-react';
 import api from '@/lib/api';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage } from '@/lib/types';
@@ -20,11 +20,12 @@ import { AutoDialog } from './auto';
 import { ClearDialog, RestoreDialog } from './clear-restore';
 import { PublicationBar } from './publication';
 import { localIsoToday } from '@/lib/electromechanical';
+import { KIND_LABEL, customColor, isCustomCode, type DayMark, type LegendItem } from '@/lib/schedule-legend';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
 
-interface Cell { vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; breakStart?: string | null; breakEnd?: string | null; risk: string | null }
-interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null; workScale?: string | null; isRelief?: boolean }; days: Record<string, Cell>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[]; scales: WorkScale[]; monthLimit: number; legend?: { code: string; label: string }[] }
+interface Cell { code?: string | null; vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; breakStart?: string | null; breakEnd?: string | null; risk: string | null }
+interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null; workScale?: string | null; isRelief?: boolean }; days: Record<string, Cell>; marks?: Record<string, DayMark>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[]; scales: WorkScale[]; monthLimit: number; legend?: LegendItem[] }
 /** Dia de um colaborador na grade. [prefill]: vindo de "Cobrir falta" (o dia ainda não foi gravado). */
 /** Jornada mais usada nos dias do mês (a escala automática começa com ela). */
 function usualShift(cells: Cell[]): { start: string; end: string } | null {
@@ -36,8 +37,8 @@ function usualShift(cells: Cell[]): { start: string; end: string } | null {
   return { start, end };
 }
 
-interface CellEdit { driver: { id: string; name: string }; day: string; cell: Cell | null; prefill?: boolean }
-interface Options { vehicles: { id: string; label: string; unitId: string }[]; fronts: { id: string; name: string; unitId: string }[] }
+interface CellEdit { driver: { id: string; name: string }; day: string; cell: Cell | null; prefill?: boolean; marks?: Record<string, DayMark> }
+interface Options { vehicles: { id: string; label: string; unitId: string }[]; fronts: { id: string; name: string; unitId: string }[]; legend?: LegendItem[] }
 
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const selectClass = 'h-9 w-full rounded-md border border-input bg-white px-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
@@ -189,6 +190,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
                 <div className="fixed inset-0 z-30" aria-hidden="true" onClick={() => setMoreOpen(false)} />
                 <div role="menu" className="absolute left-0 top-9 z-40 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
                   {[
+                    { label: 'Legenda e siglas (férias, atestado…)', icon: Tags, run: () => setLegendOpen(true), off: !data },
                     { label: 'Imprimir a escala do mês', icon: Printer, run: () => window.open(`/imprimir/escala?month=${month}`, '_blank') },
                     { label: continuing ? 'Continuando…' : 'Continuar do mês anterior', icon: Repeat, run: continuePrevious, off: !data || continuing },
                     { label: 'Folguistas', icon: UserCog, run: () => setReliefOpen(true), off: !data },
@@ -227,7 +229,19 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
           {!data ? (
             <p className="p-4 text-sm text-slate-500">Carregando…</p>
           ) : !rows.length ? (
-            <p className="p-4 text-sm text-slate-500">Nenhum motorista encontrado.</p>
+            <p className="p-4 text-sm text-slate-500">{search.trim() ? 'Nenhum motorista com essa busca.' : 'Nenhum motorista cadastrado. Cadastre os motoristas em Colaboradores.'}</p>
+          ) : !rows.some((r) => Object.keys(r.days).length > 0 || Object.keys(r.marks ?? {}).length > 0 || added.has(r.driver.id)) ? (
+            // A grade só mostra quem tem dias no mês (ou foi incluído): sem ninguém, no lugar da planilha vazia, o que fazer.
+            <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
+              <p className="text-base font-semibold text-slate-900">{search.trim() ? 'Ninguém com essa busca tem escala no mês.' : `Ninguém tem escala em ${monthTitle(month).toLowerCase()} ainda.`}</p>
+              <p className="max-w-lg text-sm text-slate-600">
+                {data.rows.length.toLocaleString('pt-BR')} {data.rows.length === 1 ? 'motorista pode' : 'motoristas podem'} entrar na escala. A escala automática preenche o mês seguindo a escala de cada um (5x2, 12x36…) e confere a lei antes de gravar.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button size="sm" onClick={() => setAutoOpen(true)}><Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />Escala automática</Button>
+                <Button size="sm" variant="outline" onClick={() => setAdding(true)}><UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />Incluir colaborador</Button>
+              </div>
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <ScheduleSheet
@@ -241,7 +255,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
                 onDriver={(row) => setEditing(row.driver)}
                 onRoute={(rows, route) => setRouteEdit({ drivers: rows.filter((r) => !r.driver.isRelief).map((r) => ({ ...r.driver, scheduled: Object.keys(r.days).length > 0 })), route })}
                 onScale={(rows, current) => setScaleEdit({ drivers: rows.map((r) => r.driver), current })}
-                onCell={(row, day, cell) => setCellEdit({ driver: row.driver, day, cell })}
+                onCell={(row, day, cell) => setCellEdit({ driver: row.driver, day, cell, marks: row.marks })}
                 driverExtra={(row) => {
                   // Incluído sem dias ainda: dá para tirar da grade (não apaga nada).
                   if (!Object.keys(row.days).length && added.has(row.driver.id)) {
@@ -377,12 +391,33 @@ const dayTitle = (day: string) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
+/** Dias seguidos com a mesma ausência em volta do dia (o período de férias, por exemplo), dentro do mês. */
+function markRun(marks: Record<string, DayMark> | undefined, day: string): { from: string; to: string } | null {
+  const code = marks?.[day]?.code;
+  if (!code) return null;
+  const shift = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  let from = day;
+  let to = day;
+  while (marks?.[shift(from, -1)]?.code === code) from = shift(from, -1);
+  while (marks?.[shift(to, 1)]?.code === code) to = shift(to, 1);
+  return { from, to };
+}
+const shortDay = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+
 /**
- * Um dia de um motorista, editado direto na grade: turno, veículo, frente, destino e observação, ou folga. A
- * conferência legal vale aqui também (fora da lei só grava com o risco assumido).
+ * Um dia de um colaborador, editado direto na grade. Aba Trabalho: turno, veículo, frente, destino, observação e a
+ * sigla de trabalho da empresa (treinamento...), ou folga; a conferência legal vale aqui também. Aba Ausência:
+ * marca uma sigla de ausência da legenda (férias, atestado...) no dia ou num período, ou tira a marca.
  */
 function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; options: Options; onClose: () => void; onSaved: () => void }) {
   const c = edit.cell;
+  const legend = options.legend ?? [];
+  const absenceCodes = legend.filter((i) => isCustomCode(i.code) && i.kind === 'AUSENCIA');
+  const workCodes = legend.filter((i) => isCustomCode(i.code) && i.kind === 'TRABALHO');
+  const mark = c ? undefined : edit.marks?.[edit.day];
+  const markItem = mark ? legend.find((i) => i.code === mark.code) : undefined;
+  const run = markRun(edit.marks, edit.day);
+  const [tab, setTab] = useState<'work' | 'absence'>(mark ? 'absence' : 'work');
   const [start, setStart] = useState(c?.start ?? '07:00');
   const [end, setEnd] = useState(c?.end ?? '16:00');
   const [breakStart, setBreakStart] = useState(c?.breakStart ?? '');
@@ -394,6 +429,10 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
   const gone = [c?.vehicleId && !options.vehicles.some((v) => v.id === c.vehicleId) ? `o veículo ${c.vehicle ?? ''}`.trim() : null, c?.workFrontId && !options.fronts.some((f) => f.id === c.workFrontId) ? `a frente ${c.front ?? ''}`.trim() : null].filter(Boolean);
   const [destinationName, setDestinationName] = useState(c?.destination ?? '');
   const [notes, setNotes] = useState(c?.notes ?? '');
+  const [code, setCode] = useState(c?.code ?? '');
+  const [absence, setAbsence] = useState(mark?.code ?? absenceCodes[0]?.code ?? '');
+  const [absenceTo, setAbsenceTo] = useState(edit.day);
+  const [absenceNotes, setAbsenceNotes] = useState(mark?.notes ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const legal = useLegalRisk();
@@ -404,6 +443,8 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
     setSaving(true);
     setError('');
     try {
+      // Dia com ausência marcada: trabalhar ou folgar tira a marca do dia antes.
+      if (mark) await api.put('/assignments/mark', { driverId: edit.driver.id, from: edit.day, to: edit.day, code: null });
       try {
         await api.put('/assignments', body);
       } catch (err) {
@@ -423,74 +464,186 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
   }
 
   const save = () => put(
-    { day: edit.day, driverId: edit.driver.id, shiftStart: start || null, shiftEnd: end || null, breakStart: breakStart || null, breakEnd: breakEnd || null, vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null },
+    { day: edit.day, driverId: edit.driver.id, shiftStart: start || null, shiftEnd: end || null, breakStart: breakStart || null, breakEnd: breakEnd || null, vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null, code: code || null },
     'Dia salvo na escala.',
   );
   // Folga: sem nada no dia (a API apaga a escala do dia).
   const dayOff = () => put({ day: edit.day, driverId: edit.driver.id }, 'Dia marcado como folga.');
+
+  async function saveMark(body: { from: string; to: string; code: string | null }, okText: string) {
+    setSaving(true);
+    setError('');
+    const payload = { driverId: edit.driver.id, ...body, notes: body.code ? absenceNotes.trim() || null : null };
+    try {
+      try {
+        await api.put('/assignments/mark', payload);
+      } catch (err) {
+        // Há trabalho no período: confirma antes de trocar pela ausência.
+        const data = (err as { response?: { status?: number; data?: { code?: string; message?: string } } }).response;
+        if (data?.status !== 409 || data.data?.code !== 'HAS_WORK') throw err;
+        const ok = await confirmAction({ title: 'Trocar trabalho pela ausência', message: data.data.message ?? 'Há dias de trabalho no período.', confirmLabel: 'Marcar mesmo assim' });
+        if (!ok) return;
+        await api.put('/assignments/mark', { ...payload, replaceWork: true });
+      }
+      notify(okText, 'success');
+      onSaved();
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Não foi possível marcar a ausência.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+  const absenceItem = absenceCodes.find((i) => i.code === absence);
+  const markDays = absenceTo >= edit.day ? Math.round((Date.parse(absenceTo) - Date.parse(edit.day)) / 86_400_000) + 1 : 0;
+
+  const tabs = (
+    <div role="tablist" aria-label="Tipo do dia" className="inline-flex overflow-hidden rounded-lg border border-slate-200 text-sm font-semibold">
+      {([['work', 'Trabalho ou folga'], ['absence', 'Ausência']] as const).map(([key, label]) => (
+        <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} disabled={key === 'absence' && !!edit.prefill}
+          className={`px-3 py-1.5 disabled:opacity-50 ${tab === key ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{label}</button>
+      ))}
+    </div>
+  );
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{edit.driver.name}</DialogTitle>
-          <DialogDescription>{dayTitle(edit.day)}{edit.prefill ? ' · cobrindo falta ou reforço (pode ser de outra frente)' : c ? '' : ' · hoje está de folga'}</DialogDescription>
+          <DialogDescription>{dayTitle(edit.day)}{edit.prefill ? ' · cobrindo falta ou reforço (pode ser de outra frente)' : mark ? ` · ${markItem?.label ?? mark.code}` : c ? '' : ' · hoje está de folga'}</DialogDescription>
         </DialogHeader>
-        {c?.risk && <p className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-800">Gravado fora da lei com risco assumido — {c.risk}</p>}
-        {gone.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">Este dia tinha {gone.join(' e ')}, que foi desativado. Escolha outro e salve.</p>}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="day-start" className="text-xs">Início do turno</Label>
-            <Input id="day-start" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="day-end" className="text-xs">Fim do turno</Label>
-            <Input id="day-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="day-break-start" className="text-xs">Almoço: início</Label>
-            <Input id="day-break-start" type="time" value={breakStart} onChange={(e) => setBreakStart(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="day-break-end" className="text-xs">Almoço: fim</Label>
-            <Input id="day-break-end" type="time" value={breakEnd} onChange={(e) => setBreakEnd(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="day-vehicle" className="text-xs">Veículo</Label>
-            <select id="day-vehicle" className={selectClass} value={vehicleId} onChange={(e) => {
-              const next = options.vehicles.find((v) => v.id === e.target.value);
-              const keep = !next || options.fronts.find((f) => f.id === workFrontId)?.unitId === next.unitId;
-              setVehicleId(e.target.value);
-              if (!keep) setWorkFrontId('');
-            }}>
-              <option value="">Sem veículo</option>
-              {options.vehicles.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="day-front" className="text-xs">Frente de trabalho</Label>
-            <select id="day-front" className={selectClass} value={workFrontId} onChange={(e) => setWorkFrontId(e.target.value)} disabled={!fronts.length}>
-              <option value="">{fronts.length ? 'Sem frente' : 'Sem frentes'}</option>
-              {fronts.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="day-destination" className="text-xs">Destino</Label>
-            <Input id="day-destination" maxLength={120} value={destinationName} onChange={(e) => setDestinationName(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="day-notes" className="text-xs">Observação</Label>
-            <Input id="day-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </div>
-        </div>
-        {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
-        <DialogFooter className="sm:justify-between">
-          <Button type="button" variant="ghost" className="text-slate-700" disabled={saving || !c || edit.prefill} onClick={dayOff}>Deixar de folga</Button>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row">
-            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
-            <Button type="button" onClick={save} disabled={saving}>{saving ? 'Salvando…' : 'Salvar o dia'}</Button>
-          </div>
-        </DialogFooter>
+        {tabs}
+        {mark && (
+          <p className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs text-slate-700">
+            <span className="rounded px-1.5 py-0.5 font-bold" style={{ backgroundColor: customColor(markItem).bg, color: customColor(markItem).fg }}>{mark.code}</span>
+            {markItem?.label ?? 'Sigla fora da legenda'}{run && run.from !== run.to ? ` de ${shortDay(run.from)} a ${shortDay(run.to)}` : ''}{mark.notes ? ` · ${mark.notes}` : ''}{mark.by ? ` · marcado por ${mark.by}` : ''}
+          </p>
+        )}
+        {tab === 'work' ? (
+          <>
+            {mark && <p className="text-xs text-amber-800">Salvar o trabalho ou deixar de folga tira a marca {mark.code} deste dia.</p>}
+            {c?.risk && <p className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-800">Gravado fora da lei com risco assumido — {c.risk}</p>}
+            {gone.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">Este dia tinha {gone.join(' e ')}, que foi desativado. Escolha outro e salve.</p>}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="day-start" className="text-xs">Início do turno</Label>
+                <Input id="day-start" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="day-end" className="text-xs">Fim do turno</Label>
+                <Input id="day-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="day-break-start" className="text-xs">Almoço: início</Label>
+                <Input id="day-break-start" type="time" value={breakStart} onChange={(e) => setBreakStart(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="day-break-end" className="text-xs">Almoço: fim</Label>
+                <Input id="day-break-end" type="time" value={breakEnd} onChange={(e) => setBreakEnd(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="day-vehicle" className="text-xs">Veículo</Label>
+                <select id="day-vehicle" className={selectClass} value={vehicleId} onChange={(e) => {
+                  const next = options.vehicles.find((v) => v.id === e.target.value);
+                  const keep = !next || options.fronts.find((f) => f.id === workFrontId)?.unitId === next.unitId;
+                  setVehicleId(e.target.value);
+                  if (!keep) setWorkFrontId('');
+                }}>
+                  <option value="">Sem veículo</option>
+                  {options.vehicles.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="day-front" className="text-xs">Frente de trabalho</Label>
+                <select id="day-front" className={selectClass} value={workFrontId} onChange={(e) => setWorkFrontId(e.target.value)} disabled={!fronts.length}>
+                  <option value="">{fronts.length ? 'Sem frente' : 'Sem frentes'}</option>
+                  {fronts.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="day-destination" className="text-xs">Destino</Label>
+                <Input id="day-destination" maxLength={120} value={destinationName} onChange={(e) => setDestinationName(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="day-notes" className="text-xs">Observação</Label>
+                <Input id="day-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </div>
+              {(workCodes.length > 0 || code) && (
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="day-code" className="text-xs">Sigla do dia</Label>
+                  <select id="day-code" className={selectClass} value={code} onChange={(e) => setCode(e.target.value)}>
+                    <option value="">T: trabalho normal (pelo horário)</option>
+                    {workCodes.map((i) => <option key={i.code} value={i.code}>{i.code}: {i.label}</option>)}
+                    {code && !workCodes.some((i) => i.code === code) && <option value={code}>{code} (fora da legenda)</option>}
+                  </select>
+                </div>
+              )}
+            </div>
+            {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
+            <DialogFooter className="sm:justify-between">
+              <Button type="button" variant="ghost" className="text-slate-700" disabled={saving || (!c && !mark) || edit.prefill} onClick={dayOff}>Deixar de folga</Button>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
+                <Button type="button" onClick={save} disabled={saving}>{saving ? 'Salvando…' : 'Salvar o dia'}</Button>
+              </div>
+            </DialogFooter>
+          </>
+        ) : !absenceCodes.length ? (
+          <>
+            <p className="rounded-lg border border-dashed border-slate-300 p-4 text-center text-sm text-slate-600">
+              A empresa ainda não tem siglas de ausência. Crie em <strong>Mais ações → Legenda e siglas</strong> (ex.: FE férias, AT atestado) e volte aqui.
+            </p>
+            {mark && (
+              <DialogFooter>
+                <Button type="button" variant="outline" disabled={saving} onClick={() => saveMark({ from: edit.day, to: edit.day, code: null }, 'Marca tirada do dia.')}>Tirar a marca deste dia</Button>
+              </DialogFooter>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5 sm:col-span-2">
+                <span className="text-xs font-medium text-slate-700">Sigla</span>
+                <div role="radiogroup" aria-label="Sigla de ausência" className="flex flex-wrap gap-2">
+                  {absenceCodes.map((i) => (
+                    <button key={i.code} type="button" role="radio" aria-checked={absence === i.code} onClick={() => setAbsence(i.code)}
+                      className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm ${absence === i.code ? 'border-slate-900 ring-1 ring-slate-900' : 'border-slate-200 hover:bg-slate-50'}`}>
+                      <span className="rounded px-1.5 py-0.5 text-xs font-bold" style={{ backgroundColor: customColor(i).bg, color: customColor(i).fg }}>{i.code}</span>{i.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="abs-from" className="text-xs">De</Label>
+                <Input id="abs-from" type="date" value={edit.day} disabled />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="abs-to" className="text-xs">Até</Label>
+                <Input id="abs-to" type="date" value={absenceTo} min={edit.day} onChange={(e) => setAbsenceTo(e.target.value)} />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="abs-notes" className="text-xs">Observação (opcional)</Label>
+                <Input id="abs-notes" maxLength={300} value={absenceNotes} onChange={(e) => setAbsenceNotes(e.target.value)} />
+              </div>
+            </div>
+            <p className="text-xs text-slate-500">
+              {absenceItem ? `${KIND_LABEL.AUSENCIA}: ` : ''}{markDays > 0 ? `${markDays} ${markDays === 1 ? 'dia' : 'dias'}` : 'Escolha uma data final igual ou depois do dia'}. Nesses dias o colaborador fica sem trabalho, e a escala automática e o “continuar do mês anterior” não o escalam.
+            </p>
+            {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
+            <DialogFooter className="sm:justify-between">
+              <div className="flex flex-col gap-1 sm:flex-row">
+                {mark && <Button type="button" variant="ghost" className="text-slate-700" disabled={saving} onClick={() => saveMark({ from: edit.day, to: edit.day, code: null }, 'Marca tirada do dia.')}>Tirar deste dia</Button>}
+                {mark && run && run.from !== run.to && (
+                  <Button type="button" variant="ghost" className="text-slate-700" disabled={saving} onClick={() => saveMark({ from: run.from, to: run.to, code: null }, `Marca tirada de ${shortDay(run.from)} a ${shortDay(run.to)}.`)}>Tirar de {shortDay(run.from)} a {shortDay(run.to)}</Button>
+                )}
+              </div>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
+                <Button type="button" disabled={saving || !absence || markDays < 1} onClick={() => saveMark({ from: edit.day, to: absenceTo, code: absence }, `${absence} marcado em ${markDays} ${markDays === 1 ? 'dia' : 'dias'}.`)}>{saving ? 'Salvando…' : 'Marcar ausência'}</Button>
+              </div>
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
       {legal.dialog}
     </Dialog>
@@ -765,7 +918,7 @@ function AddPersonDialog({ people, monthLabel, onClose, onPick }: { people: { id
           <DialogTitle>Incluir colaborador na escala</DialogTitle>
           <DialogDescription>Quem ainda não tem escala em {monthLabel}. Ao escolher, abre &ldquo;Definir no mês&rdquo; para montar os dias dele.</DialogDescription>
         </DialogHeader>
-        <Input aria-label="Buscar colaborador ou matrícula" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input aria-label="Buscar colaborador ou matrícula" placeholder="Colaborador ou matrícula" value={q} onChange={(e) => setQ(e.target.value)} />
         <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border">
           {!shown.length ? (
             <li className="px-4 py-6 text-center text-sm text-slate-500">{people.length ? 'Ninguém encontrado.' : 'Todos os colaboradores já estão na escala do mês.'}</li>

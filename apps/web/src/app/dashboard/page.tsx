@@ -79,7 +79,7 @@ export default function DashboardPage() {
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Painel do dia</h1>
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-[26px]">Painel do dia</h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-500">
             O que está acontecendo agora, o que precisa da sua ação e, mais abaixo, o resumo da frota e das inspeções.
           </p>

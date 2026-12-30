@@ -176,7 +176,7 @@ export default function TenantsPage() {
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Empresas</h1>
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-[26px]">Empresas</h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Clientes da plataforma. Cada empresa vê apenas os próprios veículos, inspeções e usuários.
           </p>

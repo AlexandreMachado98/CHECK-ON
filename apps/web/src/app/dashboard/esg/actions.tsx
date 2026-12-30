@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Download, Pencil, Play, Plus, Sparkles, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
-import { csvSafe, downloadCsv } from '@/lib/csv';
+import { csvSafe } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 import { ACTION_STATUS, PRIORITIES, dayBr, type EsgTopic } from '@/lib/esg';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -114,7 +115,7 @@ export function EsgActions({ year }: { year: number }) {
 
   const SUG = 'SUGERIDO', OUT = 'DESCARTADO';
   function exportCsv(list: ActionPlan[]) {
-    downloadCsv(`planos-acao-esg-${year}${filter === 'planos' ? '' : `-${filter}`}.csv`, [
+    void downloadSheet('Planos de ação ESG', `planos-acao-esg-${year}${filter === 'planos' ? '' : `-${filter}`}.xlsx`, [
       ['Tema', 'Ação', 'Situação que motivou', 'Prioridade', 'Objetivo', 'Meta', 'Indicador', 'Responsável', 'Prazo', 'Status', 'Evidência', 'Anexos', 'Concluído em'],
       ...list.map((a) => [a.topic ? `${a.topic.code} ${a.topic.name}` : '', a.description, a.opportunity ?? '', PRIORITIES[a.priority]?.label ?? a.priority, a.objective ?? '', a.goal ?? '', a.indicator ?? '', a.owner ?? '', dayBr(a.dueDate), ACTION_STATUS[a.status]?.label ?? a.status, a.evidence ?? '', String(a.evidenceUrls.length), a.completedAt ? dayBr(a.completedAt) : ''].map(csvSafe)),
     ]);

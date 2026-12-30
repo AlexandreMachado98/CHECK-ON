@@ -11,6 +11,7 @@ function build(found: unknown = { id: front, name: 'Preparo de Solo', unitId: 'u
     employee: { findMany: vi.fn().mockResolvedValue([{ id: driver }]) },
     user: { findFirst: vi.fn().mockResolvedValue({ name: 'Gestor Ana' }) },
     assignment: { updateMany: vi.fn().mockResolvedValueOnce({ count: 2 }).mockResolvedValueOnce({ count: 10 }) },
+    scheduleMark: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
   };
   return { service: new AssignmentService(prisma as never, { get: () => 't1' } as never), prisma };
@@ -68,7 +69,7 @@ describe('turno, veículo e legenda pela grade', () => {
 
   it('turno: muda o horário dos dias de escala; fora da lei pede o risco assumido', async () => {
     const { legendItems } = await import('./assignment');
-    expect(legendItems({ F: 'Folga remunerada', X: '' })).toEqual([{ code: 'F', label: 'Folga remunerada' }]);
+    expect(legendItems({ F: 'Folga remunerada', X: '' })).toEqual([{ code: 'F', label: 'Folga remunerada', kind: null, color: null }]);
     const prisma = {
       assignment: {
         findMany: vi.fn((args: { select: { driver?: unknown } }) => Promise.resolve(args.select.driver ? [{ driverId: driver, day: d('2026-12-10'), driver: { name: 'Ana' } }] : [])),
@@ -121,6 +122,7 @@ describe('escala automática por frente de trabalho', () => {
         createMany: vi.fn().mockResolvedValue({ count: 1 }),
         deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
+      scheduleMark: { findMany: vi.fn().mockResolvedValue([]) },
       $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
     };
     return { service: new AssignmentService(prisma as never, { get: () => 't1' } as never), prisma };
@@ -168,6 +170,7 @@ describe('escala automática: refaz o mês no padrão e continua a sequência', 
         createMany: vi.fn().mockResolvedValue({ count: 0 }),
         deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
+      scheduleMark: { findMany: vi.fn().mockResolvedValue([]) },
       $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
     };
     const service = new AssignmentService(prisma as never, { get: () => 't1' } as never);

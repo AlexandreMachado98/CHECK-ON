@@ -2,6 +2,7 @@
 
 import { BulkDeleteBar, SelectBox, useBulkSelection } from '@/components/bulk-delete';
 import { ErrorBanner, ClearFilters } from '@/components/page-states';
+import { KpiStrip, PageHeader, type KpiTone } from '@/components/ops';
 import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { AlertTriangle, Download, MessageSquare, Phone, Search, Star, Trash2, X } from 'lucide-react';
@@ -19,7 +20,8 @@ import { canManage } from '@/lib/roles';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { Input } from '@/components/ui/input';
 import { matchesSearch } from '@/lib/search';
-import { csvSafe, downloadCsv } from '@/lib/csv';
+import { csvSafe } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 
 const PERIODS = [
   { value: '7', label: 'Últimos 7 dias' },
@@ -185,7 +187,7 @@ export default function DrivingPage() {
   const items = (data?.items ?? []).filter((i) => matchesSearch(search, i.vehicle.plate, i.vehicle.prefix, i.driver?.name, i.comment));
 
   function exportCsv() {
-    downloadCsv(`avaliacoes-motorista-${format(new Date(), 'yyyy-MM-dd')}.csv`, [
+    void downloadSheet('Avaliações de direção', `avaliacoes-motorista-${format(new Date(), 'yyyy-MM-dd')}.xlsx`, [
       ['Data', 'Motorista', 'Veículo', 'Nota', 'Alerta', 'Situação', 'Pontos', 'Comentário', 'Contato', 'Tratativa'],
       ...items.map((i) => [
         format(new Date(i.createdAt), 'dd/MM/yyyy HH:mm'),
@@ -204,45 +206,40 @@ export default function DrivingPage() {
 
   return (
     <>
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Como estou dirigindo</h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-500">Avaliações dos passageiros pelo QR Code de dentro do veículo. O motorista é identificado pela inspeção do dia.</p>
-        </div>
-        <Select value={days} onValueChange={(v) => setDays((v as string) || '30')}>
-          <SelectTrigger aria-label="Período" className="w-full sm:w-48"><SelectValue /></SelectTrigger>
-          <SelectContent>{PERIODS.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}</SelectContent>
-        </Select>
-      </div>
+      <PageHeader
+        title="Como estou dirigindo"
+        subtitle="Avaliações dos passageiros pelo QR Code de dentro do veículo. O motorista é identificado pela inspeção do dia."
+        actions={
+          <Select value={days} onValueChange={(v) => setDays((v as string) || '30')}>
+            <SelectTrigger aria-label="Período" className="h-9 w-full sm:w-48"><SelectValue /></SelectTrigger>
+            <SelectContent>{PERIODS.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}</SelectContent>
+          </Select>
+        }
+      />
 
       {error && <ErrorBanner message={error} onRetry={() => { setLoading(true); void load(); }} />}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Card className="shadow-sm">
-          <CardContent className="p-4">
-            <p className="text-sm font-medium text-slate-600">Avaliações no período</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{loading || !summary ? '—' : summary.count}</p>
-          </CardContent>
-        </Card>
-        {showAverages && <Card className="shadow-sm">
-          <CardContent className="p-4">
-            <p className="text-sm font-medium text-slate-600">Nota média</p>
-            <div className="mt-1 flex items-center gap-2">
-              <span className="text-2xl font-bold tabular-nums text-slate-900">{loading || !summary || !summary.count || summary.average == null ? '—' : summary.average.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}</span>
-              {summary && summary.count > 0 && summary.average != null && <Stars value={summary.average} />}
-            </div>
-          </CardContent>
-        </Card>}
-        <button type="button" onClick={() => { setAlertsOnly(true); setStatus('OPEN'); }} className="text-left">
-          <Card className={`h-full shadow-sm transition-colors hover:border-rose-300 ${summary?.openAlerts ? 'border-rose-200 bg-rose-50' : ''}`}>
-            <CardContent className="p-4">
-              <p className="flex items-center text-sm font-medium text-slate-600"><AlertTriangle className="mr-1.5 h-4 w-4 text-rose-600" aria-hidden="true" /> Alertas para tratar</p>
-              <p className={`mt-1 text-2xl font-bold tabular-nums ${summary?.openAlerts ? 'text-rose-700' : 'text-slate-900'}`}>{loading || !summary ? '—' : summary.openAlerts}</p>
-              <p className="text-xs text-slate-700">Nota 1 ou 2, ou celular ao volante (todos os períodos)</p>
-            </CardContent>
-          </Card>
-        </button>
-      </div>
+      <KpiStrip items={[
+        { key: 'count', label: 'Avaliações no período', value: loading || !summary ? '—' : summary.count, sub: PERIODS.find((p) => p.value === days)?.label.toLowerCase() },
+        ...(showAverages ? [{
+          key: 'avg',
+          label: 'Nota média',
+          value: loading || !summary || !summary.count || summary.average == null ? '—' : summary.average.toLocaleString('pt-BR', { minimumFractionDigits: 1 }),
+          sub: summary && summary.count > 0 && summary.average != null ? <Stars value={summary.average} /> : 'sem avaliações',
+          tone: (!summary?.count || summary.average == null ? 'neutral' : summary.average >= 4 ? 'ok' : summary.average >= 3 ? 'warn' : 'bad') as KpiTone,
+          ratio: summary?.count && summary.average != null ? summary.average / 5 : null,
+        }] : []),
+        {
+          key: 'alerts',
+          label: 'Alertas para tratar',
+          value: loading || !summary ? '—' : summary.openAlerts,
+          sub: 'nota 1 ou 2, ou celular ao volante',
+          title: alertsOnly ? 'Mostrando só os alertas abertos' : 'Clique para ver só os alertas abertos (de todos os períodos)',
+          tone: summary?.openAlerts ? 'bad' : 'ok',
+          active: alertsOnly && status === 'OPEN',
+          onClick: () => { setAlertsOnly(true); setStatus('OPEN'); },
+        },
+      ]} />
 
       <div className="grid gap-6 xl:grid-cols-5">
         {showAverages && <Card className="shadow-sm xl:col-span-2">
@@ -287,7 +284,7 @@ export default function DrivingPage() {
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
-                <Input aria-label="Buscar avaliações" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-56 pl-9 text-sm" />
+                <Input aria-label="Buscar avaliações" placeholder="Placa, motorista ou texto" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-60 pl-9 text-sm" />
               </div>
             <ClearFilters active={!!search.trim() || status !== 'OPEN' || vehicleId !== 'ALL' || !!driver} onClear={() => { setSearch(''); setStatus('OPEN'); setVehicleId('ALL'); setDriver(null); }} />
               <Button variant="outline" size="sm" disabled={loading || items.length === 0} onClick={exportCsv} title="Planilha (.csv) das avaliações desta lista">

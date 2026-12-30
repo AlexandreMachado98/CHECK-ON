@@ -7,7 +7,7 @@ import { AVATARS, initials } from '@/lib/avatars';
 export function Avatar({ emoji, name, className }: { emoji?: string | null; name?: string | null; className?: string }) {
   return (
     <span
-      className={cn('flex shrink-0 select-none items-center justify-center rounded-xl bg-slate-100 font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300', className)}
+      className={cn('flex shrink-0 select-none items-center justify-center rounded-xl bg-slate-100 font-bold text-slate-600', className)}
       aria-hidden="true"
     >
       {emoji ? <span className="leading-none">{emoji}</span> : <span className="text-[0.8em]">{initials(name)}</span>}

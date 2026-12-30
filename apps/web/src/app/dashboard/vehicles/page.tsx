@@ -23,7 +23,7 @@ import { formatKm } from '@/lib/utils';
 import { VehicleImportDialog } from '@/components/vehicle-import';
 import { confirmAction, notify } from '@/components/feedback';
 import { useStoredUser } from '@/lib/use-stored-user';
-import { downloadCsv } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 import { EM_STATE, emExportRows, emShortText, localIsoToday } from '@/lib/electromechanical';
 import { ElectromechanicalDialog } from '@/components/electromechanical-dialog';
 import { VehicleEditDialog } from '@/components/vehicle-edit';
@@ -186,7 +186,7 @@ function VehiclesContent() {
               variant="outline"
               disabled={loading || filtered.length === 0}
               title="Planilha (.csv) com a validade do laudo eletromecânico dos veículos da lista, dos que vencem primeiro para os que vencem depois"
-              onClick={() => downloadCsv(`laudos-eletromecanicos-${localIsoToday()}.csv`, emExportRows(filtered))}
+              onClick={() => void downloadSheet('Laudos eletromecânicos', `laudos-eletromecanicos-${localIsoToday()}.xlsx`, emExportRows(filtered))}
             >
               <Download className="h-4 w-4 mr-2" />Exportar laudos ({filtered.length})
             </Button>
@@ -234,6 +234,7 @@ function VehiclesContent() {
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
             <Input
               aria-label="Buscar placa, modelo ou frota"
+              placeholder="Placa, modelo ou frota"
               value={search}
               onChange={e => setSearch(e.target.value)}
               className="pl-9 h-9 text-sm bg-slate-50"

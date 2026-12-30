@@ -1,20 +1,11 @@
 // Planilha Excel (.xlsx) de verdade, gerada no navegador (a biblioteca só carrega quando a pessoa pede o arquivo).
 
-export type XlsxValue = string | number | null | undefined;
-export type XlsxSheet = { name: string; rows: XlsxValue[][] };
+import { downloadTable } from './excel-kit';
 
-/** Baixa um .xlsx com uma aba por item; a primeira linha de cada aba vai em negrito (cabeçalho). */
-export async function downloadXlsx(fileName: string, sheets: XlsxSheet[]): Promise<void> {
-  const { default: writeXlsxFile } = await import('write-excel-file/browser');
-  const data = sheets.map((s) => ({
-    sheet: s.name.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31),
-    stickyRowsCount: 1,
-    data: s.rows.map((row, i) => row.map((v) => {
-      if (v == null || v === '') return null;
-      // Texto vai como texto (nunca como fórmula).
-      const value = typeof v === 'number' ? v : String(v);
-      return i === 0 ? { value, fontWeight: 'bold' as const } : { value };
-    })),
-  }));
-  await writeXlsxFile(data).toFile(fileName.endsWith('.xlsx') ? fileName : `${fileName}.xlsx`);
+export type XlsxValue = string | number | null | undefined;
+export type XlsxSheet = { name: string; rows: XlsxValue[][]; title?: string };
+
+/** Baixa um .xlsx com uma aba por item, no visual do portal (título, cabeçalho fixo com filtro e linhas zebradas). */
+export async function downloadXlsx(fileName: string, sheets: XlsxSheet[], subtitle?: string): Promise<void> {
+  await downloadTable(fileName, sheets.map((s) => ({ name: s.name, title: s.title ?? s.name, rows: s.rows })), { subtitle });
 }

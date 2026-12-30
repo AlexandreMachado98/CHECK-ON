@@ -1,6 +1,7 @@
 /** Validações dos pedidos da escala (o que o portal e o app mandam para a API). */
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
+import { LEGEND_COLORS, LEGEND_KINDS, type LegendColor, type LegendKind } from './schedule-utils';
 
 export const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -15,6 +16,12 @@ export class AssignmentDayQuery {
 
 /** Escala de um motorista num dia. Tudo vazio apaga a escala dele naquele dia. */
 export class SaveAssignmentDto {
+  /** Sigla de trabalho da legenda da empresa para o dia (ex.: TR = treinamento). Vazio: T. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(8)
+  code?: string | null;
+
   @Matches(DAY_PATTERN, { message: DAY_MESSAGE })
   day: string;
 
@@ -414,6 +421,43 @@ export class LegendItemDto {
   @IsString()
   @MaxLength(120, { message: 'Descrição com até 120 letras.' })
   label: string;
+
+  /** Só nas siglas da empresa: AUSENCIA (férias, atestado...) ou TRABALHO (treinamento...). Sem ele: ausência. */
+  @IsOptional()
+  @IsIn(LEGEND_KINDS, { message: 'Tipo da sigla inválido.' })
+  kind?: LegendKind | null;
+
+  @IsOptional()
+  @IsIn(LEGEND_COLORS, { message: 'Cor da sigla inválida.' })
+  color?: LegendColor | null;
+}
+
+/** Marca (ou tira, com code vazio) uma ausência da legenda num período do colaborador. */
+export class ScheduleMarkDto {
+  @IsUUID('all', { message: 'Colaborador inválido.' })
+  driverId: string;
+
+  @Matches(DAY_PATTERN, { message: DAY_MESSAGE })
+  from: string;
+
+  @Matches(DAY_PATTERN, { message: DAY_MESSAGE })
+  to: string;
+
+  /** Sigla de ausência da legenda. Vazio: tira as marcas do período. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(8)
+  code?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  notes?: string | null;
+
+  /** Há dias de trabalho no período: trocar pela ausência (sem isso, a API recusa e diz quantos são). */
+  @IsOptional()
+  @IsBoolean()
+  replaceWork?: boolean;
 }
 
 export class WorkFrontMonthDto {
@@ -441,6 +485,12 @@ export class AssignmentMonthQuery {
 
 /** Escala de um motorista em vários dias de uma vez (ex.: o mês todo, de segunda a sábado). */
 export class BulkAssignmentDto {
+  /** Sigla de trabalho da legenda da empresa para o dia (ex.: TR = treinamento). Vazio: T. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(8)
+  code?: string | null;
+
   @IsUUID('all', { message: 'Motorista inválido.' })
   driverId: string;
 

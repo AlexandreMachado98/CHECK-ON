@@ -1,88 +1,57 @@
 import { format } from 'date-fns';
-import type { jsPDF } from 'jspdf';
 import { DECISION_LABEL, STATUS_LABEL, breathImage, byDriver, count, departureText, isOccurrence, mgL, needsDecision, resultText, type BreathDeparture, type BreathTest } from './breath';
 import type { ExcelContext } from './excel-kit';
+import { DANGER, MARGIN, MUTED, SOFT, TEXT, WARN, createPdf } from './pdf-kit';
 
-type Rgb = [number, number, number];
-const BRAND: Rgb = [5, 150, 105];
-const BRAND_DARK: Rgb = [4, 120, 87];
-const BRAND_SOFT: Rgb = [236, 253, 245];
-const TEXT: Rgb = [15, 23, 42];
-const MUTED: Rgb = [100, 116, 139];
-const LINE: Rgb = [226, 232, 240];
-const DANGER: Rgb = [190, 18, 60];
-const MARGIN = 14;
 const stamp = (iso: string) => format(new Date(iso), 'dd/MM/yyyy HH:mm');
-
-function banner(doc: jsPDF, title: string, subtitle: string, extra?: string) {
-  const width = doc.internal.pageSize.getWidth();
-  doc.setFillColor(...BRAND).rect(0, 0, width, 26, 'F');
-  doc.setFillColor(...BRAND_DARK).rect(0, 26, width, 1.2, 'F');
-  doc.setTextColor(255, 255, 255).setFont('helvetica', 'bold').setFontSize(9).text('CHECK-ON', width - MARGIN, 8, { align: 'right' });
-  doc.setFontSize(17).text(title, MARGIN, 12);
-  doc.setFont('helvetica', 'normal').setFontSize(10).text(subtitle, MARGIN, 19);
-  if (extra) doc.setFontSize(8.5).text(extra, MARGIN, 23.5);
-}
-
-function footer(doc: jsPDF, generatedBy: string | null | undefined, now: Date) {
-  const width = doc.internal.pageSize.getWidth();
-  const y = doc.internal.pageSize.getHeight() - 7;
-  const pages = doc.getNumberOfPages();
-  for (let page = 1; page <= pages; page++) {
-    doc.setPage(page);
-    doc.setFont('helvetica', 'normal').setFontSize(7.5).setTextColor(...MUTED);
-    doc.text(`Gerado pelo CHECK-ON em ${format(now, 'dd/MM/yyyy HH:mm')}${generatedBy ? ` por ${generatedBy}` : ''}. Dado sensível: uso restrito.`, MARGIN, y);
-    doc.text(`Página ${page} de ${pages}`, width - MARGIN, y, { align: 'right' });
-  }
-}
+const NOTICE = 'Dado sensível: uso restrito';
 
 /** Relatório do período: totais, ocorrências e a tabela por motorista. */
 export async function downloadBreathPdf(tests: BreathTest[], departures: BreathDeparture[], context: ExcelContext, now = new Date()): Promise<void> {
-  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
-  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
-  const width = doc.internal.pageSize.getWidth() - MARGIN * 2;
-  const lastY = () => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
-  banner(doc, 'Relatório de bafômetro', [context.companyName, `Período: ${context.periodText}`].filter(Boolean).join('  ·  '), context.filtersText);
-
-  const cards: [string, number, boolean][] = [
-    ['Registros', tests.length, false],
-    ['Aprovados', count(tests, 'APROVADO'), false],
-    ['Acima do limite', count(tests, 'ACIMA'), true],
-    ['Não realizados', count(tests, 'NAO_REALIZADO'), true],
-    ['Esperam decisão', tests.filter(needsDecision).length, true],
-    ['Saídas sem teste', departures.length, true],
-  ];
-  const gap = 4;
-  const card = (width - gap * (cards.length - 1)) / cards.length;
-  cards.forEach(([label, value, warn], i) => {
-    const x = MARGIN + i * (card + gap);
-    doc.setFillColor(...BRAND_SOFT).setDrawColor(...LINE).roundedRect(x, 33, card, 17, 2, 2, 'FD');
-    doc.setTextColor(...MUTED).setFont('helvetica', 'normal').setFontSize(7).text(label.toUpperCase(), x + 3, 39);
-    doc.setTextColor(...(warn && value ? DANGER : TEXT)).setFont('helvetica', 'bold').setFontSize(15).text(value.toLocaleString('pt-BR'), x + 3, 47);
+  const pdf = await createPdf('landscape');
+  const over = count(tests, 'ACIMA');
+  const missed = count(tests, 'NAO_REALIZADO');
+  const pending = tests.filter(needsDecision).length;
+  pdf.cover({
+    kind: 'Saúde e segurança',
+    title: 'Relatório de bafômetro',
+    subtitle: [`Período: ${context.periodText}`, context.filtersText].filter(Boolean).join(' · '),
+    highlights: [
+      { label: 'Registros', value: tests.length.toLocaleString('pt-BR') },
+      { label: 'Acima do limite', value: over.toLocaleString('pt-BR'), tone: over ? 'bad' : 'good' },
+      { label: 'Esperam decisão', value: pending.toLocaleString('pt-BR'), tone: pending ? 'warn' : 'good' },
+      { label: 'Saídas sem teste', value: departures.length.toLocaleString('pt-BR'), tone: departures.length ? 'bad' : 'good' },
+    ],
+    meta: [['Empresa', context.companyName], ['Período', context.periodText], ['Filtros', context.filtersText], ['Gerado em', format(now, 'dd/MM/yyyy HH:mm')], ['Gerado por', context.generatedBy]],
+    notice: NOTICE,
   });
-  let y = 58;
+
+  let y = pdf.kpis([
+    { label: 'Registros', value: tests.length.toLocaleString('pt-BR') },
+    { label: 'Aprovados', value: count(tests, 'APROVADO').toLocaleString('pt-BR'), tone: 'good' },
+    { label: 'Acima do limite', value: over.toLocaleString('pt-BR'), tone: over ? 'bad' : 'neutral' },
+    { label: 'Não realizados', value: missed.toLocaleString('pt-BR'), tone: missed ? 'warn' : 'neutral' },
+    { label: 'Esperam decisão', value: pending.toLocaleString('pt-BR'), tone: pending ? 'warn' : 'neutral' },
+    { label: 'Saídas sem teste', value: departures.length.toLocaleString('pt-BR'), tone: departures.length ? 'bad' : 'neutral' },
+  ], pdf.newPage());
   if (context.truncatedAt) {
-    doc.setTextColor(...DANGER).setFont('helvetica', 'bold').setFontSize(9);
-    doc.text(`Relatório incompleto: só os ${context.truncatedAt.toLocaleString('pt-BR')} registros mais recentes estão aqui. Baixe períodos menores.`, MARGIN, y);
-    y += 7;
+    y = pdf.paragraph(`Relatório incompleto: só os ${context.truncatedAt.toLocaleString('pt-BR')} registros mais recentes estão aqui. Baixe períodos menores.`, y, { style: 'bold', color: DANGER });
   }
 
-  const section = (title: string, head: string[], body: string[][], empty: string) => {
-    if (y > doc.internal.pageSize.getHeight() - 40) {
-      doc.addPage();
-      y = MARGIN + 4;
-    }
-    doc.setTextColor(...TEXT).setFont('helvetica', 'bold').setFontSize(11).text(title, MARGIN, y);
-    autoTable(doc, {
-      startY: y + 3,
-      margin: { left: MARGIN, right: MARGIN, bottom: 14 },
+  const section = (title: string, head: string[], body: string[][], empty: string, statusColumn?: number) => {
+    y = pdf.section(title, y, body.length ? `${body.length.toLocaleString('pt-BR')} ${body.length === 1 ? 'linha' : 'linhas'}` : undefined);
+    y = pdf.table({
+      startY: y,
       head: [head],
-      body: body.length ? body : [[{ content: empty, colSpan: head.length }]],
-      styles: { fontSize: 8, cellPadding: 1.8, textColor: TEXT, lineColor: LINE, lineWidth: 0.1 },
-      headStyles: { fillColor: BRAND, textColor: [255, 255, 255], fontStyle: 'bold' },
-      alternateRowStyles: { fillColor: [248, 250, 252] },
-    });
-    y = lastY() + 10;
+      body: body.length ? body : [[{ content: empty, colSpan: head.length, styles: { textColor: MUTED, fontStyle: 'italic' } }]],
+      styles: { fontSize: 8 },
+      didParseCell: (data) => {
+        if (statusColumn == null || data.section !== 'body' || data.column.index !== statusColumn || !body.length) return;
+        const text = String(data.cell.raw ?? '');
+        data.cell.styles.fontStyle = 'bold';
+        data.cell.styles.textColor = /acima|sem teste/i.test(text) ? DANGER : /não realizado|recus/i.test(text) ? WARN : TEXT;
+      },
+    }) + 2;
   };
 
   const occurrences = [
@@ -94,13 +63,12 @@ export async function downloadBreathPdf(tests: BreathTest[], departures: BreathD
     })),
     ...departures.map((d) => ({ at: d.startedAt, row: [stamp(d.startedAt), d.driver.name, departureText(d), '-', `Veículo ${d.vehicle.plate}`, '-'] })),
   ].sort((a, b) => a.at.localeCompare(b.at));
-  section('Ocorrências', ['Data e hora', 'Motorista', 'Situação', 'Resultado', 'Detalhe', 'Decisão do gestor'], occurrences.map((o) => o.row), 'Nenhuma ocorrência no período.');
+  section('Ocorrências', ['Data e hora', 'Motorista', 'Situação', 'Resultado', 'Detalhe', 'Decisão do gestor'], occurrences.map((o) => o.row), 'Nenhuma ocorrência no período.', 2);
   section('Por motorista', ['Motorista', 'Matrícula', 'Contrato', 'Registros', 'Aprovados', 'Acima', 'Não realizados', 'Maior resultado', 'Último registro'],
     byDriver(tests, departures).map((d) => [d.driver.name, d.driver.matricula ?? '-', d.contracts || '-', String(d.total), String(d.approved), String(d.over), String(d.missed), d.max != null ? mgL(d.max) : '-', d.last ? stamp(d.last) : '-']),
     'Nenhum registro no período.');
 
-  footer(doc, context.generatedBy, now);
-  doc.save(`bafometro-${format(now, 'yyyy-MM-dd')}.pdf`);
+  pdf.save(`bafometro-${format(now, 'yyyy-MM-dd')}.pdf`, { title: `Relatório de bafômetro · ${context.periodText}`, company: context.companyName, generatedBy: context.generatedBy, notice: NOTICE });
 }
 
 /** Imagem protegida como JPEG com fundo branco (a assinatura é PNG transparente). Falhou: o PDF diz que faltou. */
@@ -130,13 +98,22 @@ async function jpeg(id: string, kind: 'photo' | 'signature'): Promise<{ data: st
 
 /** Comprovante de um teste: dados, foto do visor, assinatura, decisão e correção. */
 export async function downloadBreathTestPdf(t: BreathTest, context: Pick<ExcelContext, 'companyName' | 'generatedBy'>, now = new Date()): Promise<void> {
-  const [{ jsPDF }, { default: autoTable }, photo, signature] = await Promise.all([
-    import('jspdf'), import('jspdf-autotable'), t.hasPhoto ? jpeg(t.id, 'photo') : null, t.hasSignature ? jpeg(t.id, 'signature') : null,
-  ]);
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  const width = doc.internal.pageSize.getWidth();
-  const height = doc.internal.pageSize.getHeight();
-  banner(doc, 'Teste de bafômetro', [context.companyName, stamp(t.testedAt)].filter(Boolean).join('  ·  '));
+  const [pdf, photo, signature] = await Promise.all([createPdf('portrait'), t.hasPhoto ? jpeg(t.id, 'photo') : null, t.hasSignature ? jpeg(t.id, 'signature') : null]);
+  const { doc } = pdf;
+  const width = pdf.W;
+  const tone = t.status === 'APROVADO' ? 'good' : t.status === 'ACIMA' ? 'bad' : 'warn';
+  pdf.cover({
+    kind: 'Comprovante de teste',
+    title: 'Teste de bafômetro',
+    subtitle: `${t.driver.name}${t.driver.matricula ? ` · matrícula ${t.driver.matricula}` : ''}`,
+    highlights: [
+      { label: 'Situação', value: STATUS_LABEL[t.status], tone },
+      { label: t.resultMgL != null ? 'Resultado' : 'Motivo', value: t.resultMgL != null ? mgL(t.resultMgL) : '—', tone },
+      { label: 'Limite da empresa', value: mgL(t.limitMgL) },
+    ],
+    meta: [['Empresa', context.companyName], ['Contrato', t.contracts.join(', ')], ['Feito em', stamp(t.testedAt)], ['Aparelho', t.device?.label], ['Gerado em', format(now, 'dd/MM/yyyy HH:mm')], ['Gerado por', context.generatedBy]],
+    notice: NOTICE,
+  });
   const rows: [string, string][] = [
     ['Motorista', `${t.driver.name}${t.driver.matricula ? ` (matrícula ${t.driver.matricula})` : ''}`],
     ['Contrato', t.contracts.join(', ') || '-'],
@@ -151,31 +128,20 @@ export async function downloadBreathTestPdf(t: BreathTest, context: Pick<ExcelCo
     ...(t.originalResult != null ? [['Correção', `Valor original ${mgL(t.originalResult)}. Corrigido por ${t.editedByName} em ${stamp(t.editedAt!)}. Motivo: ${t.editNote}`] as [string, string]] : []),
     ...(t.decision ? [['Decisão do gestor', `${DECISION_LABEL[t.decision]} por ${t.decidedByName} em ${stamp(t.decidedAt!)}. ${t.decisionNote}`] as [string, string]] : needsDecision(t) ? [['Decisão do gestor', 'Pendente'] as [string, string]] : []),
   ];
-  autoTable(doc, {
-    startY: 34, margin: { left: MARGIN, right: MARGIN }, body: rows, theme: 'grid',
-    styles: { fontSize: 9.5, cellPadding: 2.2, textColor: TEXT, lineColor: LINE },
-    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 44, fillColor: BRAND_SOFT } },
-  });
-  let y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 9;
+  let y = pdf.facts(rows, pdf.section('Dados do teste', pdf.newPage()), 44) + 2;
   const picture = (title: string, expected: boolean, image: Awaited<ReturnType<typeof jpeg>>, maxHeight: number) => {
     if (!expected) return;
-    if (y + maxHeight + 8 > height - 14) {
-      doc.addPage();
-      y = MARGIN + 4;
-    }
-    doc.setTextColor(...TEXT).setFont('helvetica', 'bold').setFontSize(11).text(title, MARGIN, y);
-    y += 4;
+    y = pdf.section(title, pdf.ensure(y, maxHeight + 16));
     if (!image) {
-      doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...MUTED).text('A imagem não pôde ser carregada. Baixe o PDF de novo.', MARGIN, y + 3);
-      y += 12;
+      y = pdf.paragraph('A imagem não pôde ser carregada. Baixe o PDF de novo.', y, { color: MUTED, style: 'italic' }) + 4;
       return;
     }
-    const scale = Math.min((width - MARGIN * 2) / image.width, maxHeight / image.height);
-    doc.addImage(image.data, 'JPEG', MARGIN, y, image.width * scale, image.height * scale);
-    y += image.height * scale + 9;
+    const scale = Math.min((width - MARGIN * 2 - 8) / image.width, maxHeight / image.height);
+    doc.setFillColor(...SOFT).roundedRect(MARGIN, y, width - MARGIN * 2, image.height * scale + 8, 2, 2, 'F');
+    doc.addImage(image.data, 'JPEG', MARGIN + 4, y + 4, image.width * scale, image.height * scale);
+    y += image.height * scale + 14;
   };
   picture('Foto do visor ou comprovante', t.hasPhoto, photo, 80);
   picture(`Assinatura de ${t.driver.name}`, t.hasSignature, signature, 32);
-  footer(doc, context.generatedBy, now);
-  doc.save(`teste-bafometro-${t.day}-${t.driver.name.normalize('NFD').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}.pdf`);
+  pdf.save(`teste-bafometro-${t.day}-${t.driver.name.normalize('NFD').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}.pdf`, { title: `Teste de bafômetro · ${t.driver.name}`, company: context.companyName, generatedBy: context.generatedBy, notice: NOTICE });
 }

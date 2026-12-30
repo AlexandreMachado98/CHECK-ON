@@ -5,7 +5,8 @@ import { useSearchParams } from 'next/navigation';
 import { ChevronRight, Download, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
-import { csvSafe, downloadCsv } from '@/lib/csv';
+import { csvSafe } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
@@ -62,7 +63,7 @@ export function EsgResponses({ year }: { year: number }) {
   function exportCsv() {
     const rows = filtered;
     const survey = surveys.find((s) => s.id === surveyId);
-    downloadCsv(`respostas-materialidade-${year}${survey ? `-${survey.title.normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase().slice(0, 40)}` : ''}.csv`, [
+    void downloadSheet('Respostas da materialidade', `respostas-materialidade-${year}${survey ? `-${survey.title.normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase().slice(0, 40)}` : ''}.xlsx`, [
       ['identificador', 'data_hora', 'questionario', 'versao', 'publico', 'unidade', 'nome', 'contato', 'codigo_tema', 'tema', 'impacto', 'financeira', 'justificativa', 'sugestoes', 'novos_temas'],
       ...rows.flatMap((r) => r.answers.map((a) => [r.id, new Date(r.submittedAt).toLocaleString('pt-BR'), r.survey.title, String(r.surveyVersion), r.groupName, r.unitName ?? '', r.respondentName ?? '', r.respondentContact ?? '', a.topicCode, a.topicName, a.impact == null ? 'NA' : String(a.impact), a.financial == null ? 'NA' : String(a.financial), a.justification ?? '', r.suggestions ?? '', r.newTopics ?? ''].map(csvSafe))),
     ]);
@@ -85,7 +86,7 @@ export function EsgResponses({ year }: { year: number }) {
           <Input className="h-9 w-56" placeholder="Buscar nome, identificador, comentário" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(30); }} aria-label="Buscar nas respostas" />
           <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={onlyComments} onChange={(e) => setOnlyComments(e.target.checked)} />Só com comentários ({withComments})</label>
         </div>
-        <Button variant="outline" onClick={exportCsv} disabled={!filtered.length}><Download className="mr-1.5 h-4 w-4" />Exportar {filtered.length !== rows.length ? `${filtered.length} filtrada(s)` : 'respostas'} (Excel/CSV)</Button>
+        <Button variant="outline" onClick={exportCsv} disabled={!filtered.length}><Download className="mr-1.5 h-4 w-4" />Exportar {filtered.length !== rows.length ? `${filtered.length} filtrada(s)` : 'respostas'} (Excel)</Button>
       </div>
       {byGroup.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-xs">

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { Camera, Download, Search } from 'lucide-react';
 import api from '@/lib/api';
-import { downloadCsv } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 import { localIsoToday } from '@/lib/electromechanical';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage } from '@/lib/types';
@@ -94,7 +94,7 @@ export default function FuelPage() {
   }, [report]);
 
   function exportCsv() {
-    downloadCsv(`abastecimentos-${localIsoToday()}.csv`, [
+    void downloadSheet('Abastecimentos', `abastecimentos-${localIsoToday()}.xlsx`, [
       ['Data', 'Veículo', 'Motorista', 'Km do painel', 'Litros', 'Valor (R$)', 'R$/litro', 'Combustível', 'Posto', 'Tanque cheio', 'Km rodados', 'Km/l'],
       ...records.map((r) => [
         format(new Date(r.filledAt), 'dd/MM/yyyy HH:mm'),
@@ -118,7 +118,7 @@ export default function FuelPage() {
       <PageHeader
         title="Abastecimentos"
         subtitle="Registrados pelos motoristas no aplicativo, com a foto do cupom. O consumo (km/l) sai entre dois tanques cheios do mesmo veículo."
-        actions={<Button variant="outline" size="sm" onClick={exportCsv} disabled={!records.length}><Download className="mr-2 h-4 w-4" aria-hidden="true" />Exportar CSV</Button>}
+        actions={<Button variant="outline" size="sm" onClick={exportCsv} disabled={!records.length}><Download className="mr-2 h-4 w-4" aria-hidden="true" />Exportar Excel</Button>}
       />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

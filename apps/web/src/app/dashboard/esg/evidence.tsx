@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
-import { csvSafe, downloadCsv } from '@/lib/csv';
+import { csvSafe } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 import { downloadEsgReportPdf, naPctOf, type EsgReport } from '@/lib/esg-pdf';
 import { downloadXlsx, type XlsxValue } from '@/lib/esg-excel';
 import { PILLARS, PRIORITIES, STATUS_LABELS, dayBr, isoDayBr, score, todayLocal } from '@/lib/esg';
@@ -117,7 +118,7 @@ export function EsgEvidence({ year }: { year: number }) {
   function spreadsheet() {
     if (!report) return;
     const dim = (d: EsgReport['topics'][number]['impact']) => [d.average == null ? '' : score(d.average), String(d.valid), String(d.na), d.insufficient ? 'Dados insuficientes' : d.band ?? ''];
-    downloadCsv(`materialidade-esg-${year}.csv`, [
+    void downloadSheet('Materialidade ESG', `materialidade-esg-${year}.xlsx`, [
       ['Código', 'Tema', 'Pilar', 'Impacto (média)', 'Impacto (válidas)', 'Impacto (NA)', 'Impacto (faixa)', 'Financeira (média)', 'Financeira (válidas)', 'Financeira (NA)', 'Financeira (faixa)', 'Situação'],
       ...report.topics.map((t) => [t.code, t.name, PILLARS[t.pillar], ...dim(t.impact), ...dim(t.financial), STATUS_LABELS[t.status]].map(csvSafe)),
       [],

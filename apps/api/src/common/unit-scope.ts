@@ -104,6 +104,9 @@ export function unitScopeFilter(model: string, scope: UnitScope): Record<string,
     case 'RouteLeg':
     case 'FuelRecord':
       return { vehicle: vehicleFilter(unitIds) };
+    case 'ScheduleMark':
+      // Ausência marcada na escala: a do colaborador dos contratos.
+      return { driver: { units: { some: { unitId: inUnits(unitIds) } } } };
     case 'Assignment':
       // Escala: a do veículo dos contratos ou a de motorista dos contratos (escala ainda sem veículo).
       return { OR: [{ vehicle: vehicleFilter(unitIds) }, { driver: { units: { some: { unitId: inUnits(unitIds) } } } }] };

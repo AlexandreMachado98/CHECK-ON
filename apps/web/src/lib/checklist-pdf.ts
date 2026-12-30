@@ -8,13 +8,9 @@ import { answerPhotoList, type Checklist, type ChecklistAnswer } from './types';
 import { NC_SEVERITY, NC_STATUS } from './status';
 import { photoAtWidth } from './photo-url';
 import { formatKm } from './utils';
+import { DANGER, DANGER_SOFT, GOOD, GOOD_SOFT, LINE, MARGIN, MUTED, SOFT, TEXT, createPdf } from './pdf-kit';
 
-const BRAND: [number, number, number] = [5, 150, 105]; // verde CHECK-ON
-const TEXT: [number, number, number] = [15, 23, 42];
-const MUTED: [number, number, number] = [100, 116, 139];
-const DANGER: [number, number, number] = [190, 18, 60];
 const PHOTO_MAX_SIDE = 900;
-const MARGIN = 14;
 
 export interface PdfContext {
   /** Empresa (nome) de quem gerou. */
@@ -114,34 +110,17 @@ export async function loadPhoto(url: string): Promise<{ data: string; width: num
 
 /** Gera e baixa o PDF da inspeção (com as respostas já carregadas). */
 export async function downloadChecklistPdf(checklist: Checklist, context: PdfContext = {}): Promise<void> {
-  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const contentWidth = pageWidth - MARGIN * 2;
+  const pdf = await createPdf('portrait');
+  const { doc } = pdf;
+  const F = pdf.font;
+  const pageWidth = pdf.W;
+  const contentWidth = pdf.width;
   const answers = checklist.answers ?? [];
   const totals = summarize(answers);
-  const lastY = () => (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? MARGIN;
-
-  // ── Cabeçalho ──
-  doc.setFillColor(...BRAND);
-  doc.rect(0, 0, pageWidth, 24, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
-  doc.text('Relatório de inspeção', MARGIN, 11);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
   const templateName = checklist.templateName || checklist.template?.name || 'Checklist';
   // Versão do formulário do cliente (ex.: "Rev. 05 · 10/12/2026"); sem ela, a versão interna do modelo.
-  const version = checklist.formVersion ? ` (versão do checklist ${checklist.formVersion})` : checklist.templateVersion ? ` (versão ${checklist.templateVersion})` : '';
-  doc.text(`${templateName}${version}`, MARGIN, 18);
-  doc.setFont('helvetica', 'bold');
-  doc.text('CHECK-ON', pageWidth - MARGIN, 11, { align: 'right' });
-  doc.setFont('helvetica', 'normal');
-  if (context.companyName) doc.text(context.companyName, pageWidth - MARGIN, 18, { align: 'right' });
+  const version = checklist.formVersion ? `Versão do checklist ${checklist.formVersion}` : checklist.templateVersion ? `Versão ${checklist.templateVersion}` : null;
 
-  // ── Dados da inspeção ──
   const vehicle = checklist.vehicle;
   const unit = vehicle?.fleet?.unit;
   const vehicleText = [vehicle?.plate, vehicle?.prefix ? `prefixo ${vehicle.prefix}` : null, [vehicle?.brand, vehicle?.model].filter(Boolean).join(' ')]
@@ -152,6 +131,31 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
     checklist.latitude != null && checklist.longitude != null
       ? `${checklist.latitude.toFixed(5)}, ${checklist.longitude.toFixed(5)}`
       : 'Não informada';
+  const result = totals.nonCompliant > 0 ? plural(totals.nonCompliant, 'item não conforme', 'itens não conformes') : 'Todos os itens conformes';
+
+  // ── Capa ──
+  pdf.cover({
+    kind: 'Relatório de inspeção',
+    title: templateName,
+    subtitle: [vehicleText, version].filter(Boolean).join(' · ') || null,
+    highlights: [
+      { label: 'Resultado', value: totals.nonCompliant > 0 ? 'Com NC' : 'Conforme', tone: totals.nonCompliant > 0 ? 'bad' : 'good' },
+      { label: 'Itens conferidos', value: String(totals.total) },
+      { label: 'Não conformes', value: String(totals.nonCompliant), tone: totals.nonCompliant ? 'bad' : 'neutral' },
+      { label: 'Críticos reprovados', value: String(totals.critical), tone: totals.critical ? 'bad' : 'neutral' },
+    ],
+    meta: [
+      ['Veículo', vehicle?.plate],
+      ['Motorista / inspetor', driver?.name],
+      ['Contrato', unit?.name],
+      ['Concluída em', formatDateTime(checklist.completedAt)],
+      ['Empresa', context.companyName],
+      ['Código', checklist.id.slice(0, 8).toUpperCase()],
+    ],
+  });
+
+  // ── Dados da inspeção ──
+  let y = pdf.section('Dados da inspeção', pdf.newPage());
   const info: [string, string][] = [
     ['Veículo', vehicleText || '—'],
     ['Frota', vehicle?.fleet?.name ?? '—'],
@@ -165,28 +169,14 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
   ];
   if (checklist.deviceInfo) info.push(['Aparelho', checklist.deviceInfo]);
   info.push(['Código da inspeção', checklist.id]);
-
-  autoTable(doc, {
-    startY: 30,
-    margin: { left: MARGIN, right: MARGIN },
-    body: info,
-    theme: 'plain',
-    styles: { fontSize: 9, cellPadding: 1.4, textColor: TEXT },
-    columnStyles: { 0: { cellWidth: 45, fontStyle: 'bold', textColor: MUTED } },
-  });
+  y = pdf.facts(info, y, 46);
 
   // ── Resumo ──
-  let y = lastY() + 5;
-  const result = totals.nonCompliant > 0 ? plural(totals.nonCompliant, 'item não conforme', 'itens não conformes') : 'Todos os itens conformes';
-  doc.setFillColor(totals.nonCompliant > 0 ? 255 : 236, totals.nonCompliant > 0 ? 241 : 253, totals.nonCompliant > 0 ? 242 : 245);
-  doc.roundedRect(MARGIN, y, contentWidth, 14, 2, 2, 'F');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(...(totals.nonCompliant > 0 ? DANGER : BRAND));
-  doc.text(result, MARGIN + 4, y + 6);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(...MUTED);
+  y = pdf.ensure(y, 20);
+  const bad = totals.nonCompliant > 0;
+  doc.setFillColor(...(bad ? DANGER_SOFT : GOOD_SOFT)).roundedRect(MARGIN, y, contentWidth, 15, 2, 2, 'F');
+  doc.setFillColor(...(bad ? DANGER : GOOD)).rect(MARGIN, y + 2.5, 1, 10, 'F');
+  doc.setFont(F, 'bold').setFontSize(11).setTextColor(...(bad ? DANGER : GOOD)).text(result, MARGIN + 5, y + 6.4);
   const summaryLine = [
     plural(totals.total, 'item', 'itens'),
     plural(totals.compliant, 'conforme', 'conformes'),
@@ -196,14 +186,14 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
   ]
     .filter(Boolean)
     .join(' · ');
-  doc.text(summaryLine, MARGIN + 4, y + 11);
-  y += 20;
+  doc.setFont(F, 'normal').setFontSize(8.5).setTextColor(...MUTED).text(summaryLine, MARGIN + 5, y + 11.4);
+  y += 21;
 
   // ── Respostas por seção ──
   for (const group of groupBySection(answers)) {
-    autoTable(doc, {
+    y = pdf.ensure(y, 24);
+    y = pdf.table({
       startY: y,
-      margin: { left: MARGIN, right: MARGIN, bottom: 16 },
       head: [[group.section, 'Resposta', 'Observação']],
       body: group.answers.map((answer) => {
         const critical = answer.itemIsCritical ?? answer.item?.isCritical;
@@ -218,9 +208,7 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
           [answer.observations, nc].filter(Boolean).join('\n'),
         ];
       }),
-      theme: 'grid',
-      headStyles: { fillColor: [241, 245, 249], textColor: TEXT, fontStyle: 'bold', fontSize: 9 },
-      styles: { fontSize: 8.5, cellPadding: 2, textColor: TEXT, lineColor: [226, 232, 240], valign: 'top' },
+      styles: { valign: 'top' },
       columnStyles: { 0: { cellWidth: contentWidth * 0.42 }, 1: { cellWidth: contentWidth * 0.25 } },
       didParseCell: (data) => {
         if (data.section !== 'body' || data.column.index !== 1) return;
@@ -230,21 +218,14 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
           data.cell.styles.fontStyle = 'bold';
         }
       },
-    });
-    y = lastY() + 4;
+    }) - 2;
   }
 
   // ── Assinatura ──
   const signerName = checklist.signedName || driver?.name || '';
   const signatureBlock = 46;
-  if (y + signatureBlock > pageHeight - 16) {
-    doc.addPage();
-    y = MARGIN;
-  }
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(...TEXT);
-  doc.text('Assinatura do colaborador', MARGIN, y + 4);
+  y = pdf.ensure(y + 7, signatureBlock);
+  pdf.section('Assinatura do colaborador', y - 5);
   const lineWidth = 90;
   const lineX = (pageWidth - lineWidth) / 2;
   const signature = checklist.signatureUrl ? await loadPhoto(checklist.signatureUrl) : null;
@@ -256,14 +237,14 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
     const height = signature.height * scale;
     doc.addImage(signature.data, 'JPEG', (pageWidth - width) / 2, y + 7 + (maxH - height), width, height);
   } else {
-    doc.setFont('helvetica', 'italic');
+    doc.setFont(F, 'italic');
     doc.setFontSize(8.5);
     doc.setTextColor(...MUTED);
     doc.text(checklist.signatureUrl ? 'Assinatura indisponível' : 'Sem assinatura (aplicativo anterior à assinatura)', pageWidth / 2, y + 24, { align: 'center' });
   }
   doc.setDrawColor(148, 163, 184);
   doc.line(lineX, y + 36, lineX + lineWidth, y + 36);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(F, 'normal');
   doc.setFontSize(9);
   doc.setTextColor(...TEXT);
   doc.text(signerName, pageWidth / 2, y + 41, { align: 'center' });
@@ -275,16 +256,10 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
   // ── Conferência do responsável (Supervisor ou TST) ──
   const reviews = checklist.signatures ?? [];
   const reviewBlock = 52;
-  if (y + reviewBlock > pageHeight - 16) {
-    doc.addPage();
-    y = MARGIN;
-  }
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(...TEXT);
-  doc.text('Conferência do responsável', MARGIN, y + 4);
+  y = pdf.ensure(y + 4, reviewBlock);
+  pdf.section('Conferência do responsável', y - 5);
   if (!reviews.length) {
-    doc.setFont('helvetica', 'italic');
+    doc.setFont(F, 'italic');
     doc.setFontSize(8.5);
     doc.setTextColor(...MUTED);
     doc.text('Aguardando a assinatura de um responsável.', MARGIN, y + 11);
@@ -301,7 +276,7 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
       }
       doc.setDrawColor(148, 163, 184);
       doc.line(cx - 40, y + 32, cx + 40, y + 32);
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(F, 'normal');
       doc.setFontSize(9);
       doc.setTextColor(...TEXT);
       doc.text(r.userName, cx, y + 37, { align: 'center' });
@@ -323,36 +298,27 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
     const photos = await Promise.all(withPhotos.map((p) => loadPhoto(photoAtWidth(p.url, 900))));
     const columnWidth = (contentWidth - 6) / 2;
     const boxHeight = 62;
-    doc.addPage();
-    y = MARGIN;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.setTextColor(...TEXT);
-    doc.text('Fotos', MARGIN, y + 4);
-    y += 10;
+    y = pdf.section('Fotos', pdf.newPage(), plural(withPhotos.length, 'foto', 'fotos')) + 2;
     withPhotos.forEach(({ answer, label }, index) => {
       const column = index % 2;
       if (column === 0 && index > 0) y += boxHeight + 12;
-      if (column === 0 && y + boxHeight + 10 > pageHeight - 16) {
-        doc.addPage();
-        y = MARGIN;
-      }
+      if (column === 0) y = pdf.ensure(y, boxHeight + 12);
       const x = MARGIN + column * (columnWidth + 6);
       const photo = photos[index];
       if (photo) {
         const scale = Math.min(columnWidth / photo.width, boxHeight / photo.height);
         const width = photo.width * scale;
         const height = photo.height * scale;
+        doc.setFillColor(...SOFT).roundedRect(x, y, columnWidth, boxHeight, 2, 2, 'F');
         doc.addImage(photo.data, 'JPEG', x + (columnWidth - width) / 2, y + (boxHeight - height) / 2, width, height);
       } else {
-        doc.setDrawColor(226, 232, 240);
-        doc.rect(x, y, columnWidth, boxHeight);
-        doc.setFont('helvetica', 'normal');
+        doc.setFillColor(...SOFT).setDrawColor(...LINE).roundedRect(x, y, columnWidth, boxHeight, 2, 2, 'FD');
+        doc.setFont(F, 'normal');
         doc.setFontSize(9);
         doc.setTextColor(...MUTED);
         doc.text('Foto indisponível', x + columnWidth / 2, y + boxHeight / 2, { align: 'center' });
       }
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(F, 'normal');
       doc.setFontSize(8.5);
       doc.setTextColor(...TEXT);
       const caption = doc.splitTextToSize(`${answer.itemText || answer.item?.text || 'Item'}${label} · ${answerLabel(answer).replace(/ · (\d+ fotos|Foto) \(ver página de fotos\)/, '').replace(/(\d+ fotos|Foto) \(ver página de fotos\)/, 'Foto')}`, columnWidth);
@@ -360,17 +326,5 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
     });
   }
 
-  // ── Rodapé em todas as páginas ──
-  const pages = doc.getNumberOfPages();
-  const generated = `Gerado em ${formatDateTime(new Date().toISOString())}${context.generatedBy ? ` por ${context.generatedBy}` : ''} · CHECK-ON`;
-  for (let page = 1; page <= pages; page++) {
-    doc.setPage(page);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(...MUTED);
-    doc.text(generated, MARGIN, pageHeight - 8);
-    doc.text(`Página ${page} de ${pages}`, pageWidth - MARGIN, pageHeight - 8, { align: 'right' });
-  }
-
-  doc.save(pdfFileName(checklist));
+  pdf.save(pdfFileName(checklist), { title: `Inspeção · ${templateName} · ${vehicle?.plate ?? ''}`.trim(), company: context.companyName, generatedBy: context.generatedBy });
 }

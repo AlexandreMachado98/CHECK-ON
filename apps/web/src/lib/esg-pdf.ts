@@ -5,6 +5,7 @@
 
 import { layoutMatrix } from './matrix-layout';
 import { loadPhoto } from './checklist-pdf';
+import { LINE, MARGIN, MUTED, SOFT, TEXT, createPdf } from './pdf-kit';
 import { PILLARS, PILLAR_COLORS, STATUS_LABELS, dayBr, isoDayBr, score, type EsgSettings, type Pillar, type TopicResult } from './esg';
 
 type QStats = { average: number | null; valid: number; na: number };
@@ -33,11 +34,8 @@ export interface EsgReport {
   methods: Record<string, string>;
 }
 
-const BRAND: [number, number, number] = [5, 150, 105];
-const TEXT: [number, number, number] = [15, 23, 42];
-const MUTED: [number, number, number] = [100, 116, 139];
+const LINK: [number, number, number] = [29, 78, 216];
 const PRIORITY_LABEL: Record<string, string> = { ALTA: 'Alta', MEDIA: 'Média', BAIXA: 'Baixa' };
-const MARGIN = 14;
 const SURVEY_LABEL: Record<string, string> = { DRAFT: 'Rascunho', PUBLISHED: 'Publicado', CLOSED: 'Encerrado' };
 
 function hex(c: string): [number, number, number] {
@@ -46,50 +44,43 @@ function hex(c: string): [number, number, number] {
 
 /** sentAt: data de envio informada na tela (AAAA-MM-DD); a hora real da geração também sai, para rastreabilidade. */
 export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promise<void> {
-  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const lastY = () => (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? MARGIN;
-  const table = { margin: { left: MARGIN, right: MARGIN }, styles: { fontSize: 8, cellPadding: 1.4, textColor: TEXT }, headStyles: { fillColor: BRAND, textColor: [255, 255, 255] as [number, number, number] } };
+  const pdf = await createPdf('portrait');
+  const { doc } = pdf;
+  const F = pdf.font;
+  const pageWidth = pdf.W;
   let y = 0;
-  const tbl = (opts: Parameters<typeof autoTable>[1]) => { autoTable(doc, opts); y = lastY(); };
-  const ensure = (h: number) => { if (y + h > pageHeight - MARGIN) { doc.addPage(); y = MARGIN; } };
-  const heading = (text: string) => {
-    y += 7;
-    ensure(14);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.setTextColor(...BRAND);
-    doc.text(text, MARGIN, y);
-    y += 3;
-  };
-  const note = (text: string) => {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    doc.setTextColor(...MUTED);
-    const lines = doc.splitTextToSize(text, pageWidth - MARGIN * 2) as string[];
-    ensure(lines.length * 4 + 2);
-    doc.text(lines, MARGIN, y + 4);
-    y += lines.length * 4 + 2;
-  };
+  const tbl = (opts: Parameters<typeof pdf.table>[0]) => { y = pdf.table({ styles: { fontSize: 8 }, ...opts }) - 3; };
+  const ensure = (h: number) => { y = pdf.ensure(y, h); };
+  const heading = (text: string) => { y = pdf.section(text, y + 3); };
+  const note = (text: string) => { y = pdf.paragraph(text, y, { color: MUTED }); };
 
-  // ── Cabeçalho ──
-  doc.setFillColor(...BRAND);
-  doc.rect(0, 0, pageWidth, 24, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
-  doc.text(`Avaliação de Materialidade ESG — ${r.year}`, MARGIN, 11);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.text(`${r.organization?.name ?? ''}${r.organization?.cnpj ? ` · CNPJ ${r.organization.cnpj}` : ''}`, MARGIN, 18);
+  // ── Capa ──
+  const material = r.topics.filter((t) => t.impact.material || t.financial.material).length;
+  pdf.cover({
+    kind: 'Avaliação de materialidade ESG',
+    title: `Dupla materialidade ${r.year}`,
+    subtitle: r.organization?.name ? `${r.organization.name}${r.organization.cnpj ? ` · CNPJ ${r.organization.cnpj}` : ''}` : null,
+    highlights: [
+      { label: 'Respostas recebidas', value: r.totals.responses.toLocaleString('pt-BR') },
+      { label: 'Públicos consultados', value: String(r.totals.groupsConsulted) },
+      { label: 'Temas avaliados', value: String(r.topics.length) },
+      { label: 'Temas materiais', value: String(material), tone: material ? 'warn' : 'neutral' },
+    ],
+    meta: [
+      ['Organização', r.organization?.name],
+      ['Período da consulta', r.period.from ? `${dayBr(r.period.from)} a ${dayBr(r.period.to)}` : null],
+      ['Data de envio', isoDayBr(sentAt)],
+      ['Validação', r.validations[0] ? `${r.validations[0].responsibleName} em ${dayBr(r.validations[0].validatedAt)}` : 'Ainda não registrada'],
+      ['Gerado em', new Date(r.generatedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })],
+    ],
+  });
+  y = pdf.newPage() - 3;
+  heading('Dados do relatório');
 
   const v = r.validations[0];
   tbl({
-    ...table,
-    startY: 30,
-    theme: 'plain',
+    startY: y,
+    alternateRowStyles: { fillColor: [255, 255, 255] },
     body: [
       ['Organização', r.organization?.name ?? '—'],
       ['Período da consulta', r.period.from ? `${dayBr(r.period.from)} a ${dayBr(r.period.to)}` : 'Sem questionário publicado'],
@@ -104,7 +95,7 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
 
   // ── Critérios de auditoria ──
   heading('Critérios de auditoria');
-  tbl({ ...table, startY: y, head: [['Critério', 'Resposta', 'Evidência no sistema']], body: r.criteria.map((c) => [c.question, c.answer, c.evidence]), columnStyles: { 0: { cellWidth: 60 }, 1: { cellWidth: 18, fontStyle: 'bold' } } });
+  tbl({ startY: y, head: [['Critério', 'Resposta', 'Evidência no sistema']], body: r.criteria.map((c) => [c.question, c.answer, c.evidence]), columnStyles: { 0: { cellWidth: 60 }, 1: { cellWidth: 18, fontStyle: 'bold' } } });
 
   // ── Metodologia ──
   heading('Metodologia');
@@ -117,10 +108,10 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
 
   // ── Públicos e questionários ──
   heading('Partes interessadas e participação');
-  tbl({ ...table, startY: y, head: [['Público', 'Respostas']], body: r.participation.length ? r.participation.map((p) => [p.group, String(p.responses)]) : [['Sem respostas registradas', '']] });
+  tbl({ startY: y, head: [['Público', 'Respostas']], body: r.participation.length ? r.participation.map((p) => [p.group, String(p.responses)]) : [['Sem respostas registradas', '']] });
   heading('Questionários aplicados');
   tbl({
-    ...table, startY: y, head: [['Questionário', 'Situação', 'Publicado', 'Encerrado/prazo', 'Versão', 'Respostas']],
+    startY: y, head: [['Questionário', 'Situação', 'Publicado', 'Encerrado/prazo', 'Versão', 'Respostas']],
     body: r.surveys.length ? r.surveys.map((s) => [
       `${s.title}${s.unitName ? ` · ${s.unitName}` : ''}${s.anonymous ? ' (anônimo)' : ''}${s.kind === 'PERGUNTAS' ? ` · ${s.questions ?? 0} perguntas importadas` : ''}${s.groupNames?.length ? `\nPúblicos: ${s.groupNames.join(', ')}` : ''}`,
       SURVEY_LABEL[s.status] ?? s.status, dayBr(s.publishedAt), dayBr(s.closedAt ?? s.endsAt), String(s.version), String(s.responses),
@@ -128,11 +119,11 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
   });
   for (const p of r.participationBySurvey ?? []) {
     heading(`Participação por público — ${p.survey}`);
-    tbl({ ...table, startY: y, head: [['Público', 'Perguntas', 'Participantes']], body: p.sections.map((x) => [x.name, String(x.questions), String(x.respondents)]) });
+    tbl({ startY: y, head: [['Público', 'Perguntas', 'Participantes']], body: p.sections.map((x) => [x.name, String(x.questions), String(x.respondents)]) });
   }
   if (r.groupComparison?.length) {
     heading('Comparativo entre públicos');
-    tbl({ ...table, startY: y, head: [['Público', 'Participantes', 'Média impacto', 'Média financeira', 'NA']], body: r.groupComparison.map((g) => [g.group, String(g.respondents), score(g.impact), score(g.financial), g.naPct == null ? '—' : `${score(g.naPct)}%`]) });
+    tbl({ startY: y, head: [['Público', 'Participantes', 'Média impacto', 'Média financeira', 'NA']], body: r.groupComparison.map((g) => [g.group, String(g.respondents), score(g.impact), score(g.financial), g.naPct == null ? '—' : `${score(g.naPct)}%`]) });
   }
 
   // ── Matriz ──
@@ -162,7 +153,7 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
   doc.line(x0, py(m.materialityLimit), x0 + size, py(m.materialityLimit));
   doc.setLineDashPattern([], 0);
   // Temas com a mesma nota viram um ponto só; rótulos vão para um lado livre.
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(F, 'normal');
   doc.setFontSize(6.5);
   const charW = doc.getTextWidth('S00 · G00') / 9 * 1.08;
   const groups = layoutMatrix(plotted.map((t) => ({ item: t, cx: px(t.financial.average!), cy: py(t.impact.average!), code: t.code })), { r: 1.4, charW, lineH: 2.9, bounds: { x: x0, y: y0, w: size, h: size } });
@@ -192,7 +183,7 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
   heading('Resultados por tema');
   const dim = (d: TopicResult['impact']) => (d.insufficient ? `Insuficiente (${d.valid})` : `${score(d.average)} · ${d.band ?? ''} (${d.valid})`);
   tbl({
-    ...table, startY: y, head: [['Código', 'Tema', 'Pilar', 'Impacto', 'Financeira', 'Situação']],
+    startY: y, head: [['Código', 'Tema', 'Pilar', 'Impacto', 'Financeira', 'Situação']],
     body: r.topics.length ? r.topics.map((t) => [t.code, t.name, PILLARS[t.pillar], dim(t.impact), dim(t.financial), STATUS_LABELS[t.status]]) : [['', 'Nenhum tema cadastrado', '', '', '', '']],
     columnStyles: { 0: { cellWidth: 16 } },
   });
@@ -206,11 +197,11 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
     };
     note('Impacto e Financeira: média de 1 a 5, com o número de respostas válidas. NA = "Não sei avaliar" (fica fora da média).');
     tbl({
-      ...table, startY: y + 1, head: [['Pergunta', 'Público', 'Texto', 'Temas', 'Impacto', 'Financeira']],
+      startY: y + 1, head: [['Pergunta', 'Público', 'Texto', 'Temas', 'Impacto', 'Financeira']],
       body: r.questions.map((x) => [x.externalId, x.group, x.text, `${x.topicCodes.join(', ') || '—'}${x.linkValidated ? '' : '\n(vínculo pendente)'}`, q(x.impact), q(x.financial)]),
       // Código numa linha só (OPERACIONAL-01 não quebra no meio); notas centralizadas.
       columnStyles: { 0: { cellWidth: 27, fontSize: 7, fontStyle: 'bold' }, 1: { cellWidth: 30 }, 2: { cellWidth: 'auto' }, 3: { cellWidth: 21 }, 4: { cellWidth: 23, halign: 'center' }, 5: { cellWidth: 23, halign: 'center' } },
-      headStyles: { ...table.headStyles, halign: 'left' },
+      headStyles: { halign: 'left' },
     });
   }
   if (r.uncoveredTopics) {
@@ -218,12 +209,12 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
     note(r.uncoveredTopics.length ? r.uncoveredTopics.map((t) => `${t.code} ${t.name}`).join('; ') : 'Todos os temas cadastrados aparecem em algum questionário.');
   }
   heading('Temas prioritários');
-  tbl({ ...table, startY: y, head: [['Código', 'Tema', 'Situação']], body: r.priorities.length ? r.priorities.map((t) => [t.code, t.name, STATUS_LABELS[t.status]]) : [['', 'Nenhum tema acima do limite com dados suficientes', '']] });
+  tbl({ startY: y, head: [['Código', 'Tema', 'Situação']], body: r.priorities.length ? r.priorities.map((t) => [t.code, t.name, STATUS_LABELS[t.status]]) : [['', 'Nenhum tema acima do limite com dados suficientes', '']] });
 
   // ── Evidências documentais ──
   heading('Outras consultas e evidências documentais');
   tbl({
-    ...table, startY: y, head: [['Data', 'Método', 'Registro', 'Público', 'Anexos']],
+    startY: y, head: [['Data', 'Método', 'Registro', 'Público', 'Anexos']],
     body: r.consultations.length ? r.consultations.map((c) => [dayBr(c.date), r.methods[c.method] ?? c.method, `${c.title}${c.description ? ` — ${c.description}` : ''}`, c.groupName ?? '—', c.attachmentUrls.length ? `${c.attachmentUrls.length} (ver Anexos)` : 'Sem anexo']) : [['', '', 'Nenhum registro', '', '']],
     columnStyles: { 0: { cellWidth: 20 }, 1: { cellWidth: 28 }, 3: { cellWidth: 32 }, 4: { cellWidth: 24 } },
   });
@@ -234,7 +225,7 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
   else {
     const names = new Map(r.topics.map((t) => [t.id, `${t.code} ${t.name}`]));
     tbl({
-      ...table, startY: y, head: [['Data', 'Responsável', 'Decisão', 'Temas aprovados']],
+      startY: y, head: [['Data', 'Responsável', 'Decisão', 'Temas aprovados']],
       body: r.validations.map((x) => [dayBr(x.validatedAt), `${x.responsibleName}${x.responsibleRole ? ` (${x.responsibleRole})` : ''}`, x.decision, x.approvedTopics.map((id) => names.get(id) ?? id).join('; ') || '—']),
     });
   }
@@ -242,7 +233,7 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
   // ── Planos ──
   heading('Planos de ação');
   tbl({
-    ...table, startY: y, head: [['Tema', 'Ação', 'Prioridade', 'Responsável', 'Prazo', 'Status', 'Evidência']],
+    startY: y, head: [['Tema', 'Ação', 'Prioridade', 'Responsável', 'Prazo', 'Status', 'Evidência']],
     body: r.actions.length ? r.actions.map((a) => [a.topic ? a.topic.code : '—', a.description, PRIORITY_LABEL[a.priority] ?? a.priority ?? '—', a.owner ?? '—', dayBr(a.dueDate), a.statusLabel, [a.evidence, a.evidenceUrls.length ? `${a.evidenceUrls.length} ${a.evidenceUrls.length === 1 ? 'anexo' : 'anexos'} (ver Anexos)` : ''].filter(Boolean).join('\n') || '—']) : [['', 'Nenhum plano aprovado', '', '', '', '', '']],
     columnStyles: { 0: { cellWidth: 14, fontStyle: 'bold' }, 1: { cellWidth: 'auto' }, 2: { cellWidth: 18 }, 3: { cellWidth: 26 }, 4: { cellWidth: 19 }, 5: { cellWidth: 21 }, 6: { cellWidth: 34 } },
   });
@@ -257,7 +248,7 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
     const colW = (pageWidth - MARGIN * 2 - 8) / 3;
     const boxH = 46;
     for (const g of attachGroups) {
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(F, 'bold');
       doc.setFontSize(9);
       doc.setTextColor(...TEXT);
       const titleLines = (doc.splitTextToSize(g.title, pageWidth - MARGIN * 2) as string[]).slice(0, 2);
@@ -266,7 +257,7 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
       const others = loaded.filter((f) => !f.img);
       // O título desce junto com o primeiro anexo (não fica sozinho no fim da página).
       ensure(titleLines.length * 4 + 4 + (images.length ? boxH + 6 : 6));
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(F, 'bold');
       doc.setFontSize(9);
       doc.setTextColor(...TEXT);
       doc.text(titleLines, MARGIN, y + 5);
@@ -277,10 +268,10 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
           const x = MARGIN + j * (colW + 4);
           const img = f.img!;
           const s = Math.min(colW / img.width, (boxH - 6) / img.height);
-          doc.setDrawColor(226, 232, 240);
-          doc.rect(x, y + 1, colW, boxH - 4);
+          doc.setFillColor(...SOFT).setDrawColor(...LINE);
+          doc.roundedRect(x, y + 1, colW, boxH - 4, 1.5, 1.5, 'FD');
           doc.addImage(img.data, 'JPEG', x + (colW - img.width * s) / 2, y + 1 + (boxH - 6 - img.height * s) / 2, img.width * s, img.height * s);
-          doc.setFont('helvetica', 'normal');
+          doc.setFont(F, 'normal');
           doc.setFontSize(7);
           doc.setTextColor(...MUTED);
           doc.textWithLink(`Anexo ${f.n} (imagem) · abrir original`, x, y + boxH + 0.5, { url: f.url });
@@ -289,9 +280,9 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
       }
       for (const f of others) {
         ensure(6);
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(F, 'normal');
         doc.setFontSize(8.5);
-        doc.setTextColor(...BRAND);
+        doc.setTextColor(...LINK);
         doc.textWithLink(`Anexo ${f.n} (${f.pdf ? 'PDF' : 'arquivo'}) · clique para abrir`, MARGIN + 2, y + 4, { url: f.url });
         y += 5.5;
       }
@@ -299,12 +290,5 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
     }
   }
 
-  const pages = doc.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) {
-    doc.setPage(i);
-    doc.setFontSize(7);
-    doc.setTextColor(...MUTED);
-    doc.text(`Materialidade ESG ${r.year} · página ${i} de ${pages}`, MARGIN, pageHeight - 6);
-  }
-  doc.save(`materialidade-esg-${r.year}.pdf`);
+  pdf.save(`materialidade-esg-${r.year}.pdf`, { title: `Materialidade ESG ${r.year}`, company: r.organization?.name });
 }

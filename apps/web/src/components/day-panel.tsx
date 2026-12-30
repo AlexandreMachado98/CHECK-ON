@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
+import { formatCount } from '@/lib/utils';
 import type { NC } from '@/lib/types';
 
 interface Today {
@@ -26,7 +27,7 @@ const NC_TEXT = (nc: NC) => nc.answer?.item?.text ?? nc.item?.text ?? (nc.report
 function delta(now: number, before: number, unit = '') {
   const d = now - before;
   if (d === 0) return { text: 'igual a ontem neste horário', tone: 'text-slate-500' };
-  return { text: `${d > 0 ? '+' : ''}${d}${unit} que ontem neste horário`, tone: d > 0 ? 'text-emerald-700' : 'text-amber-700' };
+  return { text: `${d > 0 ? '+' : '−'}${formatCount(Math.abs(d))}${unit} que ontem neste horário`, tone: d > 0 ? 'text-emerald-700' : 'text-amber-700' };
 }
 
 /**
@@ -58,7 +59,7 @@ export function DayPanel() {
         const list: Pending[] = [];
         if (toSign.status === 'fulfilled' && toSign.value.data.total > 0) {
           const n = toSign.value.data.total;
-          list.push({ key: 'sign', tone: 'warn', title: `${n} ${n === 1 ? 'checklist aguardando' : 'checklists aguardando'} assinatura`, sub: 'Conferência do responsável', action: 'Assinar', href: '/dashboard/executions?assinatura=pendente' });
+          list.push({ key: 'sign', tone: 'warn', title: `${formatCount(n)} ${n === 1 ? 'checklist aguardando' : 'checklists aguardando'} assinatura`, sub: 'Conferência do responsável', action: 'Assinar', href: '/dashboard/executions?assinatura=pendente' });
         }
         // Rota esquecida: trecho aberto há mais de 16 h. O gestor encerra ou corrige no relatório de rotas.
         if (day.status === 'fulfilled') {
@@ -124,7 +125,7 @@ export function DayPanel() {
         </div>
         <div className="mt-4 grid grid-cols-2 gap-5 sm:grid-cols-4">
           <div>
-            <p className="text-5xl font-bold leading-none tabular-nums text-slate-900">{today.checklists.done}<span className="text-xl text-slate-500">/{today.checklists.expected}</span></p>
+            <p className="text-5xl font-bold leading-none tabular-nums text-slate-900">{formatCount(today.checklists.done)}<span className="text-xl text-slate-500">/{formatCount(today.checklists.expected)}</span></p>
             <p className="mt-2 text-sm text-slate-700">checklists</p>
             <p className={`text-xs ${ck.tone}`}>{ck.text}</p>
           </div>

@@ -9,7 +9,7 @@ import { apiErrorMessage } from '@/lib/types';
 import {
   KIND_LABEL,
   SCHEDULE_STYLE,
-  downloadMatrixCsv,
+  downloadMatrixXlsx,
   downloadMatrixPdf,
   scheduleText,
   type Requirement,
@@ -126,7 +126,7 @@ export default function RequirementsPage() {
     setExporting(true);
     try {
       if (type === 'pdf') await downloadMatrixPdf(items, exportSummary(items), context);
-      else downloadMatrixCsv(items, exportSummary(items), context);
+      else await downloadMatrixXlsx(items, exportSummary(items), context);
     } catch {
       notify('Não foi possível gerar o arquivo. Tente de novo.');
     } finally {
@@ -198,7 +198,7 @@ export default function RequirementsPage() {
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
-                  <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar requisito, fonte ou responsável" aria-label="Buscar requisitos" className="h-9 pl-8 sm:w-64" />
+                  <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Requisito ou responsável" aria-label="Buscar requisitos" className="h-9 pl-8 sm:w-64" />
                 </div>
                 <Select value={kind} onValueChange={(v) => setKind((v as RequirementKind) || ALL)}>
                   <SelectTrigger aria-label="Filtrar por tipo" className="h-9 sm:w-40"><SelectValue /></SelectTrigger>

@@ -21,7 +21,7 @@ import {
   delta,
   describePeriod,
   describePrevious,
-  downloadReportCsv,
+  downloadReportXlsx,
   downloadReportPdf,
 } from '@/lib/report-export';
 
@@ -164,7 +164,7 @@ export default function ReportsPage() {
       const user = getStoredUser();
       const context = { companyName: user?.tenantName, generatedBy: user?.name };
       if (kind === 'pdf') await downloadReportPdf(report, res.data, context);
-      else downloadReportCsv(report, res.data, context);
+      else await downloadReportXlsx(report, res.data, context);
     } catch (error) {
       notify(apiErrorMessage(error, 'Não foi possível gerar o arquivo do relatório.'));
     } finally {
@@ -183,10 +183,13 @@ export default function ReportsPage() {
   const totalNcs = report?.ncs.total ?? 0;
   const complianceRate = report?.complianceRate ?? null;
   const severityCount = report?.ncs.bySeverity ?? {};
+  // Barra em relação ao veículo com mais inspeções da lista (sobre o total da empresa, com centenas de veículos, ela nunca encheria).
+  const topMax = Math.max(0, ...(report?.topVehicles ?? []).map((v) => v.count));
   const topVehicles = (report?.topVehicles ?? []).map((v) => ({
     plate: v.plate,
     count: v.count,
-    pct: totalInspections > 0 ? Math.round((v.count / totalInspections) * 100) : 0,
+    pct: topMax > 0 ? Math.round((v.count / topMax) * 100) : 0,
+    share: totalInspections > 0 ? (v.count / totalInspections) * 100 : 0,
   }));
 
   return (
@@ -194,7 +197,7 @@ export default function ReportsPage() {
       <div className="mb-6 space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Relatórios</h1>
+            <h1 className="text-2xl font-bold text-slate-900 sm:text-[26px]">Relatórios</h1>
             <p className="mt-1 max-w-3xl text-sm text-slate-500">
               Conformidade e não conformidades das inspeções
               {report ? ` · ${periodText}${report.unit ? ` · ${report.unit.name}` : ''}` : ''}.
@@ -282,9 +285,9 @@ export default function ReportsPage() {
                 <ClipboardCheck className="h-4 w-4 text-brand-600" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold text-slate-900 sm:text-3xl">{totalInspections}</div>
+                <div className="text-2xl font-bold text-slate-900 sm:text-3xl">{totalInspections.toLocaleString('pt-BR')}</div>
                 <p className="mt-1 break-words text-xs leading-5 text-slate-500">
-                  {completedInspections} finalizada{completedInspections === 1 ? '' : 's'}
+                  {completedInspections.toLocaleString('pt-BR')} finalizada{completedInspections === 1 ? '' : 's'}
                 </p>
                 <DeltaLine value={delta(totalInspections, previous?.inspections.total, 'count', true)} previousLabel={previousLabel} />
               </CardContent>
@@ -296,7 +299,7 @@ export default function ReportsPage() {
                 <AlertOctagon className="h-4 w-4 text-amber-500" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold text-slate-900 sm:text-3xl">{totalNcs}</div>
+                <div className="text-2xl font-bold text-slate-900 sm:text-3xl">{totalNcs.toLocaleString('pt-BR')}</div>
                 <p className="mt-1 break-words text-xs leading-5 text-slate-500">
                   {report?.ncs.active ?? 0} ainda ativa{(report?.ncs.active ?? 0) === 1 ? '' : 's'} (abertas ou em tratativa)
                 </p>
@@ -314,7 +317,7 @@ export default function ReportsPage() {
                 <p className="mt-1 break-words text-xs leading-5 text-slate-500">
                   {complianceRate === null
                     ? 'Sem inspeções finalizadas ainda'
-                    : `${report?.inspections.compliant ?? 0} de ${completedInspections} inspeções sem nenhum item reprovado`}
+                    : `${(report?.inspections.compliant ?? 0).toLocaleString('pt-BR')} de ${completedInspections.toLocaleString('pt-BR')} inspeções sem nenhum item reprovado`}
                 </p>
                 <DeltaLine value={delta(complianceRate, previous?.complianceRate, 'points', true)} previousLabel={previousLabel} />
               </CardContent>
@@ -368,14 +371,14 @@ export default function ReportsPage() {
                     <div className="space-y-4">
                       {topVehicles.map((v, i) => (
                         <div key={i} className="flex items-center">
-                          <div className="w-24 text-sm font-medium text-slate-800">{v.plate}</div>
+                          <div className="plate w-24 text-sm text-slate-800">{v.plate}</div>
                           <div className="flex-1 ml-2">
                             <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
                               <div className="h-full bg-brand-600 rounded-full" style={{ width: `${Math.max(v.pct, 5)}%` }}></div>
                             </div>
                           </div>
-                          <div className="ml-4 w-24 shrink-0 text-right text-xs font-medium text-slate-500">
-                            {v.count} {v.count > 1 ? 'inspeções' : 'inspeção'}
+                          <div className="ml-4 w-24 shrink-0 text-right text-xs font-medium text-slate-500" title={`${v.share.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% das inspeções do período`}>
+                            {v.count.toLocaleString('pt-BR')} {v.count > 1 ? 'inspeções' : 'inspeção'}
                           </div>
                         </div>
                       ))}
@@ -409,7 +412,7 @@ export default function ReportsPage() {
                           <div key={i} className="flex flex-col gap-1">
                             <div className="flex justify-between text-xs">
                               <span className="font-semibold text-slate-700">{s.label}</span>
-                              <span className="text-slate-500">{s.count} ({pct}%)</span>
+                              <span className="text-slate-500">{s.count.toLocaleString('pt-BR')} ({pct}%)</span>
                             </div>
                             <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
                               <div className={`h-full rounded-full ${s.color}`} style={{ width: `${pct}%` }}></div>

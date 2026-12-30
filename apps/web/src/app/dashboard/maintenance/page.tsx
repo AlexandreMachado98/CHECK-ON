@@ -8,7 +8,7 @@ import { canManage, seesAllUnits } from '@/lib/roles';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage, type Fleet } from '@/lib/types';
 import { formatKm } from '@/lib/utils';
-import { downloadCsv } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 import { STATE_INFO, STATE_ORDER, dueText, maintenanceExportRows, type MaintenanceOverview, type MaintenancePlan, type MaintenanceVehicle, type VehicleMaintenanceState } from '@/lib/maintenance';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -126,7 +126,7 @@ export default function MaintenancePage() {
                   className="h-9"
                   disabled={loading || vehicles.length === 0}
                   title="Planilha (.csv) dos veículos desta lista, com um plano por linha, dos mais urgentes para os menos"
-                  onClick={() => downloadCsv(`manutencao-${new Date().toLocaleDateString('sv-SE')}.csv`, maintenanceExportRows(vehicles))}
+                  onClick={() => void downloadSheet('Manutenção da frota', `manutencao-${new Date().toLocaleDateString('sv-SE')}.xlsx`, maintenanceExportRows(vehicles))}
                 >
                   <Download className="mr-2 h-4 w-4" />Exportar ({vehicles.length})
                 </Button>

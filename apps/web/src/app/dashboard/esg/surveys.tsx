@@ -5,7 +5,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import { Copy, Download, FileUp, ListChecks, Pencil, Plus, Share2, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
-import { csvSafe, downloadCsv } from '@/lib/csv';
+import { csvSafe } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -24,11 +25,11 @@ type Form = {
 
 const emptyForm = (): Form => ({ title: '', description: '', unitName: '', anonymous: true, requireJustification: false, requireAllTopics: true, startsAt: '', endsAt: '', groups: {} });
 
-/** Exporta os resultados consolidados de um questionário (CSV, abre no Excel). */
+/** Exporta os resultados consolidados de um questionário (planilha Excel). */
 async function exportSurvey(s: EsgSurvey) {
   try {
     const { data } = await api.get<EsgResults>('/esg/results', { params: { year: s.referenceYear, surveyId: s.id } });
-    downloadCsv(`materialidade-${s.referenceYear}-${s.title.replace(/[^\w-]+/g, '-').slice(0, 40)}.csv`, [
+    void downloadSheet('Resultado do questionário', `materialidade-${s.referenceYear}-${s.title.replace(/[^\w-]+/g, '-').slice(0, 40)}.xlsx`, [
       ['codigo', 'tema', 'pilar', 'media_impacto', 'validas_impacto', 'na_impacto', 'faixa_impacto', 'media_financeira', 'validas_financeira', 'na_financeira', 'faixa_financeira', 'situacao'],
       ...data.topics.map((t) => [t.code, t.name, PILLARS[t.pillar], score(t.impact.average), String(t.impact.valid), String(t.impact.na), t.impact.insufficient ? 'Dados insuficientes' : t.impact.band ?? '', score(t.financial.average), String(t.financial.valid), String(t.financial.na), t.financial.insufficient ? 'Dados insuficientes' : t.financial.band ?? '', STATUS_LABELS[t.status]].map(csvSafe)),
     ]);

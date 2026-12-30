@@ -16,7 +16,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { confirmAction, notify } from '@/components/feedback';
 import { matchesSearch } from '@/lib/search';
-import { csvSafe, downloadCsv } from '@/lib/csv';
+import { csvSafe } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { KpiStrip, PageHeader, Segmented } from '@/components/ops';
 
@@ -228,7 +229,7 @@ export default function SuggestionsPage() {
   const items = (data?.items ?? []).filter((i) => matchesSearch(search, i.protocol, i.vehicle.plate, i.vehicle.prefix, i.unit.name, i.categoryLabel, i.text));
 
   function exportCsv() {
-    downloadCsv(`sugestoes-${todayIso}.csv`, [
+    void downloadSheet('Sugestões de melhoria', `sugestoes-${todayIso}.xlsx`, [
       ['Protocolo', 'Data', 'Situação', 'Prioridade', 'Prazo', 'Categoria', 'Contrato', 'Veículo', 'Sugestão', 'Contato', 'Resposta', 'Nota do passageiro'],
       ...items.map((i) => [
         i.protocol,

@@ -181,7 +181,7 @@ function Executions() {
     <>
       <PageHeader
         title="Inspeções"
-        subtitle={loading ? 'Checklists feitos pelos motoristas no aplicativo.' : `${total} ${total === 1 ? 'inspeção' : 'inspeções'}${hasFilters ? ' com os filtros' : ''} · clique numa linha para ver os itens, as fotos e a assinatura.`}
+        subtitle={loading ? 'Checklists feitos pelos motoristas no aplicativo.' : `${total.toLocaleString('pt-BR')} ${total === 1 ? 'inspeção' : 'inspeções'}${hasFilters ? ' com os filtros' : ''} · clique numa linha para ver os itens, as fotos e a assinatura.`}
       />
 
       <Card className="border-slate-200 shadow-sm">
@@ -201,7 +201,9 @@ function Executions() {
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
               <Input 
                 type="text" 
-                aria-label="Buscar placa, motorista ou modelo" 
+                aria-label="Buscar placa, motorista ou modelo"
+                placeholder="Placa, motorista ou modelo"
+
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 h-9 text-sm bg-slate-50" 
