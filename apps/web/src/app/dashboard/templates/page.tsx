@@ -180,7 +180,9 @@ export default function TemplatesPage() {
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
               <Input 
                 type="text" 
-                aria-label="Buscar modelo" 
+                aria-label="Buscar modelo"
+                placeholder="Nome do modelo"
+
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 h-9 text-sm bg-slate-50" 

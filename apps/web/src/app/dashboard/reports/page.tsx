@@ -194,7 +194,7 @@ export default function ReportsPage() {
       <div className="mb-6 space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Relatórios</h1>
+            <h1 className="text-2xl font-bold text-slate-900 sm:text-[26px]">Relatórios</h1>
             <p className="mt-1 max-w-3xl text-sm text-slate-500">
               Conformidade e não conformidades das inspeções
               {report ? ` · ${periodText}${report.unit ? ` · ${report.unit.name}` : ''}` : ''}.

@@ -65,7 +65,7 @@ function EsgPageContent() {
     <div className="mx-auto max-w-7xl">
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900 sm:text-[26px]">
             <Leaf className="h-6 w-6 text-emerald-600" aria-hidden="true" /> Materialidade ESG — {year}
           </h1>
           <p className="mt-1 text-sm text-slate-600">Dupla materialidade: impacto nas pessoas e no meio ambiente, e relevância financeira para a empresa.</p>

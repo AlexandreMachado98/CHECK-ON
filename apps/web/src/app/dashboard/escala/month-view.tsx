@@ -765,7 +765,7 @@ function AddPersonDialog({ people, monthLabel, onClose, onPick }: { people: { id
           <DialogTitle>Incluir colaborador na escala</DialogTitle>
           <DialogDescription>Quem ainda não tem escala em {monthLabel}. Ao escolher, abre &ldquo;Definir no mês&rdquo; para montar os dias dele.</DialogDescription>
         </DialogHeader>
-        <Input aria-label="Buscar colaborador ou matrícula" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input aria-label="Buscar colaborador ou matrícula" placeholder="Colaborador ou matrícula" value={q} onChange={(e) => setQ(e.target.value)} />
         <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border">
           {!shown.length ? (
             <li className="px-4 py-6 text-center text-sm text-slate-500">{people.length ? 'Ninguém encontrado.' : 'Todos os colaboradores já estão na escala do mês.'}</li>

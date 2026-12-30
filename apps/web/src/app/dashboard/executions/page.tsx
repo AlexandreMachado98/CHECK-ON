@@ -201,7 +201,9 @@ function Executions() {
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
               <Input 
                 type="text" 
-                aria-label="Buscar placa, motorista ou modelo" 
+                aria-label="Buscar placa, motorista ou modelo"
+                placeholder="Placa, motorista ou modelo"
+
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 h-9 text-sm bg-slate-50" 
