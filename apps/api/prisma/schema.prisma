@@ -1628,7 +1628,7 @@ model DiAuditLog {
   @@index([tenantId, at(sort: Desc)])
 }
 
-/// Assinatura eletrônica de conferência de um checklist pelo responsável (Supervisor ou TST), feita no portal.
+/// Assinatura eletrônica de conferência de um checklist pelo responsável (Supervisor, TST ou gestor), feita no portal.
 /// Guarda uma cópia da imagem e dos dados de quem assinou (o histórico não muda se o usuário mudar depois)
 /// e o código (SHA-256) do conteúdo do checklist no momento da assinatura, para provar que nada mudou depois.
 model ChecklistSignature {
@@ -1640,10 +1640,19 @@ model ChecklistSignature {
   userId      String
   userName    String
   role        String
-  imageUrl    String
+  // Só nas assinaturas antigas (IMAGEM): cópia da imagem desenhada ou importada.
+  imageUrl    String?
+  // IMAGEM (antiga, desenhada) ou AVANCADA (assinatura eletrônica avançada: senha da conta + selo da plataforma).
+  method      String    @default("IMAGEM")
+  // Código de verificação público (página /assinatura/<código>), impresso no PDF com QR Code.
+  code        String?   @unique
+  email       String?
   contentHash String
   ip          String?
   userAgent   String?
+  // Selo Ed25519 da plataforma sobre os dados da assinatura (base64) e a chave usada.
+  seal        String?
+  sealKeyId   String?
   signedAt    DateTime  @default(now())
 
   @@unique([checklistId, userId])

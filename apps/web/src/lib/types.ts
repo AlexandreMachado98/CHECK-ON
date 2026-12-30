@@ -386,8 +386,16 @@ export interface ChecklistSignature {
   userName: string;
   role: string;
   roleLabel?: string;
-  imageUrl?: string;
+  /** AVANCADA (assinatura eletrônica com senha e selo) ou IMAGEM (desenhada, versão anterior). */
+  method?: 'AVANCADA' | 'IMAGEM' | string;
+  methodLabel?: string;
+  /** Código de verificação público (página /assinatura/<código>). */
+  code?: string | null;
+  email?: string | null;
+  imageUrl?: string | null;
   signedAt: string;
   contentHash?: string;
   intact?: boolean;
+  /** Selo da plataforma: VALIDO, CHAVE_ANTERIOR ou INVALIDO (registro alterado). */
+  seal?: 'VALIDO' | 'CHAVE_ANTERIOR' | 'INVALIDO' | null;
 }

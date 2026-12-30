@@ -3,7 +3,7 @@
 import { ErrorState, ClearFilters } from '@/components/page-states';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { SIGNER_LABEL, SIGNER_ROLES, SignaturePad, loadMySignature } from '@/components/signature-pad';
+import { DigitalSignForm, SIGNER_ROLES, SignatureStamp, loadSigner, type Signer } from '@/components/digital-signature';
 import type { ChecklistSignature } from '@/lib/types';
 import api from '@/lib/api';
 import { apiErrorMessage, type Checklist, type ChecklistAnswer, type PageResult, answerPhotoList } from '@/lib/types';
@@ -47,8 +47,8 @@ function Executions() {
   const [signFilter, setSignFilter] = useState<'ALL' | 'PENDING' | 'SIGNED'>(useSearchParams().get('assinatura') === 'pendente' ? 'PENDING' : 'ALL');
   const me = useStoredUser();
   const canSign = SIGNER_ROLES.includes(me?.role ?? '');
-  const [mySignature, setMySignature] = useState<string | null | undefined>(undefined);
-  const [signing, setSigning] = useState(false);
+  // Quem assina a conferência (nome, perfil, e-mail): carregado ao abrir a primeira inspeção. null: falhou.
+  const [signer, setSigner] = useState<Signer | null | undefined>(undefined);
   const [selectedChecklist, setSelectedChecklist] = useState<Checklist | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
@@ -145,25 +145,17 @@ function Executions() {
   const hasFilters = !!debouncedSearch.trim() || statusFilter !== 'ALL' || signFilter !== 'ALL';
   const signedByMe = (c: Checklist | null) => !!c?.signatures?.some((x) => x.userId === me?.id);
 
-  /** Conferência: assina com a assinatura salva (se não tiver, cadastra ali mesmo). */
-  async function handleSign() {
+  /** Assinatura digital feita: atualiza a inspeção aberta e a lista ("Assinado"). */
+  function handleSigned(signatures: ChecklistSignature[]) {
     const c = selectedChecklist;
     if (!c) return;
-    setSigning(true);
-    try {
-      const { data } = await api.post<ChecklistSignature[]>(`/checklists/${c.id}/sign`);
-      setSelectedChecklist({ ...c, signatures: data });
-      notify('Checklist assinado.', 'success');
-      void fetchChecklists();
-    } catch (error) {
-      notify(apiErrorMessage(error, 'Não foi possível assinar.'));
-    } finally {
-      setSigning(false);
-    }
+    setSelectedChecklist({ ...c, signatures });
+    notify('Checklist assinado digitalmente.', 'success');
+    void fetchChecklists();
   }
 
   async function openDetails(checklist: Checklist) {
-    if (canSign && mySignature === undefined) loadMySignature().then((s) => setMySignature(s.signatureUrl)).catch(() => setMySignature(null));
+    if (canSign && signer === undefined) loadSigner().then(setSigner).catch(() => setSigner(null));
     setSelectedChecklist(checklist);
     setDetailError('');
     setDetailLoading(true);
@@ -524,36 +516,15 @@ function Executions() {
                 <h4 className="mb-2 text-sm font-semibold text-slate-800">Conferência do responsável</h4>
                 {!!selectedChecklist.signatures?.length && (
                   <div className="grid gap-3 sm:grid-cols-2">
-                    {selectedChecklist.signatures.map((sg) => (
-                      <div key={sg.id ?? sg.userName} className="rounded-lg border bg-white p-3 text-center">
-                        {sg.imageUrl && <img src={sg.imageUrl} alt={`Assinatura de ${sg.userName}`} className="mx-auto h-20 w-auto max-w-full object-contain" />}
-                        <div className="mx-auto mt-1 w-56 max-w-full border-t border-slate-300 pt-1 text-sm font-medium text-slate-800">{sg.userName}</div>
-                        <p className="text-xs text-slate-500">{sg.roleLabel ?? sg.role} · {format(new Date(sg.signedAt), "dd/MM/yyyy 'às' HH:mm")}</p>
-                        {sg.intact === false
-                          ? <p className="mt-1 text-xs font-semibold text-rose-700">O checklist mudou depois desta assinatura.</p>
-                          : sg.contentHash && <p className="mt-1 font-mono text-[10px] text-slate-400" title="Código do conteúdo assinado (SHA-256)">código {sg.contentHash.slice(0, 16)}…</p>}
-                      </div>
-                    ))}
+                    {selectedChecklist.signatures.map((sg) => <SignatureStamp key={sg.id ?? sg.userName} signature={sg} />)}
                   </div>
                 )}
                 {!selectedChecklist.signatures?.length && <p className="text-xs text-amber-700">Aguardando a assinatura de um responsável (Supervisor, TST, gestor ou administrador).</p>}
                 {canSign && selectedChecklist.status !== 'IN_PROGRESS' && !signedByMe(selectedChecklist) && !detailLoading && (
                   <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-                    {mySignature === undefined ? <p className="text-xs text-slate-500">Carregando a sua assinatura…</p>
-                      : mySignature ? (
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="flex items-center gap-3">
-                            <img src={mySignature} alt="Sua assinatura" className="h-12 w-auto max-w-[10rem] rounded border bg-white object-contain p-1" />
-                            <p className="text-xs text-slate-600">Ao assinar, você confirma que conferiu este checklist. Ficam registrados seu nome, perfil, data, hora e o código do conteúdo.</p>
-                          </div>
-                          <Button size="sm" onClick={() => void handleSign()} disabled={signing}>{signing ? 'Assinando…' : `Assinar como ${SIGNER_LABEL[me?.role ?? ''] ?? 'responsável'}`}</Button>
-                        </div>
-                      ) : (
-                        <div className="space-y-2">
-                          <p className="text-xs font-medium text-slate-700">Cadastre a sua assinatura (uma vez só) para assinar a conferência:</p>
-                          <SignaturePad current={null} compact onSaved={setMySignature} />
-                        </div>
-                      )}
+                    {signer === undefined ? <p className="text-xs text-slate-500">Carregando…</p>
+                      : signer ? <DigitalSignForm checklistId={selectedChecklist.id} signer={signer} onSigned={handleSigned} />
+                        : <p className="text-xs text-rose-700">Não foi possível carregar os seus dados para assinar. Feche e abra a inspeção de novo.</p>}
                   </div>
                 )}
               </div>

@@ -8,7 +8,8 @@ import { answerPhotoList, type Checklist, type ChecklistAnswer } from './types';
 import { NC_SEVERITY, NC_STATUS } from './status';
 import { photoAtWidth } from './photo-url';
 import { formatKm } from './utils';
-import { DANGER, DANGER_SOFT, GOOD, GOOD_SOFT, LINE, MARGIN, MUTED, SOFT, TEXT, createPdf } from './pdf-kit';
+import { DANGER, DANGER_SOFT, GOOD, GOOD_SOFT, LINE, MARGIN, MUTED, SOFT, TEXT, createPdf, drawMark } from './pdf-kit';
+import { qrPng } from './qr-image';
 
 const PHOTO_MAX_SIDE = 900;
 
@@ -28,12 +29,12 @@ function pad(value: number): string {
   return String(value).padStart(2, '0');
 }
 
-/** "21/11/2026 14:05" no fuso do navegador. */
-export function formatDateTime(value?: string | null): string {
+/** "21/11/2026 14:05" (ou com segundos) no fuso do navegador. */
+export function formatDateTime(value?: string | null, seconds = false): string {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
-  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}${seconds ? `:${pad(date.getSeconds())}` : ''}`;
 }
 
 /** Nome do arquivo: inspecao_ABC1D23_2026-11-21_1405.pdf */
@@ -259,10 +260,12 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
   doc.text(`Concluída em ${formatDateTime(checklist.completedAt)}`, pageWidth / 2, y + 45, { align: 'center' });
   y += signatureBlock + 4;
 
-  // ── Conferência do responsável (Supervisor ou TST) ──
+  // ── Conferência do responsável (Supervisor, TST ou gestor) ──
+  // Assinatura digital: selo "Documento assinado digitalmente" com QR Code e código para conferir na página pública.
+  // As antigas (imagem desenhada) continuam como antes.
   const reviews = checklist.signatures ?? [];
-  const reviewBlock = 52;
-  y = pdf.ensure(y + 4, reviewBlock);
+  const stampHeight = 36;
+  y = pdf.ensure(y + 4, stampHeight + 14);
   pdf.section('Conferência do responsável', y - 5);
   if (!reviews.length) {
     doc.setFont(F, 'italic');
@@ -271,27 +274,75 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
     doc.text('Aguardando a assinatura de um responsável.', MARGIN, y + 11);
     y += 18;
   } else {
-    const slot = contentWidth / Math.min(2, reviews.length);
-    const images = await Promise.all(reviews.slice(0, 2).map((r) => (r.imageUrl ? loadPhoto(r.imageUrl) : Promise.resolve(null))));
-    reviews.slice(0, 2).forEach((r, i) => {
-      const cx = MARGIN + slot * i + slot / 2;
-      const img = images[i];
-      if (img) {
-        const scale = Math.min(70 / img.width, 22 / img.height);
-        doc.addImage(img.data, 'JPEG', cx - (img.width * scale) / 2, y + 8 + (22 - img.height * scale), img.width * scale, img.height * scale);
+    const origin = process.env.NEXT_PUBLIC_APP_URL || (typeof window !== 'undefined' ? window.location.origin : '');
+    const gap = 6;
+    const slot = (contentWidth - gap) / 2;
+    const images = await Promise.all(reviews.map((r) => (r.method !== 'AVANCADA' && r.imageUrl ? loadPhoto(r.imageUrl) : Promise.resolve(null))));
+    y += 4;
+    reviews.forEach((r, i) => {
+      const column = i % 2;
+      if (column === 0 && i > 0) y += stampHeight + gap;
+      if (column === 0) y = pdf.ensure(y, stampHeight + 2);
+      const x = MARGIN + column * (slot + gap);
+      const problem = r.seal === 'INVALIDO' ? 'SELO NÃO CONFERE: REGISTRO ALTERADO' : r.intact === false ? 'CHECKLIST ALTERADO DEPOIS DA ASSINATURA' : null;
+      doc.setDrawColor(...(problem ? DANGER : LINE)).setFillColor(255, 255, 255).setLineWidth(0.3);
+      doc.roundedRect(x, y, slot, stampHeight, 2, 2, 'FD');
+      if (r.method === 'AVANCADA' && r.code) {
+        const url = `${origin}/assinatura/${r.code}`;
+        const qr = qrPng(url, 240);
+        const qrSize = 26;
+        if (qr) doc.addImage(qr, 'PNG', x + slot - qrSize - 4, y + (stampHeight - qrSize) / 2, qrSize, qrSize);
+        const tx = x + 4;
+        const maxText = slot - qrSize - 12;
+        drawMark(doc, tx, y + 4, 6);
+        doc.setFont(F, 'bold');
+        doc.setFontSize(6);
+        doc.setTextColor(...MUTED);
+        doc.text(['DOCUMENTO ASSINADO', 'DIGITALMENTE'], tx + 8, y + 6.2, { lineHeightFactor: 1.25 });
+        doc.setFontSize(9.5);
+        doc.setTextColor(...TEXT);
+        doc.text(doc.splitTextToSize(r.userName, maxText)[0] as string, tx, y + 15);
+        doc.setFont(F, 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(...MUTED);
+        doc.text(doc.splitTextToSize(r.roleLabel ?? r.role, maxText)[0] as string, tx, y + 19.5);
+        doc.text(`Data: ${formatDateTime(r.signedAt, true)}`, tx, y + 23.5);
+        doc.setTextColor(...TEXT);
+        doc.text(`Código: ${r.code}`, tx, y + 27.5);
+        doc.setTextColor(...MUTED);
+        doc.setFontSize(6.5);
+        doc.text(doc.splitTextToSize(`Verifique em ${origin.replace(/^https?:\/\//, '')}/assinatura`, maxText)[0] as string, tx, y + 31.5);
+      } else {
+        const cx = x + slot / 2;
+        const img = images[i];
+        if (img) {
+          const scale = Math.min(60 / img.width, 16 / img.height);
+          doc.addImage(img.data, 'JPEG', cx - (img.width * scale) / 2, y + 3 + (16 - img.height * scale), img.width * scale, img.height * scale);
+        }
+        doc.setDrawColor(148, 163, 184);
+        doc.line(cx - 35, y + 21, cx + 35, y + 21);
+        doc.setFont(F, 'normal');
+        doc.setFontSize(9);
+        doc.setTextColor(...TEXT);
+        doc.text(r.userName, cx, y + 25.5, { align: 'center' });
+        doc.setFontSize(7);
+        doc.setTextColor(...MUTED);
+        doc.text(`${r.roleLabel ?? r.role} · assinado em ${formatDateTime(r.signedAt)}`, cx, y + 29.5, { align: 'center' });
+        if (r.contentHash) doc.text(`Assinatura desenhada · conteúdo ${r.contentHash.slice(0, 16)}…`, cx, y + 33, { align: 'center' });
       }
-      doc.setDrawColor(148, 163, 184);
-      doc.line(cx - 40, y + 32, cx + 40, y + 32);
-      doc.setFont(F, 'normal');
-      doc.setFontSize(9);
-      doc.setTextColor(...TEXT);
-      doc.text(r.userName, cx, y + 37, { align: 'center' });
-      doc.setFontSize(7.5);
-      doc.setTextColor(...MUTED);
-      doc.text(`${r.roleLabel ?? r.role} · assinado em ${formatDateTime(r.signedAt)}`, cx, y + 41, { align: 'center' });
-      if (r.contentHash) doc.text(`Código do conteúdo (SHA-256): ${r.contentHash.slice(0, 32)}…${r.intact === false ? ' · ALTERADO DEPOIS' : ''}`, cx, y + 45, { align: 'center' });
+      if (problem) {
+        doc.setFont(F, 'bold');
+        doc.setFontSize(6.5);
+        doc.setTextColor(...DANGER);
+        doc.text(problem, x + 4, y + stampHeight - 1.5);
+      }
     });
-    y += reviewBlock;
+    y += stampHeight + 6;
+    doc.setFont(F, 'normal');
+    doc.setFontSize(6.5);
+    doc.setTextColor(...MUTED);
+    doc.text(doc.splitTextToSize('Assinatura eletrônica avançada (Lei 14.063/2020): o responsável confirmou a senha da própria conta ao assinar. Aponte a câmera para o QR Code ou digite o código para conferir quem assinou, quando e se o checklist continua igual.', contentWidth), MARGIN, y);
+    y += 8;
   }
 
   // ── Fotos ──
