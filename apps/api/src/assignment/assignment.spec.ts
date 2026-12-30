@@ -189,6 +189,21 @@ describe('continuar a escala do mês anterior', () => {
     expect(weekday(sourceDay('2026-12-07', '2026-11-30', 7))).toBe(weekday('2026-12-07'));
   });
 
+  it('férias no fim do mês anterior: o ciclo passa por cima e o mês novo continua a escala, sem repetir a ausência', async () => {
+    const { detectPeriod, knownSourceDay, sourceDay } = await import('./assignment');
+    // 4x2 (ciclo de 6 dias, folga nos dias 5, 6, 11, 12...), com férias de 20 a 30/11 (sem escala nesses dias).
+    const vacation = new Set(nov.slice(19));
+    const map = new Map(nov.map((d, i) => [d, vacation.has(d) || i % 6 >= 4 ? null : shift]));
+    expect(detectPeriod(nov, map)).toBeNull(); // as férias pareciam folga e quebravam o ciclo
+    expect(detectPeriod(nov, map, vacation)).toBe(6);
+    // 1/12 cairia em 25/11 (férias): volta um ciclo, 19/11 (trabalho no 4x2).
+    expect(sourceDay('2026-12-01', '2026-11-30', 6)).toBe('2026-11-25');
+    expect(knownSourceDay('2026-12-01', '2026-11-30', 6, vacation, nov[0])).toBe('2026-11-19');
+    expect(map.get(knownSourceDay('2026-12-01', '2026-11-30', 6, vacation, nov[0])!)).toEqual(shift);
+    // Sem dia conhecido no mês anterior: sem fonte.
+    expect(knownSourceDay('2026-12-01', '2026-11-30', 6, new Set(nov), nov[0])).toBeNull();
+  });
+
   it('sem escala no mês anterior não há ciclo', async () => {
     const { detectPeriod } = await import('./assignment');
     expect(detectPeriod(nov, new Map())).toBeNull();
