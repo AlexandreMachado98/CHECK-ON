@@ -14,7 +14,8 @@ import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import { CensusAttachmentPicker } from './reports';
 import type { CensusTabProps } from './page';
-import { csvSafe, downloadCsv } from '@/lib/csv';
+import { csvSafe } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 import { LateTag, PRIORITY_BADGE, PlanSummary, PlanTabs, isLate, isOpen, sortPlans, tabOf, type PlanTab } from '@/components/action-plans';
 
 type Plan = {
@@ -65,7 +66,7 @@ export function CensusActions({ selected, year }: CensusTabProps) {
     void load();
   }
   function exportCsv(list: Plan[]) {
-    downloadCsv(`planos-acao-censo-${refYear}${tab === 'planos' ? '' : `-${tab}`}.csv`, [
+    void downloadSheet('Planos de ação do censo', `planos-acao-censo-${refYear}${tab === 'planos' ? '' : `-${tab}`}.xlsx`, [
       ['Indicador', 'Ação', 'Situação que motivou', 'Prioridade', 'Objetivo', 'Meta', 'Responsável', 'Prazo', 'Status', 'Evidência', 'Anexos', 'Eficácia'],
       ...list.map((p) => [p.indicator ?? '', p.description, p.opportunity ?? '', PRIORITIES[p.priority] ?? p.priority, p.objective ?? '', p.goal ?? '', p.owner ?? '', dayBr(p.dueDate), ACTION_STATUS[p.status]?.label ?? p.status, p.evidence ?? '', String(p.evidenceUrls.length), p.effectiveness ?? ''].map(csvSafe)),
     ]);

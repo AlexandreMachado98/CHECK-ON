@@ -9,7 +9,7 @@ import { apiErrorMessage } from '@/lib/types';
 import {
   KIND_LABEL,
   SCHEDULE_STYLE,
-  downloadMatrixCsv,
+  downloadMatrixXlsx,
   downloadMatrixPdf,
   scheduleText,
   type Requirement,
@@ -126,7 +126,7 @@ export default function RequirementsPage() {
     setExporting(true);
     try {
       if (type === 'pdf') await downloadMatrixPdf(items, exportSummary(items), context);
-      else downloadMatrixCsv(items, exportSummary(items), context);
+      else await downloadMatrixXlsx(items, exportSummary(items), context);
     } catch {
       notify('Não foi possível gerar o arquivo. Tente de novo.');
     } finally {

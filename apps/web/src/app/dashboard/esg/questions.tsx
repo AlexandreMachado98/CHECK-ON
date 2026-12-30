@@ -5,7 +5,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import { CheckCircle2, Copy, Download, FileSpreadsheet, Link2 } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
-import { csvSafe, downloadCsv } from '@/lib/csv';
+import { csvSafe } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 import { downloadXlsx } from '@/lib/esg-excel';
 import { isStaffGroup, score, surveyUrl, whatsappShare, type DimensionStats, type Pillar } from '@/lib/esg';
 import { Button } from '@/components/ui/button';
@@ -202,7 +203,7 @@ export function QuestionsDialog({ surveyId, onClose }: { surveyId: string; onClo
                 <div className="ml-auto flex flex-wrap gap-2">
                   {unlinked.length > 0 && data.topics.length > 0 && <Button size="sm" variant="outline" onClick={() => void relink()}>Vincular pelos códigos do arquivo ({unlinked.length})</Button>}
                   {pending.length > 0 && <Button size="sm" onClick={() => void validateAll()}>Validar vínculos pendentes ({pending.length})</Button>}
-                  <Button size="sm" variant="outline" onClick={() => downloadCsv(`${fileBase}.csv`, tableRows().map((r) => r.map(csvSafe)))}><Download className="mr-1 h-4 w-4" />CSV</Button>
+                  <Button size="sm" variant="outline" onClick={() => void downloadSheet('Perguntas da materialidade', `${fileBase}.xlsx`, tableRows().map((r) => r.map(csvSafe)))}><Download className="mr-1 h-4 w-4" />Excel</Button>
                   <Button size="sm" variant="outline" onClick={() => void downloadXlsx(fileBase, [{ name: 'Perguntas', rows: tableRows() }]).catch(() => notify('Não foi possível gerar a planilha.'))}><FileSpreadsheet className="mr-1 h-4 w-4" />Excel</Button>
                 </div>
               </div>

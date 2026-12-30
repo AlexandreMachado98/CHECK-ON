@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Download, IdCard, Search, Truck } from 'lucide-react';
 import api from '@/lib/api';
-import { downloadCsv } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 import { localIsoToday } from '@/lib/electromechanical';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage } from '@/lib/types';
@@ -74,7 +74,7 @@ export default function ExpirationsPage() {
   );
 
   function exportCsv() {
-    downloadCsv(`vencimentos-${localIsoToday()}.csv`, [
+    void downloadSheet('Vencimentos', `vencimentos-${localIsoToday()}.xlsx`, [
       ['Tipo', 'Colaborador / veículo', 'Documento', 'Vencimento', 'Situação'],
       ...items.map((i) => [i.subject.type === 'EMPLOYEE' ? 'Colaborador' : 'Veículo', i.subject.name, i.label, dayBr(i.expiresAt), whenText(i.daysLeft)]),
     ]);
@@ -85,7 +85,7 @@ export default function ExpirationsPage() {
       <PageHeader
         title="Vencimentos"
         subtitle="CNH, CRLV, seguro, tacógrafo, laudo eletromecânico, integrações e treinamentos: o que já venceu e o que vence no período."
-        actions={<Button variant="outline" size="sm" onClick={exportCsv} disabled={!items.length}><Download className="mr-2 h-4 w-4" aria-hidden="true" />Exportar CSV</Button>}
+        actions={<Button variant="outline" size="sm" onClick={exportCsv} disabled={!items.length}><Download className="mr-2 h-4 w-4" aria-hidden="true" />Exportar Excel</Button>}
       />
 
       <KpiStrip items={[

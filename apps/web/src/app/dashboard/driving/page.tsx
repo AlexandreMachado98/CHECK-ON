@@ -20,7 +20,8 @@ import { canManage } from '@/lib/roles';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { Input } from '@/components/ui/input';
 import { matchesSearch } from '@/lib/search';
-import { csvSafe, downloadCsv } from '@/lib/csv';
+import { csvSafe } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 
 const PERIODS = [
   { value: '7', label: 'Últimos 7 dias' },
@@ -186,7 +187,7 @@ export default function DrivingPage() {
   const items = (data?.items ?? []).filter((i) => matchesSearch(search, i.vehicle.plate, i.vehicle.prefix, i.driver?.name, i.comment));
 
   function exportCsv() {
-    downloadCsv(`avaliacoes-motorista-${format(new Date(), 'yyyy-MM-dd')}.csv`, [
+    void downloadSheet('Avaliações de direção', `avaliacoes-motorista-${format(new Date(), 'yyyy-MM-dd')}.xlsx`, [
       ['Data', 'Motorista', 'Veículo', 'Nota', 'Alerta', 'Situação', 'Pontos', 'Comentário', 'Contato', 'Tratativa'],
       ...items.map((i) => [
         format(new Date(i.createdAt), 'dd/MM/yyyy HH:mm'),

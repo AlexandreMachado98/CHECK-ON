@@ -21,7 +21,7 @@ import {
   delta,
   describePeriod,
   describePrevious,
-  downloadReportCsv,
+  downloadReportXlsx,
   downloadReportPdf,
 } from '@/lib/report-export';
 
@@ -164,7 +164,7 @@ export default function ReportsPage() {
       const user = getStoredUser();
       const context = { companyName: user?.tenantName, generatedBy: user?.name };
       if (kind === 'pdf') await downloadReportPdf(report, res.data, context);
-      else downloadReportCsv(report, res.data, context);
+      else await downloadReportXlsx(report, res.data, context);
     } catch (error) {
       notify(apiErrorMessage(error, 'Não foi possível gerar o arquivo do relatório.'));
     } finally {

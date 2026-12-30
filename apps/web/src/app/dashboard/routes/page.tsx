@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { Briefcase, CheckCircle2, ChevronDown, Clock, Download, Layers, MapPin, MapPinned, Search, TriangleAlert, X, ClipboardX, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
-import { downloadCsv } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 import { dayBr, localIsoToday } from '@/lib/electromechanical';
 import { matchesSearch } from '@/lib/search';
 import { LegEditDialog } from './leg-edit';
@@ -209,9 +209,9 @@ export default function RoutesPage() {
         actions={<>
           <ActionMenu label={excelBusy ? 'Gerando planilha...' : 'Exportar planilha'} icon={Download} items={[
             { label: 'Planilha completa (Excel)', hint: 'Resumo, km por frente, por veículo e por dia, registros e pendências', disabled: loading || legs.length === 0 || excelBusy, onClick: exportExcel },
-            { label: 'Destinos (CSV)', hint: 'Cada trecho, com motorista, contrato, frente e checklist do dia', disabled: loading || legs.length === 0, onClick: () => downloadCsv(`km-por-rota-${today}.csv`, routeExportRows(legs)) },
-            { label: 'Por frente de trabalho (CSV)', hint: 'Km de cada van, agrupado por frente', disabled: loading || blocks.length === 0, onClick: () => downloadCsv(frontFileName('csv'), frontExportRows(blocks)) },
-            { label: 'Por motorista (CSV)', hint: 'Total de km de cada motorista', disabled: loading || totals.length === 0, onClick: () => downloadCsv(`km-por-motorista-${today}.csv`, driverExportRows(totals)) },
+            { label: 'Destinos (Excel)', hint: 'Cada trecho, com motorista, contrato, frente e checklist do dia', disabled: loading || legs.length === 0, onClick: () => void downloadSheet('Km por rota', `km-por-rota-${today}.xlsx`, routeExportRows(legs)) },
+            { label: 'Por frente de trabalho (Excel)', hint: 'Km de cada van, agrupado por frente', disabled: loading || blocks.length === 0, onClick: () => void downloadSheet('Km por frente de trabalho', frontFileName('xlsx'), frontExportRows(blocks)) },
+            { label: 'Por motorista (Excel)', hint: 'Total de km de cada motorista', disabled: loading || totals.length === 0, onClick: () => void downloadSheet('Km por motorista', `km-por-motorista-${today}.xlsx`, driverExportRows(totals)) },
           ]} />
           <Button size="sm" disabled={loading || blocks.length === 0 || pdfBusy} onClick={exportFrontPdf} title="Relatório em PDF com o km de cada van em cada frente de trabalho">
             <Download className="mr-2 h-4 w-4" />{pdfBusy ? 'Gerando PDF...' : 'PDF por frente'}

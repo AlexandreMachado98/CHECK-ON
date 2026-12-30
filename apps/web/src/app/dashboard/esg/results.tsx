@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Download } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
-import { csvSafe, downloadCsv } from '@/lib/csv';
+import { csvSafe } from '@/lib/csv';
+import { downloadSheet } from '@/lib/excel-kit';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -86,7 +87,7 @@ export function EsgResultsTab({ year }: { year: number }) {
 
   function exportCsv() {
     if (!data) return;
-    downloadCsv(`indicadores-materialidade-${year}.csv`, [
+    void downloadSheet('Indicadores de materialidade', `indicadores-materialidade-${year}.xlsx`, [
       ['codigo', 'tema', 'pilar', 'media_impacto', 'validas_impacto', 'na_impacto', 'faixa_impacto', 'media_financeira', 'validas_financeira', 'na_financeira', 'faixa_financeira', 'situacao', 'avaliacao_gestao_impacto', 'avaliacao_gestao_financeira'],
       ...data.topics.map((t) => [t.code, t.name, PILLARS[t.pillar], score(t.impact.average), String(t.impact.valid), String(t.impact.na), t.impact.insufficient ? 'Dados insuficientes' : t.impact.band ?? '', score(t.financial.average), String(t.financial.valid), String(t.financial.na), t.financial.insufficient ? 'Dados insuficientes' : t.financial.band ?? '', STATUS_LABELS[t.status], score(t.managementImpact), score(t.managementFinancial)].map(csvSafe)),
     ]);
@@ -116,7 +117,7 @@ export function EsgResultsTab({ year }: { year: number }) {
             <CardTitle className="text-base">Resultados consolidados — {year}</CardTitle>
             {data.topics.length > 0 && <p className="text-xs text-slate-500">{data.topics.length} tema(s) · {material} material(is){counts.PENDENTE ? ` · ${counts.PENDENTE} pendente(s) de avaliação` : ''}{smallCount ? ` · ${smallCount} com base pequena` : ''}</p>}
           </div>
-          <Button variant="outline" onClick={exportCsv} disabled={!data.topics.length}><Download className="mr-1.5 h-4 w-4" />Exportar (Excel/CSV)</Button>
+          <Button variant="outline" onClick={exportCsv} disabled={!data.topics.length}><Download className="mr-1.5 h-4 w-4" />Exportar Excel</Button>
         </CardHeader>
         {data.topics.length > 0 && (
           <div className="flex flex-col gap-2 border-b px-4 py-3">

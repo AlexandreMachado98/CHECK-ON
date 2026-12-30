@@ -2,6 +2,8 @@
 
 import { formatDateTime } from './checklist-pdf';
 import { dayBr } from './electromechanical';
+import { DANGER, GOOD, MUTED, WARN, createPdf } from './pdf-kit';
+import { downloadTable } from './excel-kit';
 
 export type RequirementKind = 'LEGAL' | 'CONTRATUAL';
 export type RequirementScope = 'EMPRESA' | 'VEICULO' | 'MOTORISTA';
@@ -176,127 +178,92 @@ function fileName(extension: string): string {
   return `matriz-requisitos-${new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })}.${extension}`;
 }
 
-function saveFile(content: BlobPart, type: string, name: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function summaryLines(s: RequirementSummary): [string, string][] {
+function summaryLines(s: RequirementSummary): [string, string | number][] {
   return [
-    ['Requisitos na matriz', String(s.total)],
-    ['Atendem', String(s.atende)],
-    ['Atendem parcialmente', String(s.parcial)],
-    ['Não atendem', String(s.naoAtende)],
-    ['Ainda não verificados', String(s.naoVerificado)],
-    ['Verificações atrasadas', String(s.atrasadas)],
-    ['Ações corretivas abertas', `${s.acoesAbertas}${s.acoesAtrasadas ? ` (${s.acoesAtrasadas} atrasadas)` : ''}`],
+    ['Requisitos na matriz', s.total],
+    ['Atendem', s.atende],
+    ['Atendem parcialmente', s.parcial],
+    ['Não atendem', s.naoAtende],
+    ['Ainda não verificados', s.naoVerificado],
+    ['Verificações atrasadas', s.atrasadas],
+    ['Ações corretivas abertas', s.acoesAbertas],
+    ['Ações corretivas atrasadas', s.acoesAtrasadas],
   ];
 }
 
-export function matrixCsv(items: Requirement[], summary: RequirementSummary, context: MatrixContext = {}): string {
-  const escape = (v: string) => (/[";\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  const line = (cells: string[]) => cells.map(escape).join(';');
-  const header = [
-    line(['Matriz de requisitos legais e contratuais']),
-    line([[context.companyName, context.filterText].filter(Boolean).join(' · ')]),
-    line([`Gerado em ${formatDateTime(new Date().toISOString())}${context.generatedBy ? ` por ${context.generatedBy}` : ''}`]),
-    ...summaryLines(summary).map(line),
-    '',
-  ];
-  return '\ufeff' + [...header, line(MATRIX_COLUMNS), ...items.map((r) => line(matrixCells(r)))].join('\r\n') + '\r\n';
+/** Planilha (.xlsx): resumo do atendimento, a matriz completa e as ações corretivas abertas. */
+export async function downloadMatrixXlsx(items: Requirement[], summary: RequirementSummary, context: MatrixContext = {}) {
+  const actions = items.flatMap((r) => (r.openActions ?? []).map((a) => [r.title, RESULT_INFO[a.result].label, dayBr(a.checkedAt), a.actionPlan, a.actionOwner ?? '', dayBr(a.actionDueAt), a.overdue ? 'Atrasada' : 'No prazo']));
+  await downloadTable(fileName('xlsx'), [
+    { name: 'Resumo', title: 'Matriz de requisitos legais e contratuais', rows: [['Situação do atendimento', 'Quantidade'], ...summaryLines(summary)] },
+    { name: 'Matriz', title: `Matriz (${items.length})`, rows: [MATRIX_COLUMNS, ...items.map(matrixCells)] },
+    { name: 'Ações abertas', title: `Ações corretivas abertas (${actions.length})`, rows: [['Requisito', 'Resultado', 'Verificado em', 'Ação', 'Responsável', 'Prazo', 'Situação'], ...actions] },
+  ], { subtitle: context.filterText || 'Todos os requisitos', companyName: context.companyName, generatedBy: context.generatedBy });
 }
 
-export function downloadMatrixCsv(items: Requirement[], summary: RequirementSummary, context: MatrixContext = {}) {
-  saveFile(matrixCsv(items, summary, context), 'text/csv;charset=utf-8', fileName('csv'));
-}
-
-const BRAND: [number, number, number] = [5, 150, 105];
-const TEXT: [number, number, number] = [15, 23, 42];
-const MUTED: [number, number, number] = [100, 116, 139];
-const MARGIN = 10;
-
-/** PDF da matriz: resumo do atendimento, a matriz e as ações corretivas abertas. */
+/** PDF da matriz: capa com o atendimento, o resumo, a matriz e as ações corretivas abertas. */
 export async function downloadMatrixPdf(items: Requirement[], summary: RequirementSummary, context: MatrixContext = {}) {
-  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
-  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const lastY = () => (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? MARGIN;
-
-  doc.setFillColor(...BRAND);
-  doc.rect(0, 0, pageWidth, 22, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
-  doc.text('Matriz de requisitos legais e contratuais', MARGIN, 10);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  doc.text([context.companyName, context.filterText || 'Todos os requisitos'].filter(Boolean).join(' · '), MARGIN, 17);
-
-  autoTable(doc, {
-    startY: 28,
-    head: [['Situação do atendimento', 'Quantidade']],
-    body: summaryLines(summary),
-    theme: 'grid',
-    styles: { fontSize: 9, textColor: TEXT },
-    headStyles: { fillColor: [241, 245, 249], textColor: TEXT, fontStyle: 'bold' },
-    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 70 } },
-    tableWidth: 120,
-    margin: { left: MARGIN, right: MARGIN },
+  const pdf = await createPdf('landscape');
+  const checked = summary.total - summary.naoVerificado;
+  const rate = checked ? Math.round((summary.atende / checked) * 100) : null;
+  pdf.cover({
+    kind: 'G01 · Cumprimento de requisitos',
+    title: 'Matriz de requisitos legais e contratuais',
+    subtitle: context.filterText || 'Todos os requisitos',
+    highlights: [
+      { label: 'Requisitos na matriz', value: String(summary.total) },
+      { label: 'Atendem (dos verificados)', value: rate == null ? '—' : `${rate}%`, tone: rate == null ? 'neutral' : rate >= 90 ? 'good' : rate >= 70 ? 'warn' : 'bad' },
+      { label: 'Verificações atrasadas', value: String(summary.atrasadas), tone: summary.atrasadas ? 'bad' : 'good' },
+      { label: 'Ações corretivas abertas', value: String(summary.acoesAbertas), tone: summary.acoesAtrasadas ? 'bad' : summary.acoesAbertas ? 'warn' : 'good' },
+    ],
+    meta: [['Empresa', context.companyName], ['Filtro', context.filterText], ['Gerado em', formatDateTime(new Date().toISOString())], ['Gerado por', context.generatedBy]],
   });
 
-  doc.setTextColor(...TEXT);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.text(`Matriz (${items.length})`, MARGIN, lastY() + 9);
+  let y = pdf.kpis([
+    { label: 'Atendem', value: String(summary.atende), tone: 'good' },
+    { label: 'Atendem parcialmente', value: String(summary.parcial), tone: summary.parcial ? 'warn' : 'neutral' },
+    { label: 'Não atendem', value: String(summary.naoAtende), tone: summary.naoAtende ? 'bad' : 'neutral' },
+    { label: 'Ainda não verificados', value: String(summary.naoVerificado) },
+    { label: 'Verificações atrasadas', value: String(summary.atrasadas), tone: summary.atrasadas ? 'bad' : 'neutral' },
+  ], pdf.newPage());
+
   // Sem a coluna de ações (vão na tabela própria, abaixo) para caber na largura da página.
-  autoTable(doc, {
-    startY: lastY() + 12,
+  y = pdf.section(`Matriz (${items.length})`, y);
+  const resultColumn = MATRIX_COLUMNS.indexOf('Resultado');
+  y = pdf.table({
+    startY: y,
     head: [MATRIX_COLUMNS.slice(0, -1)],
     body: items.map((r) => matrixCells(r).slice(0, -1)),
-    theme: 'striped',
-    styles: { fontSize: 6.5, textColor: TEXT, cellPadding: 1.2, overflow: 'linebreak' },
-    headStyles: { fillColor: BRAND, textColor: [255, 255, 255], fontStyle: 'bold' },
-    columnStyles: { 0: { cellWidth: 34 }, 2: { cellWidth: 32 }, 7: { cellWidth: 30 }, 11: { cellWidth: 34 } },
-    margin: { left: MARGIN, right: MARGIN },
+    styles: { fontSize: 6.6, cellPadding: { top: 1.4, bottom: 1.4, left: 1.4, right: 1.4 }, valign: 'top' },
+    headStyles: { fontSize: 6.8 },
+    columnStyles: { 0: { cellWidth: 34, fontStyle: 'bold' }, 2: { cellWidth: 32 }, 7: { cellWidth: 30 }, 11: { cellWidth: 34 } },
+    didParseCell: (data) => {
+      if (data.section !== 'body' || data.column.index !== resultColumn) return;
+      const result = items[data.row.index]?.lastResult;
+      data.cell.styles.fontStyle = 'bold';
+      data.cell.styles.textColor = result === 'ATENDE' ? GOOD : result === 'PARCIAL' ? WARN : result === 'NAO_ATENDE' ? DANGER : MUTED;
+    },
   });
 
-  const actions = items.flatMap((r) => (r.openActions ?? []).map((a) => [r.title, RESULT_INFO[a.result].label, dayBr(a.checkedAt), a.actionPlan, a.actionOwner ?? '', `${dayBr(a.actionDueAt)}${a.overdue ? ' (atrasada)' : ''}`]));
-  doc.setTextColor(...TEXT);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.text(`Ações corretivas abertas (${actions.length})`, MARGIN, lastY() + 9);
+  const actions = items.flatMap((r) => (r.openActions ?? []).map((a) => ({ overdue: a.overdue, row: [r.title, RESULT_INFO[a.result].label, dayBr(a.checkedAt), a.actionPlan, a.actionOwner ?? '', `${dayBr(a.actionDueAt)}${a.overdue ? ' (atrasada)' : ''}`] })));
+  y = pdf.section(`Ações corretivas abertas (${actions.length})`, y);
   if (actions.length) {
-    autoTable(doc, {
-      startY: lastY() + 12,
+    pdf.table({
+      startY: y,
       head: [['Requisito', 'Resultado', 'Verificado em', 'Ação', 'Responsável', 'Prazo']],
-      body: actions,
-      theme: 'striped',
-      styles: { fontSize: 7.5, textColor: TEXT, cellPadding: 1.5 },
-      headStyles: { fillColor: BRAND, textColor: [255, 255, 255], fontStyle: 'bold' },
-      margin: { left: MARGIN, right: MARGIN },
+      body: actions.map((a) => a.row),
+      styles: { fontSize: 7.6 },
+      columnStyles: { 0: { fontStyle: 'bold' } },
+      didParseCell: (data) => {
+        if (data.section === 'body' && data.column.index === 5 && actions[data.row.index]?.overdue) {
+          data.cell.styles.textColor = DANGER;
+          data.cell.styles.fontStyle = 'bold';
+        }
+      },
     });
   } else {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    doc.text('Nenhuma ação corretiva aberta.', MARGIN, lastY() + 15);
+    pdf.paragraph('Nenhuma ação corretiva aberta.', y, { color: MUTED, style: 'italic' });
   }
 
-  const pages = doc.getNumberOfPages();
-  const footer = `Gerado em ${formatDateTime(new Date().toISOString())}${context.generatedBy ? ` por ${context.generatedBy}` : ''} · CHECK-ON`;
-  for (let page = 1; page <= pages; page++) {
-    doc.setPage(page);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(...MUTED);
-    doc.text(footer, MARGIN, pageHeight - 6);
-    doc.text(`Página ${page} de ${pages}`, pageWidth - MARGIN, pageHeight - 6, { align: 'right' });
-  }
-  doc.save(fileName('pdf'));
+  pdf.save(fileName('pdf'), { title: 'Matriz de requisitos legais e contratuais', company: context.companyName, generatedBy: context.generatedBy });
 }
