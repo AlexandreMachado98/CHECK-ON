@@ -5,7 +5,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { PrismaService } from '../prisma/prisma.service';
-import { AssignmentService, SaveAssignmentDto } from '../assignment/assignment';
+import { AssignmentService, SaveAssignmentDto, daySiglas } from '../assignment/assignment';
 import { assertManagerSession } from './manager-panel';
 import { nextDays, weekdayOf } from './team';
 import { dashboardTimeZone } from '../dashboard/time-zone';
@@ -48,14 +48,17 @@ export class ManagerScheduleService {
         select,
       });
     }
-    const [rows, vehicles, fronts] = await Promise.all([
+    const [rows, vehicles, fronts, tenant] = await Promise.all([
       this.prisma.assignment.findMany({
         where: { driverId: { in: drivers.map((d) => d.id) }, day: { gte: new Date(`${days[0]}T00:00:00Z`), lte: new Date(`${days[6]}T00:00:00Z`) } },
-        select: { driverId: true, day: true, shiftStart: true, shiftEnd: true, vehicleId: true, workFrontId: true, destinationName: true, riskNote: true, vehicle: { select: { plate: true, prefix: true } }, workFront: { select: { name: true } } },
+        select: { driverId: true, day: true, code: true, shiftStart: true, shiftEnd: true, vehicleId: true, workFrontId: true, destinationName: true, riskNote: true, vehicle: { select: { plate: true, prefix: true } }, workFront: { select: { name: true } } },
       }),
       this.prisma.vehicle.findMany({ where: { isActive: true, fleet: { isActive: true } }, orderBy: { plate: 'asc' }, select: { id: true, plate: true, prefix: true, fleet: { select: { unitId: true } } } }),
       this.prisma.workFront.findMany({ where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, unitId: true } }),
+      this.prisma.user.findFirst({ where: { id: userId }, select: { tenant: { select: { scheduleLegend: true } } } }),
     ]);
+    // Siglas como no portal (turno, sigla da empresa, ausência ou folga, com as escolhidas na legenda).
+    const siglas = await daySiglas(this.prisma, tenant?.tenant?.scheduleLegend, drivers.map((d) => d.id), days);
     const cell = new Map(rows.map((r) => [`${r.driverId}|${r.day.toISOString().slice(0, 10)}`, r]));
     const alertsOf = await this.alerts(drivers, days[0], days[6]);
     return {
@@ -67,8 +70,8 @@ export class ManagerScheduleService {
         days: days.map((day) => {
           const r = cell.get(`${d.id}|${day}`);
           return r
-            ? { day, off: false, start: r.shiftStart, end: r.shiftEnd, vehicleId: r.vehicleId, vehicle: r.vehicle ? label(r.vehicle) : null, workFrontId: r.workFrontId, front: r.workFront?.name ?? null, destination: r.destinationName, risk: !!r.riskNote }
-            : { day, off: true };
+            ? { day, off: false, start: r.shiftStart, end: r.shiftEnd, vehicleId: r.vehicleId, vehicle: r.vehicle ? label(r.vehicle) : null, workFrontId: r.workFrontId, front: r.workFront?.name ?? null, destination: r.destinationName, risk: !!r.riskNote, ...siglas.work(day, r) }
+            : { day, off: true, ...siglas.off(d.id, day) };
         }),
       })),
       vehicles: vehicles.map((v) => ({ id: v.id, label: label(v), unitId: v.fleet.unitId })),

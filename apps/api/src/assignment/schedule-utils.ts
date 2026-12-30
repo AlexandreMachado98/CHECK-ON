@@ -300,3 +300,43 @@ export async function markedKeys(prisma: PrismaService, driverIds: string[] | nu
   });
   return new Set(rows.map((r) => `${r.driverId}|${r.day.toISOString().slice(0, 10)}`));
 }
+
+/** Sigla de um dia como na escala do portal, para o app: a mostrada, a descrição da legenda e se é ausência marcada. */
+export interface DaySigla { code: string; codeLabel: string | null; absence: boolean }
+
+/**
+ * Siglas dos dias de [driverIds] em [days] como o portal mostra: ausência marcada (FE, AT...), sigla de trabalho da
+ * empresa, turno (T, T1... numerado pelos horários do mês inteiro) ou folga (F), já com a sigla e a descrição
+ * escolhidas na legenda. [legendValue]: a legenda gravada na empresa.
+ */
+export async function daySiglas(prisma: PrismaService, legendValue: unknown, driverIds: string[], days: string[]) {
+  const legend = legendItems(legendValue);
+  const months = [...new Set(days.map((d) => d.slice(0, 7)))];
+  const [marks, monthTimes] = await Promise.all([
+    driverIds.length
+      ? prisma.scheduleMark.findMany({ where: { driverId: { in: driverIds }, day: { gte: dayDate(days[0]), lte: dayDate(days[days.length - 1]) } }, select: { driverId: true, day: true, code: true } })
+      : [],
+    Promise.all(months.map(async (m) => {
+      const [y, mo] = m.split('-').map(Number);
+      const last = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
+      const times = await prisma.assignment.findMany({ where: { day: { gte: dayDate(`${m}-01`), lte: dayDate(last) } }, select: { shiftStart: true, shiftEnd: true }, distinct: ['shiftStart', 'shiftEnd'] });
+      return [m, shiftCodeMap(times.map((t) => ({ start: t.shiftStart, end: t.shiftEnd })))] as const;
+    })),
+  ]);
+  const labelOf = (code: string) => legend.find((i) => i.code === code)?.label ?? null;
+  const markOf = new Map(marks.map((m) => [`${m.driverId}|${m.day.toISOString().slice(0, 10)}`, m.code]));
+  const shifts = new Map(monthTimes);
+  return {
+    /** Dia de trabalho: sigla da empresa ou do turno pelo horário. */
+    work(day: string, row: { code?: string | null; shiftStart: string | null; shiftEnd: string | null }): DaySigla {
+      const base = row.code && isCustomCode(row.code) ? row.code : (row.shiftStart && row.shiftEnd ? shifts.get(day.slice(0, 7))?.get(`${row.shiftStart}-${row.shiftEnd}`) : null) ?? 'T';
+      return { code: shownCode(legend, base), codeLabel: labelOf(base), absence: false };
+    },
+    /** Dia sem escala: ausência marcada ou folga. */
+    off(driverId: string, day: string): DaySigla {
+      const mark = markOf.get(`${driverId}|${day}`);
+      const base = mark ?? 'F';
+      return { code: shownCode(legend, base), codeLabel: labelOf(base) ?? (mark ? null : 'Folga'), absence: !!mark };
+    },
+  };
+}
