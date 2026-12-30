@@ -596,6 +596,12 @@ data class WeekDay(
     val workFrontName: String? = null,
     val destinationName: String? = null,
     val notes: String? = null,
+    /** Sigla do dia como na escala do portal (F, T1, FE..., com a sigla escolhida pela empresa); nula fora dos meses lançados. */
+    val code: String? = null,
+    /** Descrição da sigla na legenda da empresa (ex.: Folga, Manhã, Férias). */
+    val codeLabel: String? = null,
+    /** Dia de ausência marcada pelo gestor (férias, atestado...), não folga da escala. */
+    val absence: Boolean = false,
 )
 
 /** Escala do dia do motorista, como a API manda no pacote do app. [day]: "2026-12-07" (fuso da empresa). */

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { KIND_LABEL, customColor, isCustomCode, type DayMark, type LegendItem } from '@/lib/schedule-legend';
+import { KIND_LABEL, customColor, isCustomCode, shownCode, type DayMark, type LegendItem } from '@/lib/schedule-legend';
 
 /**
  * Escala do mês no formato da planilha da empresa: blocos por contrato e escala, com rota, frota/placa, escala,
@@ -247,6 +247,8 @@ export function ScheduleSheet({
   const cols = info + days.length + 2;
   const legendMap = new Map((data.legend ?? []).map((i) => [i.code, i.label]));
   const customItem = new Map((data.legend ?? []).filter((i) => isCustomCode(i.code)).map((i) => [i.code, i]));
+  // Sigla que aparece: F, T e turnos podem ter outra sigla escolhida na legenda (ex.: FG para folga).
+  const shown = (code: string) => shownCode(data.legend, code);
 
   return (
     <div className={`schedule-sheet ${s.text} text-slate-900`} style={{ printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
@@ -354,8 +356,8 @@ export function ScheduleSheet({
                     return (
                       <td key={d} className={`${s.day} rounded-sm p-0 text-center font-semibold`} style={style}>
                         {onCell ? (
-                          <button type="button" title={`${l.row.driver.name}, dia ${Number(d.slice(8))}: ${title}`} onClick={() => onCell(l.row, d, c ?? null)} className="h-full w-full font-semibold hover:brightness-110 hover:ring-2 hover:ring-slate-900/40">{code}</button>
-                        ) : code}
+                          <button type="button" title={`${l.row.driver.name}, dia ${Number(d.slice(8))}: ${title}`} onClick={() => onCell(l.row, d, c ?? null)} className="h-full w-full font-semibold hover:brightness-110 hover:ring-2 hover:ring-slate-900/40">{shown(code)}</button>
+                        ) : shown(code)}
                       </td>
                     );
                   })}
@@ -405,7 +407,7 @@ export function ScheduleSheet({
             const pause = total - hoursOf({ start, end });
             return (
               <p key={key} className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">
-                <span className="inline-block min-w-[2.6em] rounded-sm px-1 text-center font-bold" style={{ backgroundColor: color.bg, color: color.fg }}>{code}</span>
+                <span className="inline-block min-w-[2.6em] rounded-sm px-1 text-center font-bold" style={{ backgroundColor: color.bg, color: color.fg }}>{shown(code)}</span>
                 {legendMap.get(code) ? `${legendMap.get(code)} · ` : ''}{start} às {end}{pause ? ` com ${fmtDuration(pause)} de refeição` : ''} · {fmtDuration(hoursOf({ start, end }))} trabalhadas
               </p>
             );
@@ -418,7 +420,7 @@ export function ScheduleSheet({
             ['T', 'Trabalho (T1, T2... = horários da legenda de turnos)'],
           ].map(([code, label]) => (
             <p key={code} className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">
-              <span className="inline-block min-w-[2.6em] rounded-sm px-1 text-center font-bold" style={{ backgroundColor: colorOf(code).bg, color: colorOf(code).fg }}>{code}</span>{legendMap.get(code) ?? label}
+              <span className="inline-block min-w-[2.6em] rounded-sm px-1 text-center font-bold" style={{ backgroundColor: colorOf(code).bg, color: colorOf(code).fg }}>{shown(code)}</span>{legendMap.get(code) ?? label}
             </p>
           ))}
           {[...customItem.values()].map((i) => (

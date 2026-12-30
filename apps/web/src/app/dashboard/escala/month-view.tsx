@@ -21,7 +21,7 @@ import { ClearDialog, RestoreDialog } from './clear-restore';
 import { PublicationBar } from './publication';
 import { WorkDaysDialog } from './work-days';
 import { localIsoToday } from '@/lib/electromechanical';
-import { KIND_LABEL, customColor, isCustomCode, type DayMark, type LegendItem } from '@/lib/schedule-legend';
+import { KIND_LABEL, customColor, isCustomCode, shownCode, type DayMark, type LegendItem } from '@/lib/schedule-legend';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
 
@@ -417,6 +417,9 @@ const shortDay = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
  * sigla de trabalho da empresa (treinamento...), ou folga; a conferência legal vale aqui também. Aba Ausência:
  * marca uma sigla de ausência da legenda (férias, atestado...) no dia ou num período, ou tira a marca.
  */
+/** Opção "Nova sigla de trabalho…" da sigla do dia. */
+const NEW_CODE = '__nova__';
+
 function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; options: Options; onClose: () => void; onSaved: () => void }) {
   const c = edit.cell;
   const legend = options.legend ?? [];
@@ -438,6 +441,9 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
   const [destinationName, setDestinationName] = useState(c?.destination ?? '');
   const [notes, setNotes] = useState(c?.notes ?? '');
   const [code, setCode] = useState(c?.code ?? '');
+  // Sigla nova de trabalho criada aqui mesmo (entra na legenda da empresa ao salvar o dia).
+  const [newCode, setNewCode] = useState('');
+  const [newLabel, setNewLabel] = useState('');
   const [absence, setAbsence] = useState(mark?.code ?? absenceCodes[0]?.code ?? '');
   const [absenceTo, setAbsenceTo] = useState(edit.day);
   const [absenceNotes, setAbsenceNotes] = useState(mark?.notes ?? '');
@@ -471,10 +477,24 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
     }
   }
 
-  const save = () => put(
-    { day: edit.day, driverId: edit.driver.id, shiftStart: start || null, shiftEnd: end || null, breakStart: breakStart || null, breakEnd: breakEnd || null, vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null, code: code || null },
-    'Dia salvo na escala.',
-  );
+  async function save() {
+    let dayCode = code;
+    if (code === NEW_CODE) {
+      const fresh = newCode.trim().toUpperCase();
+      if (!fresh || !newLabel.trim()) return setError('Escreva a sigla nova e a descrição dela (ex.: TR, Treinamento).');
+      if (legend.some((i) => i.code === fresh || i.alias === fresh)) return setError(`A sigla ${fresh} já existe na legenda: escolha na lista.`);
+      try {
+        await api.put('/assignments/legend', { items: [...legend.map((i) => ({ code: i.code, label: i.label, kind: i.kind ?? undefined, color: i.color ?? undefined, alias: i.alias ?? undefined })), { code: fresh, label: newLabel.trim(), kind: 'TRABALHO', color: 'roxo' }] });
+      } catch (err) {
+        return setError(apiErrorMessage(err, 'Não foi possível criar a sigla.'));
+      }
+      dayCode = fresh;
+    }
+    await put(
+      { day: edit.day, driverId: edit.driver.id, shiftStart: start || null, shiftEnd: end || null, breakStart: breakStart || null, breakEnd: breakEnd || null, vehicleId: vehicleId || null, workFrontId: workFrontId || null, destinationName: destinationName.trim() || null, notes: notes.trim() || null, code: dayCode || null },
+      'Dia salvo na escala.',
+    );
+  }
   // Folga: sem nada no dia (a API apaga a escala do dia).
   const dayOff = () => put({ day: edit.day, driverId: edit.driver.id }, 'Dia marcado como folga.');
 
@@ -576,16 +596,22 @@ function DayDialog({ edit, options, onClose, onSaved }: { edit: CellEdit; option
                 <Label htmlFor="day-notes" className="text-xs">Observação</Label>
                 <Input id="day-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
-              {(workCodes.length > 0 || code) && (
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="day-code" className="text-xs">Sigla do dia</Label>
-                  <select id="day-code" className={selectClass} value={code} onChange={(e) => setCode(e.target.value)}>
-                    <option value="">T: trabalho normal (pelo horário)</option>
-                    {workCodes.map((i) => <option key={i.code} value={i.code}>{i.code}: {i.label}</option>)}
-                    {code && !workCodes.some((i) => i.code === code) && <option value={code}>{code} (fora da legenda)</option>}
-                  </select>
-                </div>
-              )}
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="day-code" className="text-xs">Sigla do dia</Label>
+                <select id="day-code" className={selectClass} value={code} onChange={(e) => setCode(e.target.value)}>
+                  <option value="">{shownCode(legend, 'T')}: trabalho normal (sigla do turno pelo horário)</option>
+                  {workCodes.map((i) => <option key={i.code} value={i.code}>{i.code}: {i.label}</option>)}
+                  {code && code !== NEW_CODE && !workCodes.some((i) => i.code === code) && <option value={code}>{code} (fora da legenda)</option>}
+                  <option value={NEW_CODE}>Nova sigla de trabalho…</option>
+                </select>
+                {code === NEW_CODE && (
+                  <div className="flex gap-2">
+                    <Input aria-label="Sigla nova" placeholder="Sigla" className="w-24 shrink-0 font-semibold uppercase" maxLength={8} value={newCode} onChange={(e) => setNewCode(e.target.value.replace(/[^a-zA-Z0-9]/g, ''))} />
+                    <Input aria-label="Descrição da sigla nova" placeholder="Descrição (ex.: Treinamento)" maxLength={120} value={newLabel} onChange={(e) => setNewLabel(e.target.value)} />
+                  </div>
+                )}
+                <p className="text-xs text-slate-500">A sigla aparece na grade, na impressão e no app do colaborador. Para trocar F, T e as siglas dos turnos, use <strong>Editar legenda e siglas</strong>.</p>
+              </div>
             </div>
             {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
             <DialogFooter className="sm:justify-between">

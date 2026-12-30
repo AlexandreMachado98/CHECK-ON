@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -98,6 +99,7 @@ fun ScheduleScreen(vm: AppViewModel) {
                     val bg = when {
                         today -> Palette.Primary
                         d.working -> Palette.PrimarySoft
+                        d.absence -> Palette.WarningSoft
                         else -> Palette.Background
                     }
                     Column(
@@ -117,7 +119,8 @@ fun ScheduleScreen(vm: AppViewModel) {
                         }
                         Text(WEEKDAYS.getOrElse(i) { "" }, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = fg)
                         Text(d.day.takeLast(2).trimStart('0'), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = fg)
-                        Text(if (d.working) "Trab." else "Folga", fontSize = 9.sp, fontWeight = if (d.working) FontWeight.Bold else FontWeight.Normal, color = fg)
+                        // Sigla do dia como na escala da empresa (T1, F, FE...); sem sigla, o texto padrão.
+                        Text(d.code ?: if (d.working) "Trab." else "Folga", fontSize = 10.sp, fontWeight = if (d.working || d.absence) FontWeight.Bold else FontWeight.Normal, color = fg, maxLines = 1)
                     }
                 }
             }
@@ -134,6 +137,19 @@ fun ScheduleScreen(vm: AppViewModel) {
                 }
                 Row(Modifier.fillMaxWidth().padding(start = 62.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     listOf("00h", "06h", "12h", "18h", "24h").forEach { Text(it, fontSize = 10.sp, color = Palette.Muted) }
+                }
+            }
+
+            // Legenda das siglas que aparecem na semana (as da empresa, com a descrição da legenda do portal).
+            val siglas = w.days.mapNotNull { d -> d.code?.let { it to (d.codeLabel ?: if (d.working) d.shiftStart?.let { s -> "$s–${d.shiftEnd}" } else null) } }.distinctBy { it.first }
+            if (siglas.isNotEmpty()) AppCard {
+                Text("Siglas da semana", fontSize = 13.sp, color = Palette.Muted)
+                siglas.forEach { (code, label) ->
+                    val day = w.days.first { it.code == code }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        CodeBadge(code, day)
+                        Text(label ?: if (day.working) "Trabalho" else "Folga", fontSize = 14.sp, color = Palette.Text)
+                    }
                 }
             }
 
@@ -168,6 +184,20 @@ private fun rangeText(w: WeekSchedule): String {
 
 private fun formatHours(h: Double): String = if (h % 1.0 == 0.0) "${h.toInt()} h" else "${"%.1f".format(h).replace('.', ',')} h"
 
+/** Sigla do dia num quadradinho com a cor do tipo: trabalho (verde), ausência (amarelo) ou folga (cinza). */
+@Composable
+private fun CodeBadge(code: String, d: WeekDay) {
+    val bg = when {
+        d.working -> Palette.PrimarySoft
+        d.absence -> Palette.WarningSoft
+        else -> Palette.Border
+    }
+    val fg = if (d.working) Palette.PrimaryDark else Palette.Text
+    Box(Modifier.widthIn(min = 38.dp).clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 6.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
+        Text(code, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
+    }
+}
+
 @Composable
 private fun DayLine(label: String, d: WeekDay, today: Boolean, carry: Int? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(46.dp)) {
@@ -183,8 +213,10 @@ private fun DayLine(label: String, d: WeekDay, today: Boolean, carry: Int? = nul
                     "Folga (fim do turno da véspera)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Palette.Muted, maxLines = 1,
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
                 )
-                !d.working -> Box(Modifier.fillMaxSize().background(Palette.Border), contentAlignment = Alignment.CenterStart) {
-                    Text("Folga", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Palette.Muted, modifier = Modifier.padding(start = 8.dp))
+                !d.working -> Box(Modifier.fillMaxSize().background(if (d.absence) Palette.WarningSoft else Palette.Border), contentAlignment = Alignment.CenterStart) {
+                    // Ausência marcada (férias, atestado...) aparece com o nome; senão, a folga (com a descrição da empresa).
+                    val text = listOfNotNull(d.code, d.codeLabel ?: if (d.absence) null else "Folga").distinct().joinToString(" · ").ifBlank { "Folga" }
+                    Text(text, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (d.absence) Palette.Text else Palette.Muted, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
                 }
                 s == null || e == null -> Box(Modifier.fillMaxSize().background(Palette.PrimarySoft), contentAlignment = Alignment.CenterStart) {
                     Text(d.vehicleLabel ?: "Escalado", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Palette.PrimaryDark, modifier = Modifier.padding(start = 8.dp))
@@ -194,9 +226,9 @@ private fun DayLine(label: String, d: WeekDay, today: Boolean, carry: Int? = nul
                     val end = if (e <= s) 24 * 60 else e
                     val left = maxWidth * (s / 1440f)
                     val width = maxWidth * ((end - s) / 1440f)
-                    val text = "${d.shiftStart}–${d.shiftEnd}"
+                    val text = listOfNotNull(d.code, "${d.shiftStart}–${d.shiftEnd}").joinToString(" · ")
                     // Barra curta (ou turno no fim do dia): o horário vai fora da barra, do lado com espaço, sem cortar.
-                    val inside = width >= 84.dp
+                    val inside = width >= if (d.code != null) 110.dp else 84.dp
                     Box(
                         Modifier.offset(x = left).width(width).fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(if (today) Palette.Primary else Palette.PrimarySoft),
                         contentAlignment = Alignment.CenterStart,

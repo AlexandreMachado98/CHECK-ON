@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { AssignmentService, dayDate, isCustomCode, legendItems } from './assignment';
+import { AssignmentService, dayDate, isCustomCode, legendItems, shiftCodeMap, shownCode } from './assignment';
 
 const driver = '11111111-1111-4111-8111-111111111111';
 const LEGEND = { F: 'Folga', FE: { label: 'Férias', kind: 'AUSENCIA', color: 'azul' }, TR: { label: 'Treinamento', kind: 'TRABALHO', color: 'roxo' } };
@@ -15,6 +15,7 @@ function build(opts: { legend?: unknown; work?: number; marks?: number; workCode
     assignment: {
       count: vi.fn().mockResolvedValue(opts.workCode ?? opts.work ?? 0),
       deleteMany: vi.fn().mockResolvedValue({ count: opts.work ?? 0 }),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       findMany: vi.fn().mockResolvedValue([]),
       findFirst: vi.fn().mockResolvedValue(null),
       upsert: vi.fn(({ create }) => Promise.resolve({ id: 'a1', ...create })),
@@ -22,6 +23,7 @@ function build(opts: { legend?: unknown; work?: number; marks?: number; workCode
     scheduleMark: {
       count: vi.fn().mockResolvedValue(opts.marks ?? 0),
       deleteMany: vi.fn().mockResolvedValue({ count: 3 }),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       createMany: vi.fn().mockResolvedValue({ count: 0 }),
       findFirst: vi.fn().mockResolvedValue(opts.mark ?? null),
       findMany: vi.fn().mockResolvedValue([]),
@@ -35,12 +37,12 @@ function build(opts: { legend?: unknown; work?: number; marks?: number; workCode
 describe('legenda da escala com siglas da empresa', () => {
   it('lê o formato antigo (texto) e o novo (tipo e cor); siglas da empresa antigas viram ausência em cinza', () => {
     expect(legendItems({ F: 'Folga remunerada', AT: 'Atestado', ...LEGEND })).toEqual([
-      { code: 'F', label: 'Folga', kind: null, color: null },
-      { code: 'AT', label: 'Atestado', kind: 'AUSENCIA', color: 'cinza' },
-      { code: 'FE', label: 'Férias', kind: 'AUSENCIA', color: 'azul' },
-      { code: 'TR', label: 'Treinamento', kind: 'TRABALHO', color: 'roxo' },
+      { code: 'F', label: 'Folga', kind: null, color: null, alias: null },
+      { code: 'AT', label: 'Atestado', kind: 'AUSENCIA', color: 'cinza', alias: null },
+      { code: 'FE', label: 'Férias', kind: 'AUSENCIA', color: 'azul', alias: null },
+      { code: 'TR', label: 'Treinamento', kind: 'TRABALHO', color: 'roxo', alias: null },
     ]);
-    expect(legendItems({ T1: 'Manhã' })).toEqual([{ code: 'T1', label: 'Manhã', kind: null, color: null }]);
+    expect(legendItems({ T1: 'Manhã' })).toEqual([{ code: 'T1', label: 'Manhã', kind: null, color: null, alias: null }]);
     expect(['F', 'T', 'T2', 'D', 'DN'].some(isCustomCode)).toBe(false);
     expect(isCustomCode('FE')).toBe(true);
   });
@@ -49,6 +51,33 @@ describe('legenda da escala com siglas da empresa', () => {
     const { service, prisma } = build({ legend: {} });
     await service.saveLegend({ items: [{ code: 'f', label: ' Folga  semanal ' }, { code: 't1', label: 'Manhã' }, { code: 'at ', label: 'Atestado', kind: 'AUSENCIA', color: 'vermelho' }] });
     expect(prisma.tenant.update.mock.calls[0][0].data.scheduleLegend).toEqual({ F: 'Folga semanal', T1: 'Manhã', AT: { label: 'Atestado', kind: 'AUSENCIA', color: 'vermelho' } });
+  });
+
+  it('troca a sigla de F, T e turnos (alias): grava, lê e mostra a escolhida', async () => {
+    const { service, prisma } = build({ legend: {} });
+    const out = await service.saveLegend({ items: [{ code: 'F', label: 'Folga', alias: 'fg' }, { code: 'T1', label: 'Manhã', alias: 'M' }, { code: 'T', label: 'Trabalho', alias: 'T' }] });
+    expect(prisma.tenant.update.mock.calls[0][0].data.scheduleLegend).toEqual({ F: { label: 'Folga', alias: 'FG' }, T1: { label: 'Manhã', alias: 'M' }, T: 'Trabalho' });
+    expect(shownCode(out.items, 'F')).toBe('FG');
+    expect(shownCode(out.items, 'T1')).toBe('M');
+    expect(shownCode(out.items, 'T2')).toBe('T2');
+  });
+
+  it('sigla que aparece não pode repetir nem tomar a de outro turno', async () => {
+    await expect(build({ legend: {} }).service.saveLegend({ items: [{ code: 'F', label: 'Folga', alias: 'FE' }, { code: 'FE', label: 'Férias', kind: 'AUSENCIA' }] })).rejects.toThrow('aparece duas vezes');
+    await expect(build({ legend: {} }).service.saveLegend({ items: [{ code: 'T1', label: 'Manhã', alias: 'T2' }] })).rejects.toThrow('já é usada');
+  });
+
+  it('trocar a sigla da empresa leva os dias da antiga para a nova', async () => {
+    const { service, prisma } = build({ marks: 4 });
+    await service.saveLegend({ items: [{ code: 'FER', from: 'FE', label: 'Férias', kind: 'AUSENCIA', color: 'azul' }, { code: 'TR', label: 'Treinamento', kind: 'TRABALHO' }] });
+    expect(prisma.scheduleMark.updateMany).toHaveBeenCalledWith({ where: { code: 'FE' }, data: { code: 'FER' } });
+    expect(prisma.assignment.updateMany).toHaveBeenCalledWith({ where: { code: 'FE' }, data: { code: 'FER' } });
+    expect(Object.keys(prisma.tenant.update.mock.calls[0][0].data.scheduleLegend)).toEqual(['FER', 'TR']);
+  });
+
+  it('numera os turnos do mês como o portal', () => {
+    expect([...shiftCodeMap([{ start: '19:00', end: '07:00' }, { start: '07:00', end: '15:00' }, { start: '07:00', end: '15:00' }])]).toEqual([['07:00-15:00', 'T1'], ['19:00-07:00', 'T2']]);
+    expect([...shiftCodeMap([{ start: '07:00', end: '15:00' }, { start: null, end: null }])]).toEqual([['07:00-15:00', 'T']]);
   });
 
   it('recusa sigla reservada, repetida ou com símbolos', async () => {

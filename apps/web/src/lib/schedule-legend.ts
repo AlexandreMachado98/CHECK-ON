@@ -12,6 +12,13 @@ export interface LegendItem {
   /** Só nas siglas da empresa. */
   kind?: LegendKind | null;
   color?: LegendColor | null;
+  /** Só em F, T e turnos (T1...): a sigla que a empresa escolheu para aparecer no lugar (ex.: FG para folga). */
+  alias?: string | null;
+}
+
+/** Sigla que aparece para [code]: a escolhida na legenda (F, T e turnos) ou a própria. */
+export function shownCode(legend: LegendItem[] | undefined, code: string): string {
+  return legend?.find((i) => i.code === code)?.alias || code;
 }
 
 /** Ausência marcada num dia (sigla da empresa, observação e quem marcou). */
