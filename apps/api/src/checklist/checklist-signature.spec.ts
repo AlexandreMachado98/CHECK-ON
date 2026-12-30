@@ -152,3 +152,51 @@ describe('ChecklistSignatureService.verify (página pública)', () => {
     await expect(service().svc.verify('2222-3333-4444-5555')).rejects.toBeInstanceOf(NotFoundException);
   });
 });
+
+describe('ChecklistSignatureService.revoke (excluir assinatura)', () => {
+  function revokeService(signature: { userId: string; revokedAt?: Date | null } | null) {
+    const prisma = {
+      user: { findFirst: vi.fn().mockResolvedValue({ name: 'Gestor Alpha', passwordHash: hash, failedLoginCount: 0, lockedUntil: null }), update: vi.fn().mockResolvedValue({}) },
+      checklist: { findFirst: vi.fn().mockResolvedValue(base) },
+      checklistSignature: {
+        findFirst: vi.fn().mockResolvedValue(signature ? { id: 's1', revokedAt: null, ...signature } : null),
+        update: vi.fn().mockResolvedValue({}),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      $queryRaw: vi.fn(), $executeRaw: vi.fn(),
+    };
+    return { svc: new ChecklistSignatureService(prisma as never), prisma };
+  }
+  const gestor = { id: 'g1', role: 'GESTOR', tenantId: 't1' };
+  const input = { password: 'senha-certa', reason: 'Assinei a inspeção errada' };
+
+  it('quem assinou exclui a própria; fica registrado quem, quando e o motivo', async () => {
+    const { svc, prisma } = revokeService({ userId: 'u1' });
+    await svc.revoke('c1', 's1', { id: 'u1', role: 'SUPERVISOR', tenantId: 't1' }, input);
+    const data = prisma.checklistSignature.update.mock.calls[0][0].data;
+    expect(data).toMatchObject({ revokedById: 'u1', revokedByName: 'Gestor Alpha', revokedReason: 'Assinei a inspeção errada' });
+    expect(data.revokedAt).toBeInstanceOf(Date);
+  });
+  it('gestor e administrador excluem a de outra pessoa; supervisor e TST não', async () => {
+    await expect(revokeService({ userId: 'u1' }).svc.revoke('c1', 's1', gestor, input)).resolves.toBeDefined();
+    await expect(revokeService({ userId: 'u1' }).svc.revoke('c1', 's1', { ...gestor, role: 'ADMIN_EMPRESA' }, input)).resolves.toBeDefined();
+    await expect(revokeService({ userId: 'u1' }).svc.revoke('c1', 's1', { id: 'u2', role: 'SUPERVISOR', tenantId: 't1' }, input)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(revokeService({ userId: 'u1' }).svc.revoke('c1', 's1', { id: 'u2', role: 'MOTORISTA', tenantId: 't1' }, input)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+  it('pede motivo e senha certa; não exclui duas vezes nem assinatura de outro checklist', async () => {
+    await expect(revokeService({ userId: 'g1' }).svc.revoke('c1', 's1', gestor, { ...input, reason: 'ok' })).rejects.toThrow(/motivo/);
+    const wrong = revokeService({ userId: 'g1' });
+    await expect(wrong.svc.revoke('c1', 's1', gestor, { ...input, password: 'errada' })).rejects.toThrow(/não foi excluída/);
+    expect(wrong.prisma.checklistSignature.update).not.toHaveBeenCalled();
+    await expect(revokeService({ userId: 'g1', revokedAt: new Date() }).svc.revoke('c1', 's1', gestor, input)).rejects.toBeInstanceOf(ConflictException);
+    await expect(revokeService(null).svc.revoke('c1', 's1', gestor, input)).rejects.toBeInstanceOf(NotFoundException);
+  });
+  it('excluída, a página de verificação mostra REVOGADA com o motivo', async () => {
+    const { svc, created } = service();
+    await svc.sign('c1', tst, ok);
+    Object.assign(created[0], { revokedAt: new Date(), revokedByName: 'Gestor Alpha', revokedReason: 'Assinei a inspeção errada' });
+    const result = await svc.verify(String(created[0].code));
+    expect(result.status).toBe('REVOGADA');
+    expect(result.revoked).toMatchObject({ byName: 'Gestor Alpha', reason: 'Assinei a inspeção errada' });
+  });
+});

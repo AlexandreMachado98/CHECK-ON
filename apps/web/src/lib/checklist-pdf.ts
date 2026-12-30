@@ -263,7 +263,8 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
   // ── Conferência do responsável (Supervisor, TST ou gestor) ──
   // Assinatura digital: selo "Documento assinado digitalmente" com QR Code e código para conferir na página pública.
   // As antigas (imagem desenhada) continuam como antes.
-  const reviews = checklist.signatures ?? [];
+  // Excluídas não entram no PDF.
+  const reviews = (checklist.signatures ?? []).filter((r) => !r.revokedAt);
   const stampHeight = 36;
   y = pdf.ensure(y + 4, stampHeight + 14);
   pdf.section('Conferência do responsável', y - 5);

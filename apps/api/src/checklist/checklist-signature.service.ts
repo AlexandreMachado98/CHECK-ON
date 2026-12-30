@@ -13,6 +13,8 @@ export const METHOD_LABEL: Record<string, string> = { AVANCADA: 'Assinatura elet
 
 /** Senha errada ao assinar: mesmo bloqueio do login (5 erros seguidos travam a conta por 15 minutos). */
 const MAX_FAILED = 5;
+/** Excluem a assinatura de outra pessoa (a própria, qualquer um que assina exclui). */
+const REVOKE_ANY_ROLES = [GESTOR, ADMIN_EMPRESA];
 const LOCK_MINUTES = 15;
 
 export interface SignerContext {
@@ -48,6 +50,7 @@ const CONTENT_SELECT = {
 type SignatureRow = {
   id: string; tenantId: string; checklistId: string; userId: string; userName: string; role: string; imageUrl: string | null; method: string;
   code: string | null; email: string | null; contentHash: string; ip: string | null; seal: string | null; sealKeyId: string | null; signedAt: Date;
+  revokedAt: Date | null; revokedByName: string | null; revokedReason: string | null;
 };
 
 function payloadOf(s: SignatureRow): SealPayload | null {
@@ -104,22 +107,9 @@ export class ChecklistSignatureService {
     if (!record) throw new NotFoundException('Inspeção não encontrada.');
     if (!user) throw new NotFoundException('Usuário não encontrado.');
     if (record.status === 'IN_PROGRESS') throw new BadRequestException('A inspeção ainda está em andamento: assine depois que o colaborador concluir.');
-    if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
-      const minutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);
-      throw new HttpException(`Muitas tentativas com senha errada. Tente de novo em ${minutes} minuto${minutes === 1 ? '' : 's'}.`, HttpStatus.TOO_MANY_REQUESTS);
-    }
-    if (!(await bcrypt.compare(input.password, user.passwordHash))) {
-      const failures = (user.failedLoginCount ?? 0) + 1;
-      await this.prisma.user.update({
-        where: { id: signer.id },
-        data: failures >= MAX_FAILED ? { failedLoginCount: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000) } : { failedLoginCount: failures },
-      });
-      // 401 derrubaria a sessão no portal; a senha errada aqui é só um campo do formulário.
-      throw new BadRequestException({ statusCode: 400, message: 'Senha incorreta. A assinatura não foi feita.', code: 'WRONG_PASSWORD' });
-    }
-    if ((user.failedLoginCount ?? 0) > 0) await this.prisma.user.update({ where: { id: signer.id }, data: { failedLoginCount: 0 } });
+    await this.confirmPassword(signer.id, user, input.password, 'A assinatura não foi feita.');
 
-    const existing = await this.prisma.checklistSignature.findFirst({ where: { checklistId, userId: signer.id }, select: { id: true } });
+    const existing = await this.prisma.checklistSignature.findFirst({ where: { checklistId, userId: signer.id, revokedAt: null }, select: { id: true } });
     if (existing) throw new ConflictException('Você já assinou esta inspeção.');
 
     const role = SIGNER_ROLES.includes(user.role?.name ?? '') ? user.role!.name : signer.role;
@@ -133,6 +123,54 @@ export class ChecklistSignatureService {
         checklistId, userId: payload.userId, userName: payload.userName, role, method: 'AVANCADA', code: payload.code, email: payload.email,
         contentHash: payload.contentHash, ip: payload.ip, userAgent: signer.userAgent?.slice(0, 300) ?? null, seal, sealKeyId: keyId, signedAt: payload.signedAt,
       } as never,
+    });
+    return this.list(checklistId);
+  }
+
+  /**
+   * Senha da conta, conferida na hora de assinar ou de excluir. Errada: 400 (a sessão do portal continua) e conta
+   * para o mesmo bloqueio do login.
+   */
+  private async confirmPassword(userId: string, user: { passwordHash: string; failedLoginCount: number | null; lockedUntil: Date | null }, password: string, notDone: string) {
+    if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+      const minutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);
+      throw new HttpException(`Muitas tentativas com senha errada. Tente de novo em ${minutes} minuto${minutes === 1 ? '' : 's'}.`, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (!(await bcrypt.compare(password, user.passwordHash))) {
+      const failures = (user.failedLoginCount ?? 0) + 1;
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: failures >= MAX_FAILED ? { failedLoginCount: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000) } : { failedLoginCount: failures },
+      });
+      throw new BadRequestException({ statusCode: 400, message: `Senha incorreta. ${notDone}`, code: 'WRONG_PASSWORD' });
+    }
+    if ((user.failedLoginCount ?? 0) > 0) await this.prisma.user.update({ where: { id: userId }, data: { failedLoginCount: 0 } });
+  }
+
+  /**
+   * Exclui uma assinatura da conferência: quem assinou exclui a própria; gestor e administrador excluem qualquer uma.
+   * Pede a senha e o motivo. O registro fica, marcado como excluído (quem, quando e por quê): a página de verificação
+   * passa a mostrar "assinatura excluída" e o checklist volta a aguardar assinatura se não restar outra.
+   */
+  async revoke(checklistId: string, signatureId: string, actor: SignerContext, input: { password?: string; reason?: string }) {
+    if (!SIGNER_ROLES.includes(actor.role)) throw new ForbiddenException('Só quem assina a conferência pode excluir assinaturas.');
+    const reason = input.reason?.trim() ?? '';
+    if (reason.length < 5) throw new BadRequestException('Escreva o motivo da exclusão (pelo menos 5 caracteres).');
+    if (!input.password) throw new BadRequestException('Digite a senha da sua conta para excluir.');
+    const [signature, user] = await Promise.all([
+      this.prisma.checklistSignature.findFirst({ where: { id: signatureId, checklistId }, select: { id: true, userId: true, revokedAt: true } }),
+      this.prisma.user.findFirst({ where: { id: actor.id }, select: { name: true, passwordHash: true, failedLoginCount: true, lockedUntil: true } }),
+    ]);
+    if (!signature) throw new NotFoundException('Assinatura não encontrada.');
+    if (!user) throw new NotFoundException('Usuário não encontrado.');
+    if (signature.revokedAt) throw new ConflictException('Esta assinatura já foi excluída.');
+    if (signature.userId !== actor.id && !REVOKE_ANY_ROLES.includes(actor.role)) {
+      throw new ForbiddenException('Você só pode excluir a sua própria assinatura. A de outra pessoa, só o gestor ou o administrador.');
+    }
+    await this.confirmPassword(actor.id, user, input.password, 'A assinatura não foi excluída.');
+    await this.prisma.checklistSignature.update({
+      where: { id: signature.id },
+      data: { revokedAt: new Date(), revokedById: actor.id, revokedByName: user.name, revokedReason: reason.slice(0, 300) } as never,
     });
     return this.list(checklistId);
   }
@@ -151,6 +189,7 @@ export class ChecklistSignatureService {
         method: s.method, methodLabel: METHOD_LABEL[s.method] ?? s.method, code: s.code, email: s.email,
         imageUrl: s.imageUrl, signedAt: s.signedAt, contentHash: s.contentHash, intact: current === s.contentHash,
         seal: payload ? checkSeal(payload, s.seal, s.sealKeyId) : null,
+        revokedAt: s.revokedAt ?? null, revokedByName: s.revokedByName ?? null, revokedReason: s.revokedReason ?? null,
       };
     });
   }
@@ -176,7 +215,7 @@ export class ChecklistSignatureService {
           vehicle: { select: { plate: true, prefix: true } }, driver: { select: { name: true } }, template: { select: { name: true } },
         },
       }),
-      this.prisma.checklistSignature.findMany({ where: { checklistId: s.checklistId, tenantId: s.tenantId }, orderBy: { signedAt: 'asc' }, select: { userName: true, role: true, method: true, signedAt: true, code: true } }),
+      this.prisma.checklistSignature.findMany({ where: { checklistId: s.checklistId, tenantId: s.tenantId }, orderBy: { signedAt: 'asc' }, select: { userName: true, role: true, method: true, signedAt: true, code: true, revokedAt: true } }),
       this.prisma.tenant.findFirst({ where: { id: s.tenantId }, select: { name: true } }),
     ]);
     const payload = payloadOf(s)!;
@@ -184,7 +223,8 @@ export class ChecklistSignatureService {
     const intact = checklist ? checklistContentHash(checklist) === s.contentHash : false;
     return {
       code: s.code,
-      status: !checklist ? 'EXCLUIDA' : seal === 'INVALIDO' ? 'INVALIDA' : !intact ? 'ALTERADA' : seal === 'CHAVE_ANTERIOR' ? 'CHAVE_ANTERIOR' : 'VALIDA',
+      status: seal === 'INVALIDO' ? 'INVALIDA' : s.revokedAt ? 'REVOGADA' : !checklist ? 'EXCLUIDA' : !intact ? 'ALTERADA' : seal === 'CHAVE_ANTERIOR' ? 'CHAVE_ANTERIOR' : 'VALIDA',
+      revoked: s.revokedAt ? { at: s.revokedAt, byName: s.revokedByName, reason: s.revokedReason } : null,
       seal, intact, deleted: !checklist,
       signer: { name: s.userName, role: s.role, roleLabel: ROLE_LABEL[s.role] ?? s.role, email: maskEmail(s.email) },
       signedAt: s.signedAt, method: s.method, methodLabel: METHOD_LABEL[s.method] ?? s.method, authentication: 'Senha da conta no CHECK-ON',
@@ -194,7 +234,7 @@ export class ChecklistSignatureService {
         completedAt: checklist.completedAt, vehicle: [checklist.vehicle?.prefix, checklist.vehicle?.plate].filter(Boolean).join(' · ') || null,
         templateName: checklist.template?.name ?? null, driverName: shortName(checklist.driver?.name),
       } : null,
-      signatures: others.map((o) => ({ userName: o.userName, roleLabel: ROLE_LABEL[o.role] ?? o.role, method: o.method, signedAt: o.signedAt, current: o.code === s.code })),
+      signatures: others.map((o) => ({ userName: o.userName, roleLabel: ROLE_LABEL[o.role] ?? o.role, method: o.method, signedAt: o.signedAt, current: o.code === s.code, revoked: !!o.revokedAt })),
       sealKey: { id: s.sealKeyId, algorithm: 'Ed25519', publicKey: sealKeys().publicKeyBase64 },
       verifiedAt: new Date().toISOString(),
     };

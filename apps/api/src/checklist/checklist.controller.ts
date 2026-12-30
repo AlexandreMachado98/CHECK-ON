@@ -6,7 +6,7 @@ import { ChecklistService } from './checklist.service';
 import { ChecklistSignatureService, SIGNER_ROLES } from './checklist-signature.service';
 import { ChecklistExecutionService, AuthenticatedUser } from './checklist-execution.service';
 import { SubmitChecklistDto, SyncChecklistsDto } from './dto/submit-checklist.dto';
-import { SignChecklistDto } from './dto/sign-checklist.dto';
+import { RevokeSignatureDto, SignChecklistDto } from './dto/sign-checklist.dto';
 import { ChecklistPageQueryDto } from '../common/pagination';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -94,6 +94,15 @@ export class ChecklistController {
   sign(@Param('id') id: string, @Body() dto: SignChecklistDto, @Req() req: Request) {
     const user = req.user as AuthenticatedUser;
     return this.signatures.sign(id, { id: user.id, role: user.role, tenantId: user.tenantId, ip: req.ip ?? null, userAgent: req.get('user-agent') ?? null }, dto);
+  }
+
+  /** Exclui uma assinatura da conferência (a própria; gestor e administrador, qualquer uma), com senha e motivo. */
+  @Post(':id/signatures/:signatureId/revoke')
+  @HttpCode(HttpStatus.OK)
+  @Roles(...SIGNER_ROLES)
+  revokeSignature(@Param('id') id: string, @Param('signatureId') signatureId: string, @Body() dto: RevokeSignatureDto, @Req() req: Request) {
+    const user = req.user as AuthenticatedUser;
+    return this.signatures.revoke(id, signatureId, { id: user.id, role: user.role, tenantId: user.tenantId }, dto);
   }
 
   /**

@@ -3,7 +3,7 @@
 import { ErrorState, ClearFilters } from '@/components/page-states';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { DigitalSignForm, SIGNER_ROLES, SignatureStamp, loadSigner, type Signer } from '@/components/digital-signature';
+import { DigitalSignForm, RevokeSignatureForm, RevokedSignatures, SIGNER_ROLES, SignatureStamp, canRevoke, loadSigner, type Signer } from '@/components/digital-signature';
 import type { ChecklistSignature } from '@/lib/types';
 import api from '@/lib/api';
 import { apiErrorMessage, type Checklist, type ChecklistAnswer, type PageResult, answerPhotoList } from '@/lib/types';
@@ -143,7 +143,9 @@ function Executions() {
 
   const filteredChecklists = checklists;
   const hasFilters = !!debouncedSearch.trim() || statusFilter !== 'ALL' || signFilter !== 'ALL';
-  const signedByMe = (c: Checklist | null) => !!c?.signatures?.some((x) => x.userId === me?.id);
+  const signedByMe = (c: Checklist | null) => !!c?.signatures?.some((x) => x.userId === me?.id && !x.revokedAt);
+  // Assinatura com o formulário de exclusão aberto.
+  const [revoking, setRevoking] = useState<string | null>(null);
 
   /** Assinatura digital feita: atualiza a inspeção aberta e a lista ("Assinado"). */
   function handleSigned(signatures: ChecklistSignature[]) {
@@ -151,6 +153,15 @@ function Executions() {
     if (!c) return;
     setSelectedChecklist({ ...c, signatures });
     notify('Checklist assinado digitalmente.', 'success');
+    void fetchChecklists();
+  }
+
+  function handleRevoked(signatures: ChecklistSignature[]) {
+    const c = selectedChecklist;
+    if (!c) return;
+    setRevoking(null);
+    setSelectedChecklist({ ...c, signatures });
+    notify('Assinatura excluída.', 'success');
     void fetchChecklists();
   }
 
@@ -514,12 +525,33 @@ function Executions() {
 
               <div>
                 <h4 className="mb-2 text-sm font-semibold text-slate-800">Conferência do responsável</h4>
-                {!!selectedChecklist.signatures?.length && (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {selectedChecklist.signatures.map((sg) => <SignatureStamp key={sg.id ?? sg.userName} signature={sg} />)}
-                  </div>
-                )}
-                {!selectedChecklist.signatures?.length && <p className="text-xs text-amber-700">Aguardando a assinatura de um responsável (Supervisor, TST, gestor ou administrador).</p>}
+                {(() => {
+                  const active = selectedChecklist.signatures?.filter((sg) => !sg.revokedAt) ?? [];
+                  const revokingSignature = active.find((sg) => sg.id === revoking);
+                  return (
+                    <>
+                      {!!active.length && (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          {active.map((sg) => (
+                            <SignatureStamp key={sg.id ?? sg.userName} signature={sg} onRevoke={canRevoke(sg, me) && sg.id ? () => setRevoking(sg.id!) : undefined} />
+                          ))}
+                        </div>
+                      )}
+                      {revokingSignature && (
+                        <div className="mt-3">
+                          <RevokeSignatureForm
+                            checklistId={selectedChecklist.id}
+                            signature={revokingSignature}
+                            own={revokingSignature.userId === me?.id}
+                            onDone={handleRevoked}
+                            onCancel={() => setRevoking(null)}
+                          />
+                        </div>
+                      )}
+                      {!active.length && <p className="text-xs text-amber-700">Aguardando a assinatura de um responsável (Supervisor, TST, gestor ou administrador).</p>}
+                    </>
+                  );
+                })()}
                 {canSign && selectedChecklist.status !== 'IN_PROGRESS' && !signedByMe(selectedChecklist) && !detailLoading && (
                   <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
                     {signer === undefined ? <p className="text-xs text-slate-500">Carregando…</p>
@@ -527,6 +559,7 @@ function Executions() {
                         : <p className="text-xs text-rose-700">Não foi possível carregar os seus dados para assinar. Feche e abra a inspeção de novo.</p>}
                   </div>
                 )}
+                <RevokedSignatures signatures={selectedChecklist.signatures?.filter((sg) => !!sg.revokedAt) ?? []} />
               </div>
             </div>
           )}

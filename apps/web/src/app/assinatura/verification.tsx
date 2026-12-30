@@ -6,7 +6,7 @@ import { format } from 'date-fns';
 import { AlertTriangle, BadgeCheck, Building2, CalendarDays, CarFront, ClipboardCheck, Fingerprint, KeyRound, LoaderCircle, Search, ShieldAlert, ShieldCheck, UserRound } from 'lucide-react';
 import api from '@/lib/api';
 
-type Status = 'VALIDA' | 'ALTERADA' | 'INVALIDA' | 'CHAVE_ANTERIOR' | 'EXCLUIDA';
+type Status = 'VALIDA' | 'ALTERADA' | 'INVALIDA' | 'CHAVE_ANTERIOR' | 'EXCLUIDA' | 'REVOGADA';
 
 interface Verification {
   code: string;
@@ -18,7 +18,8 @@ interface Verification {
   contentHash: string;
   companyName: string | null;
   checklist: { completedAt: string | null; vehicle: string | null; templateName: string | null; driverName: string | null } | null;
-  signatures: { userName: string; roleLabel: string; method: string; signedAt: string; current: boolean }[];
+  signatures: { userName: string; roleLabel: string; method: string; signedAt: string; current: boolean; revoked?: boolean }[];
+  revoked: { at: string; byName: string | null; reason: string | null } | null;
   sealKey: { id: string | null; algorithm: string; publicKey: string };
   verifiedAt: string;
 }
@@ -29,6 +30,7 @@ const STATUS: Record<Status, { title: string; text: string; tone: 'ok' | 'warn' 
   INVALIDA: { title: 'Assinatura inválida', text: 'O selo da plataforma não confere: o registro desta assinatura foi alterado. Não considere o documento como assinado.', tone: 'bad' },
   CHAVE_ANTERIOR: { title: 'Assinatura de chave anterior', text: 'A assinatura existe e o checklist continua igual, mas o selo foi feito com uma chave anterior da plataforma. Confirme com a empresa.', tone: 'warn' },
   EXCLUIDA: { title: 'Inspeção excluída', text: 'A assinatura existiu, mas a inspeção foi excluída pela empresa depois.', tone: 'warn' },
+  REVOGADA: { title: 'Assinatura excluída', text: 'Esta assinatura existiu, mas foi excluída depois. Não considere o documento como assinado por esta pessoa.', tone: 'bad' },
 };
 
 const fmt = (value: string | null | undefined, pattern = "dd/MM/yyyy 'às' HH:mm:ss") => (value ? format(new Date(value), pattern) : '—');
@@ -155,6 +157,12 @@ export default function SignatureVerification({ code }: { code: string | null })
             </div>
 
             <div className="space-y-6 p-5 sm:p-8">
+              {data.revoked && (
+                <section className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm leading-6 text-rose-900">
+                  <p className="font-semibold">Excluída{data.revoked.byName ? ` por ${data.revoked.byName}` : ''} em {fmt(data.revoked.at)}.</p>
+                  {data.revoked.reason && <p>Motivo: {data.revoked.reason}</p>}
+                </section>
+              )}
               <section>
                 <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">Quem assinou</h2>
                 <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -181,14 +189,14 @@ export default function SignatureVerification({ code }: { code: string | null })
                 </section>
               )}
 
-              {data.signatures.length > 1 && (
+              {(data.signatures.length > 1 || data.signatures.some((x) => x.revoked && !x.current)) && (
                 <section className="border-t border-slate-100 pt-6">
                   <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">Todas as assinaturas da inspeção</h2>
                   <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200">
                     {data.signatures.map((s) => (
                       <li key={`${s.userName}-${s.signedAt}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                         <span className="font-medium text-slate-800">{s.userName} <span className="font-normal text-slate-500">· {s.roleLabel}</span>{s.current && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">esta</span>}</span>
-                        <span className="text-xs text-slate-500">{fmt(s.signedAt, "dd/MM/yyyy 'às' HH:mm")}{s.method === 'IMAGEM' ? ' · desenhada' : ''}</span>
+                        <span className="text-xs text-slate-500">{fmt(s.signedAt, "dd/MM/yyyy 'às' HH:mm")}{s.method === 'IMAGEM' ? ' · desenhada' : ''}{s.revoked ? ' · excluída' : ''}</span>
                       </li>
                     ))}
                   </ul>

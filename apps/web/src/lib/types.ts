@@ -398,4 +398,8 @@ export interface ChecklistSignature {
   intact?: boolean;
   /** Selo da plataforma: VALIDO, CHAVE_ANTERIOR ou INVALIDO (registro alterado). */
   seal?: 'VALIDO' | 'CHAVE_ANTERIOR' | 'INVALIDO' | null;
+  /** Excluída: continua no histórico (quem excluiu, quando e o motivo), sem contar como assinada. */
+  revokedAt?: string | null;
+  revokedByName?: string | null;
+  revokedReason?: string | null;
 }
