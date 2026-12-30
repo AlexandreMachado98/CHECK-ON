@@ -352,7 +352,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
         const close = () => { setEditing(null); setByWeekday(false); };
         return byWeekday || !row
           ? <BulkDialog driver={editing} month={month} days={data.days} options={data} onClose={close} onSaved={done} />
-          : <WorkDaysDialog row={row} month={month} monthLabel={monthTitle(month).toLowerCase()} days={data.days} scales={data.scales ?? []} options={data} onClose={close} onSaved={done} onWeekdays={() => setByWeekday(true)} />;
+          : <WorkDaysDialog row={row} month={month} monthLabel={monthTitle(month).toLowerCase()} days={data.days} scales={data.scales ?? []} options={data} onClose={close} onSaved={done} onRemoved={() => { const next = new Set(added); next.delete(editing.id); saveAdded(next); done(); }} onWeekdays={() => setByWeekday(true)} />;
       })()}
       {legal.dialog}
       {autoOpen && data && (
