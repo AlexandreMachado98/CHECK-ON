@@ -69,7 +69,7 @@ describe('turno, veículo e legenda pela grade', () => {
 
   it('turno: muda o horário dos dias de escala; fora da lei pede o risco assumido', async () => {
     const { legendItems } = await import('./assignment');
-    expect(legendItems({ F: 'Folga remunerada', X: '' })).toEqual([{ code: 'F', label: 'Folga remunerada', kind: null, color: null }]);
+    expect(legendItems({ F: 'Folga remunerada', X: '' })).toEqual([{ code: 'F', label: 'Folga remunerada', kind: null, color: null, alias: null }]);
     const prisma = {
       assignment: {
         findMany: vi.fn((args: { select: { driver?: unknown } }) => Promise.resolve(args.select.driver ? [{ driverId: driver, day: d('2026-12-10'), driver: { name: 'Ana' } }] : [])),

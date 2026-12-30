@@ -177,19 +177,23 @@ const BASE_LABELS: Record<string, string> = {
   T: 'Trabalho (T1, T2... = horários da legenda de turnos)',
 };
 
-type Draft = { code: string; label: string; kind: LegendKind; color: LegendColor };
+type Draft = { code: string; label: string; kind: LegendKind; color: LegendColor; from?: string };
+/** Sigla fixa (F, T) ou turno (T1...) com a sigla que aparece no lugar ([alias], vazio: a própria). */
+type FixedDraft = { code: string; label: string; alias: string };
+const cleanCode = (v: string) => v.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 8);
 
 /**
  * Legenda da escala, em três partes: a descrição das siglas fixas (F e T), o nome dos turnos do mês (T1, T2...) e as
  * siglas da empresa (ausência ou trabalho, com cor), que depois marcam os dias na grade. Vale para todos os meses.
  */
 export function LegendDialog({ legend, monthCodes, onClose, onSaved }: { legend: LegendItem[]; monthCodes: string[]; onClose: () => void; onSaved: () => void }) {
-  const saved = new Map(legend.map((i) => [i.code, i.label]));
-  const [fixed, setFixed] = useState(BASE_CODES.map((code) => ({ code, label: saved.get(code) ?? BASE_LABELS[code] })));
+  const saved = new Map(legend.map((i) => [i.code, i]));
+  const [fixed, setFixed] = useState<FixedDraft[]>(BASE_CODES.map((code) => ({ code, label: saved.get(code)?.label ?? BASE_LABELS[code], alias: saved.get(code)?.alias ?? '' })));
   const shiftCodesOfMonth = monthCodes.filter((c) => /^T\d+$/.test(c));
-  const [shifts, setShifts] = useState(shiftCodesOfMonth.map((code) => ({ code, label: saved.get(code) ?? '' })));
+  const [shifts, setShifts] = useState<FixedDraft[]>(shiftCodesOfMonth.map((code) => ({ code, label: saved.get(code)?.label ?? '', alias: saved.get(code)?.alias ?? '' })));
   const [custom, setCustom] = useState<Draft[]>(
-    legend.filter((i) => isCustomCode(i.code)).map((i) => ({ code: i.code, label: i.label, kind: i.kind ?? 'AUSENCIA', color: i.color ?? 'cinza' })),
+    // [from]: a sigla gravada; se o gestor trocar a sigla, os dias com a antiga passam para a nova.
+    legend.filter((i) => isCustomCode(i.code)).map((i) => ({ code: i.code, label: i.label, kind: i.kind ?? 'AUSENCIA', color: i.color ?? 'cinza', from: i.code })),
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -202,12 +206,15 @@ export function LegendDialog({ legend, monthCodes, onClose, onSaved }: { legend:
     setError('');
     try {
       const items = [
-        // Sigla fixa com o texto padrão não precisa ser gravada.
-        ...fixed.filter((i) => i.label.trim() && i.label.trim() !== BASE_LABELS[i.code]).map((i) => ({ code: i.code, label: i.label.trim() })),
-        ...shifts.filter((i) => i.label.trim()).map((i) => ({ code: i.code, label: i.label.trim() })),
-        // Nomes de turno de outros meses continuam gravados.
-        ...legend.filter((i) => /^T\d+$/.test(i.code) && !shiftCodesOfMonth.includes(i.code)).map((i) => ({ code: i.code, label: i.label })),
-        ...custom.map((i) => ({ code: i.code.trim().toUpperCase(), label: i.label.trim(), kind: i.kind, color: i.color })).filter((i) => i.code || i.label),
+        // Sigla fixa com o texto padrão e sem outra sigla não precisa ser gravada.
+        ...fixed.filter((i) => (i.label.trim() && i.label.trim() !== BASE_LABELS[i.code]) || (i.alias && i.alias !== i.code))
+          .map((i) => ({ code: i.code, label: i.label.trim() || BASE_LABELS[i.code], alias: i.alias && i.alias !== i.code ? i.alias : null })),
+        // Turno sem nome, mas com outra sigla, grava o horário como descrição (a sigla precisa de descrição).
+        ...shifts.filter((i) => i.label.trim() || (i.alias && i.alias !== i.code))
+          .map((i) => ({ code: i.code, label: i.label.trim() || `Turno ${i.code}`, alias: i.alias && i.alias !== i.code ? i.alias : null })),
+        // Nomes e siglas de turno de outros meses continuam gravados.
+        ...legend.filter((i) => /^T\d+$/.test(i.code) && !shiftCodesOfMonth.includes(i.code)).map((i) => ({ code: i.code, label: i.label, alias: i.alias ?? null })),
+        ...custom.map((i) => ({ code: i.code.trim().toUpperCase(), label: i.label.trim(), kind: i.kind, color: i.color, from: i.from ?? null })).filter((i) => i.code || i.label),
       ];
       const bad = items.find((i) => !i.code || !i.label);
       if (bad) throw new Error(bad.code ? `Escreva a descrição da sigla ${bad.code}.` : 'Escreva a sigla de cada linha (até 8 letras ou números).');
@@ -230,14 +237,17 @@ export function LegendDialog({ legend, monthCodes, onClose, onSaved }: { legend:
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Legenda e siglas da escala</DialogTitle>
-          <DialogDescription>Mude a descrição das siglas, dê nome aos turnos e crie siglas da empresa para marcar os dias (férias, atestado, treinamento…). Vale para a tela e a impressão, em todos os meses.</DialogDescription>
+          <DialogDescription>Troque a sigla e a descrição de cada uma, dê nome aos turnos e crie siglas da empresa para marcar os dias (férias, atestado, treinamento…). Vale para a tela, a impressão e o app do colaborador, em todos os meses.</DialogDescription>
         </DialogHeader>
         <div className="max-h-[60vh] space-y-5 overflow-y-auto pr-1">
           <section className="space-y-2">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Siglas fixas</h3>
+            <p className="text-xs text-slate-500">Troque a sigla se a empresa usa outra (ex.: FG para folga). Por dentro continua a mesma: nada muda nos dias já escalados.</p>
             {fixed.map((it, k) => (
               <div key={it.code} className="flex items-center gap-2">
-                {swatch(it.code, it.code === 'F' ? { bg: '#c7ccd3', fg: '#1e293b' } : { bg: '#a5d15a', fg: '#1f2a10' })}
+                {swatch(it.alias || it.code, it.code === 'F' ? { bg: '#c7ccd3', fg: '#1e293b' } : { bg: '#a5d15a', fg: '#1f2a10' })}
+                <Input aria-label={`Sigla no lugar de ${it.code}`} title={`Sigla no lugar de ${it.code}`} placeholder={it.code} className="w-24 shrink-0 font-semibold uppercase" maxLength={8} value={it.alias}
+                  onChange={(e) => setFixed((all) => all.map((x, i) => (i === k ? { ...x, alias: cleanCode(e.target.value) } : x)))} />
                 <Input aria-label={`Descrição de ${it.code}`} maxLength={120} value={it.label} onChange={(e) => setFixed((all) => all.map((x, i) => (i === k ? { ...x, label: e.target.value } : x)))} />
               </div>
             ))}
@@ -246,10 +256,12 @@ export function LegendDialog({ legend, monthCodes, onClose, onSaved }: { legend:
           {shifts.length > 0 && (
             <section className="space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Turnos deste mês</h3>
-              <p className="text-xs text-slate-500">Os horários saem da escala; aqui você dá um nome (ex.: Manhã, Noite). Sem nome, aparece só o horário.</p>
+              <p className="text-xs text-slate-500">Os horários saem da escala; aqui você troca a sigla (ex.: M para manhã) e dá um nome (ex.: Manhã, Noite). Sem nome, aparece só o horário.</p>
               {shifts.map((it, k) => (
                 <div key={it.code} className="flex items-center gap-2">
-                  {swatch(it.code, { bg: '#a5d15a', fg: '#1f2a10' })}
+                  {swatch(it.alias || it.code, { bg: '#a5d15a', fg: '#1f2a10' })}
+                  <Input aria-label={`Sigla no lugar de ${it.code}`} title={`Sigla no lugar de ${it.code}`} placeholder={it.code} className="w-24 shrink-0 font-semibold uppercase" maxLength={8} value={it.alias}
+                    onChange={(e) => setShifts((all) => all.map((x, i) => (i === k ? { ...x, alias: cleanCode(e.target.value) } : x)))} />
                   <Input aria-label={`Nome do turno ${it.code}`} placeholder="Nome do turno (opcional)" maxLength={120} value={it.label} onChange={(e) => setShifts((all) => all.map((x, i) => (i === k ? { ...x, label: e.target.value } : x)))} />
                 </div>
               ))}
@@ -267,10 +279,13 @@ export function LegendDialog({ legend, monthCodes, onClose, onSaved }: { legend:
               <div key={k} className="space-y-2 rounded-lg border border-slate-200 p-2.5">
                 <div className="flex items-center gap-2">
                   {swatch(it.code.trim().toUpperCase(), LEGEND_COLORS[it.color])}
-                  <Input aria-label="Sigla" className="w-24 shrink-0 font-semibold uppercase" maxLength={8} value={it.code} onChange={(e) => setOne(k, { code: e.target.value.replace(/[^a-zA-Z0-9]/g, '') })} />
+                  <Input aria-label="Sigla" title={it.from && it.from !== it.code.toUpperCase() ? `Era ${it.from}: os dias com ${it.from} passam para a nova sigla` : 'Sigla'} className="w-24 shrink-0 font-semibold uppercase" maxLength={8} value={it.code} onChange={(e) => setOne(k, { code: e.target.value.replace(/[^a-zA-Z0-9]/g, '') })} />
                   <Input aria-label={`Descrição de ${it.code || 'nova sigla'}`} placeholder="Descrição" maxLength={120} value={it.label} onChange={(e) => setOne(k, { label: e.target.value })} />
                   <Button type="button" variant="ghost" size="sm" className="shrink-0 text-rose-700" onClick={() => setCustom((all) => all.filter((_, i) => i !== k))}>Tirar</Button>
                 </div>
+                {it.from && it.code.trim() && it.from !== it.code.trim().toUpperCase() && (
+                  <p className="pl-16 text-xs text-amber-800">Era {it.from}: ao salvar, os dias marcados com {it.from} passam para {it.code.trim().toUpperCase()}.</p>
+                )}
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pl-16">
                   <div role="radiogroup" aria-label={`Tipo da sigla ${it.code}`} className="inline-flex overflow-hidden rounded-md border border-slate-200 text-xs font-semibold">
                     {(['AUSENCIA', 'TRABALHO'] as LegendKind[]).map((kind) => (

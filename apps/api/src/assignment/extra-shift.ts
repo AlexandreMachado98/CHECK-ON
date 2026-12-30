@@ -9,7 +9,7 @@ import { OPERATION_ROLES } from '../role/role-definitions';
 import { PrismaService } from '../prisma/prisma.service';
 import { dashboardTimeZone } from '../dashboard/time-zone';
 import { localDay } from '../route/route-rules';
-import { AssignmentModule, AssignmentService, clean, dayDate } from './assignment';
+import { AssignmentModule, AssignmentService, clean, dayDate, isCustomCode, legendItems, shiftCodeMap, shownCode } from './assignment';
 import { weeklyLimit, workedHours } from './labor-rules';
 import { scheduleVisibleInApp } from '../company/company-settings';
 
@@ -174,18 +174,49 @@ export class ExtraShiftService {
     const rows = visible.size
       ? await this.prisma.assignment.findMany({
           where: { driverId: account.employeeId, day: { gte: dayDate(days[0]), lte: dayDate(days[6]) } },
-          select: { day: true, shiftStart: true, shiftEnd: true, destinationName: true, notes: true, vehicle: { select: { plate: true, prefix: true } }, workFront: { select: { name: true } } },
+          select: { day: true, code: true, shiftStart: true, shiftEnd: true, destinationName: true, notes: true, vehicle: { select: { plate: true, prefix: true } }, workFront: { select: { name: true } } },
         })
       : [];
     const byDay = new Map(rows.filter((r) => visible.has(r.day.toISOString().slice(0, 7))).map((r) => [r.day.toISOString().slice(0, 10), r]));
+    // Siglas como na escala do portal: ausência marcada (FE, AT...), sigla de trabalho da empresa, turno (T, T1...) ou
+    // folga (F), cada uma com a sigla e a descrição escolhidas na legenda.
+    const [tenant, marks, monthTimes] = visible.size
+      ? await Promise.all([
+          this.prisma.tenant.findFirst({ where: { id: tenantId }, select: { scheduleLegend: true } }),
+          this.prisma.scheduleMark.findMany({ where: { driverId: account.employeeId, day: { gte: dayDate(days[0]), lte: dayDate(days[6]) } }, select: { day: true, code: true } }),
+          Promise.all([...visible].map(async (m) => {
+            const [y, mo] = m.split('-').map(Number);
+            const last = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
+            const times = await this.prisma.assignment.findMany({ where: { day: { gte: dayDate(`${m}-01`), lte: dayDate(last) } }, select: { shiftStart: true, shiftEnd: true }, distinct: ['shiftStart', 'shiftEnd'] });
+            return [m, shiftCodeMap(times.map((t) => ({ start: t.shiftStart, end: t.shiftEnd })))] as const;
+          })),
+        ])
+      : [null, [], []];
+    const legend = legendItems(tenant?.scheduleLegend);
+    const labelOf = (code: string) => legend.find((i) => i.code === code)?.label ?? null;
+    const markOf = new Map(marks.map((m) => [m.day.toISOString().slice(0, 10), m.code]));
+    const shiftCodes = new Map(monthTimes);
     let hours = 0;
     const list = days.map((day) => {
       const r = byDay.get(day);
-      if (!r) return { day, working: false, shiftStart: null, shiftEnd: null, vehicleLabel: null, workFrontName: null, destinationName: null, notes: null };
+      if (!r) {
+        const mark = visible.has(day.slice(0, 7)) ? markOf.get(day) : undefined;
+        const code = visible.has(day.slice(0, 7)) ? (mark ?? 'F') : null;
+        return {
+          day, working: false, shiftStart: null, shiftEnd: null, vehicleLabel: null, workFrontName: null, destinationName: null, notes: null,
+          code: code ? shownCode(legend, code) : null,
+          codeLabel: code ? labelOf(code) ?? (mark ? null : 'Folga') : null,
+          absence: !!mark,
+        };
+      }
       hours += workedHours({ day, start: r.shiftStart, end: r.shiftEnd }) ?? 0;
+      const base = r.code && isCustomCode(r.code) ? r.code : (r.shiftStart && r.shiftEnd ? shiftCodes.get(day.slice(0, 7))?.get(`${r.shiftStart}-${r.shiftEnd}`) : null) ?? 'T';
       return {
         day,
         working: true,
+        code: shownCode(legend, base),
+        codeLabel: labelOf(base),
+        absence: false,
         shiftStart: r.shiftStart,
         shiftEnd: r.shiftEnd,
         vehicleLabel: r.vehicle ? (r.vehicle.prefix ? `${r.vehicle.plate} · ${r.vehicle.prefix}` : r.vehicle.plate) : null,

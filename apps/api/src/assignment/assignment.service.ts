@@ -7,7 +7,7 @@ import { localDay } from '../route/route-rules';
 import { parseScale, planCoverage, sundayDebtOf } from './coverage-plan';
 import { PRINT_NOTES, RULES, WORK_SCALES, checkSchedule, scaleRhythmIssues, sundayStreakIssues, monthLimit, rulesFor, scaleOf, type Issue, type ScheduleDay } from './labor-rules';
 import { SchedulePublicationDto, AutoScheduleDto, BulkAssignmentDto, ClearScheduleDto, ContinueMonthDto, CopyAssignmentsDto, LegendDto, PlanMemberDto, PlanMonthDto, SaveAssignmentDto, ScheduleMarkDto, ShiftMonthDto, VehicleMonthDto, WorkDaysDto, WorkFrontMonthDto, WorkScaleDto } from './assignment.dto';
-import { CYCLES, DAY_MS, MAX_SNAPSHOTS, PatternDay, SCALE_PERIOD, SnapshotScope, clean, continuingIndex, dayDate, daysInRange, detectPeriod, isAutoWorkDay, isCustomCode, isShiftCode, knownSourceDay, legendItems, markedKeys, monthDays, type LegendItem, monthRange, newIssues, realization, shiftDay, shiftsOverlap, vehicleLabel } from './schedule-utils';
+import { CYCLES, DAY_MS, FIXED_CODES, MAX_SNAPSHOTS, PatternDay, SCALE_PERIOD, SnapshotScope, clean, continuingIndex, dayDate, daysInRange, detectPeriod, isAutoWorkDay, isCustomCode, isShiftCode, knownSourceDay, legendItems, markedKeys, monthDays, type LegendItem, monthRange, newIssues, realization, shiftDay, shiftsOverlap, vehicleLabel } from './schedule-utils';
 
 @Injectable()
 export class AssignmentService {
@@ -1280,19 +1280,34 @@ export class AssignmentService {
    * sair nem mudar de tipo: a API diz em quantos dias ela está.
    */
   async saveLegend(dto: LegendDto) {
+    const norm = (v?: string | null) => (v ?? '').replace(/\s+/g, '').toUpperCase();
     const items = dto.items
-      .map((i) => ({ code: i.code.replace(/\s+/g, '').toUpperCase(), label: i.label.replace(/\s+/g, ' ').trim(), kind: i.kind ?? null, color: i.color ?? null }))
+      .map((i) => ({ code: norm(i.code), label: i.label.replace(/\s+/g, ' ').trim(), kind: i.kind ?? null, color: i.color ?? null, alias: norm(i.alias) || null, from: norm(i.from) || null }))
       .filter((i) => i.code && i.label);
     for (const i of items) {
       if (!/^[A-Z0-9]{1,8}$/.test(i.code)) throw new BadRequestException(`Sigla "${i.code}": use só letras e números, até 8.`);
       if (!isCustomCode(i.code) && !['F', 'T'].includes(i.code) && !isShiftCode(i.code)) throw new BadRequestException(`A sigla ${i.code} é reservada. Escolha outra.`);
+      if (isCustomCode(i.code)) i.alias = null;
+      else i.from = null;
+      if (i.alias === i.code) i.alias = null;
+      if (i.alias && !/^[A-Z0-9]{1,8}$/.test(i.alias)) throw new BadRequestException(`Sigla "${i.alias}": use só letras e números, até 8.`);
     }
     const dup = items.find((i, k) => items.findIndex((o) => o.code === i.code) !== k);
     if (dup) throw new BadRequestException(`A sigla ${dup.code} aparece duas vezes.`);
+    // A sigla que aparece (a escolhida em F, T e turnos, ou a da empresa) não pode repetir: a grade ficaria ambígua.
+    const shown = items.map((i) => i.alias ?? i.code);
+    const twice = shown.find((c, k) => shown.indexOf(c) !== k);
+    if (twice) throw new BadRequestException(`A sigla ${twice} aparece duas vezes na legenda. Escolha outra.`);
+    const taken = items.find((i) => i.alias && (FIXED_CODES.includes(i.alias) || isShiftCode(i.alias)) && !items.some((o) => o.code === i.alias && o.alias));
+    if (taken) throw new BadRequestException(`A sigla ${taken.alias} já é usada pela escala. Escolha outra para ${taken.code}.`);
     const before = new Map((await this.legendList()).filter((i) => i.kind).map((i) => [i.code, i]));
+    // Sigla da empresa trocada (ex.: FE para FER): os dias com a antiga passam para a nova.
+    const renames = items.filter((i) => isCustomCode(i.code) && i.from && i.from !== i.code && before.has(i.from) && !items.some((o) => o.code === i.from));
+    const renamedTo = new Map(renames.map((i) => [i.from!, i.code]));
     const after = new Map(items.filter((i) => isCustomCode(i.code)).map((i) => [i.code, { ...i, kind: i.kind ?? 'AUSENCIA' }]));
+    for (const r of renames) if (before.has(r.code)) throw new BadRequestException(`A sigla ${r.code} já existe. Escolha outra para ${r.from}.`);
     for (const [code, old] of before) {
-      const next = after.get(code);
+      const next = after.get(renamedTo.get(code) ?? code);
       if (next && next.kind === old.kind) continue;
       const [marks, work] = await Promise.all([
         this.prisma.scheduleMark.count({ where: { code } }),
@@ -1305,7 +1320,14 @@ export class AssignmentService {
         ? `A sigla ${code} está em ${where}. Para mudar o tipo dela, tire-a desses dias antes (ou crie outra sigla).`
         : `A sigla ${code} está em ${where}. Tire-a desses dias antes de apagar da legenda.`);
     }
-    const map = Object.fromEntries(items.map((i) => [i.code, isCustomCode(i.code) ? { label: i.label, kind: i.kind ?? 'AUSENCIA', color: i.color ?? 'cinza' } : i.label]));
+    const map = Object.fromEntries(items.map((i) => [
+      i.code,
+      isCustomCode(i.code) ? { label: i.label, kind: i.kind ?? 'AUSENCIA', color: i.color ?? 'cinza' } : i.alias ? { label: i.label, alias: i.alias } : i.label,
+    ]));
+    for (const r of renames) {
+      await this.prisma.scheduleMark.updateMany({ where: { code: r.from! }, data: { code: r.code } });
+      await this.prisma.assignment.updateMany({ where: { code: r.from! }, data: { code: r.code } });
+    }
     await this.prisma.tenant.update({ where: { id: this.requireTenant() }, data: { scheduleLegend: map } });
     return { items: legendItems(map) };
   }

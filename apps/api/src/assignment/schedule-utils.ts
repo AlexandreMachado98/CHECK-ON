@@ -40,6 +40,25 @@ export interface LegendItem {
   /** Só nas siglas da empresa (nas fixas e nos turnos fica vazio). */
   kind: LegendKind | null;
   color: LegendColor | null;
+  /**
+   * Só nas siglas fixas (F, T) e nos turnos (T1, T2...): a sigla que a empresa quer ver no lugar (ex.: F vira FG, T1
+   * vira M). Por dentro a escala continua com F, T e T1; só a tela, a impressão e o app mostram a sigla escolhida.
+   */
+  alias: string | null;
+}
+
+/** Sigla mostrada para [code]: a escolhida pela empresa (F, T e turnos) ou a própria. */
+export function shownCode(legend: LegendItem[], code: string): string {
+  return legend.find((i) => i.code === code)?.alias ?? code;
+}
+
+/**
+ * Siglas de turno do mês como o portal numera: um horário só no mês fica T; mais de um, T1, T2... pela ordem do
+ * horário (início-fim).
+ */
+export function shiftCodeMap(times: { start: string | null; end: string | null }[]): Map<string, string> {
+  const keys = [...new Set(times.filter((t) => t.start && t.end).map((t) => `${t.start}-${t.end}`))].sort((a, b) => a.localeCompare(b));
+  return new Map(keys.map((key, i) => [key, keys.length > 1 ? `T${i + 1}` : 'T']));
 }
 
 /** Sigla da empresa (não é F, T, turno nem sigla antiga). */
@@ -59,7 +78,8 @@ export function legendItems(value: unknown): LegendItem[] {
     const custom = isCustomCode(code);
     const kind = custom ? (LEGEND_KINDS.includes(obj?.kind as LegendKind) ? (obj!.kind as LegendKind) : 'AUSENCIA') : null;
     const color = custom ? (LEGEND_COLORS.includes(obj?.color as LegendColor) ? (obj!.color as LegendColor) : 'cinza') : null;
-    out.push({ code, label: String(label), kind, color });
+    const alias = !custom && typeof obj?.alias === 'string' && /^[A-Z0-9]{1,8}$/.test(obj.alias) && obj.alias !== code ? obj.alias : null;
+    out.push({ code, label: String(label), kind, color, alias });
   }
   return out;
 }

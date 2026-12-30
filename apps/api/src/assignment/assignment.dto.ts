@@ -430,6 +430,18 @@ export class LegendItemDto {
   @IsOptional()
   @IsIn(LEGEND_COLORS, { message: 'Cor da sigla inválida.' })
   color?: LegendColor | null;
+
+  /** Só em F, T e turnos (T1...): a sigla que aparece no lugar (ex.: FG para folga). Vazio: a própria. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(8, { message: 'Sigla com até 8 letras.' })
+  alias?: string | null;
+
+  /** Só nas siglas da empresa: a sigla antiga, quando a empresa trocou a sigla (os dias com a antiga passam para a nova). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(8)
+  from?: string | null;
 }
 
 /** Marca (ou tira, com code vazio) uma ausência da legenda num período do colaborador. */

@@ -10,13 +10,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { localIsoToday } from '@/lib/electromechanical';
-import type { DayMark } from '@/lib/schedule-legend';
+import { shownCode, type DayMark, type LegendItem } from '@/lib/schedule-legend';
 import { legalRiskOf, useLegalRisk } from './legal';
 import type { WorkScale } from './sheet';
 
 interface DayCell { code?: string | null; start: string | null; end: string | null; breakStart?: string | null; breakEnd?: string | null; vehicleId: string | null; workFrontId: string | null }
 interface Row { driver: { id: string; name: string; workScale?: string | null }; days: Record<string, DayCell>; marks?: Record<string, DayMark> }
-interface Options { vehicles: { id: string; label: string; unitId: string }[]; fronts: { id: string; name: string; unitId: string }[] }
+interface Options { vehicles: { id: string; label: string; unitId: string }[]; fronts: { id: string; name: string; unitId: string }[]; legend?: LegendItem[] }
 interface Result { created: number; updated: number; removed: number }
 
 const WEEK = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -236,7 +236,7 @@ export function WorkDaysDialog({ row, month, monthLabel, days, scales, options, 
                 const isLocked = locked(d);
                 const changed = !isLocked && on !== initial.has(d);
                 const cell = row.days[d];
-                const label = mark ? mark.code : on ? (cell?.code || 'T') : 'F';
+                const label = mark ? mark.code : shownCode(options.legend, on ? (cell?.code || 'T') : 'F');
                 const tone = mark
                   ? 'border-violet-200 bg-violet-50 text-violet-800'
                   : on ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white text-slate-500';
