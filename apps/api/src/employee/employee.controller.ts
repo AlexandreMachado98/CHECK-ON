@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -7,14 +6,9 @@ import {
   Param,
   Patch,
   Post,
-  UploadedFile,
   UseGuards,
-  UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
-import { MAX_IMAGE_BYTES } from '../storage/storage.service';
 import { EmployeeService } from './employee.service';
-import type { PhotoUploadFile } from './employee.service';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { ImportEmployeesDto } from './dto/import-employees.dto';
@@ -46,13 +40,6 @@ export class EmployeeController {
 
   @Patch(':id')
   update(@Param('id') id: string, @Body() updateDto: UpdateEmployeeDto) { return this.service.update(id, updateDto); }
-
-  @Post(':id/photo')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES } }))
-  uploadPhoto(@Param('id') id: string, @UploadedFile() file?: PhotoUploadFile) {
-    if (!file) throw new BadRequestException('Selecione uma foto JPEG, PNG ou WebP de até 4 MB.');
-    return this.service.uploadPhoto(id, file);
-  }
 
   @Post(':id/badge/rotate-token')
   rotateBadgeToken(@Param('id') id: string) {

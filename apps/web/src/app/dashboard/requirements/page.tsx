@@ -26,6 +26,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { notify } from '@/components/feedback';
+import { ErrorBanner } from '@/components/page-states';
+import { KpiStrip, PageHeader, ROW_EDGE, type KpiTone } from '@/components/ops';
 import { unitLabel, useUnits } from '@/components/unit-picker';
 import { RequirementFormDialog } from '@/components/requirement-form';
 import { RequirementDialog, ResultBadge } from '@/components/requirement-dialog';
@@ -33,16 +35,23 @@ import { RequirementDialog, ResultBadge } from '@/components/requirement-dialog'
 const ALL = 'ALL';
 const COMPANY = 'COMPANY';
 
-/** Filtros rápidos da situação, na ordem de urgência. */
-const QUICK: { key: string; label: string; count: (s: RequirementSummary) => number; match: (r: Requirement) => boolean; style: string; dot: string }[] = [
-  { key: 'ATRASADA', label: 'Verificação atrasada', count: (s) => s.atrasadas, match: (r) => r.schedule.state === 'ATRASADA', style: 'border-rose-200 bg-rose-50 text-rose-800', dot: 'bg-rose-500' },
-  { key: 'NAO_ATENDE', label: 'Não atendem', count: (s) => s.naoAtende, match: (r) => r.lastResult === 'NAO_ATENDE', style: 'border-rose-200 bg-rose-50 text-rose-800', dot: 'bg-rose-500' },
-  { key: 'PARCIAL', label: 'Atendem parcialmente', count: (s) => s.parcial, match: (r) => r.lastResult === 'PARCIAL', style: 'border-amber-200 bg-amber-50 text-amber-900', dot: 'bg-amber-500' },
-  { key: 'VENCE_EM_BREVE', label: 'Verificar em breve', count: (s) => s.venceEmBreve, match: (r) => r.schedule.state === 'VENCE_EM_BREVE', style: 'border-amber-200 bg-amber-50 text-amber-900', dot: 'bg-amber-500' },
-  { key: 'NAO_VERIFICADO', label: 'Não verificados', count: (s) => s.naoVerificado, match: (r) => !r.lastResult, style: 'border-slate-200 bg-white text-slate-700', dot: 'bg-slate-400' },
-  { key: 'ATENDE', label: 'Atendem', count: (s) => s.atende, match: (r) => r.lastResult === 'ATENDE', style: 'border-emerald-200 bg-emerald-50 text-emerald-800', dot: 'bg-emerald-500' },
-  { key: 'ACOES', label: 'Com ação aberta', count: (s) => s.acoesAbertas, match: (r) => (r.openActions?.length ?? 0) > 0, style: 'border-sky-200 bg-sky-50 text-sky-900', dot: 'bg-sky-500' },
+/** Indicadores da matriz (também filtram a lista), na ordem de urgência. */
+const QUICK: { key: string; label: string; count: (s: RequirementSummary) => number; match: (r: Requirement) => boolean; tone: KpiTone; always?: boolean }[] = [
+  { key: 'ATRASADA', label: 'Verificação atrasada', count: (s) => s.atrasadas, match: (r) => r.schedule.state === 'ATRASADA', tone: 'bad', always: true },
+  { key: 'NAO_ATENDE', label: 'Não atendem', count: (s) => s.naoAtende, match: (r) => r.lastResult === 'NAO_ATENDE', tone: 'bad', always: true },
+  { key: 'PARCIAL', label: 'Atendem em parte', count: (s) => s.parcial, match: (r) => r.lastResult === 'PARCIAL', tone: 'warn' },
+  { key: 'VENCE_EM_BREVE', label: 'Verificar em breve', count: (s) => s.venceEmBreve, match: (r) => r.schedule.state === 'VENCE_EM_BREVE', tone: 'warn' },
+  { key: 'NAO_VERIFICADO', label: 'Não verificados', count: (s) => s.naoVerificado, match: (r) => !r.lastResult, tone: 'neutral' },
+  { key: 'ATENDE', label: 'Atendem', count: (s) => s.atende, match: (r) => r.lastResult === 'ATENDE', tone: 'ok', always: true },
+  { key: 'ACOES', label: 'Ações abertas', count: (s) => s.acoesAbertas, match: (r) => (r.openActions?.length ?? 0) > 0, tone: 'warn' },
 ];
+
+/** Faixa colorida da linha: vermelho (atrasada ou não atende), amarelo (parcial ou em breve), verde (atende). */
+function rowEdge(r: Requirement): keyof typeof ROW_EDGE {
+  if (r.schedule.state === 'ATRASADA' || r.lastResult === 'NAO_ATENDE') return 'bad';
+  if (r.lastResult === 'PARCIAL' || r.schedule.state === 'VENCE_EM_BREVE') return 'warn';
+  return r.lastResult === 'ATENDE' ? 'ok' : 'none';
+}
 
 export default function RequirementsPage() {
   const user = useStoredUser();
@@ -89,7 +98,7 @@ export default function RequirementsPage() {
 
   const filtered = quick !== ALL || kind !== ALL || unitFilter !== ALL || search.trim() !== '';
   const filterText = [
-    unitFilter === COMPANY ? 'Requisitos da empresa toda' : unitFilter !== ALL ? `Frente: ${units.find((u) => u.id === unitFilter)?.name ?? ''}` : null,
+    unitFilter === COMPANY ? 'Requisitos da empresa toda' : unitFilter !== ALL ? `Contrato: ${units.find((u) => u.id === unitFilter)?.name ?? ''}` : null,
     kind !== ALL ? `Tipo: ${KIND_LABEL[kind]}` : null,
     quick !== ALL ? QUICK.find((q) => q.key === quick)?.label : null,
     search.trim() ? `Busca: "${search.trim()}"` : null,
@@ -128,28 +137,21 @@ export default function RequirementsPage() {
   const empty = matrix !== null && matrix.items.length === 0;
 
   return (
-    <>
-      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Requisitos legais e contratuais</h1>
-          <p className="mt-1 text-sm text-slate-500">Matriz do que a empresa precisa cumprir, com verificação periódica, evidência e ação corretiva.</p>
-        </div>
-        {!empty && (
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Button variant="outline" onClick={() => exportAs('pdf')} disabled={exporting || loading}><FileDown className="mr-2 h-4 w-4" aria-hidden="true" /> PDF</Button>
-            <Button variant="outline" onClick={() => exportAs('csv')} disabled={exporting || loading}><FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden="true" /> Planilha</Button>
-            {manager && <Button variant="outline" onClick={() => setSuggestOpen(true)}><ListPlus className="mr-2 h-4 w-4" aria-hidden="true" /> Sugeridos</Button>}
-            {manager && <Button onClick={() => setForm({})}><Plus className="mr-2 h-4 w-4" aria-hidden="true" /> Novo requisito</Button>}
-          </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Requisitos legais e contratuais"
+        subtitle="Matriz do que a empresa precisa cumprir, com verificação periódica, evidência e ação corretiva."
+        actions={!empty && (
+          <>
+            <Button variant="outline" size="sm" onClick={() => exportAs('pdf')} disabled={exporting || loading}><FileDown className="mr-2 h-4 w-4" aria-hidden="true" />PDF</Button>
+            <Button variant="outline" size="sm" onClick={() => exportAs('csv')} disabled={exporting || loading}><FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden="true" />Planilha</Button>
+            {manager && <Button variant="outline" size="sm" onClick={() => setSuggestOpen(true)}><ListPlus className="mr-2 h-4 w-4" aria-hidden="true" />Sugeridos</Button>}
+            {manager && <Button size="sm" onClick={() => setForm({})}><Plus className="mr-2 h-4 w-4" aria-hidden="true" />Novo requisito</Button>}
+          </>
         )}
-      </div>
+      />
 
-      {error && (
-        <div role="alert" className="mb-4 flex flex-col gap-2 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 sm:flex-row sm:items-center sm:justify-between">
-          <p>{error}</p>
-          <Button size="sm" variant="outline" className="shrink-0 bg-white" onClick={() => { setLoading(true); void load(); }}>Tentar de novo</Button>
-        </div>
-      )}
+      {error && <ErrorBanner message={error} onRetry={() => { setLoading(true); void load(); }} />}
 
       {empty ? (
         <Card className="border-dashed shadow-sm">
@@ -172,26 +174,21 @@ export default function RequirementsPage() {
         </Card>
       ) : (
         <>
-          <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar por situação">
-            {QUICK.map((q) => {
-              const count = matrix ? q.count(matrix.summary) : 0;
-              if (count === 0 && quick !== q.key && q.key !== 'ATENDE') return null;
-              const on = quick === q.key;
-              return (
-                <button
-                  key={q.key}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setQuick(on ? ALL : q.key)}
-                  className={`inline-flex items-center rounded-md border px-3 py-1.5 text-sm font-medium transition-colors ${on ? 'border-slate-900 bg-slate-900 text-white' : `${q.style} hover:border-slate-400`}`}
-                >
-                  <span className={`mr-2 h-2 w-2 rounded-full ${q.dot}`} aria-hidden="true" />
-                  {q.label}
-                  <span className="ml-2 font-bold tabular-nums">{loading ? '—' : count}</span>
-                </button>
-              );
-            })}
-          </div>
+          <KpiStrip items={QUICK.filter((q) => q.always || (matrix ? q.count(matrix.summary) : 0) > 0 || quick === q.key).map((q) => {
+            const count = matrix ? q.count(matrix.summary) : 0;
+            const total = matrix?.summary.total ?? 0;
+            return {
+              key: q.key,
+              label: q.label,
+              value: loading ? '—' : count,
+              sub: quick === q.key ? 'filtrando' : q.key === 'ACOES' ? (matrix?.summary.acoesAtrasadas ? `${matrix.summary.acoesAtrasadas} atrasada${matrix.summary.acoesAtrasadas > 1 ? 's' : ''}` : 'no prazo') : `de ${total}`,
+              title: quick === q.key ? 'Clique para ver todos' : 'Clique para ver só estes',
+              tone: q.tone,
+              ratio: q.key !== 'ACOES' && total ? count / total : null,
+              active: quick === q.key,
+              onClick: count || quick === q.key ? () => setQuick(quick === q.key ? ALL : q.key) : undefined,
+            };
+          })} />
 
           <Card className="shadow-sm">
             <CardHeader className="flex flex-col gap-3 border-b lg:flex-row lg:items-center lg:justify-between">
@@ -213,9 +210,9 @@ export default function RequirementsPage() {
                 </Select>
                 {units.length > 0 && (
                   <Select value={unitFilter} onValueChange={(v) => setUnitFilter((v as string) || ALL)}>
-                    <SelectTrigger aria-label="Filtrar por frente de trabalho" className="h-9 sm:w-48"><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label="Filtrar por contrato" className="h-9 sm:w-48"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={ALL}>Todas as frentes</SelectItem>
+                      <SelectItem value={ALL}>Todos os contratos</SelectItem>
                       <SelectItem value={COMPANY}>Empresa toda</SelectItem>
                       {units.map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
                     </SelectContent>
@@ -244,7 +241,7 @@ export default function RequirementsPage() {
                       const actions = r.openActions ?? [];
                       const late = actions.filter((a) => a.overdue).length;
                       return (
-                        <TableRow key={r.id}>
+                        <TableRow key={r.id} className={ROW_EDGE[rowEdge(r)]}>
                           <TableCell className="whitespace-normal">
                             <button type="button" onClick={() => setOpenId(r.id)} className="text-left font-medium text-slate-900 hover:underline">{r.title}</button>
                             <span className="block text-xs text-slate-500">{KIND_LABEL[r.kind]} · {r.source}</span>
@@ -294,11 +291,11 @@ export default function RequirementsPage() {
       )}
       {form && <RequirementFormDialog requirement={form.requirement} units={units} allowAll={admin} onClose={() => setForm(null)} onSaved={load} />}
       {suggestOpen && <SuggestDialog units={units} allowAll={admin} defaultResponsible={user?.name ?? ''} onClose={() => setSuggestOpen(false)} onDone={load} />}
-    </>
+    </div>
   );
 }
 
-/** Inclui na matriz os requisitos sugeridos que ainda faltam (na empresa toda ou numa frente). */
+/** Inclui na matriz os requisitos sugeridos que ainda faltam (na empresa toda ou num contrato). */
 function SuggestDialog({ units, allowAll, defaultResponsible, onClose, onDone }: { units: { id: string; name: string; client?: string | null }[]; allowAll: boolean; defaultResponsible: string; onClose: () => void; onDone: () => void }) {
   const [unitId, setUnitId] = useState<string>(allowAll ? ALL : units[0]?.id ?? ALL);
   const [responsible, setResponsible] = useState(defaultResponsible);
@@ -328,15 +325,15 @@ function SuggestDialog({ units, allowAll, defaultResponsible, onClose, onDone }:
           <DialogTitle>Requisitos sugeridos para frota</DialogTitle>
           <DialogDescription>
             CNH, exame toxicológico, jornada do motorista, licenciamento, equipamentos obrigatórios, ASO e PGR, mais os contratuais mais comuns (eletromecânica, checklist diário,
-            manutenção e treinamentos), já ligados aos indicadores do CHECK-ON. Entram só os que faltam, com a 1ª verificação para hoje. Confira as fontes com o jurídico ou o SESMT e
+            manutenção e treinamentos), já ligados aos indicadores do CHECK-ON. Entram só os que faltam no contrato escolhido, com a 1ª verificação para hoje. Confira as fontes com o jurídico ou o SESMT e
             informe o número do contrato e a cláusula.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="sg-unit">Frente de trabalho / contrato</Label>
+            <Label htmlFor="sg-unit">Contrato</Label>
             <Select value={unitId} onValueChange={(v) => setUnitId((v as string) || ALL)}>
-              <SelectTrigger id="sg-unit" className="w-full"><SelectValue placeholder="Escolha a frente" /></SelectTrigger>
+              <SelectTrigger id="sg-unit" className="w-full"><SelectValue placeholder="Escolha o contrato" /></SelectTrigger>
               <SelectContent>
                 {allowAll && <SelectItem value={ALL}>Empresa toda</SelectItem>}
                 {units.map((u) => <SelectItem key={u.id} value={u.id}>{unitLabel(u)}</SelectItem>)}

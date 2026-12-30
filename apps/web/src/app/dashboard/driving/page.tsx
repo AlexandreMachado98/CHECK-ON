@@ -1,10 +1,12 @@
 'use client';
 
+import { BulkDeleteBar, SelectBox, useBulkSelection } from '@/components/bulk-delete';
+import { ErrorBanner, ClearFilters } from '@/components/page-states';
 import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
-import { AlertTriangle, MessageSquare, Phone, Star, X } from 'lucide-react';
+import { AlertTriangle, Download, MessageSquare, Phone, Search, Star, Trash2, X } from 'lucide-react';
 import api from '@/lib/api';
-import { apiErrorMessage } from '@/lib/types';
+import { apiErrorMessage, type Vehicle } from '@/lib/types';
 import { FEEDBACK_STATUS, type DrivingFeedbackItem, type DrivingOverview, type FeedbackStatus } from '@/lib/driving';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,7 +14,12 @@ import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { notify } from '@/components/feedback';
+import { confirmAction, notify } from '@/components/feedback';
+import { canManage } from '@/lib/roles';
+import { useStoredUser } from '@/lib/use-stored-user';
+import { Input } from '@/components/ui/input';
+import { matchesSearch } from '@/lib/search';
+import { csvSafe, downloadCsv } from '@/lib/csv';
 
 const PERIODS = [
   { value: '7', label: 'Últimos 7 dias' },
@@ -42,6 +49,9 @@ function TreatDialog({ item, tags, onClose, onSaved }: { item: DrivingFeedbackIt
   const [treatment, setTreatment] = useState(item.treatment ?? '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // A API exige o que foi feito (5 caracteres ou mais) para marcar como tratada.
+  const tooShort = status === 'TRATADA' && treatment.trim().length < 5;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -92,14 +102,14 @@ function TreatDialog({ item, tags, onClose, onSaved }: { item: DrivingFeedbackIt
               maxLength={2000}
               rows={4}
               onChange={(e) => setTreatment(e.target.value)}
-              placeholder="Ex.: conversa com o motorista, reciclagem de direção defensiva, retorno ao passageiro..."
               className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
             />
+            {tooShort && <p className="text-xs text-slate-600">Para marcar como tratada, descreva o que foi feito (mínimo de 5 caracteres).</p>}
           </div>
           {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Salvando...' : 'Salvar'}</Button>
+            <Button type="submit" disabled={saving || tooShort}>{saving ? 'Salvando...' : 'Salvar'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -115,14 +125,40 @@ export default function DrivingPage() {
   const [data, setData] = useState<DrivingOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [vehicleId, setVehicleId] = useState('ALL');
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [treating, setTreating] = useState<DrivingFeedbackItem | null>(null);
+  const manager = canManage(useStoredUser()?.role);
+  // Média de estrelas (geral e por motorista): só gestor e administrador (a API também esconde dos demais).
+  const showAverages = manager;
+  // Excluir várias de uma vez (dados de teste): só gestor e administrador.
+  const { selected: picked, setSelected: setPicked } = useBulkSelection();
+
+  async function remove(item: DrivingFeedbackItem) {
+    const when = format(new Date(item.createdAt), 'dd/MM/yyyy HH:mm');
+    const ok = await confirmAction({
+      title: 'Excluir esta avaliação?',
+      message: `Avaliação de ${item.driver?.name ?? 'motorista não identificado'} em ${when}. Ela sai da nota e dos alertas do motorista. Não tem como desfazer.`,
+      confirmLabel: 'Excluir',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/driving-feedback/${item.id}`);
+      notify('Avaliação excluída.', 'success');
+      void load();
+    } catch (err) {
+      notify(apiErrorMessage(err, 'Não foi possível excluir a avaliação.'));
+    }
+  }
 
   // Estado só muda quando a resposta chega (nada é regravado na hora em que o efeito roda).
   const load = useCallback(
     () =>
       api
         .get<DrivingOverview>('/driving-feedback', {
-          params: { days, ...(status !== 'ALL' ? { status } : {}), ...(alertsOnly ? { alerts: 'true' } : {}), ...(driver ? { driverId: driver.id } : {}) },
+          params: { days, ...(status !== 'ALL' ? { status } : {}), ...(alertsOnly ? { alerts: 'true' } : {}), ...(driver ? { driverId: driver.id } : {}), ...(vehicleId !== 'ALL' ? { vehicleId } : {}) },
         })
         .then((res) => {
           setData(res.data);
@@ -130,22 +166,48 @@ export default function DrivingPage() {
         })
         .catch((err) => setError(apiErrorMessage(err, 'Não foi possível carregar as avaliações.')))
         .finally(() => setLoading(false)),
-    [days, status, alertsOnly, driver],
+    [days, status, alertsOnly, driver, vehicleId],
   );
 
-  useEffect(() => { void load(); }, [load]);
+  // Depois de excluir várias, a lista recarrega por aqui (a barra não chama o load direto: o React Compiler não preserva a memorização).
+  const [reloadKey, setReloadKey] = useState(0);
+  useEffect(() => { void load(); }, [load, reloadKey]);
+  // Veículos para o filtro; se não carregar, o filtro some e a tela segue funcionando.
+  useEffect(() => {
+    api.get<Vehicle[]>('/vehicles').then((res) => setVehicles(res.data.filter((v) => v.isActive))).catch(() => setVehicles([]));
+  }, []);
 
   const summary = data?.summary;
   const tags = data?.tags ?? {};
   // Pontos positivos em verde, de atenção em vermelho (API antiga: todos de atenção).
   const positiveTags = new Set(data?.tagGroups?.positive ?? []);
+  // Busca na lista já carregada (placa, prefixo, motorista e comentário).
+  const items = (data?.items ?? []).filter((i) => matchesSearch(search, i.vehicle.plate, i.vehicle.prefix, i.driver?.name, i.comment));
+
+  function exportCsv() {
+    downloadCsv(`avaliacoes-motorista-${format(new Date(), 'yyyy-MM-dd')}.csv`, [
+      ['Data', 'Motorista', 'Veículo', 'Nota', 'Alerta', 'Situação', 'Pontos', 'Comentário', 'Contato', 'Tratativa'],
+      ...items.map((i) => [
+        format(new Date(i.createdAt), 'dd/MM/yyyy HH:mm'),
+        i.driver?.name ?? 'Motorista não identificado',
+        [i.vehicle.prefix, i.vehicle.plate].filter(Boolean).join(' · '),
+        String(i.rating),
+        i.alert ? 'Sim' : 'Não',
+        FEEDBACK_STATUS[i.status].label,
+        i.tags.map((t) => tags[t] ?? t).join(' | '),
+        csvSafe(i.comment),
+        csvSafe(i.contact),
+        csvSafe(i.treatment),
+      ]),
+    ]);
+  }
 
   return (
     <>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Como estou dirigindo</h1>
-          <p className="mt-1 text-sm text-slate-500">Avaliações dos passageiros pelo QR Code de dentro do veículo. O motorista é identificado pela inspeção do dia.</p>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">Avaliações dos passageiros pelo QR Code de dentro do veículo. O motorista é identificado pela inspeção do dia.</p>
         </div>
         <Select value={days} onValueChange={(v) => setDays((v as string) || '30')}>
           <SelectTrigger aria-label="Período" className="w-full sm:w-48"><SelectValue /></SelectTrigger>
@@ -153,12 +215,7 @@ export default function DrivingPage() {
         </Select>
       </div>
 
-      {error && (
-        <div role="alert" className="mb-4 flex flex-col gap-2 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 sm:flex-row sm:items-center sm:justify-between">
-          <p>{error}</p>
-          <Button size="sm" variant="outline" className="shrink-0 bg-white" onClick={() => { setLoading(true); void load(); }}>Tentar de novo</Button>
-        </div>
-      )}
+      {error && <ErrorBanner message={error} onRetry={() => { setLoading(true); void load(); }} />}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Card className="shadow-sm">
@@ -167,15 +224,15 @@ export default function DrivingPage() {
             <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{loading || !summary ? '—' : summary.count}</p>
           </CardContent>
         </Card>
-        <Card className="shadow-sm">
+        {showAverages && <Card className="shadow-sm">
           <CardContent className="p-4">
             <p className="text-sm font-medium text-slate-600">Nota média</p>
             <div className="mt-1 flex items-center gap-2">
-              <span className="text-2xl font-bold tabular-nums text-slate-900">{loading || !summary || !summary.count ? '—' : summary.average.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}</span>
-              {summary && summary.count > 0 && <Stars value={summary.average} />}
+              <span className="text-2xl font-bold tabular-nums text-slate-900">{loading || !summary || !summary.count || summary.average == null ? '—' : summary.average.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}</span>
+              {summary && summary.count > 0 && summary.average != null && <Stars value={summary.average} />}
             </div>
           </CardContent>
-        </Card>
+        </Card>}
         <button type="button" onClick={() => { setAlertsOnly(true); setStatus('OPEN'); }} className="text-left">
           <Card className={`h-full shadow-sm transition-colors hover:border-rose-300 ${summary?.openAlerts ? 'border-rose-200 bg-rose-50' : ''}`}>
             <CardContent className="p-4">
@@ -188,11 +245,11 @@ export default function DrivingPage() {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-5">
-        <Card className="shadow-sm xl:col-span-2">
+        {showAverages && <Card className="shadow-sm xl:col-span-2">
           <CardHeader className="border-b"><CardTitle className="text-base font-semibold text-slate-800">Motoristas</CardTitle></CardHeader>
           <CardContent className="p-0">
             {!data?.drivers.length ? (
-              <p className="p-6 text-center text-sm text-slate-500">{loading ? 'Carregando...' : 'Nenhuma avaliação no período.'}</p>
+              <p className="px-6 py-10 text-center text-sm text-slate-500">{loading ? 'Carregando...' : 'Nenhuma avaliação no período.'}</p>
             ) : (
               <Table>
                 <TableHeader>
@@ -222,17 +279,34 @@ export default function DrivingPage() {
               </Table>
             )}
           </CardContent>
-        </Card>
+        </Card>}
 
-        <Card className="shadow-sm xl:col-span-3">
+        <Card className={`shadow-sm ${showAverages ? 'xl:col-span-3' : 'xl:col-span-5'}`}>
           <CardHeader className="flex flex-col gap-3 border-b sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle className="text-base font-semibold text-slate-800">Avaliações</CardTitle>
+            <CardTitle className="shrink-0 text-base font-semibold text-slate-800">Avaliações{!loading && data ? <span className="ml-1 font-normal text-slate-500">({items.length}{status === 'OPEN' ? ' abertas' : status === 'TRATADA' ? ' tratadas' : ''})</span> : null}</CardTitle>
             <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+                <Input aria-label="Buscar avaliações" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-56 pl-9 text-sm" />
+              </div>
+            <ClearFilters active={!!search.trim() || status !== 'OPEN' || vehicleId !== 'ALL' || !!driver} onClear={() => { setSearch(''); setStatus('OPEN'); setVehicleId('ALL'); setDriver(null); }} />
+              <Button variant="outline" size="sm" disabled={loading || items.length === 0} onClick={exportCsv} title="Planilha (.csv) das avaliações desta lista">
+                <Download className="mr-2 h-4 w-4" />Exportar ({items.length})
+              </Button>
               {driver && (
                 <span className="inline-flex items-center rounded-md border bg-slate-100 px-2 py-1 text-xs font-medium text-slate-800">
                   {driver.name}
                   <button type="button" onClick={() => setDriver(null)} className="ml-1 rounded p-0.5 hover:bg-slate-200" aria-label={`Tirar o filtro de ${driver.name}`}><X className="h-3 w-3" /></button>
                 </span>
+              )}
+              {vehicles.length > 0 && (
+                <Select value={vehicleId} onValueChange={(v) => setVehicleId((v as string) || 'ALL')}>
+                  <SelectTrigger aria-label="Veículo" className="h-9 w-44 text-sm"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">Todos os veículos</SelectItem>
+                    {vehicles.map((v) => <SelectItem key={v.id} value={v.id}>{v.prefix ? `${v.plate} · ${v.prefix}` : v.plate}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               )}
               <label className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-slate-700">
                 <input type="checkbox" className="h-4 w-4 accent-rose-700" checked={alertsOnly} onChange={(e) => setAlertsOnly(e.target.checked)} /> Só alertas
@@ -248,12 +322,36 @@ export default function DrivingPage() {
             </div>
           </CardHeader>
           <CardContent className="p-0">
-            {!data?.items.length ? (
-              <p className="p-6 text-center text-sm text-slate-500">{loading ? 'Carregando...' : 'Nenhuma avaliação com estes filtros.'}</p>
+            {!items.length ? (
+              <div className="px-6 py-10 text-center text-sm text-slate-500">
+                {loading ? 'Carregando...' : search && data?.items.length ? 'Nenhuma avaliação para a busca.'
+                  : status === 'OPEN' && !alertsOnly && !driver && vehicleId === 'ALL' && (summary?.count ?? 0) > 0
+                    ? <>
+                        <p>Nenhuma avaliação aberta: {summary!.count === 1 ? 'a avaliação do período já foi tratada' : `as ${summary!.count} avaliações do período já foram tratadas`}.</p>
+                        <button type="button" className="mt-2 text-sm font-medium text-sky-700 underline" onClick={() => setStatus('ALL')}>Ver todas</button>
+                      </>
+                    : <>
+                        <p>Nenhuma avaliação com estes filtros.</p>
+                        {(summary?.count ?? 0) > 0 && <button type="button" className="mt-2 text-sm font-medium text-sky-700 underline" onClick={() => { setSearch(''); setStatus('ALL'); setVehicleId('ALL'); setDriver(null); setAlertsOnly(false); }}>Ver todas do período</button>}
+                      </>}
+              </div>
             ) : (
+              <>
+              {manager && (
+                <BulkDeleteBar
+                  visibleIds={items.map((i) => i.id)}
+                  selected={picked}
+                  setSelected={setPicked}
+                  endpoint="/driving-feedback/bulk-delete"
+                  noun={{ one: 'avaliação', many: 'avaliações' }}
+                  warning="Elas saem da nota e dos alertas dos motoristas."
+                  onDone={() => setReloadKey((k) => k + 1)}
+                />
+              )}
               <ul className="divide-y">
-                {data.items.map((item) => (
+                {items.map((item) => (
                   <li key={item.id} className={`flex flex-col gap-2 p-4 sm:flex-row ${item.alert && item.status !== 'TRATADA' ? 'bg-rose-50/50' : ''}`}>
+                    {manager && <SelectBox id={item.id} selected={picked} setSelected={setPicked} label={`Marcar avaliação de ${format(new Date(item.createdAt), 'dd/MM HH:mm')}`} />}
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Stars value={item.rating} />
@@ -282,17 +380,30 @@ export default function DrivingPage() {
                         </p>
                       )}
                     </div>
-                    <div className="shrink-0">
+                    <div className="flex shrink-0 flex-wrap items-start gap-2 sm:flex-col">
                       {/* Alerta aberto pede tratativa; avaliação boa ou já tratada só se consulta (ou anota). */}
                       {item.alert && item.status !== 'TRATADA' ? (
                         <Button size="sm" onClick={() => setTreating(item)} aria-label={`Tratar avaliação de ${item.driver?.name ?? 'motorista não identificado'} em ${format(new Date(item.createdAt), 'dd/MM HH:mm')}`}>Tratar</Button>
                       ) : (
                         <Button size="sm" variant="outline" onClick={() => setTreating(item)} aria-label={`Detalhes da avaliação de ${item.driver?.name ?? 'motorista não identificado'} em ${format(new Date(item.createdAt), 'dd/MM HH:mm')}`}>Detalhes</Button>
                       )}
+                      {manager && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                          aria-label={`Excluir avaliação de ${item.driver?.name ?? 'motorista não identificado'}`}
+                          onClick={() => remove(item)}
+                        >
+                          <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                          Excluir
+                        </Button>
+                      )}
                     </div>
                   </li>
                 ))}
               </ul>
+              </>
             )}
           </CardContent>
         </Card>

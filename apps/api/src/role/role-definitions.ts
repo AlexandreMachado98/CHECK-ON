@@ -6,6 +6,8 @@ export const SUPER_ADMIN = 'SUPER_ADMIN';
 export const ADMIN_EMPRESA = 'ADMIN_EMPRESA';
 export const GESTOR = 'GESTOR';
 export const SUPERVISOR = 'SUPERVISOR';
+/** Técnico de segurança do trabalho: no sistema, o mesmo poder do supervisor. */
+export const TST = 'TST';
 export const MOTORISTA = 'MOTORISTA';
 
 /**
@@ -25,6 +27,7 @@ export const DEFAULT_TENANT_ROLES: ReadonlyArray<{ name: string; label: string; 
   { name: ADMIN_EMPRESA, label: 'Administrador da empresa', permissions: ['*'] },
   { name: GESTOR, label: 'Gestor', permissions: ['fleet:*', 'checklist:*', 'nc:*', 'employees:*', 'users:*'] },
   { name: SUPERVISOR, label: 'Supervisor', permissions: ['checklist:execute', 'checklist:read'] },
+  { name: TST, label: 'Técnico de segurança (TST)', permissions: ['checklist:execute', 'checklist:read'] },
   { name: MOTORISTA, label: 'Motorista', permissions: ['checklist:execute'] },
 ];
 
@@ -39,7 +42,18 @@ export const ROLE_LABELS: Record<string, string> = {
  */
 export function assignableRoleNames(requesterRole: string): string[] {
   // O super admin, na empresa da plataforma, cadastra usuários como um administrador (nunca outro SUPER_ADMIN).
-  if (requesterRole === ADMIN_EMPRESA || requesterRole === SUPER_ADMIN) return [ADMIN_EMPRESA, GESTOR, SUPERVISOR, MOTORISTA];
-  if (requesterRole === GESTOR) return [GESTOR, SUPERVISOR, MOTORISTA];
+  if (requesterRole === ADMIN_EMPRESA || requesterRole === SUPER_ADMIN) return [ADMIN_EMPRESA, GESTOR, SUPERVISOR, TST, MOTORISTA];
+  if (requesterRole === GESTOR) return [GESTOR, SUPERVISOR, TST, MOTORISTA];
   return [];
 }
+
+/**
+ * Perfil usado nas checagens de acesso: o TST tem exatamente o poder do supervisor, então vale como SUPERVISOR
+ * em todos os @Roles e regras de contrato. O nome real (para mostrar) continua no token e no cadastro.
+ */
+export function accessRole(role: string | null | undefined): string | null | undefined {
+  return role === TST ? SUPERVISOR : role;
+}
+
+/** Perfis de gestão no aplicativo: entram com a senha do portal e veem a aba Gestão. */
+export const APP_MANAGER_ROLES = [ADMIN_EMPRESA, GESTOR, SUPERVISOR, TST];

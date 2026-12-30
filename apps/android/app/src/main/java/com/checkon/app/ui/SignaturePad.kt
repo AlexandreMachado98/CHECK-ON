@@ -46,6 +46,8 @@ fun SignatureCard(
     strokes: List<List<Float>>,
     highlighted: Boolean,
     onChange: (List<List<Float>>) -> Unit,
+    hint: String = "Assine com o dedo no quadro abaixo para concluir a inspeção.",
+    statement: String = "Ao assinar, confirmo que fiz esta inspeção e que as respostas são verdadeiras.",
 ) {
     val signed = Rules.hasSignature(strokes)
     AppCard(accent = if (highlighted) Palette.Danger else if (signed) Palette.Primary else null) {
@@ -57,10 +59,10 @@ fun SignatureCard(
                 TextButton(onClick = { onChange(emptyList()) }) { Text("Limpar", color = Palette.Danger) }
             }
         }
-        Muted(if (signed) "Assinado. Toque em \"Desfazer\" para apagar o último traço ou em \"Limpar\" para assinar de novo." else "Assine com o dedo no quadro abaixo para concluir a inspeção.")
+        Muted(if (signed) "Assinado. Toque em \"Desfazer\" para apagar o último traço ou em \"Limpar\" para assinar de novo." else hint)
         SignatureArea(strokes = strokes, onChange = onChange)
         Text(signerName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.Text, modifier = Modifier.fillMaxWidth())
-        Muted("Ao assinar, confirmo que fiz esta inspeção e que as respostas são verdadeiras.")
+        Muted(statement)
     }
 }
 

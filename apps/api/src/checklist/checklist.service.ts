@@ -7,6 +7,7 @@ import { withAnsweredItem } from './answer-snapshot';
 import { ChecklistPageQueryDto, Page, pageArgs } from '../common/pagination';
 import { SEARCH_LIMIT, containsPattern, currentTenantId, plain } from '../common/search-sql';
 import { Prisma } from '@prisma/client';
+import { readableReason } from '../common/submission-issues';
 
 @Injectable()
 export class ChecklistService {
@@ -25,8 +26,10 @@ export class ChecklistService {
     const { page, pageSize, skip, take } = pageArgs(query);
     const term = query.search?.trim();
     const where: Prisma.ChecklistWhereInput = {
-      ...(query.status && query.status !== 'ALL' ? { status: query.status } : {}),
+      // "Finalizado" inclui as sincronizadas (como nos relatórios do painel).
+      ...(query.status && query.status !== 'ALL' ? { status: query.status === 'COMPLETED' ? { in: ['COMPLETED', 'SYNCED'] } : query.status } : {}),
       ...(term ? { id: { in: await this.searchIds(term) } } : {}),
+      ...(query.signature === 'PENDING' ? { status: { in: ['COMPLETED', 'SYNCED'] }, signatures: { none: {} } } : query.signature === 'SIGNED' ? { signatures: { some: {} } } : {}),
     };
     const [items, total] = await Promise.all([
       this.prisma.checklist.findMany({
@@ -41,9 +44,11 @@ export class ChecklistService {
           completedAt: true,
           syncedAt: true,
           templateName: true,
+          formVersion: true,
           template: { select: { id: true, name: true } },
           vehicle: { select: { id: true, plate: true, model: true, brand: true } },
           driver: { select: { id: true, name: true } },
+          signatures: { select: { userName: true, role: true, signedAt: true }, orderBy: { signedAt: 'asc' }, take: 2 },
         },
       }),
       this.prisma.checklist.count({ where }),
@@ -94,7 +99,7 @@ export class ChecklistService {
       where: { id },
       include: {
         template: true,
-        // Frota e frente de trabalho: aparecem nos detalhes e no PDF da inspeção.
+        // Frota e contrato: aparecem nos detalhes e no PDF da inspeção.
         vehicle: { include: { fleet: { select: { id: true, name: true, unit: { select: { id: true, name: true, client: true } } } } } },
         driver: true,
         // Na ordem do modelo (seção, depois item): sem isso o banco devolve em qualquer ordem e
@@ -106,7 +111,16 @@ export class ChecklistService {
       }
     });
     if (!record) throw new NotFoundException('Registro não encontrado');
-    return { ...record, answers: record.answers.map(withAnsweredItem) };
+    // Correções do motorista (km) e avisos do envio: aparecem no detalhe, com quem e quando.
+    const notices = record.clientId
+      ? await this.prisma.submissionIssue.findMany({
+          where: { clientId: record.clientId, kind: { in: ['KM_INSPECAO', 'CHECKLIST'] } },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: { kind: true, userName: true, reason: true, createdAt: true },
+        })
+      : [];
+    return { ...record, answers: record.answers.map(withAnsweredItem), notices: notices.map((n) => ({ ...n, reason: readableReason(n.reason) })) };
   }
 
   /**
@@ -125,6 +139,7 @@ export class ChecklistService {
         answers: {
           select: {
             photoUrl: true,
+            photoUrls: true,
             nonConformity: { select: { status: true, actions: { select: { photoUrls: true } } } },
           },
         },
@@ -135,7 +150,7 @@ export class ChecklistService {
     const photos = [
       ...(record.signatureUrl ? [record.signatureUrl] : []),
       ...record.answers.flatMap((answer) => [
-        ...(answer.photoUrl ? [answer.photoUrl] : []),
+        ...new Set([...(answer.photoUrl ? [answer.photoUrl] : []), ...answer.photoUrls]),
         ...(answer.nonConformity?.actions.flatMap((action) => action.photoUrls) ?? []),
       ]),
     ];

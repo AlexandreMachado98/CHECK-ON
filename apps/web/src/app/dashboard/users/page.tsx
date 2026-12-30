@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorState } from '@/components/page-states';
 import { useEffect, useState } from 'react';
 import { matchesSearch } from '@/lib/search';
 import api, { ensureList } from '@/lib/api';
@@ -25,12 +26,12 @@ interface UserFormData {
   roleId: string;
   /** 'none' = sem colaborador vinculado. */
   employeeId: string;
-  /** Frentes de trabalho do gestor ou supervisor. */
+  /** Contratos do gestor ou supervisor. */
   unitIds: string[];
 }
 
-/** Perfis que só veem as frentes de trabalho marcadas no login. */
-const UNIT_SCOPED_ROLES = ['GESTOR', 'SUPERVISOR'];
+/** Perfis que só veem os contratos marcados no login. */
+const UNIT_SCOPED_ROLES = ['GESTOR', 'SUPERVISOR', 'TST'];
 
 const NO_EMPLOYEE = 'none';
 const EMPTY_FORM: UserFormData = { name: '', email: '', password: '', roleId: '', employeeId: NO_EMPLOYEE, unitIds: [] };
@@ -42,13 +43,13 @@ function employeeIdPayload(value: string) {
 
 function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsError, onSubmit, onCancel, submitting, mode, error }: { initial?: Partial<UserFormData>; roles: Role[]; employees: Employee[]; units?: Unit[]; unitsError?: string; onSubmit: (data: UserFormData) => Promise<void>; onCancel: () => void; submitting: boolean; mode: 'create' | 'edit'; error?: string; }) {
   const [form, setForm] = useState<UserFormData>({ ...EMPTY_FORM, ...initial });
-  // Gestor e supervisor: escolher as frentes que o login enxerga.
+  // Gestor e supervisor: escolher os contratos que o login enxerga.
   const roleName = roles.find((role) => role.id === form.roleId)?.name ?? '';
   const pickUnits = units.length > 0 && UNIT_SCOPED_ROLES.includes(roleName);
 
-  // Login novo: já marca as frentes do colaborador vinculado (ou a única frente da empresa).
-  // Ajuste na própria renderização (sem efeito): só enquanto nenhuma frente foi marcada.
-  if (mode === 'create' && pickUnits && form.unitIds.length === 0) {
+  // Login novo, ou perfil trocado para supervisor/TST/gestor: já marca os contratos do colaborador vinculado
+  // (ou o único contrato da empresa). Ajuste na própria renderização (sem efeito): só enquanto nenhum foi marcado.
+  if (pickUnits && form.unitIds.length === 0) {
     const employee = employees.find((item) => item.id === form.employeeId);
     const suggested = defaultUnitIds(units, employee?.units);
     if (suggested.length) setForm((prev) => ({ ...prev, unitIds: suggested }));
@@ -59,19 +60,25 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
       setForm(prev => ({ ...prev, [field]: e.target.value }));
   }
 
-  const canSubmit = form.name && form.email && form.roleId && (mode === 'edit' ? !form.password || form.password.length >= 8 : !!form.password && form.password.length >= 8)
+  // Sem e-mail, entra com o código da empresa + a matrícula do colaborador vinculado.
+  const linkedEmployee = employees.find((item) => item.id === form.employeeId);
+  const hasLogin = !!(form.email ?? '').trim() || !!linkedEmployee?.matricula;
+  // Editar (trocar perfil, contratos, senha) não pede e-mail: o login já existe.
+  const canSubmit = form.name && (mode === 'edit' || hasLogin) && form.roleId && (mode === 'edit' ? !form.password || form.password.length >= 8 : !!form.password && form.password.length >= 8)
     && (!pickUnits || form.unitIds.length > 0);
 
   return (
     <form onSubmit={async (e) => { e.preventDefault(); await onSubmit(form); }} className="space-y-4 pt-2">
       <div className="space-y-2">
-        <Label htmlFor="u-name">Nome Completo *</Label>
-        <Input id="u-name" value={form.name} onChange={set('name')} required placeholder="Ex: Maria Santos" />
+        <Label htmlFor="u-name">Nome completo *</Label>
+        <Input id="u-name" value={form.name} onChange={set('name')} required />
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="u-email">E-mail de Acesso *</Label>
-        <Input id="u-email" type="email" value={form.email} onChange={set('email')} required disabled={mode === 'edit'} placeholder="usuario@empresa.com.br" />
+        <Label htmlFor="u-email">E-mail (opcional)</Label>
+        <Input id="u-email" type="email" value={form.email ?? ''} onChange={set('email')} disabled={mode === 'edit'} autoCapitalize="none" />
+        {mode === 'create' && <p className="text-xs text-slate-500">Sem e-mail, a pessoa entra no portal e no app com o código da empresa + a matrícula do colaborador vinculado abaixo, e a senha.</p>}
+        {mode === 'create' && !hasLogin && <p className="text-xs text-amber-700">Informe o e-mail ou vincule um colaborador com matrícula.</p>}
       </div>
 
       <div className="space-y-2">
@@ -84,12 +91,11 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
           value={form.password}
           onChange={set('password')}
           required={mode === 'create'}
-          placeholder={mode === 'edit' ? 'Não alterar senha' : '••••••••'}
         />
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="u-role">Perfil de Acesso *</Label>
+        <Label htmlFor="u-role">Perfil de acesso *</Label>
         <Select items={roles.map(r => ({ value: r.id, label: r.label }))} value={form.roleId} onValueChange={(val) => setForm(prev => ({ ...prev, roleId: (val as string) || '' }))} required>
           <SelectTrigger id="u-role">
             <SelectValue placeholder="Selecione o nível de permissão" />
@@ -128,7 +134,7 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
           units={units}
           value={form.unitIds}
           onChange={(unitIds) => setForm((prev) => ({ ...prev, unitIds }))}
-          help="Este login só vê frotas, veículos, inspeções, NCs e colaboradores das frentes marcadas."
+          help="Este login só vê frotas, veículos, inspeções, NCs e colaboradores dos contratos marcados."
         />
       )}
       {!pickUnits && <UnitScopeHint roleName={roleName} />}
@@ -140,7 +146,7 @@ function UserForm({ initial = EMPTY_FORM, roles, employees, units = [], unitsErr
       <DialogFooter className="mt-6">
         <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button>
         <Button type="submit" disabled={submitting || !canSubmit}>
-          {submitting ? 'Processando...' : mode === 'create' ? 'Conceder Acesso' : 'Salvar Alterações'}
+          {submitting ? 'Processando...' : mode === 'create' ? 'Conceder acesso' : 'Salvar alterações'}
         </Button>
       </DialogFooter>
     </form>
@@ -152,7 +158,7 @@ export default function UsersPage() {
   const [roles, setRoles] = useState<Role[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const { active: units, error: unitsError } = useUnits();
-  // Frentes vão para a API sempre que a empresa tem alguma (a escolha aparece para gestor e supervisor).
+  // Contratos vão para a API sempre que a empresa tem alguma (a escolha aparece para gestor e supervisor).
   const chooseUnit = units.length > 0;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -212,7 +218,7 @@ export default function UsersPage() {
       setFormError('');
       const { employeeId, unitIds, ...rest } = data;
       const linked = employeeIdPayload(employeeId);
-      // Frentes só quando a empresa tem mais de uma (com uma só, a API usa ela).
+      // Contratos só quando a empresa tem mais de uma (com um só, a API usa ele).
       const withUnits = chooseUnit ? { ...rest, unitIds } : rest;
       await api.post('/users', linked ? { ...withUnits, employeeId: linked } : withUnits);
       setCreateOpen(false);
@@ -259,17 +265,22 @@ export default function UsersPage() {
     }
   }
 
+  const [roleFilter, setRoleFilter] = useState('');
+  const roleCounts = [...users.reduce((m, u) => { const k = u.role?.name ?? ''; return m.set(k, (m.get(k) ?? 0) + 1); }, new Map<string, number>())]
+    .sort((a, b) => b[1] - a[1]);
+  const blockedCount = users.filter((u) => !u.isActive).length;
   const filteredUsers = users.filter(u =>
-    matchesSearch(search, u.name, u.email, u.employee?.name)
+    (!roleFilter || (roleFilter === '__bloqueados' ? !u.isActive : (u.role?.name ?? '') === roleFilter))
+    && matchesSearch(search, u.name, u.email, u.employee?.name, u.employee?.matricula)
   );
 
   return (
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Usuários de Acesso</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Gerencie quem tem permissão para acessar o painel de administração e relatórios.
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Usuários e acessos</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
+            Quem entra no painel (gestores e administradores) e no aplicativo (supervisores, técnicos e motoristas).
           </p>
         </div>
 
@@ -277,7 +288,7 @@ export default function UsersPage() {
           {/* O próprio Trigger vira o botão (antes era um botão dentro de outro). */}
           <DialogTrigger render={<Button className="shrink-0 shadow-sm" size="default" />}>
               <Plus className="mr-2 h-4 w-4" />
-              Conceder Acesso
+              Conceder acesso
             </DialogTrigger>
           <DialogContent>
             <DialogHeader>
@@ -310,13 +321,14 @@ export default function UsersPage() {
 
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <CardTitle className="text-base font-semibold text-slate-700">Contas do Sistema</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-700">Contas do sistema</CardTitle>
           <div className="flex w-full gap-2 sm:w-auto">
             <div className="relative w-full sm:w-64">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
               <Input 
                 type="text" 
-                placeholder="Pesquisar por nome ou e-mail..." 
+                aria-label="Pesquisar por nome, e-mail ou matrícula" 
+                placeholder="Nome, e-mail ou matrícula"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 h-9 text-sm bg-slate-50" 
@@ -324,6 +336,17 @@ export default function UsersPage() {
             </div>
           </div>
         </CardHeader>
+        {!loading && !loadError && users.length > 0 && (roleCounts.length > 1 || blockedCount > 0) && (
+          <div className="flex flex-wrap gap-2 border-b border-slate-100 px-4 py-2 text-xs">
+            <button type="button" onClick={() => setRoleFilter('')} className={`rounded-md border px-2 py-1 ${!roleFilter ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>Todos ({users.length})</button>
+            {roleCounts.map(([name, n]) => (
+              <button key={name} type="button" onClick={() => setRoleFilter(roleFilter === name ? '' : name)} className={`rounded-md border px-2 py-1 ${roleFilter === name ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
+                {users.find((u) => (u.role?.name ?? '') === name)?.role?.label ?? roleLabel(name)} ({n})
+              </button>
+            ))}
+            {blockedCount > 0 && <button type="button" onClick={() => setRoleFilter(roleFilter === '__bloqueados' ? '' : '__bloqueados')} className={`rounded-md border px-2 py-1 ${roleFilter === '__bloqueados' ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>Bloqueados ({blockedCount})</button>}
+          </div>
+        )}
         <CardContent className="p-0">
           {loading ? (
             <div className="p-10 text-center text-sm text-slate-500 flex flex-col items-center">
@@ -331,10 +354,7 @@ export default function UsersPage() {
               Buscando usuários autorizados...
             </div>
           ) : loadError ? (
-            <div className="p-10 text-center text-sm">
-              <p className="text-rose-700 mb-3">{loadError}</p>
-              <Button variant="outline" size="sm" onClick={fetchUsers}>Tentar de novo</Button>
-            </div>
+            <ErrorState message={loadError} onRetry={fetchUsers} />
           ) : users.length === 0 ? (
             <div className="py-20 px-6 text-center flex flex-col items-center bg-slate-50/30">
               <div className="h-16 w-16 bg-white rounded-full flex items-center justify-center mb-4 border border-slate-200 shadow-sm">
@@ -349,8 +369,8 @@ export default function UsersPage() {
               </Button>
             </div>
           ) : filteredUsers.length === 0 ? (
-            <div className="py-12 px-6 text-center text-slate-500 text-sm">
-              Nenhum usuário encontrado para a busca &quot;{search}&quot;.
+            <div className="px-6 py-10 text-center text-sm text-slate-500">
+              {search ? <>Nenhum usuário encontrado para a busca &quot;{search}&quot;.</> : 'Nenhum usuário com esse filtro.'}
             </div>
           ) : (
             <Table>
@@ -371,9 +391,9 @@ export default function UsersPage() {
                       {/* Até tela grande: o perfil embaixo do nome (a coluna fica escondida). */}
                       <span className="block text-xs font-normal text-slate-500 xl:hidden">{u.role?.label ?? roleLabel(u.role?.name)}</span>
                     </TableCell>
-                    <TableCell className="text-slate-600 hidden sm:table-cell max-w-[16rem] break-words">
-                      {u.email || <span className="text-slate-500">Sem e-mail</span>}
-                      {u.employee && <span className="block text-xs text-slate-500">Colaborador: {u.employee.name}{u.employee.matricula ? ` · matrícula ${u.employee.matricula}` : ''}</span>}
+                    <TableCell className="text-slate-600 hidden sm:table-cell max-w-[18rem] whitespace-normal break-words">
+                      {u.email || <span className="text-slate-500">Sem e-mail{u.employee?.matricula ? ' · entra pela matrícula' : ''}</span>}
+                      {u.employee && <span className="block text-xs text-slate-500">{u.employee.name.trim().toLowerCase() === u.name.trim().toLowerCase() ? '' : `Colaborador: ${u.employee.name}`}{u.employee.name.trim().toLowerCase() !== u.name.trim().toLowerCase() && u.employee.matricula ? ' · ' : ''}{u.employee.matricula ? `Matrícula ${u.employee.matricula}` : ''}</span>}
                     </TableCell>
                     <TableCell className="hidden xl:table-cell">
                       <div className="inline-flex items-center text-sm font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
@@ -381,7 +401,7 @@ export default function UsersPage() {
                         {u.role?.label ?? roleLabel(u.role?.name)}
                       </div>
                       {chooseUnit && UNIT_SCOPED_ROLES.includes(u.role?.name ?? '') && (
-                        <div className="mt-1"><UnitBadges links={u.units} emptyText="Sem frente: não vê nada" /></div>
+                        <div className="mt-1"><UnitBadges links={u.units} emptyText="Sem contrato: não vê nada" /></div>
                       )}
                     </TableCell>
                     <TableCell>
@@ -420,9 +440,10 @@ export default function UsersPage() {
                           size="icon"
                           className={`h-8 w-8 ${u.isActive ? 'text-slate-500 hover:text-rose-600 hover:bg-rose-50' : 'text-slate-500 hover:text-emerald-600 hover:bg-emerald-50'}`}
                           onClick={() => handleToggle(u)}
-                          title={u.isActive ? "Bloquear Acesso" : "Desbloquear Acesso"}
+                          title={u.isActive ? "Bloquear acesso" : "Desbloquear acesso"}
+                          aria-label={`${u.isActive ? 'Bloquear' : 'Desbloquear'} o acesso de ${u.name}`}
                         >
-                          <ShieldOff className="h-4 w-4" />
+                          {u.isActive ? <ShieldOff className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
                         </Button>
                       </div>
                     </TableCell>
@@ -440,7 +461,7 @@ export default function UsersPage() {
         <Dialog open={!!editTarget} onOpenChange={(open) => !open && setEditTarget(null)}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Editar Acesso</DialogTitle>
+              <DialogTitle>Editar acesso</DialogTitle>
               <DialogDescription>
                 Atualize as permissões ou redefina a senha de <strong>{editTarget.name}</strong>.
               </DialogDescription>
@@ -451,7 +472,7 @@ export default function UsersPage() {
               employees={employees}
               units={units}
               unitsError={unitsError}
-              initial={{ name: editTarget.name, email: editTarget.email, roleId: editTarget.roleId, employeeId: editTarget.employeeId ?? NO_EMPLOYEE, unitIds: unitIdsOf(editTarget.units) }}
+              initial={{ name: editTarget.name, email: editTarget.email ?? '', roleId: editTarget.roleId, employeeId: editTarget.employeeId ?? NO_EMPLOYEE, unitIds: unitIdsOf(editTarget.units) }}
               submitting={editSub}
               error={formError}
               onSubmit={handleEdit}

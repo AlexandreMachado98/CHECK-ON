@@ -87,7 +87,7 @@ export function MaintenanceRecordDialog({ target, onClose, onSaved }: { target: 
           {planId === OTHER && (
             <div className="space-y-1.5">
               <Label htmlFor="record-title">Serviço feito</Label>
-              <Input id="record-title" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Troca da pastilha de freio" />
+              <Input id="record-title" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
             </div>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
@@ -97,18 +97,18 @@ export function MaintenanceRecordDialog({ target, onClose, onSaved }: { target: 
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="record-km">Km do veículo</Label>
-              <Input id="record-km" inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value.replace(/\D/g, '').slice(0, 7))} placeholder="Ex.: 60350" aria-describedby={lowerKm ? 'record-km-hint' : undefined} />
+              <Input id="record-km" inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value.replace(/\D/g, '').slice(0, 7))} aria-describedby={lowerKm ? 'record-km-hint' : undefined} />
               {lowerKm && <p id="record-km-hint" className="text-xs text-amber-800">Menor que o km atual ({formatKm(target.mileage)}). Confira se é de uma manutenção antiga.</p>}
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="record-workshop">Oficina</Label>
-              <Input id="record-workshop" value={workshop} maxLength={120} onChange={(e) => setWorkshop(e.target.value)} placeholder="Opcional" />
+              <Input id="record-workshop" value={workshop} maxLength={120} onChange={(e) => setWorkshop(e.target.value)} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="record-cost">Custo (R$)</Label>
-              <Input id="record-cost" inputMode="decimal" value={cost} maxLength={16} onChange={(e) => setCost(e.target.value)} placeholder="Opcional, ex.: 1.250,90" />
+              <Input id="record-cost" inputMode="decimal" value={cost} maxLength={16} onChange={(e) => setCost(e.target.value)} />
             </div>
           </div>
           <div className="space-y-1.5">
@@ -120,7 +120,6 @@ export function MaintenanceRecordDialog({ target, onClose, onSaved }: { target: 
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
               className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              placeholder="Opcional: peças trocadas, número da OS..."
             />
           </div>
           {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}

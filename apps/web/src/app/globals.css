@@ -1,18 +1,19 @@
+@import './palette.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 210 40% 98%; /* slate-50 */
-    --foreground: 222.2 84% 4.9%;
+    --background: 220 14% 94%; /* fundo frio do tema Centro de Operações */
+    --foreground: 217 46% 10%;
     --card: 0 0% 100%; /* white */
     --card-foreground: 222.2 84% 4.9%;
     --popover: 0 0% 100%;
     --popover-foreground: 222.2 84% 4.9%;
     
-    /* Emerald 700: com texto branco dá 5,5:1 (o 500 anterior dava 2,5:1, abaixo do mínimo de 4,5:1). */
-    --primary: 163 94% 24%; 
+    /* Grafite (#0B1220): botão principal escuro, com texto branco dá mais de 17:1. */
+    --primary: 221 49% 8%;
     --primary-foreground: 210 40% 98%;
     
     /* Slate 100 */
@@ -29,11 +30,35 @@
     --destructive: 346 87% 43%;
     --destructive-foreground: 210 40% 98%;
     
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 163 94% 24%;
+    --border: 216 15% 89%;
+    --input: 216 15% 84%;
+    --ring: 44 100% 48%;
     
-    --radius: 0.5rem;
+    --radius: 0.625rem;
+  }
+
+  /* Escuro em preto e branco (tela OLED): fundo preto puro, cinzas neutros e botões brancos. */
+  html.dark {
+    --background: 0 0% 0%;
+    --foreground: 0 0% 96%;
+    --card: 0 0% 4%;
+    --card-foreground: 0 0% 96%;
+    --popover: 0 0% 4%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 0 0% 96%;
+    --primary-foreground: 0 0% 0%;
+    --secondary: 0 0% 9%;
+    --secondary-foreground: 0 0% 96%;
+    --muted: 0 0% 9%;
+    --muted-foreground: 0 0% 64%;
+    --accent: 0 0% 12%;
+    --accent-foreground: 0 0% 96%;
+    --destructive: 5 100% 75%;
+    --destructive-foreground: 0 0% 0%;
+    --border: 0 0% 15%;
+    --input: 0 0% 18%;
+    --ring: 0 0% 80%;
+    color-scheme: dark;
   }
 }
 
@@ -42,8 +67,19 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground antialiased selection:bg-primary/20 selection:text-primary;
+    @apply bg-background text-foreground antialiased selection:bg-signal-300/60 selection:text-slate-950;
   }
+  /* Títulos com espaçamento fechado (a Inter usa o corte "display" sozinha nos tamanhos grandes). */
+  h1, h2, h3 { letter-spacing: -0.012em; }
+  /* Placas e códigos de veículo: fonte técnica, como no painel de operações. */
+  .plate { font-family: theme('fontFamily.mono'); font-weight: 700; letter-spacing: 0.04em; }
+  /* Rótulo colado no campo: respiro entre o nome e o campo (quem já usa space-y-* continua com o próprio espaço). */
+  [data-slot=label] + :is([data-slot=input], select, textarea, button) { margin-top: 0.375rem; }
+  /* Caixas de seleção e listas nativas no mesmo padrão dos campos do portal. */
+  input[type=checkbox], input[type=radio] { accent-color: hsl(var(--primary)); width: 1rem; height: 1rem; }
+  select, textarea { border-radius: 0.5rem; }
+  select:focus-visible, textarea:focus-visible { outline: none; border-color: hsl(var(--ring)); box-shadow: 0 0 0 3px hsl(var(--ring) / 0.35); }
+  textarea { resize: vertical; }
 }
 
 .custom-scrollbar::-webkit-scrollbar { width: 6px; }

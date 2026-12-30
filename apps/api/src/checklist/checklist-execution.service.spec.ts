@@ -1,3 +1,4 @@
+import { raiseMileageWhere } from '../common/mileage';
 import { UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ChecklistExecutionService, AuthenticatedUser } from './checklist-execution.service';
@@ -17,7 +18,7 @@ const template = {
   id: 'tpl-1',
   name: 'Inspeção diária',
   version: 3,
-  // Vale em todas as frentes de trabalho (caso da maioria das empresas).
+  // Vale em todos os contratos (caso da maioria das empresas).
   allUnits: true,
   units: [] as { unitId: string }[],
   categories: [
@@ -58,7 +59,7 @@ function buildMocks() {
     tenant: { findUnique: vi.fn().mockResolvedValue({ autoBlockCriticalNc: true }) },
     template: { findFirst: vi.fn().mockResolvedValue(template) },
     vehicle: {
-      findFirst: vi.fn().mockResolvedValue({ id: 'veh-1', status: 'LIBERADO', mileage: 50_000, fleet: { unitId: 'frente-a' } }),
+      findFirst: vi.fn().mockResolvedValue({ id: 'veh-1', status: 'LIBERADO', mileage: 50_000, fleet: { unitId: 'contrato-a' } }),
       update: vi.fn().mockResolvedValue({}),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
@@ -99,7 +100,7 @@ describe('ChecklistExecutionService', () => {
     const { service, tx } = buildMocks();
     await service.submit(baseDto({ odometerKm: 50_420 }), motorista);
     expect(tx.checklist.create.mock.calls[0][0].data.odometerKm).toBe(50_420);
-    expect(tx.vehicle.updateMany).toHaveBeenCalledWith({ where: { id: 'veh-1', mileage: { lt: 50_420 } }, data: { mileage: 50_420 } });
+    expect(tx.vehicle.updateMany).toHaveBeenCalledWith({ where: raiseMileageWhere('veh-1', 50_420), data: { mileage: 50_420 } });
 
     // Leitura menor (inspeção offline atrasada ou erro de digitação): fica registrada, o km atual não baixa.
     const lower = buildMocks();
@@ -114,13 +115,14 @@ describe('ChecklistExecutionService', () => {
     expect(old.tx.vehicle.updateMany).not.toHaveBeenCalled();
   });
 
-  it('checklist de uma frente de trabalho é recusado em veículo de outra frente', async () => {
+  it('veículo que mudou de contrato depois da inspeção: grava com aviso em vez de recusar', async () => {
     const { service, tx } = buildMocks();
-    tx.template.findFirst.mockResolvedValue({ ...template, allUnits: false, units: [{ unitId: 'frente-b' }] });
-    await expect(service.submit(baseDto(), motorista)).rejects.toThrow();
-    expect(tx.checklist.create).not.toHaveBeenCalled();
-    tx.template.findFirst.mockResolvedValue({ ...template, allUnits: false, units: [{ unitId: 'frente-a' }] });
-    await expect(service.submit(baseDto({ clientId: '7a1c2a8e-3b4d-4f5a-9c6b-7d8e9f0a1b2c' }), motorista)).resolves.toMatchObject({ status: 'CREATED' });
+    tx.template.findFirst.mockResolvedValue({ ...template, allUnits: false, units: [{ unitId: 'contrato-b' }] });
+    await expect(service.submit(baseDto(), motorista)).resolves.toMatchObject({ status: 'CREATED' });
+    expect(tx.checklist.create.mock.calls[0][0].data.syncWarning).toContain('mudou de contrato');
+    tx.template.findFirst.mockResolvedValue({ ...template, allUnits: false, units: [{ unitId: 'contrato-a' }] });
+    await service.submit(baseDto({ clientId: '7a1c2a8e-3b4d-4f5a-9c6b-7d8e9f0a1b2c' }), motorista);
+    expect(tx.checklist.create.mock.calls[1][0].data.syncWarning).toBeNull();
   });
 
   it('cria execução, abre NC nova, agrupa reincidência e bloqueia o veículo', async () => {

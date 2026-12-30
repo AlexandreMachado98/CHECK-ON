@@ -13,8 +13,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { UnitBadges, UnitMultiPicker, UnitScopeHint, defaultUnitIds, useUnits } from '@/components/unit-picker';
 import { notify, confirmAction } from '@/components/feedback';
 
-/** Perfis que só veem as frentes de trabalho marcadas no login. */
-const UNIT_SCOPED_ROLES = ['GESTOR', 'SUPERVISOR'];
+/** Perfis que só veem os contratos marcados no login. */
+const UNIT_SCOPED_ROLES = ['GESTOR', 'SUPERVISOR', 'TST'];
 
 /** Onde cada perfil entra: motorista só no aplicativo; os demais no portal e no aplicativo. */
 export function accessChannel(roleName?: string | null): 'APP' | 'PORTAL' {
@@ -103,7 +103,7 @@ export function CredentialsDialog({ name, credentials, onClose }: { name: string
           {credentials.temporaryPassword ? (
             <div>
               <p className="text-xs text-slate-500">Senha provisória</p>
-              <p data-testid="temporary-password" className="font-mono text-lg font-bold tracking-wider text-emerald-700">{credentials.temporaryPassword}</p>
+              <p data-testid="temporary-password" className="font-mono text-lg font-bold tracking-wider text-brand-700">{credentials.temporaryPassword}</p>
             </div>
           ) : (
             <p data-testid="app-only" className="text-xs text-slate-600">
@@ -126,9 +126,10 @@ export function CredentialsDialog({ name, credentials, onClose }: { name: string
 
 const ROLE_HINT: Record<string, string> = {
   MOTORISTA: 'Só aplicativo: entra com o código da empresa + a matrícula e faz as inspeções no celular.',
-  SUPERVISOR: 'Portal e aplicativo: acompanha a operação, trata NCs, libera e bloqueia veículos.',
-  GESTOR: 'Portal e aplicativo: cadastra frota, colaboradores e acessos.',
-  ADMIN_EMPRESA: 'Portal e aplicativo: tudo, inclusive Configurações da empresa.',
+  SUPERVISOR: 'Portal e aplicativo (com a senha): acompanha a operação, trata NCs, libera e bloqueia veículos.',
+  TST: 'Técnico de segurança, com o mesmo poder do supervisor no portal e no aplicativo (com a senha).',
+  GESTOR: 'Portal e aplicativo (com a senha): cadastra frota, colaboradores e acessos.',
+  ADMIN_EMPRESA: 'Portal e aplicativo (com a senha): tudo, inclusive Configurações da empresa.',
 };
 
 /** "Criar acesso" para um colaborador: escolhe o perfil (onde ele entra) e, opcionalmente, um e-mail. */
@@ -146,9 +147,9 @@ export function CreateAccessDialog({
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  // Frentes do gestor/supervisor: começam com as frentes do colaborador.
+  // Contratos do gestor/supervisor: começam com os contratos do colaborador.
   const { active: units, error: unitsError } = useUnits();
-  // Até a pessoa mexer, valem as frentes do colaborador (calculadas na hora, sem estado copiado).
+  // Até a pessoa mexer, valem os contratos do colaborador (calculadas na hora, sem estado copiado).
   const [chosenUnitIds, setUnitIds] = useState<string[] | null>(null);
   const unitIds = chosenUnitIds ?? defaultUnitIds(units, employee.units);
 
@@ -212,7 +213,7 @@ export function CreateAccessDialog({
           </fieldset>
           <div className="space-y-2">
             <Label htmlFor="access-email">E-mail (opcional)</Label>
-            <Input id="access-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Se preencher, também poderá entrar com ele" autoCapitalize="none" />
+            <Input id="access-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoCapitalize="none" />
           </div>
           {selected && accessChannel(selected.name) === 'APP' && (
             <p className="text-xs text-slate-500">Este colaborador não entra no portal; só no aplicativo.</p>
@@ -223,13 +224,13 @@ export function CreateAccessDialog({
               units={units}
               value={unitIds}
               onChange={(ids) => setUnitIds(ids)}
-              help="Este login só vê frotas, veículos, inspeções, NCs e colaboradores das frentes marcadas."
+              help="Este login só vê frotas, veículos, inspeções, NCs e colaboradores dos contratos marcados."
             />
           )}
           {selected?.name === 'MOTORISTA' && units.length > 0 && (
             <div className="space-y-1">
-              <p className="text-xs font-medium text-slate-700">Frentes do colaborador</p>
-              <UnitBadges links={employee.units} emptyText="Nenhuma: no app, ele não verá veículos. Marque as frentes em Editar colaborador." />
+              <p className="text-xs font-medium text-slate-700">Contratos do colaborador</p>
+              <UnitBadges links={employee.units} emptyText="Nenhuma: no app, ele não verá veículos. Marque os contratos em Editar colaborador." />
             </div>
           )}
           {selected && !pickUnits && <UnitScopeHint roleName={selected.name} />}

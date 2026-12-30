@@ -39,7 +39,7 @@ export class MaintenanceService {
       include: { fleet: { select: { id: true, name: true, unit: { select: { name: true } } } } },
     });
     const sees = currentUnitIds() === null;
-    // Plano da empresa toda: quem é limitado a algumas frentes consulta, mas só o administrador altera.
+    // Plano da empresa toda: quem é limitado a alguns contratos consulta, mas só o administrador altera.
     return plans.map((plan) => ({ ...plan, canEdit: sees || plan.fleetId !== null }));
   }
 
@@ -76,18 +76,18 @@ export class MaintenanceService {
     });
   }
 
-  /** Desativa: some da lista e da situação dos veículos; o histórico das manutenções feitas fica. */
+  /** Exclui o plano de vez; as manutenções já feitas ficam no histórico dos veículos (sem o vínculo com o plano). */
   async removePlan(id: string) {
     const plan = await this.findPlan(id);
     this.assertCanEdit(plan);
-    await this.prisma.maintenancePlan.update({ where: { id }, data: { isActive: false } });
+    await this.prisma.maintenancePlan.delete({ where: { id } });
     return { ok: true };
   }
 
   // ── Situação ──────────────────────────────────────────────────────────────
 
   /**
-   * Situação de manutenção de cada veículo ativo (só os das frentes de quem pede): os planos que valem
+   * Situação de manutenção de cada veículo ativo (só os dos contratos de quem pede): os planos que valem
    * para ele, a pior situação e o resumo para o painel. Os veículos vêm na ordem de urgência.
    */
   async overview(now = new Date()) {
@@ -112,6 +112,30 @@ export class MaintenanceService {
     const summary = Object.fromEntries(STATE_ORDER.map((state) => [state, 0])) as Record<VehicleMaintenanceState, number>;
     for (const row of rows) summary[row.state]++;
     return { plans: plans.length, summary, vehicles: rows };
+  }
+
+  /**
+   * Para o app: em cada veículo, a pior situação de manutenção e só os planos vencidos ou próximos (o motorista
+   * não precisa da lista inteira). Duas consultas para todos os veículos de uma vez.
+   */
+  async alertsForVehicles(vehicles: { id: string; mileage: number; fleetId: string }[], now = new Date()) {
+    const result = new Map<string, { state: VehicleMaintenanceState; items: { planName: string; state: string; remainingKm: number; dueKm: number; remainingDays: number | null }[] }>();
+    if (!vehicles.length) return result;
+    const plans = await this.activePlans();
+    if (!plans.length) return result;
+    const last = await this.lastDone(plans.map((p) => p.id));
+    for (const vehicle of vehicles) {
+      const statuses = plans
+        .filter((plan) => appliesTo(plan, vehicle))
+        .map((plan) => planStatus(plan, vehicle.mileage, last.get(key(vehicle.id, plan.id)) ?? null, now))
+        .sort(byUrgency);
+      const urgent = statuses.filter((s) => s.state === 'VENCIDA' || s.state === 'PROXIMA');
+      result.set(vehicle.id, {
+        state: worstState(statuses),
+        items: urgent.map((s) => ({ planName: s.planName, state: s.state, remainingKm: s.remainingKm, dueKm: s.dueKm, remainingDays: s.remainingDays })),
+      });
+    }
+    return result;
   }
 
   /** Contagem para o painel: veículos com manutenção vencida e próxima. */
@@ -242,7 +266,7 @@ export class MaintenanceService {
     }
   }
 
-  /** Frota do plano: precisa existir e estar nas frentes de quem pede. Vazio (empresa toda): só quem vê todas. */
+  /** Frota do plano: precisa existir e estar nos contratos de quem pede. Vazio (empresa toda): só quem vê todos. */
   private async resolveFleet(fleetId: string | null): Promise<string | null> {
     if (fleetId === null) {
       if (currentUnitIds() !== null) throw new ForbiddenException('Escolha a frota do plano. Só o administrador cria planos para todos os veículos.');

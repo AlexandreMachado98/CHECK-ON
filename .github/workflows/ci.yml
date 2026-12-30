@@ -1,0 +1,135 @@
+# Confere a API e o portal em todo PR e na main: lint, testes, tipos e build.
+# Marque "API" e "Portal" como obrigatórios na proteção da branch main (Settings → Branches)
+# para nenhum PR ser mesclado com teste quebrado.
+name: CI
+
+on:
+  pull_request:
+    paths:
+      - 'apps/api/**'
+      - 'apps/web/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - 'apps/web/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/ci.yml'
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      # O package-lock foi gerado no Windows e não traz o binário do oxlint para Linux (bug do npm com
+      # dependências opcionais). Instala só ele, na mesma versão, sem mexer no lock.
+      - name: Binários do lint para Linux
+        run: |
+          OXLINT=$(node -p "require('./node_modules/oxlint/package.json').version")
+          TSGOLINT=$(node -p "require('./node_modules/oxlint-tsgolint/package.json').version")
+          npm install --no-save "@oxlint/binding-linux-x64-gnu@$OXLINT" "@oxlint-tsgolint/linux-x64@$TSGOLINT"
+      # Os testes usam as classes do cliente do Prisma (erros e tipos): gera antes.
+      - name: Gerar cliente do Prisma
+        run: npx prisma generate
+        working-directory: apps/api
+      - name: Lint
+        run: npm run lint --workspace=api
+      - name: Testes
+        run: npm test --workspace=api
+      - name: Build
+        run: npm run build --workspace=api
+
+  web:
+    name: Portal
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      - name: Lint
+        run: npm run lint --workspace=web
+      # Usa o TypeScript do próprio portal (5.x); o da raiz é o da API (6.x).
+      - name: Tipos
+        run: npm exec -- tsc --noEmit -p .
+        working-directory: apps/web
+      - name: Build
+        run: npm run build --workspace=web
+
+  e2e:
+    name: Portal no navegador
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Banco de teste só deste job (apagado no fim).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: checkon
+          POSTGRES_PASSWORD: checkon
+          POSTGRES_DB: checkon
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U checkon" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://checkon:checkon@localhost:5432/checkon
+      DIRECT_URL: postgresql://checkon:checkon@localhost:5432/checkon
+      NEXT_PUBLIC_API_URL: http://localhost:3333
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      - name: Banco de teste (migrations e dados iniciais)
+        working-directory: apps/api
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+          npx prisma db seed
+      - name: Build da API e do portal
+        run: |
+          npm run build --workspace=api
+          npm run build --workspace=web
+      - name: Subir API e portal
+        run: |
+          (cd apps/api && node dist/main > ../../api.log 2>&1 &)
+          (cd apps/web && npx next start -p 3000 > ../../web.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://localhost:3000/login && curl -s -o /dev/null http://localhost:3333/auth/me && break; sleep 2; done
+      # Playwright só para este job (fora do package-lock): a biblioteca e o Chromium.
+      - name: Navegador
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Testes do portal
+        run: node --test --test-concurrency=1 apps/web/e2e/*.test.mjs
+      - name: Logs (se falhar)
+        if: failure()
+        run: |
+          echo "=== API ==="; tail -n 80 api.log || true
+          echo "=== Portal ==="; tail -n 40 web.log || true

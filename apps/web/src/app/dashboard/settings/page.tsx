@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorState } from '@/components/page-states';
 import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -12,6 +13,7 @@ import { apiErrorMessage } from '@/lib/types';
 import { clearSession, getStoredUser, setLoginNotice } from '@/lib/session';
 import { confirmAction } from '@/components/feedback';
 import { useStoredUser } from '@/lib/use-stored-user';
+import { BreathSettings } from '@/components/breath-settings';
 import { hardNavigate } from '@/lib/navigation';
 
 type Company = {
@@ -24,6 +26,11 @@ type Company = {
   contactEmail: string | null;
   phone: string | null;
   autoBlockCriticalNc: boolean;
+  scheduleEnabled?: boolean;
+  breathEnabled?: boolean;
+  breathLimit?: number;
+  breathValidHours?: number;
+  breathBlockRoute?: boolean;
   sessionsRevokedAt: string | null;
   storageUsed: string | number;
   createdAt: string;
@@ -34,9 +41,9 @@ type CompanyForm = { name: string; code: string; cnpj: string; address: string; 
 
 const PLAN_LABELS: Record<string, string> = { STARTER: 'Starter', PRO: 'Pro', ENTERPRISE: 'Enterprise' };
 const TABS = [
-  { id: 'company', label: 'Dados da Empresa', icon: Building2 },
+  { id: 'company', label: 'Dados da empresa', icon: Building2 },
   { id: 'preferences', label: 'Preferências', icon: Settings2 },
-  { id: 'plan', label: 'Plano e Uso', icon: CreditCard },
+  { id: 'plan', label: 'Plano e uso', icon: CreditCard },
   { id: 'security', label: 'Segurança', icon: Shield },
 ] as const;
 
@@ -141,10 +148,10 @@ export default function SettingsPage() {
 
   return (
     <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Configurações</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-[26px]">Configurações</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Dados da sua empresa, regras de operação, plano e segurança dos acessos.
           </p>
         </div>
@@ -163,14 +170,11 @@ export default function SettingsPage() {
 
       {loading ? (
         <div className="p-16 text-center text-sm text-slate-500 flex flex-col items-center">
-          <Activity className="h-8 w-8 animate-pulse text-emerald-600 mb-2" />
+          <Activity className="h-8 w-8 animate-pulse text-brand-600 mb-2" />
           Carregando configurações...
         </div>
       ) : loadError || !company ? (
-        <div role="alert" className="p-10 text-center text-sm">
-          <p className="text-rose-700 mb-3">{loadError || 'Empresa não encontrada.'}</p>
-          <Button variant="outline" size="sm" onClick={fetchCompany}>Tentar de novo</Button>
-        </div>
+        <ErrorState message={loadError || 'Empresa não encontrada.'} onRetry={fetchCompany} />
       ) : (
         <div className="flex flex-col md:flex-row gap-6">
           <div className="w-full md:w-64 shrink-0">
@@ -205,7 +209,7 @@ export default function SettingsPage() {
               <Card className="border-slate-200 shadow-sm">
                 <form onSubmit={handleSaveCompany}>
                   <CardHeader className="border-b border-slate-100 pb-4">
-                    <CardTitle className="text-lg text-slate-800">Dados da Empresa</CardTitle>
+                    <CardTitle className="text-lg text-slate-800">Dados da empresa</CardTitle>
                     <CardDescription>Nome e contatos da empresa no CHECK-ON.</CardDescription>
                   </CardHeader>
                   <CardContent className="pt-6 space-y-4">
@@ -228,7 +232,7 @@ export default function SettingsPage() {
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="cnpj">CNPJ</Label>
-                        <Input id="cnpj" value={form.cnpj} onChange={field('cnpj')} className="bg-slate-50" inputMode="numeric" placeholder="00.000.000/0000-00" />
+                        <Input id="cnpj" value={form.cnpj} onChange={field('cnpj')} className="bg-slate-50" inputMode="numeric" />
                       </div>
                       <div className="space-y-2 md:col-span-2">
                         <Label htmlFor="address">Endereço</Label>
@@ -258,7 +262,7 @@ export default function SettingsPage() {
             {activeTab === 'preferences' && (
               <Card className="border-slate-200 shadow-sm">
                 <CardHeader className="border-b border-slate-100 pb-4">
-                  <CardTitle className="text-lg text-slate-800">Regras de Operação</CardTitle>
+                  <CardTitle className="text-lg text-slate-800">Regras de operação</CardTitle>
                   <CardDescription>Como o sistema reage às não conformidades apontadas nas inspeções.</CardDescription>
                 </CardHeader>
                 <CardContent className="pt-6">
@@ -287,6 +291,31 @@ export default function SettingsPage() {
                       <div className="w-11 h-6 bg-slate-200 rounded-full peer peer-disabled:opacity-50 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                     </label>
                   </div>
+                  <div className="mt-6 flex items-start justify-between gap-4 border-t border-slate-100 pt-6">
+                    <div>
+                      <p className="font-medium text-slate-800">Função Escala no aplicativo</p>
+                      <p className="text-xs text-slate-500 mt-1 max-w-md">
+                        Ligado: a escala de um mês aparece no app dos colaboradores <strong>depois que o gestor clicar em &quot;Lançar no app&quot;</strong> na tela Escala.
+                        Desligado: o app não mostra nada de escala (turno do dia, folga, &quot;fui chamado para trabalhar&quot;), mesmo com meses lançados. A escala continua no portal.
+                      </p>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                      <input
+                        type="checkbox"
+                        className="sr-only peer"
+                        aria-label="Função Escala no aplicativo"
+                        checked={company.scheduleEnabled ?? true}
+                        disabled={!canEdit || saving}
+                        onChange={async () => {
+                          const next = !(company.scheduleEnabled ?? true);
+                          if (!next && !(await confirmAction({ message: 'Desligar a função Escala? Os colaboradores deixam de ver turno e folga no app (a escala continua no portal).', title: 'Desligar a escala no app', confirmLabel: 'Desligar', danger: true }))) return;
+                          save({ scheduleEnabled: next }, next ? 'Função Escala ligada: lance o mês na tela Escala para aparecer no app.' : 'Função Escala desligada: o app não mostra mais a escala.');
+                        }}
+                      />
+                      <div className="w-11 h-6 bg-slate-200 rounded-full peer peer-disabled:opacity-50 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                    </label>
+                  </div>
+                  <BreathSettings company={company} disabled={!canEdit || saving} save={save} />
                 </CardContent>
               </Card>
             )}
@@ -294,12 +323,12 @@ export default function SettingsPage() {
             {activeTab === 'plan' && (
               <Card className="border-slate-200 shadow-sm">
                 <CardHeader className="border-b border-slate-100 pb-4">
-                  <CardTitle className="text-lg text-slate-800">Plano e Uso</CardTitle>
+                  <CardTitle className="text-lg text-slate-800">Plano e uso</CardTitle>
                   <CardDescription>Cliente desde {format(new Date(company.createdAt), 'dd/MM/yyyy')}.</CardDescription>
                 </CardHeader>
                 <CardContent className="pt-6 space-y-6">
                   <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Plano atual</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">Plano atual</p>
                     <p className="text-2xl font-bold text-slate-900 mt-1">{PLAN_LABELS[company.plan] ?? company.plan}</p>
                     <p className="text-xs text-slate-600 mt-2">Para mudar de plano ou tirar dúvidas sobre cobrança, fale com o suporte do CHECK-ON.</p>
                   </div>

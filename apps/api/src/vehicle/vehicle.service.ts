@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACTIVE_NC_STATUSES, escalateVehicleStatus, vehicleStatusFromActiveNcs } from '../checklist/checklist-rules';
 import { effectiveVehicleStatus, emStatus, todayIso } from '../electromechanical/em-rules';
@@ -7,6 +7,37 @@ import { CreateVehicleDto } from './dto/create-vehicle.dto';
 import { ImportVehiclesDto } from './dto/import-vehicles.dto';
 import { PLATE_PATTERN, normalizePlate } from './plate';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
+import { CorrectMileageDto } from './dto/correct-mileage.dto';
+
+const DOCUMENT_DATES = ['crlvExpiresAt', 'insuranceExpiresAt', 'tachographExpiresAt'] as const;
+
+/** Validades dos documentos: "2027-03-10" vira data (meio-dia UTC, o dia não muda no fuso); vazio apaga. */
+export function withDocumentDates<T extends Partial<Record<(typeof DOCUMENT_DATES)[number], string | null>>>(dto: T) {
+  const data: Record<string, unknown> = { ...dto };
+  for (const field of DOCUMENT_DATES) {
+    const value = dto[field];
+    if (value === undefined) continue;
+    data[field] = value ? new Date(`${value.slice(0, 10)}T12:00:00Z`) : null;
+  }
+  return data;
+}
+
+/** "3 inspeções e 1 abastecimento": o que impede excluir o veículo; vazio se não tem histórico. */
+export function historyText(c: { inspections: number; trips: number; fuel: number; ncs: number; maintenance: number; laudos: number; feedback: number; suggestions: number }): string {
+  const part = (n: number, one: string, many: string) => (n > 0 ? `${n} ${n === 1 ? one : many}` : '');
+  const parts = [
+    part(c.inspections, 'inspeção', 'inspeções'),
+    part(c.trips, 'destino de rota', 'destinos de rota'),
+    part(c.fuel, 'abastecimento', 'abastecimentos'),
+    part(c.ncs, 'não conformidade', 'não conformidades'),
+    part(c.maintenance, 'manutenção', 'manutenções'),
+    part(c.laudos, 'laudo eletromecânico', 'laudos eletromecânicos'),
+    part(c.feedback, 'avaliação de passageiro', 'avaliações de passageiros'),
+    part(c.suggestions, 'sugestão de passageiro', 'sugestões de passageiros'),
+  ].filter(Boolean);
+  if (parts.length <= 1) return parts[0] ?? '';
+  return `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}`;
+}
 
 @Injectable()
 export class VehicleService {
@@ -15,7 +46,7 @@ export class VehicleService {
   async create(createDto: CreateVehicleDto) {
     await this.assertFleet(createDto.fleetId);
     await this.assertPlateAvailable(createDto.plate);
-    return this.prisma.vehicle.create({ data: createDto as any });
+    return this.prisma.vehicle.create({ data: withDocumentDates(createDto) as any });
   }
 
   /**
@@ -48,7 +79,7 @@ export class VehicleService {
       const fleetIds = byName.get((row.fleet ?? '').trim().toLowerCase()) ?? [];
       if (!row.fleet?.trim()) errors.push('frota em branco');
       else if (fleetIds.length === 0) errors.push(`frota "${row.fleet.trim()}" não encontrada`);
-      else if (fleetIds.length > 1) errors.push(`há mais de uma frota "${row.fleet.trim()}" (renomeie uma delas)`);
+      else if (fleetIds.length > 1) errors.push(`há mais de uma frota "${row.fleet.trim()}" (renomeie um deles)`);
       let year: number | undefined;
       if (row.year?.trim()) {
         year = Number(row.year.trim());
@@ -76,19 +107,37 @@ export class VehicleService {
       const { count } = await this.prisma.vehicle.createMany({ data: results.map((r) => r.data) as never });
       return { created: count, invalid: 0, results: summary };
     } catch (error) {
-      // Placa cadastrada em outra frente (fora do que este usuário vê) ou gravada por outra pessoa agora.
+      // Placa cadastrada em outro contrato (fora do que este usuário vê) ou gravada por outra pessoa agora.
       if ((error as { code?: string }).code === 'P2002') {
-        throw new ConflictException('Alguma placa da planilha já está cadastrada na empresa (talvez em outra frente). Nada foi importado.');
+        throw new ConflictException('Alguma placa da planilha já está cadastrada na empresa (talvez em outro contrato). Nada foi importado.');
       }
       throw error;
     }
+  }
+
+  /**
+   * Corrige o km do veículo (o único jeito de baixar: inspeção, rota e abastecimento só sobem). Fica registrado quem
+   * corrigiu, quando, o km anterior e o motivo.
+   */
+  async correctMileage(id: string, dto: CorrectMileageDto, userId: string) {
+    const note = dto.note?.replace(/\s+/g, ' ').trim() ?? '';
+    if (note.length < 5) throw new BadRequestException('Escreva o motivo da correção (pelo menos 5 letras).');
+    const vehicle = await this.prisma.vehicle.findFirst({ where: { id }, select: { id: true, mileage: true } });
+    if (!vehicle) throw new NotFoundException('Veículo não encontrado.');
+    const actor = (await this.prisma.user.findFirst({ where: { id: userId }, select: { name: true } }))?.name ?? null;
+    const updated = await this.prisma.vehicle.update({
+      where: { id: vehicle.id },
+      data: { mileage: dto.km, mileageEditedBy: actor, mileageEditedAt: new Date(), mileageNote: `${note} (antes: ${vehicle.mileage} km)`.slice(0, 400) },
+      select: { id: true, mileage: true, mileageEditedBy: true, mileageEditedAt: true, mileageNote: true },
+    });
+    return updated;
   }
 
   async findAll() {
     const [vehicles, active] = await Promise.all([
       this.prisma.vehicle.findMany({
         orderBy: { createdAt: 'desc' },
-        include: { fleet: { select: { id: true, name: true } } },
+        include: { fleet: { select: { id: true, name: true, unitId: true } } },
       }),
       // NCs ativas por veículo (`_count.ncs`), só desta empresa: o `_count` do Prisma agruparia as NCs
       // de todas as empresas a cada consulta.
@@ -146,7 +195,7 @@ export class VehicleService {
       }
     }
 
-    return this.prisma.vehicle.update({ where: { id }, data: updateDto as any });
+    return this.prisma.vehicle.update({ where: { id }, data: withDocumentDates(updateDto) as any });
   }
 
   /** Placa é única por empresa. A extensão do Prisma limita a busca à empresa de quem está logado. */
@@ -164,8 +213,30 @@ export class VehicleService {
     if (!fleet) throw new NotFoundException('Frota não encontrada.');
   }
 
+  /**
+   * Exclui o veículo de vez (com a escala e o QR dele). Com histórico (inspeções, rotas, abastecimentos, NCs,
+   * manutenções, laudos, avaliações ou sugestões de passageiros), não exclui: o histórico precisa do veículo.
+   * Nesse caso, inative, ou exclua antes as inspeções e viagens de teste.
+   */
   async remove(id: string) {
-    await this.findOne(id);
+    const vehicle = await this.findOne(id);
+    const where = { vehicleId: id };
+    const [inspections, trips, fuel, ncs, maintenance, laudos, feedback, suggestions] = await Promise.all([
+      this.prisma.checklist.count({ where }),
+      this.prisma.routeLeg.count({ where }),
+      this.prisma.fuelRecord.count({ where }),
+      this.prisma.nonConformity.count({ where }),
+      this.prisma.maintenanceRecord.count({ where }),
+      this.prisma.electromechanicalInspection.count({ where }),
+      this.prisma.drivingFeedback.count({ where }),
+      this.prisma.suggestion.count({ where }),
+    ]);
+    const history = historyText({ inspections, trips, fuel, ncs, maintenance, laudos, feedback, suggestions });
+    if (history) {
+      throw new ConflictException(
+        `${vehicle.plate} tem ${history} no histórico. Inative o veículo para manter o histórico, ou exclua antes as inspeções e viagens (se forem de teste).`,
+      );
+    }
     return this.prisma.vehicle.delete({ where: { id } });
   }
 }

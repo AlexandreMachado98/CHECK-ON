@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorState } from '@/components/page-states';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ReportPassengers } from '@/components/report-passengers';
@@ -43,7 +44,7 @@ function today(): string {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 }
 
-/** Filtro padrão: 30 dias, todas as frentes; as datas começam no dia 1º do mês atual. */
+/** Filtro padrão: 30 dias, todos os contratos; as datas começam no dia 1º do mês atual. */
 function defaultFilter(): Filter {
   const now = today();
   return { period: DEFAULT_PERIOD, from: `${now.slice(0, 8)}01`, to: now, unitId: '' };
@@ -97,7 +98,7 @@ export default function ReportsPage() {
   const lastRequest = useRef(0);
   function fetchReport(selected: Filter) {
     const request = ++lastRequest.current;
-    // Calculado no servidor, só do período (e da frente) escolhidos.
+    // Calculado no servidor, só do período (e do contrato) escolhidos.
     return api
       .get<Report>('/dashboard/report', { params: filterParams(selected) })
       .then((res) => {
@@ -193,8 +194,8 @@ export default function ReportsPage() {
       <div className="mb-6 space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900">Relatórios Gerenciais</h1>
-            <p className="text-muted-foreground mt-1 text-sm">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Relatórios</h1>
+            <p className="mt-1 max-w-3xl text-sm text-slate-500">
               Conformidade e não conformidades das inspeções
               {report ? ` · ${periodText}${report.unit ? ` · ${report.unit.name}` : ''}` : ''}.
             </p>
@@ -221,7 +222,7 @@ export default function ReportsPage() {
                 onClick={() => choosePeriod(p.key)}
                 disabled={loading && period === p.key}
                 className={`whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium transition-colors sm:px-3 ${
-                  period === p.key ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+                  period === p.key ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
                 {p.label}
@@ -230,12 +231,12 @@ export default function ReportsPage() {
           </div>
           {chooseUnit && filter && (
             <select
-              aria-label="Frente de trabalho"
+              aria-label="Contrato"
               value={filter.unitId}
               onChange={(event) => apply({ ...filter, unitId: event.target.value })}
-              className="h-10 rounded-lg border border-slate-200 bg-white px-3 pr-8 text-sm text-slate-700 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 lg:w-auto lg:min-w-64"
+              className="h-10 rounded-lg border border-slate-200 bg-white px-3 pr-8 text-sm text-slate-700 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 lg:w-auto lg:min-w-64"
             >
-              <option value="">Todas as frentes</option>
+              <option value="">Todos os contratos</option>
               {units.map((unit) => (
                 <option key={unit.id} value={unit.id}>{unitLabel(unit)}</option>
               ))}
@@ -267,21 +268,18 @@ export default function ReportsPage() {
 
       {loading ? (
         <div className="p-16 text-center text-sm text-slate-500 flex flex-col items-center">
-          <Activity className="h-8 w-8 animate-pulse text-emerald-600 mb-2" />
+          <Activity className="h-8 w-8 animate-pulse text-brand-600 mb-2" />
           Consolidando métricas operacionais...
         </div>
       ) : loadError ? (
-        <div role="alert" className="p-10 text-center text-sm">
-          <p className="text-rose-700 mb-3">{loadError}</p>
-          <Button variant="outline" size="sm" onClick={() => filter && reload(filter)}>Tentar de novo</Button>
-        </div>
+        <ErrorState message={loadError} onRetry={() => filter && reload(filter)} />
       ) : (
         <>
           <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 xl:gap-5">
             <Card className="min-h-32 border-slate-200 shadow-sm">
               <CardHeader className="flex min-w-0 flex-row items-start justify-between gap-3 space-y-0 pb-2">
                 <CardTitle className="min-w-0 break-words text-sm font-medium leading-5 text-slate-600">Inspeções no período</CardTitle>
-                <ClipboardCheck className="h-4 w-4 text-emerald-600" />
+                <ClipboardCheck className="h-4 w-4 text-brand-600" />
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-slate-900 sm:text-3xl">{totalInspections}</div>
@@ -308,7 +306,7 @@ export default function ReportsPage() {
 
             <Card className="min-h-32 border-slate-200 shadow-sm">
               <CardHeader className="flex min-w-0 flex-row items-start justify-between gap-3 space-y-0 pb-2">
-                <CardTitle className="min-w-0 break-words text-sm font-medium leading-5 text-slate-600">Taxa de Conformidade</CardTitle>
+                <CardTitle className="min-w-0 break-words text-sm font-medium leading-5 text-slate-600">Taxa de conformidade</CardTitle>
                 <BarChart3 className="h-4 w-4 text-blue-500" />
               </CardHeader>
               <CardContent>
@@ -327,7 +325,7 @@ export default function ReportsPage() {
             <Card className="border-slate-200 shadow-sm">
               <CardContent className="py-16 text-center flex flex-col items-center">
                 <div className="h-16 w-16 bg-emerald-50 rounded-full flex items-center justify-center mb-4 border border-emerald-100">
-                  <ShieldCheck className="h-8 w-8 text-emerald-600" />
+                  <ShieldCheck className="h-8 w-8 text-brand-600" />
                 </div>
                 {shownPeriod !== 'all' ? (
                   <>
@@ -340,13 +338,13 @@ export default function ReportsPage() {
                   </>
                 ) : (
                   <>
-                    <h3 className="text-lg font-medium text-slate-900 mb-1">Aguardando Execuções</h3>
+                    <h3 className="text-lg font-medium text-slate-900 mb-1">Aguardando execuções</h3>
                     <p className="text-sm text-slate-500 max-w-sm mb-5">
                       Os gráficos analíticos de veículos mais inspecionados e falhas recorrentes serão gerados à medida que os checklists forem concluídos em campo.
                     </p>
                     <Link href="/dashboard/templates">
                       <Button variant="outline">
-                        Ver Modelos de Checklist
+                        Ver modelos de checklist
                         <ArrowRight className="h-4 w-4 ml-2" />
                       </Button>
                     </Link>
@@ -360,7 +358,7 @@ export default function ReportsPage() {
                 <CardHeader className="border-b border-slate-100">
                   <CardTitle className="text-base font-semibold text-slate-700 flex items-center gap-2">
                     <Truck className="h-4 w-4 text-slate-500" />
-                    Inspeções por Veículo
+                    Inspeções por veículo
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="pt-6">
@@ -373,11 +371,11 @@ export default function ReportsPage() {
                           <div className="w-24 text-sm font-medium text-slate-800">{v.plate}</div>
                           <div className="flex-1 ml-2">
                             <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                              <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${Math.max(v.pct, 5)}%` }}></div>
+                              <div className="h-full bg-brand-600 rounded-full" style={{ width: `${Math.max(v.pct, 5)}%` }}></div>
                             </div>
                           </div>
-                          <div className="w-16 text-right text-xs text-slate-500 font-medium ml-4">
-                            {v.count} vistoria{v.count > 1 ? 's' : ''}
+                          <div className="ml-4 w-24 shrink-0 text-right text-xs font-medium text-slate-500">
+                            {v.count} {v.count > 1 ? 'inspeções' : 'inspeção'}
                           </div>
                         </div>
                       ))}
@@ -390,12 +388,12 @@ export default function ReportsPage() {
                 <CardHeader className="border-b border-slate-100">
                   <CardTitle className="text-base font-semibold text-slate-700 flex items-center gap-2">
                     <AlertOctagon className="h-4 w-4 text-amber-500" />
-                    Ocorrências por Gravidade
+                    Não conformidades por gravidade
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="pt-6">
                   {totalNcs === 0 ? (
-                    <p className="text-xs text-emerald-600 text-center py-6 font-medium">
+                    <p className="text-xs text-brand-600 text-center py-6 font-medium">
                       Nenhuma não conformidade aberta no período!
                     </p>
                   ) : (

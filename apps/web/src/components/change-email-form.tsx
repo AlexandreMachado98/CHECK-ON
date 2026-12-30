@@ -59,7 +59,7 @@ export function ChangeEmailForm({ currentEmail, onChanged }: Props) {
     return (
       <form onSubmit={confirm} className="space-y-4">
         <p role="status" className="flex items-start gap-2 text-sm text-slate-600">
-          <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> {info}
+          <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" /> {info}
         </p>
         <div className="space-y-2">
           <Label htmlFor="email-code">Código recebido no novo e-mail</Label>
@@ -81,7 +81,7 @@ export function ChangeEmailForm({ currentEmail, onChanged }: Props) {
       </p>
       <div className="space-y-2">
         <Label htmlFor="new-email">Novo e-mail</Label>
-        <Input id="new-email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required autoCapitalize="none" placeholder="um e-mail que você abre" />
+        <Input id="new-email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required autoCapitalize="none" />
       </div>
       <div className="space-y-2">
         <Label htmlFor="email-password">Sua senha atual</Label>

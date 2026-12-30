@@ -36,7 +36,6 @@ fun OdometerCard(km: Int?, lastKm: Int, highlighted: Boolean, onChange: (Int?) -
                 text = clean
                 onChange(Rules.parseKm(clean))
             },
-            placeholder = { Text("Ex.: 125430") },
             suffix = { Text("km") },
             singleLine = true,
             isError = invalid || missing,

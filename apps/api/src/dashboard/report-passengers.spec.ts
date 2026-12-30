@@ -31,7 +31,7 @@ describe('Relatório — canais do passageiro', () => {
     });
   });
 
-  it('filtro de frente: avaliações pela frota do veículo, sugestões pela frente gravada', async () => {
+  it('filtro de contrato: avaliações pela frota do veículo, sugestões pelo contrato gravado', async () => {
     const { dashboard, prisma } = service();
     await (dashboard as unknown as { passengerTotals: (f: Date | null, t: Date | null, u: string | null) => Promise<unknown> }).passengerTotals(null, null, 'u1');
     expect(prisma.drivingFeedback.aggregate.mock.calls[0][0].where).toEqual({ vehicle: { fleet: { unitId: 'u1' } } });

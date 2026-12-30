@@ -29,7 +29,7 @@ const textarea = 'w-full rounded-md border border-input bg-transparent px-3 py-2
 
 /**
  * Cadastro e alteração de um requisito da matriz. `requirement` ausente: novo.
- * `allowAll`: quem vê todas as frentes pode criar requisito da empresa toda.
+ * `allowAll`: quem vê todos os contratos pode criar requisito da empresa toda.
  */
 export function RequirementFormDialog({
   requirement,
@@ -129,9 +129,9 @@ export function RequirementFormDialog({
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="rq-unit">Frente de trabalho / contrato</Label>
+              <Label htmlFor="rq-unit">Contrato</Label>
               <Select value={unitId} onValueChange={(v) => setUnitId((v as string) || ALL)}>
-                <SelectTrigger id="rq-unit" className="w-full"><SelectValue placeholder="Escolha a frente" /></SelectTrigger>
+                <SelectTrigger id="rq-unit" className="w-full"><SelectValue placeholder="Escolha o contrato" /></SelectTrigger>
                 <SelectContent>
                   {allowAll && <SelectItem value={ALL}>Empresa toda</SelectItem>}
                   {units.map((u) => <SelectItem key={u.id} value={u.id}>{unitLabel(u)}</SelectItem>)}

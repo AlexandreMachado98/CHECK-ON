@@ -3,7 +3,7 @@ import { IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 
 import { ArrayMaxSize, IsArray, IsUUID } from 'class-validator';
 
 export class CreateUserDto {
-  /** Frentes de trabalho que o gestor ou supervisor enxerga (ignorado para administrador e motorista). */
+  /** Contratos que o gestor ou supervisor enxerga (ignorado para administrador e motorista). */
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(100)
@@ -15,10 +15,11 @@ export class CreateUserDto {
   @MaxLength(120)
   name: string;
 
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
-  @IsNotEmpty()
+  /** Opcional: sem e-mail, a pessoa entra com o código da empresa + matrícula do colaborador vinculado. */
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() || undefined : value))
+  @IsOptional()
   @IsEmail({}, { message: 'Informe um e-mail válido.' })
-  email: string;
+  email?: string;
 
   @IsNotEmpty()
   @IsString()

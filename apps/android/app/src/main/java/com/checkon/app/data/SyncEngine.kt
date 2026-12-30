@@ -1,7 +1,8 @@
 package com.checkon.app.data
 
 /** Erro de chamada à API. [offline] = não chegou ao servidor (sem internet, servidor fora, tempo esgotado). */
-open class ApiException(message: String, val status: Int, val offline: Boolean = false) : Exception(message)
+/** [errorCode]: código da API (ex.: PASSWORD_REQUIRED, quando o perfil de gestão precisa da senha). */
+open class ApiException(message: String, val status: Int, val offline: Boolean = false, val errorCode: String? = null) : Exception(message)
 
 /** A sessão terminou (acesso bloqueado, sessão expirada): é preciso entrar de novo. */
 class SessionEndedException(message: String) : ApiException(message, 401)
@@ -56,7 +57,8 @@ class SyncEngine(
     /** Algum arquivo que ainda falta subir (foto ou assinatura) sumiu do celular? */
     private fun hasMissingFile(item: QueuedInspection): Boolean {
         val toUpload = listOfNotNull(item.payload.signatureLocal.takeIf { item.payload.signatureUrl == null }) +
-            item.payload.answers.filter { it.photoUrl == null }.mapNotNull { it.localPhoto }
+            item.payload.answers.filter { it.photoUrl == null }.mapNotNull { it.localPhoto } +
+            item.payload.answers.flatMap { it.extraLocalPhotos.orEmpty().drop(it.extraPhotoUrls.orEmpty().size) }
         return toUpload.any { !fileExists(it) }
     }
 
@@ -68,7 +70,10 @@ class SyncEngine(
         val accepted = mutableListOf<SentInspection>()
         // Só as fotos que ainda faltam subir (as já enviadas num envio anterior não contam de novo).
         val photosTotal = queue.filter { it.state == "PENDING" && !hasMissingFile(it) }
-            .sumOf { item -> item.payload.answers.count { it.localPhoto != null && it.photoUrl == null } }
+            .sumOf { item ->
+                item.payload.answers.count { it.localPhoto != null && it.photoUrl == null } +
+                    item.payload.answers.sumOf { (it.extraLocalPhotos.orEmpty().size - it.extraPhotoUrls.orEmpty().size).coerceAtLeast(0) }
+            }
         var photosSent = 0
         if (photosTotal > 0) onProgress(SyncProgress(0, photosTotal))
         val ready = mutableListOf<String>()
@@ -139,6 +144,37 @@ class SyncEngine(
                 }
             }
             if (offline) break
+            // Fotos 2 e 3 do item: sobem depois da primeira, uma vez cada (o endereço fica guardado).
+            if (!failed) extras@ for ((answerIndex, answer) in item.payload.answers.withIndex()) {
+                val locals = answer.extraLocalPhotos.orEmpty()
+                var urls = answer.extraPhotoUrls.orEmpty()
+                while (urls.size < locals.size) {
+                    try {
+                        urls = urls + uploadPhoto(locals[urls.size])
+                        val answers = item.payload.answers.toMutableList()
+                        answers[answerIndex] = item.payload.answers[answerIndex].copy(extraPhotoUrls = urls)
+                        item = item.copy(payload = item.payload.copy(answers = answers))
+                        queue[index] = item
+                        persist(queue.toList())
+                        photosSent++
+                        onProgress(SyncProgress(photosSent, photosTotal))
+                    } catch (e: ApiException) {
+                        if (e is SessionEndedException) throw e
+                        if (retryLater(e)) {
+                            offline = true
+                            if (showsReason(e)) error = error ?: e.message
+                        } else {
+                            item = item.copy(state = "REJECTED", message = "Não foi possível enviar uma foto: ${e.message}")
+                            queue[index] = item
+                            error = error ?: item.message
+                            persist(queue.toList())
+                        }
+                        failed = true
+                        break@extras
+                    }
+                }
+            }
+            if (offline) break
             if (!failed) ready += item.clientId
         }
 
@@ -174,7 +210,7 @@ class SyncEngine(
                             ncsOpened = result.ncsOpened,
                             ncsRecurrent = result.ncsRecurrent,
                         )
-                        photosToDelete += item.payload.answers.mapNotNull { it.localPhoto } + listOfNotNull(item.payload.signatureLocal)
+                        photosToDelete += item.payload.answers.flatMap { Rules.localPhotos(it) } + listOfNotNull(item.payload.signatureLocal)
                     }
                     "REJECTED" -> queue[index] = item.copy(state = "REJECTED", message = result.message)
                     else -> queue[index] = item.copy(attempts = item.attempts + 1)
@@ -197,9 +233,15 @@ class SyncEngine(
     }
 
     companion object {
-        /** Corpo que vai para a API: sem o caminho local das fotos e da assinatura. */
+        /** Corpo que vai para a API: sem o caminho local das fotos e da assinatura; todas as fotos do item em photoUrls. */
         fun toApiPayload(payload: SubmitPayload): SubmitPayload =
-            payload.copy(answers = payload.answers.map { it.copy(localPhoto = null) }, signatureLocal = null)
+            payload.copy(
+                answers = payload.answers.map { a ->
+                    val all = listOfNotNull(a.photoUrl) + a.extraPhotoUrls.orEmpty()
+                    a.copy(localPhoto = null, extraLocalPhotos = null, extraPhotoUrls = null, photoUrls = all.takeIf { it.size > 1 })
+                },
+                signatureLocal = null,
+            )
     }
 }
 

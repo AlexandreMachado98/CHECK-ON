@@ -1,8 +1,10 @@
 'use client';
 
+import { BulkDeleteBar, SelectBox, useBulkSelection } from '@/components/bulk-delete';
+import { ErrorBanner } from '@/components/page-states';
 import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
-import { Phone, Star } from 'lucide-react';
+import { Download, Phone, Search, Star, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import { canManage } from '@/lib/roles';
 import { apiErrorMessage } from '@/lib/types';
@@ -12,8 +14,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { notify } from '@/components/feedback';
+import { confirmAction, notify } from '@/components/feedback';
+import { matchesSearch } from '@/lib/search';
+import { csvSafe, downloadCsv } from '@/lib/csv';
 import { useStoredUser } from '@/lib/use-stored-user';
+import { KpiStrip, PageHeader, Segmented } from '@/components/ops';
 
 type Status = 'RECEBIDA' | 'PRIORIZADA' | 'EM_ANDAMENTO' | 'RESOLVIDA' | 'ARQUIVADA';
 type Priority = 'ALTA' | 'MEDIA' | 'BAIXA';
@@ -84,6 +89,8 @@ function ActionDialog({ item, action, onClose, onDone }: { item: SuggestionItem;
   const [response, setResponse] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // A API exige 10 caracteres na resposta ao resolver e ao arquivar.
+  const tooShort = action !== 'PRIORIZAR' && response.trim().length < 10;
   const title = action === 'PRIORIZAR' ? 'Priorizar sugestão' : action === 'RESOLVER' ? 'Resolver sugestão' : 'Arquivar sugestão';
 
   async function save(e: React.FormEvent) {
@@ -144,15 +151,15 @@ function ActionDialog({ item, action, onClose, onDone }: { item: SuggestionItem;
                 maxLength={2000}
                 rows={4}
                 onChange={(e) => setResponse(e.target.value)}
-                placeholder={action === 'RESOLVER' ? 'Ex.: a saída passou para 5h50 a partir de segunda-feira.' : 'Ex.: o horário depende do contrato com o cliente e não pode mudar agora.'}
                 className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
               />
+              {tooShort && <p className="text-xs text-slate-600">Mínimo de 10 caracteres ({response.trim().length}/10).</p>}
             </div>
           )}
           {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Salvando...' : title.split(' ')[0]}</Button>
+            <Button type="submit" disabled={saving || tooShort}>{saving ? 'Salvando...' : title.split(' ')[0]}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -162,11 +169,14 @@ function ActionDialog({ item, action, onClose, onDone }: { item: SuggestionItem;
 
 export default function SuggestionsPage() {
   const manager = canManage(useStoredUser()?.role);
+  // Excluir várias de uma vez (dados de teste): só gestor e administrador.
+  const { selected: picked, setSelected: setPicked } = useBulkSelection();
   const [days, setDays] = useState('90');
   const [tab, setTab] = useState<Status | 'ALL'>('RECEBIDA');
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
   const [acting, setActing] = useState<{ item: SuggestionItem; action: 'PRIORIZAR' | 'RESOLVER' | 'ARQUIVAR' } | null>(null);
 
   // Estado só muda quando a resposta chega.
@@ -195,82 +205,117 @@ export default function SuggestionsPage() {
     }
   }
 
+  async function remove(item: SuggestionItem) {
+    const ok = await confirmAction({
+      title: `Excluir ${item.protocol}?`,
+      message: 'A sugestão sai da lista e da nota da empresa, e o link de acompanhamento do passageiro deixa de funcionar. Não tem como desfazer.',
+      confirmLabel: 'Excluir',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/suggestions/${item.id}`);
+      notify(`${item.protocol} excluída.`, 'success');
+      void load();
+    } catch (err) {
+      notify(apiErrorMessage(err, 'Não foi possível excluir a sugestão.'));
+    }
+  }
+
   const score = data?.score;
+  const todayIso = format(new Date(), 'yyyy-MM-dd');
+  // Busca na lista já carregada (protocolo, placa, prefixo, contrato, categoria e texto).
+  const items = (data?.items ?? []).filter((i) => matchesSearch(search, i.protocol, i.vehicle.plate, i.vehicle.prefix, i.unit.name, i.categoryLabel, i.text));
+
+  function exportCsv() {
+    downloadCsv(`sugestoes-${todayIso}.csv`, [
+      ['Protocolo', 'Data', 'Situação', 'Prioridade', 'Prazo', 'Categoria', 'Contrato', 'Veículo', 'Sugestão', 'Contato', 'Resposta', 'Nota do passageiro'],
+      ...items.map((i) => [
+        i.protocol,
+        day(i.createdAt),
+        STATUS[i.status].label,
+        i.priority ? PRIORITY[i.priority].label : '',
+        i.dueDate ? dueDay(i.dueDate) : '',
+        i.categoryLabel,
+        i.unit.name,
+        [i.vehicle.prefix, i.vehicle.plate].filter(Boolean).join(' · '),
+        csvSafe(i.text),
+        csvSafe(i.contact),
+        csvSafe(i.response),
+        i.rating == null ? '' : String(i.rating),
+      ]),
+    ]);
+  }
   const total = data ? Object.values(data.counts).reduce((a, b) => a + (b ?? 0), 0) : 0;
 
   return (
     <>
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Sugestões de melhoria</h1>
-          <p className="mt-1 text-sm text-slate-500">Enviadas pelos passageiros pelo QR Code do veículo, na frente de trabalho em que a placa está cadastrada.</p>
-        </div>
-        <Select value={days} onValueChange={(v) => setDays((v as string) || '90')}>
-          <SelectTrigger aria-label="Período" className="w-full sm:w-48"><SelectValue /></SelectTrigger>
-          <SelectContent>{PERIODS.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}</SelectContent>
-        </Select>
+      <PageHeader
+        title="Sugestões de melhoria"
+        subtitle="Enviadas pelos passageiros pelo QR Code do veículo, no contrato em que a placa está cadastrada."
+        actions={
+          <Select value={days} onValueChange={(v) => setDays((v as string) || '90')}>
+            <SelectTrigger aria-label="Período" className="w-full sm:w-48"><SelectValue /></SelectTrigger>
+            <SelectContent>{PERIODS.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}</SelectContent>
+          </Select>
+        }
+      />
+
+      {error && <ErrorBanner message={error} onRetry={() => { setLoading(true); void load(); }} />}
+
+      <KpiStrip items={[
+        { key: 'nota', label: 'Nota da empresa', value: loading || !score || score.average === null ? '—' : <span className="inline-flex items-baseline gap-1.5">{score.average.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}<Stars value={score.average} size="h-4 w-4" /></span>, sub: score ? (score.rated ? `${score.rated} ${score.rated === 1 ? 'avaliação' : 'avaliações'}` : 'sem avaliações ainda') : '', title: 'Média das notas que os passageiros deram às soluções das sugestões priorizadas. Arquivadas ficam de fora.' },
+        { key: 'pri', label: 'Priorizadas', value: score?.prioritized ?? '—' },
+        { key: 'res', label: 'Resolvidas', value: score?.resolved ?? '—', tone: 'ok', ratio: score?.prioritized ? score.resolved / score.prioritized : null },
+        { key: 'open', label: 'Em aberto', value: score?.open ?? '—', sub: 'priorizadas', tone: score?.open ? 'warn' : 'ok' },
+        { key: 'prazo', label: 'Resolvidas no prazo', value: score ? (score.withDue ? `${score.onTime}/${score.withDue}` : '—') : '—', tone: score?.withDue && score.onTime < score.withDue ? 'warn' : 'ok', ratio: score?.withDue ? score.onTime / score.withDue : null },
+      ]} />
+
+      <div className="mb-3">
+        <Segmented label="Situação" value={tab} onChange={(t) => { setLoading(true); setTab(t); }} options={TABS.map((t) => ({ value: t, label: t === 'ALL' ? 'Todas' : STATUS[t].tab, count: loading && !data ? undefined : t === 'ALL' ? total : data?.counts[t] ?? 0 }))} />
       </div>
 
-      {error && (
-        <div role="alert" className="mb-4 flex flex-col gap-2 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 sm:flex-row sm:items-center sm:justify-between">
-          <p>{error}</p>
-          <Button size="sm" variant="outline" className="shrink-0 bg-white" onClick={() => { setLoading(true); void load(); }}>Tentar de novo</Button>
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative w-full sm:w-72">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+          <Input aria-label="Buscar sugestões" placeholder="Protocolo, texto, placa ou contrato" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 bg-white pl-9 text-sm" />
         </div>
-      )}
-
-      <Card className="mb-6 shadow-sm">
-        <CardContent className="grid gap-4 p-4 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8 sm:p-6">
-          <div>
-            <p className="text-sm font-medium text-slate-600">Nota da empresa</p>
-            <div className="mt-1 flex items-center gap-2">
-              <span className="text-3xl font-bold tabular-nums text-slate-900">{loading || !score ? '—' : score.average === null ? '—' : score.average.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}</span>
-              {score?.average != null && <Stars value={score.average} size="h-5 w-5" />}
-            </div>
-            <p className="text-xs text-slate-600">{score ? (score.rated ? `${score.rated} ${score.rated === 1 ? 'avaliação' : 'avaliações'} de passageiros` : 'Sem avaliações ainda') : ''}</p>
-          </div>
-          <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-            <div><p className="text-2xl font-bold tabular-nums">{score?.prioritized ?? '—'}</p><p className="text-xs text-slate-600">Priorizadas</p></div>
-            <div><p className="text-2xl font-bold tabular-nums">{score?.resolved ?? '—'}</p><p className="text-xs text-slate-600">Resolvidas</p></div>
-            <div><p className="text-2xl font-bold tabular-nums">{score?.open ?? '—'}</p><p className="text-xs text-slate-600">Priorizadas em aberto</p></div>
-            <div><p className="text-2xl font-bold tabular-nums">{score ? (score.withDue ? `${score.onTime}/${score.withDue}` : '—') : '—'}</p><p className="text-xs text-slate-600">Resolvidas no prazo</p></div>
-          </div>
-          <p className="text-xs text-slate-600 sm:col-span-2">A nota conta só as sugestões priorizadas pelo gestor: é a média das notas que os passageiros deram às soluções. Sugestões arquivadas ficam de fora.</p>
-        </CardContent>
-      </Card>
-
-      <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Situação">
-        {TABS.map((t) => {
-          const count = t === 'ALL' ? total : data?.counts[t] ?? 0;
-          const active = tab === t;
-          return (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => { setLoading(true); setTab(t); }}
-              className={`rounded-md border px-3 py-1.5 text-sm font-medium transition-colors ${active ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'}`}
-            >
-              {t === 'ALL' ? 'Todas' : STATUS[t].tab} <span className="ml-1 tabular-nums font-bold">{loading && !data ? '—' : count}</span>
-            </button>
-          );
-        })}
+        <Button variant="outline" size="sm" disabled={loading || items.length === 0} onClick={exportCsv} title="Planilha (.csv) das sugestões desta lista">
+          <Download className="mr-2 h-4 w-4" />Exportar ({items.length})
+        </Button>
       </div>
 
       <Card className="shadow-sm">
         <CardContent className="p-0">
-          {!data?.items.length ? (
-            <p className="p-8 text-center text-sm text-slate-500">{loading ? 'Carregando...' : tab === 'RECEBIDA' ? 'Nenhuma sugestão esperando avaliação.' : 'Nenhuma sugestão nesta situação.'}</p>
+          {!items.length ? (
+            <p className="px-6 py-10 text-center text-sm text-slate-500">{loading ? 'Carregando...' : search && data?.items.length ? 'Nenhuma sugestão para a busca.' : tab === 'RECEBIDA' ? 'Nenhuma sugestão esperando avaliação.' : 'Nenhuma sugestão nesta situação.'}</p>
           ) : (
+            <>
+            {manager && (
+              <BulkDeleteBar
+                visibleIds={items.map((i) => i.id)}
+                selected={picked}
+                setSelected={setPicked}
+                endpoint="/suggestions/bulk-delete"
+                noun={{ one: 'sugestão', many: 'sugestões' }}
+                warning="Elas saem da lista e da nota da empresa, e os links de acompanhamento dos passageiros deixam de funcionar."
+                onDone={() => { setLoading(true); void load(); }}
+              />
+            )}
             <ul className="divide-y">
-              {data.items.map((item) => (
+              {items.map((item) => (
                 <li key={item.id} className="flex flex-col gap-3 p-4 lg:flex-row">
+                  {manager && <SelectBox id={item.id} selected={picked} setSelected={setPicked} label={`Marcar ${item.protocol}`} />}
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-bold text-slate-900">{item.protocol}</span>
                       <span className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-semibold ${STATUS[item.status].badge}`}>{STATUS[item.status].label}</span>
                       {item.priority && <span className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-semibold ${PRIORITY[item.priority].badge}`}>{PRIORITY[item.priority].label}</span>}
-                      {item.dueDate && item.status !== 'RESOLVIDA' && <span className="text-xs text-slate-600">prazo {dueDay(item.dueDate)}</span>}
+                      {item.dueDate && item.status !== 'RESOLVIDA' && item.status !== 'ARQUIVADA' && (
+                        item.dueDate.slice(0, 10) < todayIso
+                          ? <span className="inline-flex rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-800">Atrasada · prazo {dueDay(item.dueDate)}</span>
+                          : <span className="text-xs text-slate-600">prazo {dueDay(item.dueDate)}</span>
+                      )}
                     </div>
                     <p className="text-xs text-slate-600">
                       {item.categoryLabel} · {item.unit.name} · {item.vehicle.prefix ? `${item.vehicle.prefix} · ` : ''}{item.vehicle.plate} · {format(new Date(item.createdAt), "dd/MM/yyyy 'às' HH:mm")}
@@ -290,8 +335,8 @@ export default function SuggestionsPage() {
                     )}
                     {item.status === 'RESOLVIDA' && item.rating == null && <p className="text-xs text-slate-600">Aguardando a nota do passageiro.</p>}
                   </div>
-                  {manager && ACTIONS[item.status].length > 0 && (
-                    <div className="flex shrink-0 flex-wrap gap-2 lg:w-44 lg:flex-col">
+                  {manager && (
+                    <div className="flex shrink-0 flex-wrap items-start gap-2 lg:max-w-[22rem] lg:justify-end">
                       {ACTIONS[item.status].map(({ action, label, primary }) => (
                         <Button
                           key={action}
@@ -303,16 +348,27 @@ export default function SuggestionsPage() {
                           {label}
                         </Button>
                       ))}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                        aria-label={`Excluir ${item.protocol}`}
+                        title="Excluir"
+                        onClick={() => remove(item)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
                     </div>
                   )}
                 </li>
               ))}
             </ul>
+            </>
           )}
         </CardContent>
       </Card>
 
-      {acting && <ActionDialog item={acting.item} action={acting.action} onClose={() => setActing(null)} onDone={load} />}
+      {acting && <ActionDialog item={acting.item} action={acting.action} onClose={() => setActing(null)} onDone={() => { setLoading(true); void load(); }} />}
     </>
   );
 }

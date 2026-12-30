@@ -8,7 +8,7 @@ Uma empresa do porte do cliente-alvo, criada pela própria API (o mesmo caminho 
 
 | | |
 | --- | --- |
-| Frentes de trabalho | 3 (Mina Norte, Porto, Rodovia), 6 frotas |
+| Contratos | 3 (Mina Norte, Porto, Rodovia), 6 frotas |
 | Veículos e máquinas | 250 |
 | Motoristas com acesso ao app | 300 |
 | Checklists | 2 (40 e 30 itens), com itens críticos e foto obrigatória em NC |
@@ -27,7 +27,7 @@ alta tende a ser **melhor** que aqui, onde um único processo atende tudo.
 | Operação | p50 | p95 |
 | --- | ---: | ---: |
 | Motorista entra no app | 8 ms | 11 ms |
-| App baixa os dados (≈83 veículos da frente, ~95 KB) | 33 ms | 41 ms |
+| App baixa os dados (≈83 veículos do contrato, ~95 KB) | 33 ms | 41 ms |
 | Envio de 1 inspeção de 40 itens | 72 ms | 84 ms |
 | Painel (resumo) | 4 ms | 7 ms |
 | Relatório do painel: 30 dias (padrão) / todo o histórico | 52 / 72 ms | — |
@@ -63,7 +63,7 @@ alta tende a ser **melhor** que aqui, onde um único processo atende tudo.
   - Uma empresa vizinha não lista, abre, altera nem exclui nada da frota de 250.
   - Também não recebe os veículos dela no app nem consegue enviar inspeção para eles.
   - Testado por id direto na URL.
-- **Isolamento entre frentes:** suíte própria, 62/62.
+- **Isolamento entre contratos:** suíte própria, 62/62.
 - **Sessão e perfis:**
   - Token adulterado é recusado.
   - Motorista não entra no portal nem nas rotas do super admin.

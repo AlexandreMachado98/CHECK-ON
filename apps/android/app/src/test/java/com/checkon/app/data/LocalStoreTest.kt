@@ -55,4 +55,25 @@ class LocalStoreTest {
         assertEquals(emptyList<QueuedInspection>(), store.readQueue(user))
         assertTrue(dir.listFiles()!!.none { it.name.contains("ilegivel") })
     }
+
+    private fun leg(id: String, endKm: Int? = null) = RouteLeg(
+        clientId = id, tripId = "t1", vehicleId = "v1", vehicleLabel = "ABC1D23", kind = "IDA", destinationName = "Pátio Sul",
+        startKm = 1000, startedAt = "2026-12-01T10:00:00Z", endKm = endKm, endedAt = endKm?.let { "2026-12-01T11:00:00Z" },
+    )
+
+    @Test fun `grava e le os trechos da rota, sem deixar arquivo temporario`() = runBlocking {
+        store.updateRoutes(user) { it + leg("a") + leg("b") }
+        store.updateRoutes(user) { legs -> legs.map { if (it.clientId == "a") leg("a", endKm = 1042) else it } }
+        val saved = store.readRoutes(user)
+        assertEquals(listOf("a", "b"), saved.map { it.clientId })
+        assertEquals(1042, saved[0].endKm)
+        assertTrue("não sobra arquivo temporário", dir.listFiles()!!.none { it.name.endsWith(".tmp") })
+    }
+
+    @Test fun `trechos de pessoas diferentes ficam separados`() = runBlocking {
+        store.updateRoutes("user-A") { listOf(leg("a")) }
+        store.updateRoutes("user-B") { listOf(leg("b")) }
+        assertEquals(listOf("a"), store.readRoutes("user-A").map { it.clientId })
+        assertEquals(listOf("b"), store.readRoutes("user-B").map { it.clientId })
+    }
 }

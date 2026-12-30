@@ -188,7 +188,7 @@ export function RequirementDialog({
                 <span className={`text-sm ${SCHEDULE_STYLE[r.schedule.state]}`}>{scheduleText(r)}</span>
               </div>
               <dl className="grid gap-x-4 gap-y-2 rounded-lg border p-3 text-sm sm:grid-cols-2">
-                <div><dt className="text-xs text-slate-500">Frente de trabalho</dt><dd className="text-slate-900">{r.unit?.name ?? 'Empresa toda'}</dd></div>
+                <div><dt className="text-xs text-slate-500">Contrato</dt><dd className="text-slate-900">{r.unit?.name ?? 'Empresa toda'}</dd></div>
                 <div><dt className="text-xs text-slate-500">Aplica-se a</dt><dd className="text-slate-900">{SCOPE_LABEL[r.scope]}</dd></div>
                 <div><dt className="text-xs text-slate-500">Responsável</dt><dd className="text-slate-900">{r.responsible}</dd></div>
                 <div><dt className="text-xs text-slate-500">Verificação</dt><dd className="text-slate-900">{frequencyText(r.frequencyDays)}</dd></div>

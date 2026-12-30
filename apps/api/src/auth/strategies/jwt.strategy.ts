@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import { PassportStrategy } from '@nestjs/passport';
 import { Injectable } from '@nestjs/common';
 import { SessionGuardCache } from '../session-guard.cache';
+import { accessRole } from '../../role/role-definitions';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -24,7 +25,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       id: payload.sub,
       email: payload.email,
       tenantId: payload.tenantId,
-      role: payload.role,
+      // TST vale como supervisor nas checagens; roleName guarda o perfil real.
+      role: accessRole(payload.role),
+      roleName: payload.role,
+      // "app" (sem senha) ou "app-pw" (app com a senha do portal); vazio no portal.
+      channel: payload.channel ?? null,
       permissions: payload.permissions,
       // Presente quando um super admin está dentro do painel de uma empresa ("Acessar empresa").
       impersonatedBy: payload.impersonatedBy ?? null,

@@ -17,8 +17,8 @@ function service(clash: { id: string } | null, current = { id: 'f1', name: 'Cami
   return { fleets: new FleetService(prisma as never), prisma };
 }
 
-describe('Frota — nome repetido na mesma frente', () => {
-  it('recusa criar frota com o nome de outra da mesma frente (sem diferenciar maiúsculas)', async () => {
+describe('Frota — nome repetido no mesmo contrato', () => {
+  it('recusa criar frota com o nome de outro do mesmo contrato (sem diferenciar maiúsculas)', async () => {
     const { fleets, prisma } = service({ id: 'outra' });
     await expect(fleets.create({ name: '  máquinas 1 ', unitId: UNIT })).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.fleet.findFirst.mock.calls[0][0].where).toEqual({ unitId: UNIT, name: { equals: 'máquinas 1', mode: 'insensitive' } });
@@ -31,7 +31,7 @@ describe('Frota — nome repetido na mesma frente', () => {
     expect(prisma.fleet.create.mock.calls[0][0].data.name).toBe('Máquinas 4');
   });
 
-  it('renomear para o nome de outra da mesma frente é recusado; a própria frota não conta', async () => {
+  it('renomear para o nome de outro do mesmo contrato é recusado; a própria frota não conta', async () => {
     const { fleets, prisma } = service({ id: 'outra' });
     await expect(fleets.update('f1', { name: 'Máquinas 1' })).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.fleet.findFirst.mock.calls[0][0].where.NOT).toEqual({ id: 'f1' });

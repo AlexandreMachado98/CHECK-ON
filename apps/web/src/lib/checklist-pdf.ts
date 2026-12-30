@@ -1,10 +1,10 @@
 // ─── PDF da inspeção ─────────────────────────────────────────────────────────
 //
 // Gerado no navegador, a partir dos mesmos dados dos detalhes da inspeção (já filtrados pela
-// empresa e pelas frentes de trabalho de quem está logado). As bibliotecas só são carregadas
+// empresa e pelos contratos de quem está logado). As bibliotecas só são carregadas
 // quando a pessoa pede o PDF. Fotos entram reduzidas, para o arquivo não ficar pesado.
 
-import type { Checklist, ChecklistAnswer } from './types';
+import { answerPhotoList, type Checklist, type ChecklistAnswer } from './types';
 import { NC_SEVERITY, NC_STATUS } from './status';
 import { photoAtWidth } from './photo-url';
 import { formatKm } from './utils';
@@ -62,7 +62,7 @@ export function answerLabel(answer: ChecklistAnswer): string {
   }
   if (answer.numberValue !== null && answer.numberValue !== undefined) parts.push(answer.numberValue.toLocaleString('pt-BR'));
   if (answer.textValue) parts.push(answer.textValue);
-  if (answer.photoUrl) parts.push('Foto (ver página de fotos)');
+  if (answerPhotoList(answer).length) parts.push(answerPhotoList(answer).length > 1 ? `${answerPhotoList(answer).length} fotos (ver página de fotos)` : 'Foto (ver página de fotos)');
   return parts.join(' · ');
 }
 
@@ -95,7 +95,7 @@ export function summarize(answers: ChecklistAnswer[]) {
 }
 
 /** Foto reduzida em JPEG (data URL), ou null se não abrir. */
-async function loadPhoto(url: string): Promise<{ data: string; width: number; height: number } | null> {
+export async function loadPhoto(url: string): Promise<{ data: string; width: number; height: number } | null> {
   try {
     const response = await fetch(url);
     if (!response.ok) return null;
@@ -133,7 +133,8 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   const templateName = checklist.templateName || checklist.template?.name || 'Checklist';
-  const version = checklist.templateVersion ? ` (versão ${checklist.templateVersion})` : '';
+  // Versão do formulário do cliente (ex.: "Rev. 05 · 10/12/2026"); sem ela, a versão interna do modelo.
+  const version = checklist.formVersion ? ` (versão do checklist ${checklist.formVersion})` : checklist.templateVersion ? ` (versão ${checklist.templateVersion})` : '';
   doc.text(`${templateName}${version}`, MARGIN, 18);
   doc.setFont('helvetica', 'bold');
   doc.text('CHECK-ON', pageWidth - MARGIN, 11, { align: 'right' });
@@ -155,7 +156,7 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
     ['Veículo', vehicleText || '—'],
     ['Frota', vehicle?.fleet?.name ?? '—'],
     ['Km do veículo', checklist.odometerKm != null ? formatKm(checklist.odometerKm) : 'Não informado'],
-    ['Frente de trabalho', unit ? `${unit.name}${unit.client ? ` · ${unit.client}` : ''}` : '—'],
+    ['Contrato', unit ? `${unit.name}${unit.client ? ` · ${unit.client}` : ''}` : '—'],
     ['Motorista / inspetor', driver ? `${driver.name}${driver.matricula ? ` · matrícula ${driver.matricula}` : ''}` : '—'],
     ['Início', formatDateTime(checklist.startedAt)],
     ['Conclusão', formatDateTime(checklist.completedAt)],
@@ -271,10 +272,55 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
   doc.text(`Concluída em ${formatDateTime(checklist.completedAt)}`, pageWidth / 2, y + 45, { align: 'center' });
   y += signatureBlock + 4;
 
+  // ── Conferência do responsável (Supervisor ou TST) ──
+  const reviews = checklist.signatures ?? [];
+  const reviewBlock = 52;
+  if (y + reviewBlock > pageHeight - 16) {
+    doc.addPage();
+    y = MARGIN;
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(...TEXT);
+  doc.text('Conferência do responsável', MARGIN, y + 4);
+  if (!reviews.length) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...MUTED);
+    doc.text('Aguardando a assinatura de um responsável.', MARGIN, y + 11);
+    y += 18;
+  } else {
+    const slot = contentWidth / Math.min(2, reviews.length);
+    const images = await Promise.all(reviews.slice(0, 2).map((r) => (r.imageUrl ? loadPhoto(r.imageUrl) : Promise.resolve(null))));
+    reviews.slice(0, 2).forEach((r, i) => {
+      const cx = MARGIN + slot * i + slot / 2;
+      const img = images[i];
+      if (img) {
+        const scale = Math.min(70 / img.width, 22 / img.height);
+        doc.addImage(img.data, 'JPEG', cx - (img.width * scale) / 2, y + 8 + (22 - img.height * scale), img.width * scale, img.height * scale);
+      }
+      doc.setDrawColor(148, 163, 184);
+      doc.line(cx - 40, y + 32, cx + 40, y + 32);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(...TEXT);
+      doc.text(r.userName, cx, y + 37, { align: 'center' });
+      doc.setFontSize(7.5);
+      doc.setTextColor(...MUTED);
+      doc.text(`${r.roleLabel ?? r.role} · assinado em ${formatDateTime(r.signedAt)}`, cx, y + 41, { align: 'center' });
+      if (r.contentHash) doc.text(`Código do conteúdo (SHA-256): ${r.contentHash.slice(0, 32)}…${r.intact === false ? ' · ALTERADO DEPOIS' : ''}`, cx, y + 45, { align: 'center' });
+    });
+    y += reviewBlock;
+  }
+
   // ── Fotos ──
-  const withPhotos = answers.filter((answer) => answer.photoUrl);
+  // Cada foto do item (até 3) ocupa um quadro, com a legenda do item.
+  const withPhotos = answers.flatMap((answer) => {
+    const list = answerPhotoList(answer);
+    return list.map((url, i) => ({ answer, url, label: list.length > 1 ? ` (foto ${i + 1} de ${list.length})` : '' }));
+  });
   if (withPhotos.length) {
-    const photos = await Promise.all(withPhotos.map((answer) => loadPhoto(photoAtWidth(answer.photoUrl as string, 900))));
+    const photos = await Promise.all(withPhotos.map((p) => loadPhoto(photoAtWidth(p.url, 900))));
     const columnWidth = (contentWidth - 6) / 2;
     const boxHeight = 62;
     doc.addPage();
@@ -284,7 +330,7 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
     doc.setTextColor(...TEXT);
     doc.text('Fotos', MARGIN, y + 4);
     y += 10;
-    withPhotos.forEach((answer, index) => {
+    withPhotos.forEach(({ answer, label }, index) => {
       const column = index % 2;
       if (column === 0 && index > 0) y += boxHeight + 12;
       if (column === 0 && y + boxHeight + 10 > pageHeight - 16) {
@@ -309,7 +355,7 @@ export async function downloadChecklistPdf(checklist: Checklist, context: PdfCon
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
       doc.setTextColor(...TEXT);
-      const caption = doc.splitTextToSize(`${answer.itemText || answer.item?.text || 'Item'} · ${answerLabel(answer).replace(' · Foto (ver página de fotos)', '').replace('Foto (ver página de fotos)', 'Foto')}`, columnWidth);
+      const caption = doc.splitTextToSize(`${answer.itemText || answer.item?.text || 'Item'}${label} · ${answerLabel(answer).replace(/ · (\d+ fotos|Foto) \(ver página de fotos\)/, '').replace(/(\d+ fotos|Foto) \(ver página de fotos\)/, 'Foto')}`, columnWidth);
       doc.text(caption.slice(0, 2), x, y + boxHeight + 4);
     });
   }

@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorState } from '@/components/page-states';
 import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { Building2, CheckCircle2, History, LogIn, Plus, Power, Search, ShieldOff, Truck, Users } from 'lucide-react';
@@ -175,8 +176,8 @@ export default function TenantsPage() {
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Empresas</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Empresas</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
             Clientes da plataforma. Cada empresa vê apenas os próprios veículos, inspeções e usuários.
           </p>
         </div>
@@ -209,7 +210,7 @@ export default function TenantsPage() {
             <strong>{created.tenant}</strong> foi cadastrada. O administrador já pode entrar no painel com o e-mail{' '}
             <strong>{created.email}</strong> e a senha definida no cadastro.
           </p>
-          <button type="button" className="text-emerald-700 hover:underline shrink-0" onClick={() => setCreated(null)}>
+          <button type="button" className="text-brand-700 hover:underline shrink-0" onClick={() => setCreated(null)}>
             Fechar
           </button>
         </div>
@@ -223,9 +224,9 @@ export default function TenantsPage() {
               {tenants.length} {tenants.length === 1 ? 'empresa' : 'empresas'}
             </CardTitle>
             <div className="relative w-full sm:w-72">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
               <Input
-                placeholder="Buscar por nome ou CNPJ"
+                aria-label="Buscar por nome ou CNPJ"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 bg-white"
@@ -235,14 +236,11 @@ export default function TenantsPage() {
         </CardHeader>
         <CardContent className="p-0">
           {loading ? (
-            <div className="p-10 text-center text-sm text-slate-500">Carregando empresas...</div>
+            <div className="px-6 py-10 text-center text-sm text-slate-500">Carregando empresas...</div>
           ) : loadError ? (
-            <div className="p-10 text-center text-sm">
-              <p className="text-rose-700 mb-3">{loadError}</p>
-              <Button variant="outline" size="sm" onClick={fetchTenants}>Tentar de novo</Button>
-            </div>
+            <ErrorState message={loadError} onRetry={fetchTenants} />
           ) : filtered.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500">
+            <div className="px-6 py-10 text-center text-sm text-slate-500">
               {tenants.length === 0 ? 'Nenhuma empresa cadastrada.' : 'Nenhuma empresa encontrada nesta busca.'}
             </div>
           ) : (
@@ -263,7 +261,7 @@ export default function TenantsPage() {
                       <TableCell className="whitespace-normal">
                         <p className="font-medium text-slate-900">
                           {t.name}
-                          {t.isPlatform && <span className="ml-2 text-[11px] font-semibold text-emerald-700">plataforma</span>}
+                          {t.isPlatform && <span className="ml-2 text-[11px] font-semibold text-brand-700">plataforma</span>}
                         </p>
                         <p className="text-xs text-slate-500">
                           {t.code ? <>Código <span className="font-mono font-semibold text-slate-700">{t.code}</span> · </> : null}CNPJ {formatCnpj(t.cnpj)} · desde {format(new Date(t.createdAt), 'dd/MM/yyyy')}
@@ -374,7 +372,7 @@ export default function TenantsPage() {
           <form onSubmit={handleCreate} className="space-y-4 pt-2">
             <div className="space-y-2">
               <Label htmlFor="t-name">Nome da empresa *</Label>
-              <Input id="t-name" value={form.name} onChange={field('name')} required placeholder="Ex: Transportes Silva" />
+              <Input id="t-name" value={form.name} onChange={field('name')} required />
             </div>
             <div className="space-y-2">
               <Label htmlFor="t-code">Código da empresa (login por matrícula)</Label>
@@ -383,14 +381,13 @@ export default function TenantsPage() {
                 value={form.code}
                 onChange={(e) => setForm((prev) => ({ ...prev, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') }))}
                 maxLength={12}
-                placeholder="Em branco: gerado a partir do nome"
                 className="font-mono uppercase"
               />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="t-cnpj">CNPJ</Label>
-                <Input id="t-cnpj" value={form.cnpj} onChange={field('cnpj')} inputMode="numeric" placeholder="00.000.000/0000-00" />
+                <Input id="t-cnpj" value={form.cnpj} onChange={field('cnpj')} inputMode="numeric" />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="t-plan">Plano</Label>
@@ -410,11 +407,11 @@ export default function TenantsPage() {
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="t-admin-name">Nome *</Label>
-                  <Input id="t-admin-name" value={form.adminName} onChange={field('adminName')} required placeholder="Ex: Maria Santos" />
+                  <Input id="t-admin-name" value={form.adminName} onChange={field('adminName')} required />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="t-admin-email">E-mail de acesso *</Label>
-                  <Input id="t-admin-email" type="email" value={form.adminEmail} onChange={field('adminEmail')} required placeholder="maria@empresa.com.br" />
+                  <Input id="t-admin-email" type="email" value={form.adminEmail} onChange={field('adminEmail')} required />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="t-admin-password">Senha inicial * (mín. 8 caracteres)</Label>

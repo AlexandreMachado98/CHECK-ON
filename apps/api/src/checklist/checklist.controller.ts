@@ -3,13 +3,14 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { MAX_IMAGE_BYTES } from '../storage/storage.service';
 import type { Request, Response } from 'express';
 import { ChecklistService } from './checklist.service';
+import { ChecklistSignatureService, SIGNER_ROLES } from './checklist-signature.service';
 import { ChecklistExecutionService, AuthenticatedUser } from './checklist-execution.service';
 import { SubmitChecklistDto, SyncChecklistsDto } from './dto/submit-checklist.dto';
 import { ChecklistPageQueryDto } from '../common/pagination';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { ADMIN_EMPRESA, OPERATION_ROLES, PANEL_ROLES, SUPER_ADMIN } from '../role/role-definitions';
+import { OPERATION_ROLES, PANEL_ROLES } from '../role/role-definitions';
 
 /** Perfis que executam checklists em campo (app) ou registram pelo painel. */
 const EXECUTION_ROLES = ['ADMIN_EMPRESA', 'GESTOR', 'SUPERVISOR', 'MOTORISTA'];
@@ -21,6 +22,7 @@ export class ChecklistController {
   constructor(
     private readonly service: ChecklistService,
     private readonly execution: ChecklistExecutionService,
+    private readonly signatures: ChecklistSignatureService,
   ) {}
 
   /**
@@ -70,16 +72,50 @@ export class ChecklistController {
     return this.service.findPage(query);
   }
 
+  /** Assinatura salva do responsável logado (Supervisor/TST): para assinar a conferência dos checklists. */
+  @Get('signature/me')
+  @Roles(...OPERATION_ROLES)
+  mySignature(@Req() req: Request) {
+    const user = req.user as AuthenticatedUser;
+    return this.signatures.mine(user.id, user.role);
+  }
+
+  /** Grava a assinatura do responsável (campo multipart "file": PNG desenhado na tela ou imagem importada). */
+  @Post('signature/me')
+  @Roles(...SIGNER_ROLES)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES } }))
+  saveMySignature(@Req() req: Request, @UploadedFile() file?: { buffer: Buffer; mimetype: string }) {
+    const user = req.user as AuthenticatedUser;
+    return this.signatures.saveMine({ id: user.id, role: user.role, tenantId: user.tenantId }, file);
+  }
+
+  @Delete('signature/me')
+  @Roles(...SIGNER_ROLES)
+  removeMySignature(@Req() req: Request) {
+    return this.signatures.removeMine((req.user as AuthenticatedUser).id);
+  }
+
   @Get(':id')
   @Roles(...OPERATION_ROLES)
-  findOne(@Param('id') id: string) { return this.service.findOne(id); }
+  async findOne(@Param('id') id: string) {
+    const record = await this.service.findOne(id);
+    return { ...record, signatures: await this.signatures.list(id) };
+  }
+
+  /** Conferência do checklist: o Supervisor ou o TST assina com a assinatura salva. Basta um dos dois. */
+  @Post(':id/sign')
+  @Roles(...SIGNER_ROLES)
+  sign(@Param('id') id: string, @Req() req: Request) {
+    const user = req.user as AuthenticatedUser;
+    return this.signatures.sign(id, { id: user.id, role: user.role, tenantId: user.tenantId, ip: req.ip ?? null, userAgent: req.get('user-agent') ?? null });
+  }
 
   /**
    * Exclui a inspeção (com respostas, fotos, assinatura e as NCs abertas por ela). Não tem como desfazer:
-   * só o administrador da empresa. Gestor e supervisor recebem 403.
+   * administrador e gestor da empresa. Supervisor recebe 403.
    */
   @Delete(':id')
-  @Roles(ADMIN_EMPRESA, SUPER_ADMIN)
+  @Roles(...PANEL_ROLES)
   remove(@Param('id') id: string) { return this.service.remove(id); }
 }
 

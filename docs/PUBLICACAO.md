@@ -58,6 +58,7 @@ npx prisma db seed   # dados de exemplo, só na branch dev
 | `CORS_ORIGINS` | Domínio do painel, ex.: `https://checkon.vercel.app` (pode listar vários, separados por vírgula) |
 | `PUBLIC_API_URL` | Endereço do serviço no Render, ex.: `https://checkon-api.onrender.com` |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `STORAGE_PUBLIC_URL` | Dados do passo 3 |
+| `ANTHROPIC_API_KEY` | Opcional: assistente de análise por IA (Materialidade e Censo) |
 
 3. No primeiro deploy, o container roda `prisma migrate deploy` e cria as tabelas no banco de produção. Se faltar alguma variável obrigatória, a API não sobe e o log diz qual está faltando.
 4. Crie o super admin de produção a partir da sua máquina, apontando para a branch **main**:
@@ -107,6 +108,7 @@ O `vercel.json` da raiz publica os dois apps num único projeto e num único dom
 | `CORS_ORIGINS` | O domínio do projeto, ex.: `https://checkon.vercel.app` |
 | `PUBLIC_API_URL` | `https://<dominio>/api` |
 | `S3_*`, `STORAGE_PUBLIC_URL` | Armazenamento das fotos (o disco das funções da Vercel não é persistente) |
+| `ANTHROPIC_API_KEY` | Opcional. Liga o botão "Analisar com IA" da Materialidade e do Censo (modelo Claude Opus 5.6, da Anthropic). Só dados consolidados saem do sistema. Sem ela, o botão fica desligado. |
 | `NEXT_PUBLIC_API_URL` | **Não defina.** O painel usa `/api` na mesma origem |
 
 3. O app mobile usa `https://<dominio>/api` como endereço base. As rotas são as mesmas de `docs/API_EXECUCAO_CHECKLIST.md`.
@@ -151,3 +153,26 @@ Teste: `GET /api/master/ping` com o cabeçalho `Authorization: Bearer <chave>` d
 **Excluir empresa (pelo DDS Master), em duas fases:**
 1. **Excluir = arquivar:** a empresa some das listas e ninguém entra. As sessões abertas caem na hora e **nada é apagado**. "Restaurar" volta à situação de antes (ativa ou suspensa).
 2. **Excluir definitivamente:** só funciona para empresa arquivada e pede o nome da empresa digitado. Apaga a empresa, os logins, os colaboradores, os veículos, as inspeções, as NCs e a pasta de fotos dela, sem volta. O registro da exclusão continua no histórico do Master.
+
+## Atualização do aplicativo (sem desinstalar)
+
+A partir da versão 1.4.33, o app avisa sozinho quando sai uma versão nova:
+
+1. Cada PR que muda o app sobe o `versionCode` em `apps/android/app/build.gradle.kts`. Ao entrar na `main`, o CI
+   publica a release `app-v<versão>-<código>` com o APK assinado pela chave da empresa.
+2. A cada abertura do app (no máximo a cada 15 minutos), ele pergunta a versão mais nova para a API
+   (`GET /public/app-version`, que consulta o GitHub e guarda a resposta por 1 minuto; sem a API, o app vai direto
+   ao GitHub). Se há versão mais nova, a tela inicial mostra **Nova versão disponível → Atualizar agora → Instalar**.
+   No rodapé da tela inicial ficam a versão instalada e o botão **Procurar atualização** (procura na hora).
+3. Achou versão nova, o app **já baixa** sozinho e mostra **Instalar agora**, com o prazo: **24 horas depois de
+   publicada, o app instala sozinho** (na tela inicial, nunca no meio de uma inspeção). A instalação usa o
+   instalador nativo do Android (sessão do `PackageInstaller`):
+   - **Android 12 ou mais novo:** a partir da 2ª atualização feita pelo próprio app, entra **sem nenhum toque** (o app
+     fecha e volta atualizado). Na 1ª, o Android ainda pede a confirmação, porque a versão atual foi instalada pelo
+     arquivo (outro "instalador").
+   - **Android 11 ou mais antigo:** o Android sempre mostra a tela de confirmação; no prazo, ela abre sozinha.
+   - Na 1ª vez o Android também pede para permitir que o CHECK-ON instale atualizações.
+4. Os dados do celular (inspeções guardadas, rascunho, rotas, histórico e login) continuam: o APK tem a mesma assinatura.
+
+O app de desenvolvimento (rodado pelo Android Studio) não procura atualizações: a assinatura dele é outra.
+Para atualizar sem nenhum toque, o caminho é publicar pela Google Play (teste fechado).

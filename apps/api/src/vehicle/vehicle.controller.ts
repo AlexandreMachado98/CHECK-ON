@@ -1,9 +1,10 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Req, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Put, Param, Delete, UseGuards, Req, ForbiddenException } from '@nestjs/common';
 import type { Request } from 'express';
 import { VehicleService } from './vehicle.service';
 import { CreateVehicleDto } from './dto/create-vehicle.dto';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 import { ImportVehiclesDto } from './dto/import-vehicles.dto';
+import { CorrectMileageDto } from './dto/correct-mileage.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -41,6 +42,12 @@ export class VehicleController {
       throw new ForbiddenException('Supervisor pode apenas liberar ou bloquear o veículo.');
     }
     return this.service.update(id, updateDto);
+  }
+
+  /** Gestor corrige o km do veículo (pode baixar), com justificativa. */
+  @Put(':id/mileage')
+  correctMileage(@Param('id') id: string, @Body() dto: CorrectMileageDto, @Req() req: Request) {
+    return this.service.correctMileage(id, dto, (req.user as { id: string }).id);
   }
 
   @Delete(':id')

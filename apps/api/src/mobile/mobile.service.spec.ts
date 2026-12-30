@@ -6,6 +6,7 @@ function buildService() {
     template: { findMany: vi.fn().mockResolvedValue([{ id: 'tpl-1', categories: [] }]) },
     vehicle: { findMany: vi.fn().mockResolvedValue([{ id: 'v1', plate: 'ABC1D23' }]), findFirst: vi.fn() },
     nonConformity: { findMany: vi.fn().mockResolvedValue([{ id: 'nc-1', vehicleId: 'v1' }]) },
+    workFront: { findMany: vi.fn().mockResolvedValue([{ id: 'w1', name: 'Coleta Norte', unitId: 'u1' }]) },
     checklist: { groupBy: vi.fn().mockResolvedValue([]), findMany: vi.fn().mockResolvedValue([]) },
   };
   return { prisma, service: new MobileService(prisma as any) };
@@ -26,6 +27,9 @@ describe('MobileService', () => {
     expect(result.templates).toHaveLength(1);
     expect(result.vehicles).toHaveLength(1);
     expect(result.openNcs).toHaveLength(1);
+    // Frentes de trabalho ativas dos contratos do motorista, para escolher ao iniciar a rota.
+    expect(prisma.workFront.findMany.mock.calls[0][0].where).toEqual({ isActive: true });
+    expect(result.workFronts).toEqual([{ id: 'w1', name: 'Coleta Norte', unitId: 'u1' }]);
     expect(Number.isNaN(Date.parse(result.serverTime))).toBe(false);
   });
 

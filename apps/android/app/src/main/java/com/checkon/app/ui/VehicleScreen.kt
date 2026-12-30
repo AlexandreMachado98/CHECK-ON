@@ -55,7 +55,7 @@ fun VehicleScreen(vm: AppViewModel, vehicleId: String, onStart: (vehicleId: Stri
         return
     }
     val ncs = freshNcs ?: bootstrap?.openNcs?.filter { it.vehicleId == vehicleId } ?: emptyList()
-    // Só os checklists que valem na frente de trabalho deste veículo.
+    // Só os checklists que valem no contrato deste veículo.
     val templates = Rules.templatesForVehicle(bootstrap?.templates ?: emptyList(), vehicle)
 
     // Última inspeção (servidor + este celular), para evitar inspecionar duas vezes no mesmo dia.
@@ -98,18 +98,31 @@ fun VehicleScreen(vm: AppViewModel, vehicleId: String, onStart: (vehicleId: Stri
                 fontWeight = if (today) FontWeight.SemiBold else FontWeight.Normal,
             )
         }
-        if (vehicle.status == "BLOQUEADO") {
+        // Laudo vencido bloqueia sozinho (sem NC): o aviso próprio explica o motivo, sem dizer que há problema crítico.
+        val emNotice = Rules.emNotice(vehicle.electromechanical)
+        val blockedByEmOnly = emNotice?.level == Rules.EmLevel.Danger && ncs.none { it.severity == "CRITICAL" }
+        if (vehicle.status == "BLOQUEADO" && !blockedByEmOnly) {
             Banner("Veículo bloqueado", "Este veículo tem problema crítico em aberto e não deve circular até ser liberado pelo gestor.", Tone.Danger)
+        }
+        emNotice?.let { Banner(it.title, it.text, if (it.level == Rules.EmLevel.Danger) Tone.Danger else Tone.Warning) }
+        // Manutenção vencida ou próxima (planos do portal): o motorista sabe antes de sair.
+        vehicle.maintenance?.items.orEmpty().forEach { item ->
+            Banner(
+                if (item.state == "VENCIDA") "Manutenção vencida" else "Manutenção próxima",
+                com.checkon.app.data.VehicleRules.maintenanceText(item),
+                if (item.state == "VENCIDA") Tone.Danger else Tone.Warning,
+            )
         }
 
         SectionTitle("Escolha o checklist")
-        if (templates.isEmpty()) Muted("Não há checklist ativo para a frente de trabalho deste veículo. Fale com o seu gestor.")
+        if (templates.isEmpty()) Muted("Não há checklist ativo para o contrato deste veículo. Fale com o seu gestor.")
         templates.forEach { template ->
             AppCard(onClick = { start(template) }) {
                 IconRow(Icons.AutoMirrored.Filled.Assignment, Palette.Primary) {
                     Column {
                         Text(template.name, fontWeight = FontWeight.Bold, color = Palette.Text)
                         Muted(Rules.plural(template.allItems.size, "item", "itens") + (template.description?.let { " · $it" } ?: ""))
+                        com.checkon.app.data.formVersionText(template.formVersion, template.formUpdatedAt)?.let { Muted(it) }
                     }
                 }
             }
@@ -135,7 +148,18 @@ fun VehicleScreen(vm: AppViewModel, vehicleId: String, onStart: (vehicleId: Stri
         AlertDialog(
             onDismissRequest = { pendingDraft = null },
             title = { Text("Inspeção em andamento") },
-            text = { Text("Você começou uma inspeção do veículo ${draft.vehicleLabel} (${draft.templateName}) e não concluiu. O que deseja fazer?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Você começou uma inspeção do veículo ${draft.vehicleLabel} (${draft.templateName}) e não concluiu. O que deseja fazer?")
+                    // Trocou de veículo no meio do caminho: as respostas vão para este veículo (mesmo checklist).
+                    if (draft.templateId == template.id) {
+                        TextButton(onClick = {
+                            pendingDraft = null
+                            scope.launch { if (vm.repository.moveDraft(draft, vehicle)) onStart(vehicle.id, template.id) }
+                        }) { Text("Usar estas respostas no ${vehicle.label}") }
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     pendingDraft = null
@@ -146,7 +170,7 @@ fun VehicleScreen(vm: AppViewModel, vehicleId: String, onStart: (vehicleId: Stri
                 TextButton(onClick = {
                     pendingDraft = null
                     scope.launch {
-                        draft.answers.values.forEach { vm.repository.photos.delete(it.localPhoto) }
+                        draft.answers.values.forEach { a -> Rules.localPhotos(a).forEach { vm.repository.photos.delete(it) } }
                         vm.repository.saveDraft(null)
                         onStart(vehicle.id, template.id)
                     }

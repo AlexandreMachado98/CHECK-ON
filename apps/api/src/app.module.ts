@@ -1,3 +1,7 @@
+import { EsgModule } from './esg/esg.module';
+import { CensusModule } from './census/census.module';
+import { AiModule } from './ai/ai-analyst';
+import { ErrorLogModule } from './error-log/error-log';
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ClsModule } from 'nestjs-cls';
@@ -11,6 +15,14 @@ import { EmployeeModule } from './employee/employee.module';
 import { FleetModule } from './fleet/fleet.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
 import { DrivingModule } from './driving/driving.module';
+import { BreathModule } from './breath/breath.module';
+import { RouteModule } from './route/route.module';
+import { ExpirationModule } from './expiration/expiration';
+import { AssignmentModule } from './assignment/assignment';
+import { ExtraShiftModule } from './assignment/extra-shift';
+import { ReliefModule } from './assignment/relief';
+import { WorkFrontModule } from './work-front/work-front.module';
+import { JobFunctionModule } from './job-function/job-function.module';
 import { SuggestionModule } from './suggestion/suggestion.module';
 import { ElectromechanicalModule } from './electromechanical/em.module';
 import { RequirementModule } from './requirement/requirement.module';
@@ -30,6 +42,10 @@ import { TenantInterceptor } from './tenant/tenant.interceptor';
 
 @Module({
   imports: [
+    ErrorLogModule,
+    EsgModule,
+    CensusModule,
+    AiModule,
     ClsModule.forRoot({
       global: true,
       middleware: { mount: true },
@@ -44,6 +60,14 @@ import { TenantInterceptor } from './tenant/tenant.interceptor';
     FleetModule,
     MaintenanceModule,
     DrivingModule,
+    RouteModule,
+    BreathModule,
+    ExpirationModule,
+    AssignmentModule,
+    ExtraShiftModule,
+    ReliefModule,
+    WorkFrontModule,
+    JobFunctionModule,
     SuggestionModule,
     ElectromechanicalModule,
     RequirementModule,

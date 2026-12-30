@@ -1,5 +1,6 @@
 'use client';
 
+import { formVersionText } from '@/components/template-form-version';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -7,7 +8,8 @@ import api from '@/lib/api';
 import { apiErrorMessage, type Template } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { ROW_EDGE, Segmented } from '@/components/ops';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -22,6 +24,7 @@ import { useStoredUser } from '@/lib/use-stored-user';
 export default function TemplatesPage() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
+  const [show, setShow] = useState<'ACTIVE' | 'INACTIVE' | 'ALL'>('ALL');
 
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState('');
@@ -29,9 +32,9 @@ export default function TemplatesPage() {
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
   const router = useRouter();
-  // Copiar modelo (ex.: para outra frente de trabalho).
+  // Copiar modelo (ex.: para outro contrato).
   const [copyTarget, setCopyTarget] = useState<Template | null>(null);
-  // Frentes de trabalho: o modelo vale em todas ou só nas escolhidas (só aparece com mais de uma frente).
+  // Contratos: o modelo vale em todos ou só nos escolhidos (só aparece com mais de um contrato).
   const { active: units, choose: chooseUnit } = useUnits();
   const admin = seesAllUnits(useStoredUser()?.role);
   const [allUnits, setAllUnits] = useState(true);
@@ -56,13 +59,15 @@ export default function TemplatesPage() {
     try {
       setSaving(true);
       const units = !chooseUnit ? {} : admin && allUnits ? { allUnits: true } : { allUnits: false, unitIds };
-      await api.post('/templates', { name, description, ...units });
+      const res = await api.post<{ id?: string }>('/templates', { name, description, ...units });
       setCreateOpen(false);
       setName(''); 
       setDescription('');
       setAllUnits(true);
       setUnitIds([]);
-      fetchTemplates();
+      // O botão diz "Iniciar construção": leva direto ao construtor, como o Copiar já faz.
+      if (res.data?.id) router.push(`/dashboard/templates/${res.data.id}`);
+      else fetchTemplates();
     } catch (error) {
       notify(apiErrorMessage(error, 'Erro ao criar template.'));
     } finally {
@@ -82,6 +87,7 @@ export default function TemplatesPage() {
   }
 
   async function handleToggle(tpl: Template) {
+    if (tpl.isActive && !(await confirmAction({ title: 'Desativar modelo', message: `"${tpl.name}" deixa de aparecer no aplicativo na hora. As inspeções já feitas continuam no histórico.`, confirmLabel: 'Desativar', danger: true }))) return;
     try {
       await api.patch(`/templates/${tpl.id}`, { isActive: !tpl.isActive });
       fetchTemplates();
@@ -90,18 +96,20 @@ export default function TemplatesPage() {
     }
   }
 
-  const filteredTemplates = templates.filter(t => 
+  const activeCount = templates.filter((t) => t.isActive).length;
+  const filteredTemplates = templates.filter(t =>
+    (show === 'ALL' || (show === 'ACTIVE' ? t.isActive : !t.isActive)) && (
     t.name.toLowerCase().includes(search.toLowerCase()) ||
-    (t.description && t.description.toLowerCase().includes(search.toLowerCase()))
+    (t.description && t.description.toLowerCase().includes(search.toLowerCase())))
   );
 
   return (
     <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Modelos de Checklist</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Configure os formulários e inspeções que serão respondidos em campo.
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-[26px]">Modelos de checklist</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
+            Os checklists que os motoristas respondem no aplicativo. Só os modelos ativos aparecem no app.
           </p>
         </div>
 
@@ -109,11 +117,11 @@ export default function TemplatesPage() {
           {/* O próprio Trigger vira o botão (antes era um botão dentro de outro). */}
           <DialogTrigger render={<Button className="shrink-0 shadow-sm" size="default" />}>
               <Plus className="mr-2 h-4 w-4" />
-              Criar Modelo
+              Novo modelo
             </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Novo Modelo de Checklist</DialogTitle>
+              <DialogTitle>Novo modelo de checklist</DialogTitle>
               <DialogDescription>
                 Defina o objetivo principal desta inspeção antes de adicionar as perguntas.
               </DialogDescription>
@@ -126,7 +134,6 @@ export default function TemplatesPage() {
                   value={name}
                   onChange={e => setName(e.target.value)}
                   required
-                  placeholder="Ex: Inspeção Diária de Frota (Check-list)"
                 />
               </div>
               <div className="space-y-2">
@@ -135,7 +142,6 @@ export default function TemplatesPage() {
                   id="tpl-desc"
                   value={description}
                   onChange={e => setDescription(e.target.value)}
-                  placeholder="Ex: Obrigatório antes de iniciar a rota..."
                 />
               </div>
               {chooseUnit && (
@@ -148,13 +154,13 @@ export default function TemplatesPage() {
                   all={allUnits}
                   onAllChange={setAllUnits}
                   label="Vale para"
-                  help="O checklist só aparece no aplicativo para os veículos das frentes marcadas."
+                  help="O checklist só aparece no aplicativo para os veículos dos contratos marcados."
                 />
               )}
               <DialogFooter className="mt-6">
                 <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Cancelar</Button>
                 <Button type="submit" disabled={saving || !name || (chooseUnit && !(admin && allUnits) && unitIds.length === 0)}>
-                  {saving ? 'Criando...' : 'Iniciar Construção'}
+                  {saving ? 'Criando...' : 'Iniciar construção'}
                 </Button>
               </DialogFooter>
             </form>
@@ -164,13 +170,17 @@ export default function TemplatesPage() {
 
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <CardTitle className="text-base font-semibold text-slate-700">Modelos Cadastrados</CardTitle>
+          <Segmented label="Situação do modelo" value={show} onChange={setShow} options={[
+            { value: 'ALL', label: 'Todos', count: templates.length },
+            { value: 'ACTIVE', label: 'Ativos', count: activeCount },
+            { value: 'INACTIVE', label: 'Inativos', count: templates.length - activeCount },
+          ]} />
           <div className="flex w-full gap-2 sm:w-auto">
             <div className="relative w-full sm:w-64">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
               <Input 
                 type="text" 
-                placeholder="Buscar modelo..." 
+                aria-label="Buscar modelo" 
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 h-9 text-sm bg-slate-50" 
@@ -198,14 +208,14 @@ export default function TemplatesPage() {
               </Button>
             </div>
           ) : filteredTemplates.length === 0 ? (
-            <div className="py-12 px-6 text-center text-slate-500 text-sm">
+            <div className="px-6 py-10 text-center text-sm text-slate-500">
               Nenhum modelo encontrado para a busca &quot;{search}&quot;.
             </div>
           ) : (
             <Table>
               <TableHeader className="bg-slate-50/50">
                 <TableRow>
-                  <TableHead className="w-[35%]">Título do Modelo</TableHead>
+                  <TableHead className="w-[35%]">Título do modelo</TableHead>
                   <TableHead className="w-[30%] hidden sm:table-cell">Descrição</TableHead>
                   <TableHead className="w-[15%] hidden sm:table-cell">Situação</TableHead>
                   <TableHead className="text-right w-[20%]"><span className="hidden sm:inline">Configuração</span><span className="sr-only sm:hidden">Ações</span></TableHead>
@@ -213,18 +223,19 @@ export default function TemplatesPage() {
               </TableHeader>
               <TableBody>
                 {filteredTemplates.map((tpl) => (
-                  <TableRow key={tpl.id} className="hover:bg-slate-50/50 transition-colors">
+                  <TableRow key={tpl.id} className={`transition-colors ${ROW_EDGE[tpl.isActive ? 'ok' : 'none']} ${tpl.isActive ? '' : 'text-slate-500'}`}>
                     <TableCell>
                       <div className="font-semibold text-slate-900 flex items-center">
                         <LayoutList className="h-4 w-4 text-slate-500 mr-2" />
                         {tpl.name}
                       </div>
+                      {formVersionText(tpl) && <div className="mt-0.5 text-xs text-slate-500">Versão do checklist: {formVersionText(tpl)}</div>}
                       {chooseUnit && <div className="mt-1"><TemplateUnitsLabel template={tpl} /></div>}
                       {/* Celular: a situação embaixo do nome (a coluna fica escondida). */}
                       <div className="mt-1 sm:hidden">
                         {tpl.isActive
-                          ? <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 font-medium">Operacional</Badge>
-                          : <Badge variant="secondary" className="bg-slate-100 text-slate-500 border-slate-200 font-medium">Rascunho</Badge>}
+                          ? <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 font-medium">Ativo no app</Badge>
+                          : <Badge variant="secondary" className="bg-slate-100 text-slate-500 border-slate-200 font-medium">Inativo</Badge>}
                       </div>
                       {/* {tpl.categories?.length > 0 && <div className="text-xs text-slate-500 mt-1">{tpl.categories.length} sessões configuradas</div>} */}
                     </TableCell>
@@ -235,11 +246,11 @@ export default function TemplatesPage() {
                       {tpl.isActive ? (
                         <Badge className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200 font-medium shadow-sm">
                           <span className="mr-1.5 h-1.5 w-1.5 rounded-full inline-block bg-emerald-500"></span>
-                          Operacional
+                          Ativo no app
                         </Badge>
                       ) : (
                         <Badge variant="secondary" className="bg-slate-100 text-slate-500 hover:bg-slate-200 border-slate-200 font-medium shadow-sm">
-                          Rascunho
+                          Inativo (não aparece no app)
                         </Badge>
                       )}
                     </TableCell>
@@ -250,7 +261,7 @@ export default function TemplatesPage() {
                           size="sm"
                           className="h-8 text-xs font-medium text-slate-700 bg-white"
                           onClick={() => setCopyTarget(tpl)}
-                          title="Copiar este modelo (ex.: para outra frente de trabalho)"
+                          title="Copiar este modelo (ex.: para outro contrato)"
                         >
                           <Copy className="h-3.5 w-3.5 sm:mr-2 text-slate-500" />
                           <span className="hidden sm:inline">Copiar</span>
@@ -268,7 +279,7 @@ export default function TemplatesPage() {
                           size="icon"
                           className={`h-8 w-8 ${tpl.isActive ? 'text-slate-500 hover:text-amber-600 hover:bg-amber-50' : 'text-slate-500 hover:text-emerald-600 hover:bg-emerald-50'}`}
                           onClick={() => handleToggle(tpl)}
-                          title={tpl.isActive ? "Arquivar modelo" : "Ativar modelo"}
+                          title={tpl.isActive ? "Desativar: o modelo some do aplicativo" : "Ativar: o modelo volta a aparecer no aplicativo"}
                         >
                           <Archive className="h-4 w-4" />
                         </Button>}

@@ -50,7 +50,7 @@ export class RequirementService {
 
   // ── Matriz ────────────────────────────────────────────────────────────────
 
-  /** Matriz completa (só os requisitos da empresa toda e das frentes de quem pede), com o resumo. */
+  /** Matriz completa (só os requisitos da empresa toda e dos contratos de quem pede), com o resumo. */
   async list() {
     const today = todayIso();
     const [requirements, openActions] = await Promise.all([
@@ -78,7 +78,7 @@ export class RequirementService {
         indicatorReading: r.indicator ? readings.get(this.indicatorKey(r.indicator, r.unitId)) ?? null : null,
         lastCheck: lastChecks.get(r.id) ?? null,
         openActions: actions,
-        // Requisito da empresa toda: quem vê só algumas frentes consulta e verifica, mas só o administrador altera.
+        // Requisito da empresa toda: quem vê só alguns contratos consulta e verifica, mas só o administrador altera.
         canEdit: sees || r.unitId !== null,
       };
     });
@@ -186,7 +186,7 @@ export class RequirementService {
   }
 
   /**
-   * Cria os requisitos sugeridos que ainda não estão na matriz (mesmo título na mesma frente),
+   * Cria os requisitos sugeridos que ainda não estão na matriz (mesmo título no mesmo contrato),
    * todos com a primeira verificação para hoje. A empresa revisa as fontes e ajusta.
    */
   async suggest(dto: SuggestRequirementsDto) {
@@ -306,7 +306,7 @@ export class RequirementService {
   // ── Indicadores do sistema ────────────────────────────────────────────────
 
   /**
-   * Lê os indicadores usados pelos requisitos, um por indicador e frente (requisito da empresa toda
+   * Lê os indicadores usados pelos requisitos, um por indicador e contrato (requisito da empresa toda
    * olha todos os veículos e motoristas que quem pede enxerga).
    */
   async readIndicators(requirements: Array<{ indicator: string | null; unitId: string | null }>) {
@@ -498,14 +498,14 @@ export class RequirementService {
     }
   }
 
-  /** Frente do requisito: precisa estar nas frentes de quem pede. Vazio (empresa toda): só quem vê todas. */
+  /** Contrato do requisito: precisa estar nos contratos de quem pede. Vazio (empresa toda): só quem vê todas. */
   private async resolveUnit(unitId: string | null): Promise<string | null> {
     if (unitId === null) {
-      if (currentUnitIds() !== null) throw new ForbiddenException('Escolha a frente de trabalho do requisito. Só o administrador cadastra requisitos da empresa toda.');
+      if (currentUnitIds() !== null) throw new ForbiddenException('Escolha o contrato do requisito. Só o administrador cadastra requisitos da empresa toda.');
       return null;
     }
     const unit = await this.prisma.unit.findFirst({ where: { id: unitId }, select: { id: true } });
-    if (!unit) throw new BadRequestException('Frente de trabalho não encontrada.');
+    if (!unit) throw new BadRequestException('Contrato não encontrado.');
     return unit.id;
   }
 

@@ -29,7 +29,27 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         } catch (e: Exception) {
             return Result.retry() // erro inesperado: tenta de novo mais tarde em vez de desistir
         }
-        return if (summary.offline || summary.pending > 0) Result.retry() else Result.success()
+        // Os trechos da rota seguem o mesmo caminho: sem internet, tenta de novo mais tarde.
+        val routesDone = try {
+            repository.syncRoutes()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: SessionEndedException) {
+            true
+        } catch (e: Exception) {
+            false
+        }
+        // Relatos de avaria e abastecimentos: mesmo caminho.
+        val fieldDone = try {
+            repository.syncFieldReports()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: SessionEndedException) {
+            true
+        } catch (e: Exception) {
+            false
+        }
+        return if (summary.offline || summary.pending > 0 || !routesDone || !fieldDone) Result.retry() else Result.success()
     }
 
     companion object {

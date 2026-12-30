@@ -87,6 +87,7 @@ import com.checkon.app.data.Rules
 import com.checkon.app.data.SubmitPayload
 import com.checkon.app.data.TemplateCategory
 import com.checkon.app.data.TemplateItem
+import com.checkon.app.data.Vehicle
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -105,6 +106,8 @@ fun InspectionScreen(
     onDone: (clientId: String) -> Unit,
     onDiscarded: () -> Unit,
     onLeave: () -> Unit,
+    /** A inspeção passou para outro veículo: abre a mesma inspeção no veículo novo. */
+    onVehicleChanged: (vehicleId: String, templateId: String) -> Unit = { _, _ -> },
 ) {
     val bootstrap by vm.bootstrap.collectAsState()
     val vehicle = bootstrap?.vehicles?.firstOrNull { it.id == vehicleId }
@@ -121,6 +124,9 @@ fun InspectionScreen(
     var draftNotSaved by remember { mutableStateOf(false) }
     var photoNotSaved by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
+    // Troca de veículo: escolher o veículo e confirmar (as respostas ficam).
+    var pickingVehicle by remember { mutableStateOf(false) }
+    var moveTo by remember { mutableStateOf<Vehicle?>(null) }
     // Assinatura: quem está logado assina; destaca em vermelho se tentar concluir sem assinar.
     val session by vm.session.collectAsState()
     val signerName = session?.user?.name ?: ""
@@ -181,8 +187,9 @@ fun InspectionScreen(
             // Se o app foi reaberto, espera o rascunho carregar antes de aplicar a foto.
             val loaded = snapshotFlow { draft }.filterNotNull().first()
             if (finished != null) {
-                repository.photos.delete(loaded.answers[itemId]?.localPhoto)
-                update(itemId) { it.copy(localPhoto = finished, photoUrl = null) }
+                // Até 3 fotos por item: com o limite cheio, a foto nova não entra.
+                if (Rules.localPhotos(loaded.answers[itemId]).size >= Rules.MAX_PHOTOS) repository.photos.delete(finished)
+                else update(itemId) { Rules.addPhoto(it, finished) }
             } else {
                 // A câmera disse que tirou, mas não sobrou foto legível (quase sempre falta de espaço).
                 photoNotSaved = true
@@ -316,7 +323,9 @@ fun InspectionScreen(
                 Column(Modifier.weight(1f)) {
                     Text(vehicle.label, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = Palette.Text)
                     Text(template.name, fontSize = 13.sp, color = Palette.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    com.checkon.app.data.formVersionText(template.formVersion, template.formUpdatedAt)?.let { Text(it, fontSize = 12.sp, color = Palette.Muted, maxLines = 1) }
                 }
+                TextButton(onClick = { pickingVehicle = true }) { Text("Trocar", color = Palette.Primary) }
                 TextButton(onClick = { confirmDiscard = true }) { Text("Descartar", color = Palette.Danger) }
             }
             LinearProgressIndicator(
@@ -373,9 +382,9 @@ fun InspectionScreen(
                         processingPhoto = processingPhoto == row.id,
                         onChange = { change -> update(row.id, change) },
                         onPhoto = { takePhoto(row.id) },
-                        onRemovePhoto = {
-                            repository.photos.delete(current.answers[row.id]?.localPhoto)
-                            update(row.id) { it.copy(localPhoto = null, photoUrl = null) }
+                        onRemovePhoto = { path ->
+                            repository.photos.delete(path)
+                            update(row.id) { Rules.removePhoto(it, path) }
                         },
                     )
                 }
@@ -482,6 +491,49 @@ fun InspectionScreen(
         )
     }
 
+    if (pickingVehicle) {
+        val options = Rules.vehiclesForDraft(bootstrap?.vehicles ?: emptyList(), bootstrap?.templates ?: emptyList(), current)
+        if (options.isEmpty()) {
+            AlertDialog(
+                onDismissRequest = { pickingVehicle = false },
+                title = { Text("Trocar o veículo") },
+                text = { Text("Nenhum outro veículo usa o checklist ${template.name}. Para inspecionar outro veículo, descarte esta inspeção e comece a dele.") },
+                confirmButton = { TextButton(onClick = { pickingVehicle = false }) { Text("Entendi") } },
+            )
+        } else {
+            VehiclePickerDialog(options, onPick = { moveTo = it; pickingVehicle = false }, onDismiss = { pickingVehicle = false })
+        }
+    }
+
+    moveTo?.let { target ->
+        val photoCount = Rules.draftPhotos(current).size
+        AlertDialog(
+            onDismissRequest = { moveTo = null },
+            title = { Text("Trocar para ${target.label}?") },
+            text = {
+                Text(
+                    "As respostas e observações já marcadas ficam. " +
+                        (if (photoCount > 0) "As ${Rules.plural(photoCount, "foto", "fotos")}, o km e a assinatura " else "O km e a assinatura ") +
+                        "são do veículo ${current.vehicleLabel} e saem: faça de novo no ${target.label}.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    moveTo = null
+                    scope.launch {
+                        if (repository.moveDraft(current, target)) {
+                            draft = null
+                            onVehicleChanged(target.id, current.templateId)
+                        } else {
+                            draftNotSaved = true
+                        }
+                    }
+                }) { Text("Trocar") }
+            },
+            dismissButton = { TextButton(onClick = { moveTo = null }) { Text("Cancelar") } },
+        )
+    }
+
     if (confirmDiscard) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
@@ -491,7 +543,7 @@ fun InspectionScreen(
                 TextButton(onClick = {
                     confirmDiscard = false
                     scope.launch {
-                        current.answers.values.forEach { repository.photos.delete(it.localPhoto) }
+                        current.answers.values.forEach { a -> Rules.localPhotos(a).forEach { repository.photos.delete(it) } }
                         draft = null
                         repository.saveDraft(null)
                         onDiscarded()
@@ -512,7 +564,7 @@ private fun ItemCard(
     processingPhoto: Boolean,
     onChange: ((Answer) -> Answer) -> Unit,
     onPhoto: () -> Unit,
-    onRemovePhoto: () -> Unit,
+    onRemovePhoto: (String) -> Unit,
 ) {
     val na = Rules.isNotApplicable(answer)
     val view = LocalView.current
@@ -549,7 +601,6 @@ private fun ItemCard(
             "TEXT" -> OutlinedTextField(
                 value = answer?.textValue ?: "",
                 onValueChange = { text -> onChange { it.copy(textValue = text.take(2000)) } },
-                placeholder = { Text("Escreva aqui") },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
@@ -562,7 +613,6 @@ private fun ItemCard(
                         numberText = text
                         onChange { it.copy(numberValue = Rules.parseNumber(text)) }
                     },
-                    placeholder = { Text("0") },
                     singleLine = true,
                     isError = invalid,
                     supportingText = { if (invalid) Text("Digite só números (ex.: 12,5).") },
@@ -600,17 +650,31 @@ private fun ItemCard(
         }
 
         if (Rules.showsPhoto(item, answer)) {
-            val path = answer?.localPhoto
-            if (path != null && File(path).exists()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PhotoThumb(path, onOpen = { viewing = path })
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SecondaryButton("Tirar outra", onClick = onPhoto, loading = processingPhoto)
-                        TextButton(onClick = onRemovePhoto, modifier = Modifier.fillMaxWidth()) { Text("Remover foto", color = Palette.Text) }
+            // Até 3 fotos por item: cada uma com o botão de tirar; mais uma enquanto couber.
+            val paths = Rules.localPhotos(answer).filter { File(it).exists() }
+            if (paths.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    paths.forEach { path ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            PhotoThumb(path, onOpen = { viewing = path })
+                            TextButton(onClick = { onRemovePhoto(path) }) { Text("Remover", color = Palette.Text, fontSize = 13.sp) }
+                        }
                     }
                 }
+            }
+            if (paths.size < Rules.MAX_PHOTOS) {
+                SecondaryButton(
+                    when {
+                        paths.isEmpty() && failed -> "Fotografar o problema"
+                        paths.isEmpty() -> "Tirar foto"
+                        else -> "Adicionar foto (${paths.size}/${Rules.MAX_PHOTOS})"
+                    },
+                    onClick = onPhoto,
+                    icon = Icons.Filled.CameraAlt,
+                    loading = processingPhoto,
+                )
             } else {
-                SecondaryButton(if (failed) "Fotografar o problema" else "Tirar foto", onClick = onPhoto, icon = Icons.Filled.CameraAlt, loading = processingPhoto)
+                Muted("Limite de ${Rules.MAX_PHOTOS} fotos neste item. Remova uma para tirar outra.")
             }
         }
 
@@ -620,7 +684,7 @@ private fun ItemCard(
                 value = answer?.observations ?: "",
                 onValueChange = { text -> onChange { it.copy(observations = text.take(2000)) } },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                placeholder = {
+                label = {
                     Text(
                         when {
                             needsReason -> "Motivo do N/A (obrigatório em item crítico)"

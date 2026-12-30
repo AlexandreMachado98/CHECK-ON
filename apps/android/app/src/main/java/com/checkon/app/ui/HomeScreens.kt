@@ -2,12 +2,12 @@
 
 package com.checkon.app.ui
 
-import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,10 +28,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -69,11 +73,9 @@ import androidx.compose.ui.unit.sp
 import com.checkon.app.R
 import com.checkon.app.data.ApiException
 import com.checkon.app.data.Draft
+import com.checkon.app.data.RouteRules
 import com.checkon.app.data.Rules
 import com.checkon.app.data.Vehicle
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.launch
 
 @Composable
@@ -81,6 +83,9 @@ fun LoginScreen(vm: AppViewModel) {
     val sessionMessage by vm.sessionMessage.collectAsState()
     var companyCode by rememberSaveable { mutableStateOf(vm.repository.sessions.lastCompanyCode) }
     var matricula by rememberSaveable { mutableStateOf("") }
+    // Perfil de gestão (supervisor, gestor, administrador, TST): a API pede também a senha do portal.
+    var password by remember { mutableStateOf("") }
+    var needPassword by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -93,12 +98,18 @@ fun LoginScreen(vm: AppViewModel) {
             error = if (code.isEmpty()) "Informe o código da empresa." else "Informe a sua matrícula."
             return
         }
+        if (needPassword && password.isEmpty()) {
+            error = "Informe a senha do portal."
+            return
+        }
         error = null
         loading = true
         scope.launch {
             try {
-                vm.login(code, mat)
+                vm.login(code, mat, password.takeIf { needPassword })
+                password = ""
             } catch (e: ApiException) {
+                if (e.errorCode == "PASSWORD_REQUIRED") needPassword = true
                 error = e.message
             } finally {
                 loading = false
@@ -148,7 +159,6 @@ fun LoginScreen(vm: AppViewModel) {
             value = companyCode,
             onValueChange = { companyCode = it.uppercase().take(20) },
             label = { Text("Código da empresa") },
-            placeholder = { Text("Ex.: VISTECSSQV") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { matriculaFocus.requestFocus() }),
@@ -163,12 +173,34 @@ fun LoginScreen(vm: AppViewModel) {
             keyboardActions = KeyboardActions(onGo = { submit() }),
             modifier = Modifier.fillMaxWidth().focusRequester(matriculaFocus),
         )
+        if (needPassword) {
+            var showPassword by remember { mutableStateOf(false) }
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it.take(200) },
+                label = { Text("Senha do portal") },
+                supportingText = { Text("Seu perfil é de gestão: use a mesma senha do portal.") },
+                singleLine = true,
+                visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                trailingIcon = {
+                    TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Ocultar" else "Mostrar") }
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { submit() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (error != null) Banner("Não foi possível entrar", error, Tone.Danger)
         PrimaryButton("Entrar", onClick = ::submit, loading = loading)
         Muted(
             "O acesso é criado pela sua empresa no portal CHECK-ON. Se não conseguir entrar, fale com o seu gestor.",
-            Modifier.fillMaxWidth().padding(bottom = 24.dp),
+            Modifier.fillMaxWidth(),
         )
+        // Atualização antes do login: quem está com o app antigo (ex.: sem o campo de senha) consegue atualizar
+        // sem precisar entrar. A consulta da versão é pública; o download e a instalação são os mesmos da tela inicial.
+        LaunchedEffect(Unit) { vm.checkForUpdate() }
+        UpdateCard(vm)
+        Box(Modifier.fillMaxWidth().padding(bottom = 24.dp)) { AppVersionFooter(vm) }
     }
 }
 
@@ -179,8 +211,18 @@ fun HomeScreen(
     onVehicle: (String) -> Unit,
     onQueue: () -> Unit,
     onResumeDraft: (vehicleId: String, templateId: String) -> Unit,
+    onRoute: () -> Unit,
+    onHistory: () -> Unit = {},
+    onDamage: () -> Unit = {},
+    onFuel: () -> Unit = {},
+    onBreath: () -> Unit = {},
+    onTeam: () -> Unit = {},
 ) {
     val session by vm.session.collectAsState()
+    val routeLegs by vm.routes.collectAsState()
+    val fieldReports by vm.fieldReports.collectAsState()
+    val breathLog by vm.breathLog.collectAsState()
+    val now = rememberNow()
     val bootstrap by vm.bootstrap.collectAsState()
     val queue by vm.queue.collectAsState()
     val history by vm.history.collectAsState()
@@ -190,10 +232,6 @@ fun HomeScreen(
     val loading by vm.loadingBootstrap.collectAsState()
     val bootstrapError by vm.bootstrapError.collectAsState()
     var confirmLogout by remember { mutableStateOf(false) }
-    var qrMessage by remember { mutableStateOf<QrNotice?>(null) }
-    // Dados atualizados (ex.: puxou a tela para baixo): o aviso antigo do QR Code perde o sentido.
-    LaunchedEffect(bootstrap?.downloadedAt) { qrMessage = null }
-    val context = androidx.compose.ui.platform.LocalContext.current
     val pending = queue.count { it.state == "PENDING" }
     val rejected = queue.count { it.state == "REJECTED" }
     val user = session?.user
@@ -210,8 +248,46 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val hour = java.time.LocalTime.now().hour
-            Text("${Rules.greeting(hour)}, ${user?.name?.substringBefore(' ') ?: ""}", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Text)
-            Muted(listOfNotNull(user?.tenantName, user?.tenantCode).joinToString(" · "))
+            var pickAvatar by remember { mutableStateOf(false) }
+            var avatarBusy by remember { mutableStateOf(false) }
+            var avatarError by remember { mutableStateOf<String?>(null) }
+            val avatarScope = rememberCoroutineScope()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AvatarBadge(bootstrap?.driver?.avatar, user?.name, onClick = { avatarError = null; pickAvatar = true })
+                Text("${Rules.greeting(hour)}, ${user?.name?.substringBefore(' ') ?: ""}", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Text)
+            }
+            if (pickAvatar) {
+                AvatarPickerDialog(
+                    current = bootstrap?.driver?.avatar,
+                    name = user?.name,
+                    busy = avatarBusy,
+                    error = avatarError,
+                    onPick = { emoji ->
+                        avatarScope.launch {
+                            avatarBusy = true
+                            avatarError = vm.setAvatar(emoji)
+                            avatarBusy = false
+                            if (avatarError == null) pickAvatar = false
+                        }
+                    },
+                    onDismiss = { pickAvatar = false },
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusDot(if (!online) Palette.Warning else if (pending > 0) Palette.Info else Palette.Primary)
+                Muted(
+                    listOfNotNull(
+                        user?.tenantName,
+                        when {
+                            !online -> "sem internet"
+                            pending > 0 -> Rules.plural(pending, "envio na fila", "envios na fila")
+                            bootstrap != null -> "sincronizado ${java.time.Instant.ofEpochMilli(bootstrap!!.downloadedAt).atZone(java.time.ZoneId.systemDefault()).toLocalTime().toString().take(5)}"
+                            else -> null
+                        },
+                    ).joinToString(" · "),
+                )
+            }
+            UpdateCard(vm)
 
             bootstrap?.let {
                 if (Rules.isStale(it.downloadedAt, System.currentTimeMillis())) {
@@ -231,7 +307,6 @@ fun HomeScreen(
                     if (bootstrapError != null) Tone.Danger else Tone.Info,
                 )
             }
-            qrMessage?.let { Banner(it.title, it.text, Tone.Warning, onDismiss = { qrMessage = null }) }
 
             draft?.takeIf { draftAvailable }?.let { d ->
                 val (started, old) = Rules.draftStarted(d.startedAt, java.time.Instant.now(), java.time.ZoneId.systemDefault())
@@ -253,19 +328,67 @@ fun HomeScreen(
                 }
             }
 
-            PrimaryButton("Nova inspeção", onClick = onNewInspection, icon = Icons.AutoMirrored.Filled.Assignment, enabled = bootstrap != null)
-            SecondaryButton("Ler QR Code do veículo", icon = Icons.Filled.QrCodeScanner, enabled = bootstrap != null, onClick = {
-                qrMessage = null
-                scanQr(context, onResult = { raw ->
-                    val vehicle = Rules.findVehicleByQr(bootstrap?.vehicles ?: emptyList(), raw)
-                    if (vehicle != null) {
-                        qrMessage = null
-                        onVehicle(vehicle.id)
-                    } else {
-                        qrMessage = QrNotice.notFound("Este QR Code não é de um veículo ativo da sua empresa. Se o veículo for novo, puxe a tela para baixo para atualizar os dados.")
+            // Seu dia (opção B): anel com os passos, turno da escala e o botão do próximo passo.
+            val today = java.time.LocalDate.now()
+            val todayAssignment = com.checkon.app.data.RouteRules.assignmentFor(bootstrap?.assignment, today)
+            val checklistToday = history.any { com.checkon.app.data.DayRules.isOn(it.completedAt, today) } ||
+                queue.any { com.checkon.app.data.DayRules.isOn(it.payload.completedAt, today) }
+            val routeState = RouteRules.state(routeLegs)
+            val breath = bootstrap?.breath
+            val breathState = breath?.let { com.checkon.app.data.BreathRules.state(com.checkon.app.data.BreathRules.merge(it.tests, breathLog), maxOf(now, java.time.Instant.now()), it.validHours) }
+            val dayState = com.checkon.app.data.DayRules.day(
+                checklistToday = checklistToday,
+                routeToday = routeLegs.any { com.checkon.app.data.DayRules.isOn(it.startedAt, today) },
+                routeOpen = routeState !is RouteRules.State.Idle,
+                breathOk = breathState?.let { it == com.checkon.app.data.BreathRules.State.OK },
+            )
+            DayCard(
+                dayState,
+                todayAssignment,
+                enabled = bootstrap != null,
+                onChecklist = { draft?.takeIf { draftAvailable }?.let { onResumeDraft(it.vehicleId, it.templateId) } ?: onNewInspection() },
+                onRoute = onRoute,
+                scheduleVisible = bootstrap?.scheduleVisible != false,
+                onBreath = onBreath,
+            )
+            // Discreto: a tela inicial pode ser vista por outras pessoas.
+            if (breathState == com.checkon.app.data.BreathRules.State.BLOQUEADO) Banner("Fale com o seu gestor antes de dirigir", "Os detalhes estão na tela Bafômetro.", Tone.Danger)
+            if (breathState != null) SecondaryButton("Bafômetro", icon = Icons.Filled.Air, onClick = onBreath)
+            todayAssignment?.notes?.takeIf { it.isNotBlank() }?.let { Muted("Recado da escala: $it") }
+            QuickActions(enabled = bootstrap != null, onInspection = onNewInspection, onDamage = onDamage, onFuel = onFuel, onRoute = onRoute)
+
+            // CNH vencida ou perto de vencer (validade cadastrada no portal).
+            com.checkon.app.data.VehicleRules.cnhLine(bootstrap?.driver)?.let {
+                Banner(it.title, it.text, if (it.level == com.checkon.app.data.VehicleRules.Level.Danger) Tone.Danger else Tone.Warning)
+            }
+
+            // Sem escala hoje (folga): avisar que foi chamado para trabalhar; depois, se o gestor confirmou.
+            WorkStatusCard(vm, bootstrap)
+
+            // Supervisor (e gestor): a equipe do dia, com quem não começou, quem está em rota e as NCs.
+            if (vm.repository.canSeeTeam()) {
+                AppCard(accent = Palette.Primary, onClick = onTeam) {
+                    IconRow(Icons.Filled.Groups, Palette.Primary) {
+                        Column {
+                            Text("Equipe de hoje", fontWeight = FontWeight.Bold, color = Palette.Text)
+                            Muted("Quem fez checklist, quem saiu, quem não começou e as NCs abertas.")
+                        }
                     }
-                }, onError = { qrMessage = QrNotice.scannerError(it) })
-            })
+                }
+            }
+
+            // Rota em andamento: o detalhe (destino, km de saída) continua aqui.
+            if (RouteRules.state(routeLegs) !is RouteRules.State.Idle) RouteHomeCard(routeLegs, enabled = bootstrap != null, onClick = onRoute)
+            FieldReportsCard(vm, fieldReports)
+
+            AppCard(onClick = onHistory) {
+                IconRow(Icons.Filled.History, Palette.Primary) {
+                    Column {
+                        Text("Meu histórico", fontWeight = FontWeight.Bold, color = Palette.Text)
+                        Muted("Os checklists que você fez, em qualquer celular.")
+                    }
+                }
+            }
 
             AppCard(onClick = onQueue) {
                 IconRow(
@@ -306,8 +429,8 @@ fun HomeScreen(
                 SectionTitle("Últimas enviadas")
                 history.take(3).forEach { SentInspectionCard(it) }
                 if (history.size > 3) {
-                    TextButton(onClick = onQueue, modifier = Modifier.fillMaxWidth()) {
-                        Text("Ver todas (${history.size})", color = Palette.Primary, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) {
+                        Text("Ver todo o histórico", color = Palette.Primary, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -323,6 +446,7 @@ fun HomeScreen(
                 Spacer(Modifier.size(8.dp))
                 Text("Sair", color = Palette.Text, fontWeight = FontWeight.SemiBold)
             }
+            AppVersionFooter(vm)
         }
     }
 
@@ -333,11 +457,7 @@ fun HomeScreen(
             text = {
                 Text(
                     "Para entrar de novo, use o código da empresa e a sua matrícula." +
-                        when {
-                            pending == 1 -> "\n\nVocê tem 1 inspeção ainda não enviada. Ela fica guardada neste celular e é enviada quando você entrar de novo."
-                            pending > 1 -> "\n\nVocê tem $pending inspeções ainda não enviadas. Elas ficam guardadas neste celular e são enviadas quando você entrar de novo."
-                            else -> ""
-                        },
+                        Rules.logoutWarning(pending, RouteRules.pending(vm.repository.routes.value).size),
                 )
             },
             confirmButton = { TextButton(onClick = { confirmLogout = false; vm.logout() }) { Text("Sair", color = Palette.Danger) } },
@@ -346,23 +466,13 @@ fun HomeScreen(
     }
 }
 
-/** Leitor de QR Code do Google Play Services (não precisa de permissão de câmera no app). */
-fun scanQr(context: Context, onResult: (String) -> Unit, onError: (String) -> Unit) {
-    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
-    GmsBarcodeScanning.getClient(context, options).startScan()
-        .addOnSuccessListener { barcode -> barcode.rawValue?.let(onResult) }
-        .addOnFailureListener { onError("Não foi possível abrir o leitor de QR Code. Escolha o veículo na lista.") }
-}
-
 @Composable
 fun VehiclesScreen(vm: AppViewModel, onVehicle: (String) -> Unit) {
     val bootstrap by vm.bootstrap.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var qrMessage by remember { mutableStateOf<QrNotice?>(null) }
     val loading by vm.loadingBootstrap.collectAsState()
     val allVehicles = bootstrap?.vehicles ?: emptyList()
-    // Frentes de trabalho: com mais de uma, aparece o filtro e o nome da frente em cada veículo.
+    // Contratos: com mais de um, aparece o filtro e o nome do contrato em cada veículo.
     val units = Rules.vehicleUnits(allVehicles)
     val multipleUnits = units.size > 1
     var unitFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -404,23 +514,13 @@ fun VehiclesScreen(vm: AppViewModel, onVehicle: (String) -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        item {
-            SecondaryButton("Ler QR Code", icon = Icons.Filled.QrCodeScanner, onClick = {
-                qrMessage = null
-                scanQr(context, onResult = { raw ->
-                    val vehicle = Rules.findVehicleByQr(bootstrap?.vehicles ?: emptyList(), raw)
-                    if (vehicle != null) onVehicle(vehicle.id) else qrMessage = QrNotice.notFound("Este QR Code não é de um veículo ativo da sua empresa.")
-                }, onError = { qrMessage = QrNotice.scannerError(it) })
-            })
-        }
-        qrMessage?.let { notice -> item(key = "qr-notice") { Banner(notice.title, notice.text, Tone.Warning, onDismiss = { qrMessage = null }) } }
         if (multipleUnits) {
             item(key = "unit-filter") {
                 androidx.compose.foundation.layout.Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilterChip(selected = unitFilter == null, onClick = { unitFilter = null }, label = { Text("Todas as frentes") })
+                    FilterChip(selected = unitFilter == null, onClick = { unitFilter = null }, label = { Text("Todos os contratos") })
                     units.forEach { (id, name) ->
                         FilterChip(selected = unitFilter == id, onClick = { unitFilter = if (unitFilter == id) null else id }, label = { Text(name) })
                     }
@@ -457,6 +557,7 @@ fun VehiclesScreen(vm: AppViewModel, onVehicle: (String) -> Unit) {
                     }
                     if (ncs > 0) Text(Rules.plural(ncs, "NC em aberto", "NCs em aberto"), color = Palette.Warning, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
+                Rules.emNotice(vehicle.electromechanical)?.let { Tag(it.shortText, if (it.level == Rules.EmLevel.Danger) Tone.Danger else Tone.Warning) }
             }
         }
     }
@@ -504,3 +605,24 @@ private fun animatedLogoPainter(): androidx.compose.ui.graphics.painter.Painter 
     return androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter(image, atEnd)
 }
 
+
+/** Relatos de avaria e abastecimentos ainda no celular: aguardando envio ou recusados (com o motivo e o descarte). */
+@Composable
+private fun FieldReportsCard(vm: AppViewModel, items: List<com.checkon.app.data.FieldReport>) {
+    if (items.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    AppCard(accent = if (items.any { it.error != null }) Palette.Danger else Palette.Warning) {
+        Text("Registros para enviar", fontWeight = FontWeight.Bold, color = Palette.Text)
+        items.forEach { item ->
+            Column {
+                Text("${com.checkon.app.data.FieldRules.title(item)} · ${item.vehicleLabel}", color = Palette.Text)
+                if (item.error != null) {
+                    Text("Recusado: ${item.error}", color = Palette.Danger, fontSize = 13.sp)
+                    TextButton(onClick = { scope.launch { vm.discardFieldReport(item.clientId) } }) { Text("Descartar", color = Palette.Danger) }
+                } else {
+                    Muted("Guardado no celular: vai assim que houver internet.")
+                }
+            }
+        }
+    }
+}

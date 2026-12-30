@@ -34,6 +34,11 @@ export class ChecklistPageQueryDto extends PageQueryDto {
   @IsOptional()
   @IsIn(['ALL', 'IN_PROGRESS', 'COMPLETED', 'SYNCED'])
   status?: string;
+
+  /** Conferência do responsável: PENDING = concluída e ainda sem assinatura do Supervisor/TST. */
+  @IsOptional()
+  @IsIn(['ALL', 'PENDING', 'SIGNED'])
+  signature?: string;
 }
 
 export class NcPageQueryDto extends PageQueryDto {

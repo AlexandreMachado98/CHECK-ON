@@ -142,12 +142,12 @@ export const SCHEDULE_STYLE: Record<ScheduleState, string> = {
 export interface MatrixContext {
   companyName?: string | null;
   generatedBy?: string | null;
-  /** Filtro aplicado na tela (ex.: "Frente: Contrato Norte"). */
+  /** Filtro aplicado na tela (ex.: "Contrato: Mina Norte"). */
   filterText?: string | null;
 }
 
 export const MATRIX_COLUMNS = [
-  'Requisito', 'Tipo', 'Fonte', 'Frente', 'Aplica-se a', 'Responsável', 'Periodicidade', 'Evidência esperada',
+  'Requisito', 'Tipo', 'Fonte', 'Contrato', 'Aplica-se a', 'Responsável', 'Periodicidade', 'Evidência esperada',
   'Última verificação', 'Resultado', 'Próxima verificação', 'Indicador do sistema', 'Ações abertas',
 ];
 

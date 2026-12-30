@@ -1,23 +1,5 @@
 import { Type } from 'class-transformer';
-import {
-  ArrayMaxSize,
-  ArrayMinSize,
-  IsArray,
-  IsBoolean,
-  IsDateString,
-  IsInt,
-  IsLatitude,
-  IsLongitude,
-  IsNotEmpty,
-  IsNumber,
-  IsOptional,
-  IsString,
-  IsUUID,
-  MaxLength,
-  Max,
-  Min,
-  ValidateNested,
-} from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsInt, IsLatitude, IsLongitude, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 export class SubmitAnswerDto {
   @IsNotEmpty()
@@ -46,6 +28,14 @@ export class SubmitAnswerDto {
   @IsString()
   @MaxLength(1000)
   photoUrl?: string;
+
+  /** Até 3 fotos do item (a primeira pode vir também em photoUrl). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(3, { message: 'Cada item aceita até 3 fotos.' })
+  @IsString({ each: true })
+  @MaxLength(1000, { each: true })
+  photoUrls?: string[];
 
   @IsOptional()
   @IsString()

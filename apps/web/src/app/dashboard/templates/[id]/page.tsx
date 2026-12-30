@@ -14,14 +14,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ArrowDown, ArrowLeft, ArrowUp, Trash2, Plus, CheckCircle2, Type, Hash, Camera, LayoutList, Settings2, Edit2, Activity, Lock, Gauge } from 'lucide-react';
 import { useUnits } from '@/components/unit-picker';
 import { TemplateUnitsDialog, TemplateUnitsLabel } from '@/components/template-units';
+import { TemplateFormVersion } from '@/components/template-form-version';
 import { seesAllUnits } from '@/lib/roles';
 import { notify, confirmAction } from '@/components/feedback';
 import { useStoredUser } from '@/lib/use-stored-user';
 
 const ITEM_TYPES: { value: ItemType; label: string; description: string; icon: React.ElementType }[] = [
   { value: 'PASS_FAIL', label: 'Conformidade (OK / NC)', description: 'O inspetor avalia a condição do item.', icon: CheckCircle2 },
-  { value: 'TEXT',      label: 'Texto Livre',             description: 'Campo aberto para anotações.', icon: Type },
-  { value: 'NUMBER',    label: 'Valor Numérico',          description: 'Registro de quilometragem, pressão, etc.', icon: Hash },
+  { value: 'TEXT',      label: 'Texto livre',             description: 'Campo aberto para anotações.', icon: Type },
+  { value: 'NUMBER',    label: 'Valor numérico',          description: 'Registro de quilometragem, pressão, etc.', icon: Hash },
   { value: 'PHOTO',     label: 'Evidência fotográfica',   description: 'Permite anexar uma evidência visual.', icon: Camera },
 ];
 
@@ -82,11 +83,11 @@ function ItemDialog({ open, onClose, onSave, initial, title }: ItemDialogProps) 
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 pt-4">
           <div className="space-y-2">
-            <Label>Descrição da Inspeção *</Label>
-            <Input value={text} onChange={e => setText(e.target.value)} required placeholder="Ex: Verificar calibragem do pneu dianteiro direito" />
+            <Label>Descrição da inspeção *</Label>
+            <Input value={text} onChange={e => setText(e.target.value)} required aria-label="Ex: Verificar calibragem do pneu dianteiro direito" />
           </div>
           <div className="space-y-2">
-            <Label>Tipo de Resposta Esperada *</Label>
+            <Label>Tipo de resposta esperada *</Label>
             <Select value={type} onValueChange={v => setType((v || 'PASS_FAIL') as ItemType)}>
               <SelectTrigger aria-label="Tipo de resposta esperada">
                 <SelectValue placeholder="Selecione o formato" />
@@ -112,7 +113,7 @@ function ItemDialog({ open, onClose, onSave, initial, title }: ItemDialogProps) 
               id="req" 
               checked={isRequired} 
               onChange={e => setRequired(e.target.checked)} 
-              className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600" 
+              className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600" 
             />
             <Label htmlFor="req" className="font-normal text-slate-700 cursor-pointer">Resposta obrigatória para finalizar o checklist</Label>
           </div>
@@ -136,7 +137,7 @@ function ItemDialog({ open, onClose, onSave, initial, title }: ItemDialogProps) 
                       value={option.value}
                       checked={photoRequirement === option.value}
                       onChange={() => setPhotoRequirement(option.value)}
-                      className="mt-0.5 h-4 w-4 text-emerald-600 focus:ring-emerald-600"
+                      className="mt-0.5 h-4 w-4 text-brand-600 focus:ring-brand-600"
                     />
                     <span>
                       <span className="font-medium text-slate-800">{option.label}</span>
@@ -165,7 +166,7 @@ function ItemDialog({ open, onClose, onSave, initial, title }: ItemDialogProps) 
           <DialogFooter className="mt-6">
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
             <Button type="submit" disabled={saving || !text}>
-              {saving ? 'Processando...' : 'Salvar Regra'}
+              {saving ? 'Processando...' : 'Salvar regra'}
             </Button>
           </DialogFooter>
         </form>
@@ -288,7 +289,7 @@ function CategoryBlock({ category, categoryIndex, categoryCount, onAddItem, onUp
 
         <ItemDialog open={addItemOpen} onClose={() => setAddItemOpen(false)} title={`Nova Regra em "${category.name}"`} onSave={data => onAddItem(category.id, data)} />
         {editItem && (
-          <ItemDialog open={!!editItem} onClose={() => setEditItem(null)} title="Configurar Regra" initial={{ text: editItem.text, type: editItem.type, isRequired: editItem.isRequired, isCritical: editItem.isCritical, photoRequirement: editItem.photoRequirement ?? 'NONE' }} onSave={data => onUpdateItem(editItem.id, data)} />
+          <ItemDialog open={!!editItem} onClose={() => setEditItem(null)} title="Configurar regra" initial={{ text: editItem.text, type: editItem.type, isRequired: editItem.isRequired, isCritical: editItem.isCritical, photoRequirement: editItem.photoRequirement ?? 'NONE' }} onSave={data => onUpdateItem(editItem.id, data)} />
         )}
       </CardContent>
     </Card>
@@ -306,7 +307,7 @@ export default function TemplateBuilderPage() {
 
   const [newCatName, setNewCatName] = useState('');
   const [addingCat, setAddingCat] = useState(false);
-  // Frentes de trabalho do modelo (só com mais de uma frente na empresa).
+  // Contratos do modelo (só com mais de um contrato na empresa).
   const { active: units, choose: chooseUnit } = useUnits();
   const admin = seesAllUnits(useStoredUser()?.role);
   const [unitsOpen, setUnitsOpen] = useState(false);
@@ -424,7 +425,7 @@ export default function TemplateBuilderPage() {
           <div className="flex items-center gap-3">
             <h1 className="text-xl font-bold tracking-tight text-slate-900">{template.name}</h1>
             <Badge variant="outline" className={template.isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500'}>
-              {template.isActive ? 'Operacional' : 'Rascunho'}
+              {template.isActive ? 'Ativo no app' : 'Inativo (não aparece no app)'}
             </Badge>
           </div>
           <p className="text-xs text-slate-500 mt-1">{template.description || 'Sem descrição'}</p>
@@ -433,13 +434,13 @@ export default function TemplateBuilderPage() {
         {readOnly ? (
           <div className="flex max-w-sm items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            Este modelo também vale para outras frentes de trabalho. Você pode consultar, mas só o administrador da empresa pode alterá-lo.
+            Este modelo também vale para outros contratos. Você pode consultar, mas só o administrador da empresa pode alterá-lo.
           </div>
         ) : (
         <div className="flex flex-wrap items-center gap-2">
           {chooseUnit && (
             <Button variant="outline" size="sm" className="shadow-sm text-xs" onClick={() => setUnitsOpen(true)}>
-              Frentes de trabalho
+              Contratos
             </Button>
           )}
           <Button 
@@ -447,8 +448,10 @@ export default function TemplateBuilderPage() {
             size="sm" 
             className="shadow-sm text-xs"
             onClick={async () => {
+              if (template.isActive && !(await confirmAction({ title: 'Desativar modelo', message: `"${template.name}" deixa de aparecer no aplicativo na hora. As inspeções já feitas continuam no histórico.`, confirmLabel: 'Desativar', danger: true }))) return;
               try {
                 await api.patch(`/templates/${template.id}`, { isActive: !template.isActive });
+                notify(template.isActive ? 'Modelo desativado: não aparece mais no aplicativo.' : 'Modelo ativo: já aparece no aplicativo.', 'success');
                 await fetchTemplate();
               } catch (error) {
                 const message = (error as { response?: { data?: { message?: string | string[] } } }).response?.data?.message;
@@ -456,7 +459,7 @@ export default function TemplateBuilderPage() {
               }
             }}
           >
-            {template.isActive ? 'Desativar Modelo' : 'Ativar Modelo'}
+            {template.isActive ? 'Desativar modelo' : 'Ativar modelo'}
           </Button>
         </div>
         )}
@@ -476,7 +479,7 @@ export default function TemplateBuilderPage() {
       <label className={`mb-4 flex items-start gap-3 rounded-xl border bg-white p-4 shadow-sm lg:mb-6 ${readOnly ? 'opacity-80' : 'cursor-pointer'}`}>
         <input
           type="checkbox"
-          className="mt-1 h-4 w-4 shrink-0 accent-emerald-700"
+          className="mt-1 h-4 w-4 shrink-0 accent-brand-700"
           checked={template.askOdometer !== false}
           disabled={readOnly}
           onChange={async (e) => {
@@ -501,6 +504,15 @@ export default function TemplateBuilderPage() {
         </span>
       </label>
 
+      <TemplateFormVersion
+        key={`${template.id}-${template.formVersion ?? ''}-${template.formUpdatedAt ?? ''}`}
+        templateId={template.id}
+        formVersion={template.formVersion}
+        formUpdatedAt={template.formUpdatedAt}
+        readOnly={readOnly}
+        onSaved={(v) => setTemplate({ ...template, ...v })}
+      />
+
       {/* Duas colunas a partir de 1024 px; no celular e no tablet, uma embaixo da outra. */}
       <div className="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-6 min-h-0">
         
@@ -510,7 +522,7 @@ export default function TemplateBuilderPage() {
           <div className="hidden lg:block p-4 border-b bg-slate-50">
             <h2 className="text-sm font-semibold text-slate-800 flex items-center">
               <LayoutList className="h-4 w-4 mr-2 text-slate-500" />
-              Estrutura do Formulário
+              Estrutura do formulário
             </h2>
           </div>
           <div className="hidden lg:block flex-1 overflow-y-auto p-4 custom-scrollbar">
@@ -531,7 +543,7 @@ export default function TemplateBuilderPage() {
           </div>
           <fieldset disabled={readOnly} className="p-3 lg:p-4 lg:border-t bg-slate-50">
             <form onSubmit={handleAddCategory} className="flex gap-2">
-              <Input value={newCatName} onChange={e => setNewCatName(e.target.value)} placeholder="Nova seção..." className="h-8 text-xs" />
+              <Input value={newCatName} onChange={e => setNewCatName(e.target.value)} aria-label="Nova seção" className="h-8 text-xs" />
               <Button type="submit" size="sm" className="h-8 px-2 shrink-0" disabled={addingCat || !newCatName.trim()}>
                 <Plus className="h-4 w-4" />
               </Button>
@@ -539,7 +551,7 @@ export default function TemplateBuilderPage() {
           </fieldset>
         </div>
 
-        {/* Right Content (Editor). Modelo compartilhado com outras frentes: só leitura. */}
+        {/* Right Content (Editor). Modelo compartilhado com outros contratos: só leitura. */}
         <fieldset disabled={readOnly} className="flex-1 min-w-0 lg:overflow-y-auto custom-scrollbar pb-20 lg:pr-2">
           {template.categories.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-slate-500">

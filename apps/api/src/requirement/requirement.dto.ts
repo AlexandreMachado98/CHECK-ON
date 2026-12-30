@@ -49,7 +49,7 @@ export class CreateRequirementDto {
   @IsIn(REQUIREMENT_INDICATORS)
   indicator?: string | null;
 
-  /** Frente de trabalho / contrato. null ou ausente: empresa toda. */
+  /** Contrato (Unit). null ou ausente: empresa toda. */
   @IsOptional()
   @ValidateIf((_, v) => v !== null)
   @IsUUID()
@@ -129,7 +129,7 @@ export class CompleteActionDto {
 }
 
 export class SuggestRequirementsDto {
-  /** Frente dos requisitos sugeridos. Ausente: empresa toda (só o administrador). */
+  /** Contrato dos requisitos sugeridos. Ausente: empresa toda (só o administrador). */
   @IsOptional()
   @IsUUID()
   unitId?: string;

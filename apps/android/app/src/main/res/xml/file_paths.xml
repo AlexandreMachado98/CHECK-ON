@@ -2,4 +2,6 @@
 <paths>
     <!-- Fotos da inspeção, guardadas até serem enviadas. -->
     <files-path name="photos" path="photos/" />
+    <!-- APK da versão nova, baixado pelo atualizador do app. -->
+    <cache-path name="updates" path="updates/" />
 </paths>

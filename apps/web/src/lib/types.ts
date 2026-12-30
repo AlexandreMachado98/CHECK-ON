@@ -1,6 +1,6 @@
 // Shared domain types for the web app
 
-/** Frente de trabalho / contrato. Cada frota pertence a uma; gestores e supervisores veem só as deles. */
+/** Contrato. Cada frota pertence a um; gestores e supervisores veem só as deles. */
 export interface Unit {
   id: string;
   name: string;
@@ -10,7 +10,16 @@ export interface Unit {
   _count?: { fleets: number; employees: number; users: number };
 }
 
-/** Vínculo com uma frente, como a API devolve em colaboradores, usuários e modelos. */
+/** Frente de trabalho: cadastrada pelo gestor dentro de um contrato; o motorista a escolhe ao iniciar a rota. */
+export interface WorkFront {
+  id: string;
+  name: string;
+  isActive: boolean;
+  unitId: string;
+  unit: Pick<Unit, 'id' | 'name' | 'isActive'>;
+}
+
+/** Vínculo com um contrato, como a API devolve em colaboradores, usuários e modelos. */
 export interface UnitLink {
   unit: Pick<Unit, 'id' | 'name'> & { client?: string | null };
 }
@@ -22,7 +31,7 @@ export interface Fleet {
   isActive: boolean;
   vehicles?: Vehicle[];
   _count?: { vehicles: number };
-  /** Frente de trabalho da frota. */
+  /** Contrato da frota. */
   unitId?: string;
   unit?: Pick<Unit, 'id' | 'name'> & { client?: string | null };
 }
@@ -30,6 +39,10 @@ export interface Fleet {
 export interface Vehicle {
   id: string;
   plate: string;
+  /** Validade dos documentos (data). */
+  crlvExpiresAt?: string | null;
+  insuranceExpiresAt?: string | null;
+  tachographExpiresAt?: string | null;
   prefix?: string;
   brand: string;
   model: string;
@@ -77,7 +90,7 @@ export interface User {
   employee?: { id: string; name: string; matricula?: string | null } | null;
   mustChangePassword?: boolean;
   lockedUntil?: string | null;
-  /** Frentes que o gestor ou supervisor enxerga. */
+  /** Contratos que o gestor ou supervisor enxerga. */
   units?: UnitLink[];
 }
 
@@ -97,6 +110,10 @@ export interface Tenant {
 export interface Employee {
   id: string;
   name: string;
+  /** CNH: só dígitos, categoria e validade ("2027-03-10T00:00:00.000Z"). */
+  cnhNumber?: string | null;
+  cnhCategory?: string | null;
+  cnhExpiresAt?: string | null;
   matricula?: string;
   jobTitle?: string;
   role?: string;
@@ -105,7 +122,8 @@ export interface Employee {
   supervisorId?: string | null;
   supervisor?: Pick<Employee, 'id' | 'name' | 'jobTitle'> | null;
   tenant?: { name: string };
-  photoUrl?: string | null;
+  avatar?: string | null;
+  phone?: string | null;
   badgeToken?: string | null;
   companyIntegrationDate?: string | null;
   companyIntegrationExpiresAt?: string | null;
@@ -116,7 +134,7 @@ export interface Employee {
   userId?: string;
   /** Login do colaborador (aplicativo / portal), se a empresa criou. */
   user?: EmployeeAccess | null;
-  /** Frentes em que o colaborador trabalha (o motorista vê os veículos delas no app). */
+  /** Contratos em que o colaborador trabalha (o motorista vê os veículos deles no app). */
   units?: UnitLink[];
 }
 
@@ -125,6 +143,8 @@ export interface EmployeeTraining {
   name: string;
   completedAt: string;
   expiresAt?: string | null;
+  /** Validade indeterminada (sem vencimento). */
+  noExpiry?: boolean;
 }
 
 export interface AuthUser {
@@ -139,6 +159,8 @@ export interface AuthUser {
   impersonating?: boolean;
   /** Código da empresa (login por matrícula). */
   tenantCode?: string | null;
+  /** Emoji de perfil (no lugar da foto). */
+  avatar?: string | null;
   /** Senha provisória: precisa trocar antes de usar o portal. */
   mustChangePassword?: boolean;
 }
@@ -204,12 +226,15 @@ export interface Template {
   createdAt: string;
   categories: TemplateCategory[];
   _count?: { categories: number };
-  /** Vale em todas as frentes de trabalho. Falso: só nas frentes de `units`. */
+  /** Vale em todos os contratos. Falso: só nos contratos de `units`. */
   allUnits?: boolean;
   units?: UnitLink[];
   /** Pede o km do veículo no checklist do app (obrigatório quando ligado). */
   askOdometer?: boolean;
-  /** Falso quando o modelo também vale para frentes que quem está logado não vê (só o admin altera). */
+  /** Versão do formulário do cliente (ex.: "Rev. 05") e data da revisão (AAAA-MM-DD). */
+  formVersion?: string | null;
+  formUpdatedAt?: string | null;
+  /** Falso quando o modelo também vale para contratos que quem está logado não vê (só o admin altera). */
   canEdit?: boolean;
 }
 
@@ -222,6 +247,8 @@ export interface ChecklistAnswer {
   textValue?: string | null;
   numberValue?: number | null;
   photoUrl?: string | null;
+  /** Até 3 fotos do item (a primeira é a mesma de photoUrl). */
+  photoUrls?: string[];
   observations?: string | null;
   /** NC ativa à qual esta resposta foi agrupada (reincidência). */
   recurrentNcId?: string | null;
@@ -237,6 +264,8 @@ export interface ChecklistAnswer {
 export interface Checklist {
   id: string;
   status: string;
+  /** Versão do formulário do cliente quando o checklist foi enviado (ex.: "Rev. 05 · 10/12/2026"). */
+  formVersion?: string | null;
   startedAt: string;
   completedAt?: string;
   syncedAt?: string | null;
@@ -258,8 +287,14 @@ export interface Checklist {
   /** Assinatura do colaborador ao concluir (imagem) e o nome de quem assinou. Inspeções antigas não têm. */
   signatureUrl?: string | null;
   signedName?: string | null;
+  /** Conferência do responsável (Supervisor ou TST). Na lista vêm só nome, perfil e data; no detalhe, completas. */
+  signatures?: ChecklistSignature[];
   /** Km do veículo (hodômetro) informado na inspeção. */
   odometerKm?: number | null;
+  /** Aviso gravado no envio (veículo mudou de contrato, km com salto absurdo...). */
+  syncWarning?: string | null;
+  /** Correções do motorista no app (km) e avisos do envio, mais recentes primeiro. */
+  notices?: { kind: string; userName: string | null; reason: string; createdAt: string }[];
   /** Aparelho que enviou a inspeção (auditoria do login sem senha do aplicativo). */
   deviceInfo?: string | null;
 }
@@ -284,9 +319,14 @@ export interface NC {
   lastOccurrenceAt?: string | null;
   createdAt: string;
   resolvedAt?: string | null;
-  answerId: string;
+  /** Vazio na avaria relatada pelo motorista no app. */
+  answerId?: string | null;
   vehicleId?: string | null;
   itemId?: string | null;
+  /** CHECKLIST (inspeção) ou RELATO (avaria relatada no app). */
+  source?: 'CHECKLIST' | 'RELATO';
+  /** Avaria relatada no app: tipo, descrição, quem relatou e as fotos. */
+  report?: { category: string; text: string | null; driverName: string | null; photos: { photoUrl: string }[] } | null;
   vehicle?: Vehicle | null;
   item?: TemplateItem | null;
   answer?: ChecklistAnswer & {
@@ -331,4 +371,23 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
   // Erro gerado no próprio painel (ex.: resposta inesperada da API): a mensagem já está em português.
   if (error instanceof Error && !(error as { isAxiosError?: boolean }).isAxiosError) return error.message || fallback;
   return fallback;
+}
+
+/** Fotos do item do checklist (até 3): photoUrls, ou só photoUrl nos checklists antigos. */
+export function answerPhotoList(answer: { photoUrl?: string | null; photoUrls?: string[] | null }): string[] {
+  const list = answer.photoUrls?.length ? answer.photoUrls : answer.photoUrl ? [answer.photoUrl] : [];
+  return [...new Set(list.filter(Boolean))];
+}
+
+/** Assinatura eletrônica de conferência do checklist (Supervisor ou TST). intact = o conteúdo não mudou depois. */
+export interface ChecklistSignature {
+  id?: string;
+  userId?: string;
+  userName: string;
+  role: string;
+  roleLabel?: string;
+  imageUrl?: string;
+  signedAt: string;
+  contentHash?: string;
+  intact?: boolean;
 }

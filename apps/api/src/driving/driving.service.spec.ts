@@ -10,10 +10,12 @@ const chk = (id: string, vehicleId: string, driverId: string, name: string, h: n
   id, vehicleId, driverId, completedAt: at(h), driver: { name }, vehicle: { plate, prefix: null, model: null },
 });
 
-function service({ checklists = [] as unknown[], recent = null as unknown, found = vehicle as unknown } = {}) {
+function service({ checklists = [] as unknown[], recent = null as unknown, found = vehicle as unknown, leg = null as unknown, employee = null as unknown } = {}) {
   const prisma = {
     vehicle: { findFirst: vi.fn().mockResolvedValue(found) },
     checklist: { findMany: vi.fn().mockResolvedValue(checklists) },
+    routeLeg: { findFirst: vi.fn().mockResolvedValue(leg) },
+    employee: { findFirst: vi.fn().mockResolvedValue(employee) },
     drivingFeedback: {
       findFirst: vi.fn().mockResolvedValue(recent),
       create: vi.fn().mockResolvedValue({ id: 'fb1' }),
@@ -27,6 +29,32 @@ function service({ checklists = [] as unknown[], recent = null as unknown, found
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('QR único do veículo — motorista e rota de hoje', () => {
+  it('motorista da rota em andamento (com o crachá) e a rota, sem km; o filtro é pela empresa do veículo', async () => {
+    const { driving, prisma } = service({
+      checklists: [chk('c1', 'v1', 'd1', 'Carlos Eduardo de Souza', 7)],
+      leg: { kind: 'IDA', originName: 'Garagem', destinationName: 'Obra Norte', startedAt: at(8), endedAt: null, driverId: 'd2', workFront: { name: 'Frente Norte' } },
+      employee: { name: 'Bruno Lima', avatar: '🚚', jobTitle: 'MOTORISTA', badgeToken: 'b'.repeat(64) },
+    });
+    const res = await driving.publicVehicle(TOKEN);
+    expect(res.route).toEqual({ kind: 'IDA', originName: 'Garagem', destinationName: 'Obra Norte', workFront: 'Frente Norte', startedAt: at(8), endedAt: null, status: 'EM_ANDAMENTO' });
+    expect(res.driver).toEqual({ name: 'Bruno L.', avatar: '🚚', jobTitle: 'Motorista', badgeToken: 'b'.repeat(64) });
+    expect(prisma.employee.findFirst.mock.calls[0][0].where).toMatchObject({ id: 'd2', tenantId: 't1', isActive: true });
+    expect(prisma.routeLeg.findFirst.mock.calls[0][0].where).toMatchObject({ tenantId: 't1', vehicleId: 'v1' });
+  });
+
+  it('sem rota hoje: o motorista é quem fez o checklist; sem nada, vazio', async () => {
+    const withChecklist = service({ checklists: [chk('c1', 'v1', 'd1', 'Carlos Souza', 7)], employee: { name: 'Carlos Souza', avatar: null, jobTitle: null, badgeToken: null } });
+    const res = await withChecklist.driving.publicVehicle(TOKEN);
+    expect(res.route).toBeNull();
+    expect(withChecklist.prisma.employee.findFirst.mock.calls[0][0].where.id).toBe('d1');
+    expect(res.driver).toMatchObject({ name: 'Carlos S.' });
+    const empty = await service().driving.publicVehicle(TOKEN);
+    expect(empty.driver).toBeNull();
+    expect(empty.route).toBeNull();
+  });
+});
 
 describe('Como estou dirigindo — página do passageiro', () => {
   it('só motoristas DESTE veículo: o atual é o do checklist mais recente, depois a troca de turno (sem repetir)', async () => {
@@ -42,7 +70,7 @@ describe('Como estou dirigindo — página do passageiro', () => {
     expect(res.companyName).toBe('Transportes Sul');
     expect(res.current).toMatchObject({ checklistId: 'c4', driverName: 'Bruno L.', plate: 'ABC1D23' });
     expect(res.others.map((o) => [o.checklistId, o.driverName])).toEqual([['c2', 'Carlos S.']]);
-    // Consulta restrita ao veículo da placa e à janela de horas (não à frente inteira).
+    // Consulta restrita ao veículo da placa e à janela de horas (não ao contrato inteiro).
     const where = prisma.checklist.findMany.mock.calls[0][0].where;
     expect(where.vehicleId).toBe('v1');
     expect(where.vehicle?.fleet).toBeUndefined();
@@ -132,5 +160,62 @@ describe('Regras', () => {
     expect(isAlert(2, [])).toBe(true);
     expect(isAlert(5, ['CELULAR'])).toBe(true);
     expect(isAlert(3, ['VELOCIDADE'])).toBe(false);
+  });
+});
+
+describe('Como estou dirigindo — lista do portal', () => {
+  function listService() {
+    const prisma = {
+      drivingFeedback: {
+        findMany: vi.fn().mockResolvedValue([]),
+        groupBy: vi.fn().mockResolvedValue([]),
+        aggregate: vi.fn().mockResolvedValue({ _avg: { rating: null }, _count: { _all: 0 } }),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      employee: { findMany: vi.fn().mockResolvedValue([]) },
+      user: { findMany: vi.fn().mockResolvedValue([]) },
+    };
+    return { driving: new DrivingService(prisma as never), prisma };
+  }
+
+  it('filtro por veículo restringe só a lista de avaliações; ranking e totais seguem o período', async () => {
+    const { driving, prisma } = listService();
+    await driving.list({ days: '30', vehicleId: 'v1' });
+    expect(prisma.drivingFeedback.findMany.mock.calls[0][0].where.vehicleId).toBe('v1');
+    expect(prisma.drivingFeedback.groupBy.mock.calls[0][0].where.vehicleId).toBeUndefined();
+    expect(prisma.drivingFeedback.aggregate.mock.calls[0][0].where.vehicleId).toBeUndefined();
+  });
+
+  it('sem filtro de veículo, a lista não restringe por veículo', async () => {
+    const { driving, prisma } = listService();
+    await driving.list({ days: '30' });
+    expect(prisma.drivingFeedback.findMany.mock.calls[0][0].where).not.toHaveProperty('vehicleId');
+  });
+});
+
+describe('DrivingService.removeMany', () => {
+  it('exclui várias avaliações de uma vez, sem repetir ids', async () => {
+    const prisma = { drivingFeedback: { deleteMany: vi.fn().mockResolvedValue({ count: 2 }) } };
+    const { DrivingService: Service } = await import('./driving.service');
+    const r = await new Service(prisma as never).removeMany(['a', 'b', 'a']);
+    expect(r).toEqual({ removed: 2 });
+    expect(prisma.drivingFeedback.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['a', 'b'] } } });
+  });
+});
+
+describe('média de estrelas dos motoristas', () => {
+  it('só gestor e administrador veem a média', async () => {
+    const { canSeeAverages } = await import('./driving.controller');
+    expect(canSeeAverages('GESTOR')).toBe(true);
+    expect(canSeeAverages('ADMIN_EMPRESA')).toBe(true);
+    expect(canSeeAverages('SUPERVISOR')).toBe(false);
+    expect(canSeeAverages('TST')).toBe(false);
+    expect(canSeeAverages(undefined)).toBe(false);
+  });
+
+  it('média de cada motorista com todas as avaliações', async () => {
+    const prisma = { drivingFeedback: { groupBy: vi.fn().mockResolvedValue([{ driverId: 'a', _avg: { rating: 4.333 }, _count: { _all: 3 } }]) } };
+    const { DrivingService: Service } = await import('./driving.service');
+    expect(await new Service(prisma as never).driversAverage()).toEqual([{ driverId: 'a', average: 4.3, count: 3 }]);
   });
 });

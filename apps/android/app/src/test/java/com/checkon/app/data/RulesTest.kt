@@ -65,17 +65,6 @@ class RulesTest {
         assertNull(Rules.parseNumber(""))
     }
 
-    @Test fun `QR do portal, codigo cadastrado, placa e prefixo`() {
-        val list = listOf(vehicle("v1", "ABC-1D23", qr = "QR-77"), vehicle("v2", "XYZ9876", prefix = "1020"))
-        assertEquals("v2", Rules.findVehicleByQr(list, "${Rules.VEHICLE_QR_PREFIX}v2")?.id)
-        assertEquals("v1", Rules.findVehicleByQr(list, "checkon:veiculo:v1")?.id)
-        assertEquals("v1", Rules.findVehicleByQr(list, "QR-77")?.id)
-        assertEquals("v1", Rules.findVehicleByQr(list, "abc1d23")?.id)
-        assertEquals("v2", Rules.findVehicleByQr(list, "1020")?.id)
-        assertNull(Rules.findVehicleByQr(list, "${Rules.VEHICLE_QR_PREFIX}outro"))
-        assertNull(Rules.findVehicleByQr(list, "https://site-qualquer.com"))
-    }
-
     @Test fun `busca de veiculo`() {
         val v = vehicle("v1", "ABC-1D23", model = "Atego 1719", fleet = "Leste")
         assertTrue(Rules.matchesVehicle(v, "abc1"))
@@ -120,6 +109,15 @@ class RulesTest {
         assertFalse(AppJson.encodeToString(Answer.serializer(), Answer("a", isCompliant = true)).contains("notApplicable"))
     }
 
+    @Test fun `aviso ao sair lista o que falta enviar`() {
+        assertEquals("", Rules.logoutWarning(0, 0))
+        val one = Rules.logoutWarning(1, 0)
+        assertTrue(one.contains("Ainda falta enviar: 1 inspeção."))
+        assertTrue(one.contains("outro celular"))
+        assertTrue(Rules.logoutWarning(2, 1).contains("2 inspeções e 1 destino de rota"))
+        assertTrue(Rules.logoutWarning(0, 3).contains("3 destinos de rota"))
+    }
+
     @Test fun `plural usa singular so com um`() {
         assertEquals("1 foto", Rules.plural(1, "foto", "fotos"))
         assertEquals("0 fotos", Rules.plural(0, "foto", "fotos"))
@@ -135,8 +133,8 @@ class RulesTest {
 
     @Test fun `tema salvo desconhecido volta para automatico`() {
         assertEquals(ThemeMode.ESCURO, ThemeMode.fromStored("ESCURO"))
-        assertEquals(ThemeMode.AUTOMATICO, ThemeMode.fromStored(null))
-        assertEquals(ThemeMode.AUTOMATICO, ThemeMode.fromStored("NOTURNO"))
+        assertEquals(ThemeMode.ESCURO, ThemeMode.fromStored(null))
+        assertEquals(ThemeMode.ESCURO, ThemeMode.fromStored("NOTURNO"))
     }
 
     @Test fun `proximo item e o primeiro sem resposta ou com foto faltando`() {
@@ -151,16 +149,67 @@ class RulesTest {
         assertNull(Rules.nextToAnswer(t, done + ("c" to Answer("c", notApplicable = true))))
     }
 
-    @Test fun `checklist de uma frente so aparece nos veiculos dela`() {
+    @Test fun `checklist de um contrato so aparece nos veiculos dela`() {
         val all = Template(id = "todas", name = "Diário")
-        val onlyA = Template(id = "a", name = "Só A", allUnits = false, units = listOf(TemplateUnit("frente-a")))
-        val vehicleA = Vehicle(id = "v1", plate = "AAA1A11", fleet = Fleet("f1", "Frota A", unitId = "frente-a"))
-        val vehicleB = Vehicle(id = "v2", plate = "BBB2B22", fleet = Fleet("f2", "Frota B", unitId = "frente-b"))
+        val onlyA = Template(id = "a", name = "Só A", allUnits = false, units = listOf(TemplateUnit("contrato-a")))
+        val vehicleA = Vehicle(id = "v1", plate = "AAA1A11", fleet = Fleet("f1", "Frota A", unitId = "contrato-a"))
+        val vehicleB = Vehicle(id = "v2", plate = "BBB2B22", fleet = Fleet("f2", "Frota B", unitId = "contrato-b"))
         assertEquals(listOf("todas", "a"), Rules.templatesForVehicle(listOf(all, onlyA), vehicleA).map { it.id })
         assertEquals(listOf("todas"), Rules.templatesForVehicle(listOf(all, onlyA), vehicleB).map { it.id })
-        // Servidor antigo, sem a frente do veículo: mostra todos.
+        // Servidor antigo, sem o contrato do veículo: mostra todos.
         val legacy = Vehicle(id = "v3", plate = "CCC3C33", fleet = Fleet("f3", "Frota"))
         assertEquals(2, Rules.templatesForVehicle(listOf(all, onlyA), legacy).size)
+    }
+
+    @Test fun `trocar o veiculo da inspecao mantem as respostas e tira fotos, km e assinatura`() {
+        val draft = Draft(
+            clientId = "c1", vehicleId = "v1", vehicleLabel = "AAA1A11", templateId = "t1", templateName = "Diário", templateVersion = 3,
+            startedAt = "2026-12-02T08:00:00Z",
+            answers = mapOf(
+                "a" to Answer("a", isCompliant = true, localPhoto = "/fotos/a.jpg"),
+                "b" to Answer("b", isCompliant = false, observations = "pneu careca", localPhoto = "/fotos/b.jpg"),
+                "c" to Answer("c", notApplicable = true, isCompliant = true),
+            ),
+            signature = listOf(listOf(0.1f, 0.2f)),
+            odometerKm = 164500,
+        )
+        val target = Vehicle(id = "v2", plate = "BBB2B22", prefix = "SM61")
+        assertEquals(listOf("/fotos/a.jpg", "/fotos/b.jpg"), Rules.draftPhotos(draft).sorted())
+        val moved = Rules.moveDraft(draft, target)
+        assertEquals("v2", moved.vehicleId)
+        assertEquals("BBB2B22 · SM61", moved.vehicleLabel)
+        assertEquals(draft.clientId, moved.clientId)
+        assertEquals(draft.templateId, moved.templateId)
+        assertEquals(false, moved.answers["b"]?.isCompliant)
+        assertEquals("pneu careca", moved.answers["b"]?.observations)
+        assertEquals(true, moved.answers["c"]?.notApplicable)
+        assertTrue(moved.answers.values.all { it.localPhoto == null && it.photoUrl == null })
+        assertTrue(moved.signature.isEmpty())
+        assertNull(moved.odometerKm)
+    }
+
+    @Test fun `so oferece veiculos onde o mesmo checklist vale`() {
+        val onlyA = Template(id = "t1", name = "Só A", allUnits = false, units = listOf(TemplateUnit("contrato-a")))
+        val current = Vehicle(id = "v1", plate = "AAA1A11", fleet = Fleet("f1", "Frota A", unitId = "contrato-a"))
+        val sameContract = Vehicle(id = "v2", plate = "BBB2B22", fleet = Fleet("f1", "Frota A", unitId = "contrato-a"))
+        val otherContract = Vehicle(id = "v3", plate = "CCC3C33", fleet = Fleet("f2", "Frota B", unitId = "contrato-b"))
+        val draft = Draft(clientId = "c1", vehicleId = "v1", vehicleLabel = "AAA1A11", templateId = "t1", templateName = "Só A", templateVersion = 1, startedAt = "2026-12-02T08:00:00Z")
+        assertEquals(listOf("v2"), Rules.vehiclesForDraft(listOf(current, sameContract, otherContract), listOf(onlyA), draft).map { it.id })
+    }
+
+    @Test fun `dia do historico - hoje, ontem e data com dia da semana`() {
+        val zone = java.time.ZoneId.of("America/Sao_Paulo")
+        val now = java.time.Instant.parse("2026-12-03T15:00:00Z")
+        assertEquals("Hoje", Rules.historyDay("2026-12-03T11:00:00Z", now, zone))
+        assertEquals("Ontem", Rules.historyDay("2026-12-02T23:00:00Z", now, zone))
+        assertEquals("segunda-feira, 30/11/2026", Rules.historyDay("2026-11-30T12:00:00Z", now, zone))
+        assertEquals("Sem data", Rules.historyDay("??", now, zone))
+    }
+
+    @Test fun `aparelho da inspecao a partir do texto gravado`() {
+        assertEquals("samsung SM-A256E", Rules.deviceModel("Android 14 - samsung SM-A256E - app 1.4.37"))
+        assertNull(Rules.deviceModel(null))
+        assertNull(Rules.deviceModel("Android 14"))
     }
 
     @Test fun `marcar conformes so preenche os itens sem resposta da secao`() {
@@ -184,7 +233,7 @@ class RulesTest {
         assertEquals(true, marked["e"]?.isCompliant)
     }
 
-    @Test fun `frentes da lista de veiculos sem repetir e em ordem`() {
+    @Test fun `contratos da lista de veiculos sem repetir e em ordem`() {
         val list = listOf(
             Vehicle(id = "1", plate = "AAA1A11", fleet = Fleet("f1", "Frota 1", unitId = "u2", unit = FleetUnit("Mina Sul"))),
             Vehicle(id = "2", plate = "BBB2B22", fleet = Fleet("f2", "Frota 2", unitId = "u1", unit = FleetUnit("Contrato Norte"))),
@@ -444,5 +493,91 @@ class RulesTest {
         assertNull(Rules.kmWarning(null, 50_000))
         assertEquals("menor que o último registro (50.000 km). Confira o painel.", Rules.kmWarning(49_000, 50_000))
         assertEquals("2.001 km a mais que o último registro. Confira o número.", Rules.kmWarning(52_001, 50_000))
+    }
+
+    private fun em(expires: String?, released: String? = null) = EmStatus(expiresAt = expires, releasedUntil = released)
+    private val today = java.time.LocalDate.of(2026, 11, 29)
+
+    @Test fun `laudo em dia ou ausente nao gera aviso`() {
+        assertNull(Rules.emNotice(null, today))
+        assertNull(Rules.emNotice(em(null), today))
+        assertNull(Rules.emNotice(em("2027-03-10"), today))
+        assertNull(Rules.emNotice(em("2026-12-15"), today)) // 16 dias: ainda cedo
+        assertEquals("Laudo vence em 15 dias", Rules.emNotice(em("2026-12-14"), today)!!.shortText) // 15 dias: avisa
+    }
+
+    @Test fun `laudo que vence em ate 15 dias avisa com a contagem de hoje`() {
+        val soon = Rules.emNotice(em("2026-12-05"), today)!!
+        assertEquals(Rules.EmLevel.Warning, soon.level)
+        assertEquals("Eletromecânica vence em 6 dias", soon.title)
+        assertEquals("Laudo vence em 6 dias", soon.shortText)
+        assertTrue(soon.text.contains("05/12/2026"))
+        assertEquals("Laudo vence hoje", Rules.emNotice(em("2026-11-29"), today)!!.shortText)
+        assertEquals("Laudo vence em 1 dia", Rules.emNotice(em("2026-11-30"), today)!!.shortText)
+        // Passados os dias sem abrir o app, a contagem acompanha a data de hoje.
+        assertEquals("Laudo vence em 2 dias", Rules.emNotice(em("2026-12-05"), java.time.LocalDate.of(2026, 12, 3))!!.shortText)
+    }
+
+    @Test fun `laudo vencido sem liberacao e perigo`() {
+        val expired = Rules.emNotice(em("2026-01-10"), today)!!
+        assertEquals(Rules.EmLevel.Danger, expired.level)
+        assertEquals("Eletromecânica vencida", expired.title)
+        assertEquals("Laudo vencido", expired.shortText)
+        assertTrue(expired.text.contains("10/01/2026"))
+    }
+
+    @Test fun `laudo vencido com liberacao valida avisa ate quando`() {
+        val released = Rules.emNotice(em("2026-11-20", released = "2026-12-10"), today)!!
+        assertEquals(Rules.EmLevel.Warning, released.level)
+        assertEquals("Liberado até 10/12/2026", released.shortText)
+        // Liberacao que acabou volta a ser vencido; a que acaba hoje ainda vale.
+        assertEquals(Rules.EmLevel.Danger, Rules.emNotice(em("2026-11-20", released = "2026-11-28"), today)!!.level)
+        assertEquals(Rules.EmLevel.Warning, Rules.emNotice(em("2026-11-20", released = "2026-11-29"), today)!!.level)
+    }
+
+    @Test fun `data invalida do laudo nao quebra o app`() {
+        assertNull(Rules.emNotice(em("sem-data"), today))
+        assertEquals("", Rules.dayBr(null))
+        assertEquals("10/03/2027", Rules.dayBr("2027-03-10T00:00:00.000Z"))
+    }
+
+    @Test
+    fun `ate 3 fotos por item`() {
+        var a = Answer("a", isCompliant = false)
+        a = Rules.addPhoto(a, "/1.jpg")
+        a = Rules.addPhoto(a, "/2.jpg")
+        a = Rules.addPhoto(a, "/3.jpg")
+        a = Rules.addPhoto(a, "/4.jpg") // passa do limite: não entra
+        assertEquals(listOf("/1.jpg", "/2.jpg", "/3.jpg"), Rules.localPhotos(a))
+        val semPrimeira = Rules.removePhoto(a, "/1.jpg")
+        assertEquals("/2.jpg", semPrimeira.localPhoto)
+        assertEquals(listOf("/2.jpg", "/3.jpg"), Rules.localPhotos(semPrimeira))
+        assertTrue(Rules.localPhotos(Rules.withoutPhotos(a)).isEmpty())
+    }
+
+    @Test
+    fun `envio manda todas as fotos do item e nenhum caminho local`() {
+        val payload = SubmitPayload(
+            clientId = "c", templateId = "t", templateVersion = 1, vehicleId = "v", startedAt = "s", completedAt = "e",
+            answers = listOf(Answer("a", isCompliant = false, localPhoto = "/1.jpg", photoUrl = "u1", extraLocalPhotos = listOf("/2.jpg"), extraPhotoUrls = listOf("u2"))),
+        )
+        val sent = SyncEngine.toApiPayload(payload).answers[0]
+        assertEquals(listOf("u1", "u2"), sent.photoUrls)
+        assertEquals(null, sent.localPhoto)
+        assertEquals(null, sent.extraLocalPhotos)
+        assertEquals(null, sent.extraPhotoUrls)
+    }
+
+    @Test
+    fun `fotos 2 e 3 apagadas do celular`() {
+        val a = Answer("a", isCompliant = false, localPhoto = "/1.jpg", extraLocalPhotos = listOf("/2.jpg", "/3.jpg"), extraPhotoUrls = listOf("u2"))
+        // /2 já subiu (fica), /3 sumiu sem subir (sai).
+        val kept = Rules.keepPhotosStillUsable(a) { it == "/1.jpg" }
+        assertEquals(listOf("/2.jpg"), kept.extraLocalPhotos)
+        assertEquals(listOf("u2"), kept.extraPhotoUrls)
+        // Sem a primeira (nem enviada): a segunda sobe para o lugar dela.
+        val moved = Rules.keepPhotosStillUsable(a.copy(extraPhotoUrls = null)) { it == "/2.jpg" }
+        assertEquals("/2.jpg", moved.localPhoto)
+        assertEquals(null, moved.extraLocalPhotos)
     }
 }

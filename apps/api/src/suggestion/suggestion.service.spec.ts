@@ -5,7 +5,7 @@ import { newProtocol, suggestionScore } from './suggestion-rules';
 
 const TOKEN = 'b'.repeat(32);
 const FOLLOW = 'c'.repeat(32);
-const vehicle = { id: 'v1', tenantId: 't1', plate: 'ABC1D23', prefix: 'P-1', model: null, fleet: { unitId: 'frente-porto' }, tenant: { name: 'Transportes Sul' } };
+const vehicle = { id: 'v1', tenantId: 't1', plate: 'ABC1D23', prefix: 'P-1', model: null, fleet: { unitId: 'contrato-porto' }, tenant: { name: 'Transportes Sul' } };
 
 function service({ deviceToday = 0, existing = null as unknown, createErrors = 0, ratedCount = 1 } = {}) {
   let fails = createErrors;
@@ -26,12 +26,12 @@ function service({ deviceToday = 0, existing = null as unknown, createErrors = 0
 }
 
 describe('Sugestões de melhoria — passageiro', () => {
-  it('grava na frente em que a placa está cadastrada e devolve protocolo e link de acompanhamento', async () => {
+  it('grava no contrato em que a placa está cadastrada e devolve protocolo e link de acompanhamento', async () => {
     const { suggestions, prisma } = service();
     const res = await suggestions.submit(TOKEN, { category: 'HORARIO', text: '  Antecipar a saída das 6h  ', deviceId: 'aparelho-1' }, '1.2.3.4');
     expect(res.protocol).toMatch(/^SG-[A-Z2-9]{6}$/);
     expect(res.followToken).toMatch(/^[A-Za-z0-9_-]{32}$/);
-    expect(prisma.suggestion.create.mock.calls[0][0].data).toMatchObject({ tenantId: 't1', vehicleId: 'v1', unitId: 'frente-porto', category: 'HORARIO', text: 'Antecipar a saída das 6h' });
+    expect(prisma.suggestion.create.mock.calls[0][0].data).toMatchObject({ tenantId: 't1', vehicleId: 'v1', unitId: 'contrato-porto', category: 'HORARIO', text: 'Antecipar a saída das 6h' });
   });
 
   it('protocolo repetido na empresa: sorteia outro', async () => {
@@ -95,5 +95,14 @@ describe('Nota da empresa', () => {
     expect(score).toEqual({ prioritized: 4, resolved: 3, open: 1, withDue: 2, onTime: 1, rated: 2, average: 3.5 });
     expect(suggestionScore([]).average).toBeNull();
     for (let i = 0; i < 50; i++) expect(newProtocol().slice(3)).toMatch(/^[^O0I1L]{6}$/);
+  });
+});
+
+describe('SuggestionService.removeMany', () => {
+  it('exclui várias sugestões de uma vez, sem repetir ids', async () => {
+    const prisma = { suggestion: { deleteMany: vi.fn().mockResolvedValue({ count: 3 }) } };
+    const r = await new SuggestionService(prisma as never).removeMany(['a', 'b', 'c', 'c']);
+    expect(r).toEqual({ removed: 3 });
+    expect(prisma.suggestion.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['a', 'b', 'c'] } } });
   });
 });

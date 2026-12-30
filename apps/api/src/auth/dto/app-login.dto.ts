@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 
 /** Login do aplicativo: código da empresa + matrícula (a matrícula faz o papel de senha). */
 export class AppLoginDto {
@@ -14,4 +14,10 @@ export class AppLoginDto {
   @IsString({ message: 'Informe a sua matrícula.' })
   @MaxLength(40, { message: 'Matrícula inválida.' })
   matricula: string;
+
+  /** Senha do portal: obrigatória para supervisor, gestor, administrador e TST (aba Gestão do app). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  password?: string;
 }

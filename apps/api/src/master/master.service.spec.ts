@@ -18,10 +18,12 @@ function service(row: typeof base) {
     checklist: { count: vi.fn().mockResolvedValue(0), deleteMany: vi.fn() },
     nonConformity: { count: vi.fn().mockResolvedValue(0), deleteMany: vi.fn() },
     checklistAnswer: { count: vi.fn().mockResolvedValue(0), findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn() },
+    fuelRecord: { deleteMany: vi.fn() },
+    breathTest: { deleteMany: vi.fn() },
     $transaction: vi.fn(async (arg: unknown) => (typeof arg === 'function' ? (arg as (tx: unknown) => unknown)(prisma) : arg)),
   };
   const sessionCache = { invalidateTenant: vi.fn(), invalidateUser: vi.fn() };
-  const storage = { deleteTenantChecklistPhotos: vi.fn().mockResolvedValue(0), deleteFile: vi.fn() };
+  const storage = { deleteTenantChecklistPhotos: vi.fn().mockResolvedValue(0), deleteTenantBreathPhotos: vi.fn().mockResolvedValue(0), deleteFile: vi.fn() };
   return { svc: new MasterService(prisma as never, sessionCache as never, {} as never, storage as never), prisma, sessionCache };
 }
 

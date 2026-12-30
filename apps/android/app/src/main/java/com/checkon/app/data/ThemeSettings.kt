@@ -18,8 +18,8 @@ enum class ThemeMode(val label: String) {
     }
 
     companion object {
-        /** Valor salvo → modo. Valor desconhecido ou ausente volta para AUTOMATICO. */
-        fun fromStored(value: String?): ThemeMode = entries.firstOrNull { it.name == value } ?: AUTOMATICO
+        /** Valor salvo → modo. Sem escolha (ou valor desconhecido): escuro, o padrão do visual novo. */
+        fun fromStored(value: String?): ThemeMode = entries.firstOrNull { it.name == value } ?: ESCURO
     }
 }
 

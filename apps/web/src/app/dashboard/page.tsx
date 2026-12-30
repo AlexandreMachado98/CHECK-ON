@@ -11,6 +11,8 @@ import type { DashboardSummary, NC } from '@/lib/types';
 import { VEHICLE_STATUS } from '@/lib/status';
 import { canManage, SUPER_ADMIN } from '@/lib/roles';
 import { FirstSteps } from '@/components/first-steps';
+import { DayPanel } from '@/components/day-panel';
+import { KmDashboard } from '@/components/km-dashboard';
 import { useStoredUser } from '@/lib/use-stored-user';
 
 export default function DashboardPage() {
@@ -77,9 +79,9 @@ export default function DashboardPage() {
     <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Visão Geral da Operação</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Acompanhe a situação atual da frota, equipes e conformidade de inspeções.
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Painel do dia</h1>
+          <p className="mt-1 max-w-3xl text-sm text-slate-500">
+            O que está acontecendo agora, o que precisa da sua ação e, mais abaixo, o resumo da frota e das inspeções.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -91,11 +93,13 @@ export default function DashboardPage() {
           ) : (
             <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 py-1.5 px-3">
               <span className="h-2 w-2 rounded-full bg-emerald-500 mr-2 animate-pulse" />
-              Operação em Tempo Real
+              Operação em tempo real
             </Badge>
           )}
         </div>
       </div>
+
+      <DayPanel />
 
       {manager && summary && !loadFailed && <FirstSteps summary={summary} />}
 
@@ -181,66 +185,72 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-slate-200 shadow-sm">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-semibold text-slate-600">Veículos na Frota</CardTitle>
-            <Truck className="h-4 w-4 text-emerald-600" />
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <div className="h-8 w-12 bg-slate-100 animate-pulse rounded" />
-            ) : (
-              <div className="text-2xl font-bold text-slate-900">{summary?.activeVehicles ?? '—'}</div>
-            )}
-            <p className="text-xs text-muted-foreground mt-1">Ativos operacionais cadastrados</p>
-          </CardContent>
-        </Card>
+      {/* No celular o km rodado vem primeiro (é o que se olha no dia a dia); no computador ficam os cartões e depois o km. */}
+      <div className="flex flex-col gap-6">
+        {role !== SUPER_ADMIN && !loadFailed && <div className="order-1 lg:order-2"><KmDashboard /></div>}
+        <div className="order-2 lg:order-1">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <Card className="border-slate-200 shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-semibold text-slate-600">Veículos na Frota</CardTitle>
+              <Truck className="h-4 w-4 text-brand-600" />
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <div className="h-8 w-12 bg-slate-100 animate-pulse rounded" />
+              ) : (
+                <div className="text-2xl font-bold text-slate-900">{summary?.activeVehicles ?? '—'}</div>
+              )}
+              <p className="text-xs text-muted-foreground mt-1">Ativos operacionais cadastrados</p>
+            </CardContent>
+          </Card>
         
-        <Card className="border-slate-200 shadow-sm">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-semibold text-slate-600">Frotas (Grupos)</CardTitle>
-            <FolderOpen className="h-4 w-4 text-emerald-600" />
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <div className="h-8 w-12 bg-slate-100 animate-pulse rounded" />
-            ) : (
-              <div className="text-2xl font-bold text-slate-900">{summary?.activeFleets ?? '—'}</div>
-            )}
-            <p className="text-xs text-muted-foreground mt-1">Centros de custo e bases</p>
-          </CardContent>
-        </Card>
+          <Card className="border-slate-200 shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-semibold text-slate-600">Frotas (Grupos)</CardTitle>
+              <FolderOpen className="h-4 w-4 text-brand-600" />
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <div className="h-8 w-12 bg-slate-100 animate-pulse rounded" />
+              ) : (
+                <div className="text-2xl font-bold text-slate-900">{summary?.activeFleets ?? '—'}</div>
+              )}
+              <p className="text-xs text-muted-foreground mt-1">Centros de custo e bases</p>
+            </CardContent>
+          </Card>
 
-        <Card className="border-slate-200 shadow-sm">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-semibold text-slate-600">Colaboradores</CardTitle>
-            <Users className="h-4 w-4 text-blue-600" />
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <div className="h-8 w-12 bg-slate-100 animate-pulse rounded" />
-            ) : (
-              <div className="text-2xl font-bold text-slate-900">{summary?.activeEmployees ?? '—'}</div>
-            )}
-            <p className="text-xs text-muted-foreground mt-1">Motoristas e operadores de campo</p>
-          </CardContent>
-        </Card>
+          <Card className="border-slate-200 shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-semibold text-slate-600">Colaboradores</CardTitle>
+              <Users className="h-4 w-4 text-blue-600" />
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <div className="h-8 w-12 bg-slate-100 animate-pulse rounded" />
+              ) : (
+                <div className="text-2xl font-bold text-slate-900">{summary?.activeEmployees ?? '—'}</div>
+              )}
+              <p className="text-xs text-muted-foreground mt-1">Motoristas e operadores de campo</p>
+            </CardContent>
+          </Card>
 
-        <Card className="border-slate-200 shadow-sm">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-semibold text-slate-600">Acessos Administrativos</CardTitle>
-            <ShieldCheck className="h-4 w-4 text-slate-500" />
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <div className="h-8 w-12 bg-slate-100 animate-pulse rounded" />
-            ) : (
-              <div className="text-2xl font-bold text-slate-900">{summary?.activeUsers ?? '—'}</div>
-            )}
-            <p className="text-xs text-muted-foreground mt-1">Gestores e administradores com acesso ao painel</p>
-          </CardContent>
-        </Card>
+          <Card className="border-slate-200 shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-semibold text-slate-600">Acessos administrativos</CardTitle>
+              <ShieldCheck className="h-4 w-4 text-slate-500" />
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <div className="h-8 w-12 bg-slate-100 animate-pulse rounded" />
+              ) : (
+                <div className="text-2xl font-bold text-slate-900">{summary?.activeUsers ?? '—'}</div>
+              )}
+              <p className="text-xs text-muted-foreground mt-1">Gestores e administradores com acesso ao painel</p>
+            </CardContent>
+          </Card>
+        </div>
+        </div>
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
@@ -314,7 +324,7 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between border-b pb-3">
           <h2 className="text-lg font-bold tracking-tight text-slate-900 flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-amber-500" />
-            Ocorrências & Não Conformidades
+            Ocorrências & não conformidades
           </h2>
           {openNcs.length > 0 && (
             <Link href="/dashboard/ncs">
@@ -340,7 +350,7 @@ export default function DashboardPage() {
           <div className="mt-4 bg-white border rounded-lg p-8 text-center">
             <div className="flex justify-center mb-3">
               <div className="h-12 w-12 rounded-full bg-emerald-50 border border-emerald-100 flex items-center justify-center">
-                <ShieldCheck className="h-6 w-6 text-emerald-600" />
+                <ShieldCheck className="h-6 w-6 text-brand-600" />
               </div>
             </div>
             {/* Sem nenhuma inspeção ainda, "100% conforme" seria falso: não houve o que conferir. */}

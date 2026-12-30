@@ -1,34 +1,34 @@
 'use client';
 
+import { ErrorState } from '@/components/page-states';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { matchesSearch } from '@/lib/search';
 import { canManage } from '@/lib/roles';
+import { MileageDialog } from './mileage-dialog';
 import { getStoredUser } from '@/lib/session';
 import api from '@/lib/api';
 import { apiErrorMessage, type EmState, type Vehicle, type VehicleStatus } from '@/lib/types';
 import { VEHICLE_STATUS, VehicleStatusBadge } from '@/lib/status';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Activity, AlertOctagon, Lock, Search, ShieldCheck, TriangleAlert, Truck, LockOpen, QrCode, Printer, FileUp, Star } from 'lucide-react';
-import { VehicleLabelsPrint, VehicleQrDialog, openLabelsWindow } from '@/components/vehicle-qr';
-import { PassengerLabelsPrint, type PassengerLabel } from '@/components/passenger-qr';
+import { KpiStrip, PageHeader, ROW_EDGE, Segmented } from '@/components/ops';
+import { Activity, AlertOctagon, Lock, Search, Truck, LockOpen, QrCode, Printer, FileUp, Download, Pencil, Trash2 } from 'lucide-react';
+import { VehicleQrDialog, openLabelsWindow } from '@/components/vehicle-qr';
+import { PassengerLabelsPrint, passengerUrl, type PassengerLabel } from '@/components/passenger-qr';
 import { formatKm } from '@/lib/utils';
 import { VehicleImportDialog } from '@/components/vehicle-import';
 import { confirmAction, notify } from '@/components/feedback';
 import { useStoredUser } from '@/lib/use-stored-user';
-import { EM_STATE, emShortText } from '@/lib/electromechanical';
+import { downloadCsv } from '@/lib/csv';
+import { EM_STATE, emExportRows, emShortText, localIsoToday } from '@/lib/electromechanical';
 import { ElectromechanicalDialog } from '@/components/electromechanical-dialog';
+import { VehicleEditDialog } from '@/components/vehicle-edit';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
-const TILES: { status: VehicleStatus; icon: React.ElementType; tone: string }[] = [
-  { status: 'LIBERADO', icon: ShieldCheck, tone: 'text-emerald-700' },
-  { status: 'ATENCAO', icon: TriangleAlert, tone: 'text-amber-700' },
-  { status: 'BLOQUEADO', icon: Lock, tone: 'text-rose-700' },
-];
 
 // useSearchParams (filtro ?em= vindo do painel) precisa de Suspense na página pré-renderizada.
 export default function VehiclesPage() {
@@ -44,20 +44,24 @@ function VehiclesContent() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [qrVehicle, setQrVehicle] = useState<Vehicle | null>(null);
-  // Impressão em lote das etiquetas: veículos da lista atual e a janela aberta no clique.
-  const [batch, setBatch] = useState<{ vehicles: Vehicle[]; win: Window } | null>(null);
-  // Adesivos "Como estou dirigindo?" (QR do passageiro) dos veículos da lista.
+  // QR único do veículo: o endereço da página pública (o código é criado na primeira vez).
+  const [qrUrl, setQrUrl] = useState<string | null>(null);
+  // Adesivos com o QR Code único de cada veículo (página pública do veículo).
   const [passengerBatch, setPassengerBatch] = useState<{ labels: PassengerLabel[]; win: Window } | null>(null);
   const [passengerLoading, setPassengerLoading] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [search, setSearch] = useState('');
+  const urlSearch = useSearchParams().get('busca');
+  // ?busca= vem dos links de outras telas (ex.: Vencimentos): abre já filtrado na placa.
+  const [search, setSearch] = useState(urlSearch ?? '');
   const [statusFilter, setStatusFilter] = useState<VehicleStatus | 'ALL'>('ALL');
   // Filtro da eletromecânica; o aviso do painel abre com ?em=VENCIDA (ou VENCE_EM_BREVE).
   const emFromUrl = useSearchParams().get('em');
   const [emChoice, setEmFilter] = useState<EmState | 'ALL' | null>(null);
   const emFilter: EmState | 'ALL' = emChoice ?? (emFromUrl && emFromUrl in EM_STATE ? (emFromUrl as EmState) : 'ALL');
   const [emVehicleId, setEmVehicleId] = useState<string | null>(null);
+  const [editVehicle, setEditVehicle] = useState<Vehicle | null>(null);
+  const [mileageVehicle, setMileageVehicle] = useState<Vehicle | null>(null);
   const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
 
@@ -80,7 +84,10 @@ function VehiclesContent() {
 
   async function changeStatus(vehicle: Vehicle, status: VehicleStatus) {
     const verb = status === 'BLOQUEADO' ? 'bloquear' : 'liberar';
-    if (!(await confirmAction({ message: `Deseja ${verb} o veículo ${vehicle.plate}?`, title: status === 'BLOQUEADO' ? 'Bloquear veículo' : 'Liberar veículo', confirmLabel: status === 'BLOQUEADO' ? 'Bloquear' : 'Liberar', danger: status === 'BLOQUEADO' }))) return;
+    const detail = status === 'BLOQUEADO'
+      ? ' O veículo aparece como bloqueado no portal e no aplicativo até alguém da gestão liberar.'
+      : status === 'ATENCAO' ? ` Ele tem ${vehicle._count?.ncs ?? 0} NC(s) ativa(s), então fica em "Atenção" até elas serem resolvidas.` : '';
+    if (!(await confirmAction({ message: `Deseja ${verb} o veículo ${vehicle.plate}?${detail}`, title: status === 'BLOQUEADO' ? 'Bloquear veículo' : 'Liberar veículo', confirmLabel: status === 'BLOQUEADO' ? 'Bloquear' : 'Liberar', danger: status === 'BLOQUEADO' }))) return;
     try {
       setSavingId(vehicle.id);
       setRowError(null);
@@ -99,6 +106,9 @@ function VehiclesContent() {
     return base;
   }, [vehicles]);
 
+  const activeTotal = counts.LIBERADO + counts.ATENCAO + counts.BLOQUEADO;
+  const blockedByEm = vehicles.filter((v) => v.isActive && v.status === 'BLOQUEADO' && v.electromechanical?.state === 'VENCIDA').length;
+  const emAlert = vehicles.filter((v) => v.isActive && (v.electromechanical?.state === 'VENCIDA' || v.electromechanical?.state === 'VENCE_EM_BREVE')).length;
   const filtered = vehicles.filter(v => {
     // Placa sem hífen no cadastro: "abc-1234" também encontra "ABC1234".
     const found = matchesSearch(search, v.plate, v.prefix, v.brand, v.model, v.fleet?.name) || matchesSearch(search.replace(/[^a-zA-Z0-9]/g, ''), v.plate);
@@ -106,7 +116,38 @@ function VehiclesContent() {
     return found && emOk && (statusFilter === 'ALL' || (v.status ?? 'LIBERADO') === statusFilter);
   });
 
-  /** Adesivos do QR do passageiro dos veículos (cria os códigos que faltam). A janela abre no clique. */
+  /** Exclui o veículo de vez. Com histórico, a API recusa e explica (o caminho é inativar). */
+  async function removeVehicle(v: Vehicle) {
+    const ok = await confirmAction({
+      title: 'Excluir veículo',
+      message: `Excluir ${v.plate} de vez? Só é possível se ele não tiver inspeções, rotas, abastecimentos ou outro histórico. Não tem como desfazer.`,
+      confirmLabel: 'Excluir',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/vehicles/${v.id}`);
+      notify(`Veículo ${v.plate} excluído.`, 'success');
+      void fetchVehicles();
+    } catch (err) {
+      notify(apiErrorMessage(err, 'Não foi possível excluir o veículo.'));
+    }
+  }
+
+  /** Abre o QR do veículo: busca (ou cria) o código da página pública. */
+  async function openQr(v: Vehicle) {
+    setQrVehicle(v);
+    setQrUrl(null);
+    try {
+      const res = await api.post<PassengerLabel[]>('/driving-feedback/passenger-qr', { vehicleIds: [v.id] });
+      setQrUrl(res.data[0] ? passengerUrl(res.data[0].passengerToken) : null);
+    } catch (err) {
+      setQrVehicle(null);
+      notify(apiErrorMessage(err, 'Não foi possível gerar o QR Code.'));
+    }
+  }
+
+  /** Adesivos com o QR Code dos veículos (cria os códigos que faltam). A janela abre no clique. */
   async function printPassengerQr(ids: string[]) {
     if (!ids.length) return;
     // A janela abre antes do await: depois dele o navegador bloquearia.
@@ -126,35 +167,28 @@ function VehiclesContent() {
 
   return (
     <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Veículos</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Situação operacional de cada veículo, calculada pelas não conformidades ativas.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            disabled={loading || !filtered.some((v) => v.isActive)}
-            onClick={() => {
-              const list = filtered.filter((v) => v.isActive);
-              const win = openLabelsWindow();
-              if (!win) { notify('O navegador bloqueou a janela de impressão. Permita janelas deste site e tente de novo.'); return; }
-              setBatch({ vehicles: list, win });
-            }}
-            title="Etiquetas de QR Code dos veículos da lista, 6 por folha A4"
-          >
-            <Printer className="h-4 w-4 mr-2" />Imprimir etiquetas ({filtered.filter((v) => v.isActive).length})
-          </Button>
+      <PageHeader
+        title="Veículos"
+        subtitle={`${counts.LIBERADO + counts.ATENCAO + counts.BLOQUEADO} ativos · situação calculada pelas não conformidades e pela inspeção eletromecânica`}
+        actions={<>
           {manager && (
             <Button
               variant="outline"
               disabled={loading || passengerLoading || !filtered.some((v) => v.isActive)}
-              title="Adesivos com o QR do passageiro (Como estou dirigindo?) dos veículos da lista, 4 por folha A4"
+              title="Adesivos com o QR Code de cada veículo (motorista, rota, checklist, avaliação e sugestões), 4 por folha A4"
               onClick={() => printPassengerQr(filtered.filter((v) => v.isActive).map((v) => v.id))}
             >
-              <Star className="h-4 w-4 mr-2" />QR do passageiro ({filtered.filter((v) => v.isActive).length})
+              <Printer className="h-4 w-4 mr-2" />Imprimir QR Codes ({filtered.filter((v) => v.isActive).length})
+            </Button>
+          )}
+          {manager && (
+            <Button
+              variant="outline"
+              disabled={loading || filtered.length === 0}
+              title="Planilha (.csv) com a validade do laudo eletromecânico dos veículos da lista, dos que vencem primeiro para os que vencem depois"
+              onClick={() => downloadCsv(`laudos-eletromecanicos-${localIsoToday()}.csv`, emExportRows(filtered))}
+            >
+              <Download className="h-4 w-4 mr-2" />Exportar laudos ({filtered.length})
             </Button>
           )}
           {manager && (
@@ -163,40 +197,27 @@ function VehiclesContent() {
             </Button>
           )}
           {manager && <Link href="/dashboard/fleets">
-            <Button variant="outline"><Truck className="h-4 w-4 mr-2" />Cadastrar em Frotas</Button>
+            <Button variant="outline"><Truck className="h-4 w-4 mr-2" />Cadastrar em frotas</Button>
           </Link>}
-        </div>
-      </div>
+        </>}
+      />
 
-      {/* No celular os três cabem lado a lado (antes ocupavam a primeira tela inteira). */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-6">
-        {TILES.map(({ status, icon: Icon, tone }) => {
-          const active = statusFilter === status;
-          return (
-            <button
-              key={status}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setStatusFilter(active ? 'ALL' : status)}
-              className={`text-left rounded-xl border bg-white p-3 sm:p-4 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${active ? 'border-slate-900 ring-1 ring-slate-900' : 'border-slate-200 hover:border-slate-300'}`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-500">{VEHICLE_STATUS[status].label}</span>
-                <Icon className={`hidden sm:block h-5 w-5 ${tone}`} />
-              </div>
-              {/* Carregando ou sem resposta da API: "—", não um 0 que parece frota toda liberada. */}
-              <p className={`text-xl sm:text-2xl font-bold ${loading || loadError ? 'text-slate-300' : tone}`}>{loading || loadError ? '—' : counts[status]}</p>
-              <p className="hidden sm:block text-xs text-slate-500">{VEHICLE_STATUS[status].description}</p>
-            </button>
-          );
-        })}
-      </div>
+      {/* Faixa de indicadores: cada número filtra a lista. "—" enquanto carrega (um 0 pareceria frota toda liberada). */}
+      <KpiStrip items={[
+        { key: 'lib', label: 'Liberados', value: loading || loadError ? '—' : counts.LIBERADO, sub: !loading && !loadError ? `de ${activeTotal}` : undefined, tone: 'ok', ratio: activeTotal ? counts.LIBERADO / activeTotal : 0, active: statusFilter === 'LIBERADO', onClick: () => setStatusFilter(statusFilter === 'LIBERADO' ? 'ALL' : 'LIBERADO'), title: VEHICLE_STATUS.LIBERADO.description },
+        { key: 'ate', label: 'Atenção', value: loading || loadError ? '—' : counts.ATENCAO, sub: 'NC ativa não crítica', tone: 'warn', ratio: activeTotal ? counts.ATENCAO / activeTotal : 0, active: statusFilter === 'ATENCAO', onClick: () => setStatusFilter(statusFilter === 'ATENCAO' ? 'ALL' : 'ATENCAO'), title: VEHICLE_STATUS.ATENCAO.description },
+        { key: 'blo', label: 'Bloqueados', value: loading || loadError ? '—' : counts.BLOQUEADO, sub: counts.BLOQUEADO ? [blockedByEm ? `${blockedByEm} eletromecânica` : '', counts.BLOQUEADO - blockedByEm ? `${counts.BLOQUEADO - blockedByEm} NC ou manual` : ''].filter(Boolean).join(' · ') : 'nenhum', tone: 'bad', ratio: activeTotal ? counts.BLOQUEADO / activeTotal : 0, active: statusFilter === 'BLOQUEADO', onClick: () => setStatusFilter(statusFilter === 'BLOQUEADO' ? 'ALL' : 'BLOQUEADO'), title: VEHICLE_STATUS.BLOQUEADO.description },
+        { key: 'em', label: 'Eletromecânica', value: loading || loadError ? '—' : emAlert, sub: 'vencendo ou vencida', tone: emAlert ? 'warn' : 'neutral', ratio: activeTotal ? emAlert / activeTotal : 0, active: emFilter === 'VENCIDA', onClick: () => setEmFilter(emFilter === 'VENCIDA' ? 'ALL' : 'VENCIDA'), title: 'Clique para ver só os vencidos' },
+      ]} />
 
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <CardTitle className="text-base font-semibold text-slate-700">
-            {statusFilter === 'ALL' ? 'Todos os veículos' : `Veículos com status ${VEHICLE_STATUS[statusFilter].label.toLowerCase()}`}
-          </CardTitle>
+          <Segmented label="Situação" value={statusFilter} onChange={setStatusFilter} options={[
+            { value: 'ALL', label: 'Todos', count: activeTotal },
+            { value: 'LIBERADO', label: 'Liberados', count: counts.LIBERADO },
+            { value: 'ATENCAO', label: 'Atenção', count: counts.ATENCAO },
+            { value: 'BLOQUEADO', label: 'Bloqueados', count: counts.BLOQUEADO },
+          ]} />
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           <Select value={emFilter} onValueChange={(val) => setEmFilter((val as EmState | 'ALL') || 'ALL')}>
             <SelectTrigger aria-label="Filtrar pela inspeção eletromecânica" className="h-9 text-sm bg-slate-50 sm:w-56"><SelectValue /></SelectTrigger>
@@ -210,9 +231,9 @@ function VehiclesContent() {
             </SelectContent>
           </Select>
           <div className="relative w-full sm:w-64">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
             <Input
-              placeholder="Buscar placa, modelo ou frota..."
+              aria-label="Buscar placa, modelo ou frota"
               value={search}
               onChange={e => setSearch(e.target.value)}
               className="pl-9 h-9 text-sm bg-slate-50"
@@ -227,17 +248,17 @@ function VehiclesContent() {
               Carregando veículos...
             </div>
           ) : loadError ? (
-            <div className="p-10 text-center text-sm">
-              <p className="text-rose-700 mb-3">{loadError}</p>
-              <Button variant="outline" size="sm" onClick={fetchVehicles}>Tentar de novo</Button>
-            </div>
+            <ErrorState message={loadError} onRetry={fetchVehicles} />
           ) : vehicles.length === 0 ? (
-            <div className="py-16 text-center text-sm text-slate-500">
+            <div className="px-6 py-10 text-center text-sm text-slate-500">
               <p className="mb-3">Nenhum veículo cadastrado ainda.</p>
               <Link href="/dashboard/fleets"><Button size="sm">Cadastrar o primeiro veículo</Button></Link>
             </div>
           ) : filtered.length === 0 ? (
-            <div className="py-12 text-center text-sm text-slate-500">Nenhum veículo para os filtros escolhidos.</div>
+            <div className="py-12 text-center text-sm text-slate-500">
+              <p className="mb-3">Nenhum veículo para os filtros escolhidos.</p>
+              <Button variant="outline" size="sm" onClick={() => { setSearch(''); setStatusFilter('ALL'); setEmFilter('ALL'); }}>Limpar filtros</Button>
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <Table>
@@ -256,19 +277,25 @@ function VehiclesContent() {
                     const status = (v.status ?? 'LIBERADO') as VehicleStatus;
                     const activeNcs = v._count?.ncs ?? 0;
                     return (
-                      <TableRow key={v.id} className={v.isActive ? '' : 'opacity-60'}>
-                        <TableCell>
-                          <span className="font-bold tracking-wide text-slate-900">{v.plate}</span>
+                      <TableRow key={v.id} className={`${v.isActive ? '' : 'opacity-60'} ${ROW_EDGE[status === 'BLOQUEADO' ? 'bad' : status === 'ATENCAO' ? 'warn' : 'ok']}`}>
+                        <TableCell className="pl-4">
+                          <span className="plate text-[13.5px] text-slate-900">{v.plate}</span>
                           {v.prefix && <span className="block text-xs text-slate-500">Prefixo {v.prefix}</span>}
                         </TableCell>
                         <TableCell className="text-sm text-slate-700 hidden md:table-cell">
                           {[v.brand, v.model].filter(Boolean).join(' ') || '—'}{v.year ? ` (${v.year})` : ''}
-                          {!!v.mileage && <span className="block text-xs tabular-nums text-slate-500">{formatKm(v.mileage)}</span>}
+                          {manager ? (
+                            <button type="button" onClick={() => setMileageVehicle(v)} title="Corrigir o km" className="block text-xs tabular-nums text-slate-500 underline decoration-dotted underline-offset-2 hover:text-slate-800">{v.mileage ? formatKm(v.mileage) : 'Sem km'} · corrigir</button>
+                          ) : !!v.mileage && <span className="block text-xs tabular-nums text-slate-500">{formatKm(v.mileage)}</span>}
                           {!v.isActive && <span className="block text-xs text-slate-500">Inativo</span>}
                         </TableCell>
                         <TableCell className="text-sm text-slate-700 hidden lg:table-cell">{v.fleet?.name ?? '—'}</TableCell>
                         <TableCell className="whitespace-normal">
                           <VehicleStatusBadge status={status} />
+                          {/* Motivo do bloqueio quando não é a eletromecânica (essa já aparece no selo abaixo). */}
+                          {status === 'BLOQUEADO' && v.electromechanical?.state !== 'VENCIDA' && (
+                            <span className="mt-1 block text-[11px] font-medium text-rose-700">{activeNcs > 0 ? 'Motivo: não conformidade ativa' : 'Motivo: bloqueio manual da gestão'}</span>
+                          )}
                           {v.electromechanical && (
                             <button
                               type="button"
@@ -288,26 +315,39 @@ function VehiclesContent() {
                           ) : <span className="text-slate-500">0</span>}
                         </TableCell>
                         <TableCell className="text-right">
-                          <div className="inline-flex flex-wrap justify-end gap-2">
-                          {v.isActive && (
-                            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setQrVehicle(v)} aria-label={`QR Code de ${v.plate}`}>
-                              <QrCode className="h-3.5 w-3.5 mr-1.5" />QR Code
+                          {/* No celular só os ícones, lado a lado (a linha não cresce); a partir do tablet, ícone e texto. */}
+                          <div className="inline-flex justify-end gap-1.5 sm:flex-wrap sm:gap-2">
+                          {manager && (
+                            <Button size="sm" variant="outline" className="h-9 w-9 p-0 text-xs sm:h-8 sm:w-auto sm:px-3" onClick={() => setEditVehicle(v)} aria-label={`Editar ${v.plate}`} title="Editar">
+                              <Pencil className="h-4 w-4 sm:mr-1.5 sm:h-3.5 sm:w-3.5" /><span className="hidden sm:inline">Editar</span>
+                            </Button>
+                          )}
+                          {manager && (
+                            <Button size="sm" variant="outline" className="h-9 w-9 p-0 text-rose-700 hover:bg-rose-50 hover:text-rose-800 sm:h-8 sm:w-8" onClick={() => removeVehicle(v)} aria-label={`Excluir ${v.plate}`} title="Excluir">
+                              <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                            </Button>
+                          )}
+                          {v.isActive && manager && (
+                            <Button size="sm" variant="outline" className="h-9 w-9 p-0 text-xs sm:h-8 sm:w-auto sm:px-3" onClick={() => openQr(v)} aria-label={`QR Code de ${v.plate}`} title="QR Code">
+                              <QrCode className="h-4 w-4 sm:mr-1.5 sm:h-3.5 sm:w-3.5" /><span className="hidden sm:inline">QR Code</span>
                             </Button>
                           )}
                           {status === 'BLOQUEADO' ? (
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-8 text-xs"
+                              className="h-9 w-9 p-0 text-xs sm:h-8 sm:w-[6.5rem] sm:px-3"
                               disabled={savingId === v.id}
+                              aria-label={`Liberar ${v.plate}`}
+                              title="Liberar"
                               // Bloqueado pela eletromecânica: liberar é a liberação provisória (com justificativa).
                               onClick={() => (v.electromechanical?.state === 'VENCIDA' ? setEmVehicleId(v.id) : changeStatus(v, activeNcs > 0 ? 'ATENCAO' : 'LIBERADO'))}
                             >
-                              <LockOpen className="h-3.5 w-3.5 mr-1.5" />Liberar
+                              <LockOpen className="h-4 w-4 sm:mr-1.5 sm:h-3.5 sm:w-3.5" /><span className="hidden sm:inline">Liberar</span>
                             </Button>
                           ) : (
-                            <Button size="sm" variant="outline" className="h-8 text-xs text-rose-700" disabled={savingId === v.id} onClick={() => changeStatus(v, 'BLOQUEADO')}>
-                              <Lock className="h-3.5 w-3.5 mr-1.5" />Bloquear
+                            <Button size="sm" variant="outline" className="h-9 w-9 p-0 text-xs text-rose-700 sm:h-8 sm:w-[6.5rem] sm:px-3" disabled={savingId === v.id} onClick={() => changeStatus(v, 'BLOQUEADO')} aria-label={`Bloquear ${v.plate}`} title="Bloquear">
+                              <Lock className="h-4 w-4 sm:mr-1.5 sm:h-3.5 sm:w-3.5" /><span className="hidden sm:inline">Bloquear</span>
                             </Button>
                           )}
                           </div>
@@ -326,13 +366,15 @@ function VehiclesContent() {
       </Card>
       <VehicleQrDialog
         vehicle={qrVehicle}
+        url={qrUrl}
         onClose={() => setQrVehicle(null)}
-        onPrintPassenger={manager && qrVehicle?.isActive ? () => printPassengerQr([qrVehicle.id]) : undefined}
-        passengerLoading={passengerLoading}
+        onPrint={() => qrVehicle && printPassengerQr([qrVehicle.id])}
+        printing={passengerLoading}
       />
       <VehicleImportDialog open={importOpen} onClose={() => setImportOpen(false)} onImported={fetchVehicles} exampleFleet={vehicles.find((v) => v.fleet?.name)?.fleet?.name} />
-      {batch && <VehicleLabelsPrint vehicles={batch.vehicles} win={batch.win} onDone={() => setBatch(null)} />}
       {passengerBatch && <PassengerLabelsPrint labels={passengerBatch.labels} company={getStoredUser()?.tenantName || ''} win={passengerBatch.win} onDone={() => setPassengerBatch(null)} />}
+      {editVehicle && <VehicleEditDialog vehicle={editVehicle} onClose={() => setEditVehicle(null)} onSaved={fetchVehicles} />}
+      {mileageVehicle && <MileageDialog vehicle={mileageVehicle} onClose={() => setMileageVehicle(null)} onSaved={() => { setMileageVehicle(null); void fetchVehicles(); }} />}
       {emVehicleId && <ElectromechanicalDialog vehicleId={emVehicleId} manager={manager} onClose={() => setEmVehicleId(null)} onChanged={fetchVehicles} />}
     </>
   );

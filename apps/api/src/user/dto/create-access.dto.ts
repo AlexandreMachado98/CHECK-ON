@@ -4,7 +4,7 @@ import { ArrayMaxSize, IsArray, IsUUID } from 'class-validator';
 
 /** "Criar acesso" a partir de um colaborador: o perfil define onde ele entra (motorista = só aplicativo). */
 export class CreateAccessDto {
-  /** Frentes de trabalho que o gestor ou supervisor enxerga (ignorado para administrador e motorista). */
+  /** Contratos que o gestor ou supervisor enxerga (ignorado para administrador e motorista). */
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(100)

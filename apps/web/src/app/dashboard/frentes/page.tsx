@@ -1,167 +1,202 @@
 'use client';
 
-import { useState } from 'react';
+import { ErrorBanner } from '@/components/page-states';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Activity, Edit2, Layers, Plus, Power, Search } from 'lucide-react';
 import api from '@/lib/api';
-import { apiErrorMessage, type Unit } from '@/lib/types';
+import { canManage } from '@/lib/roles';
+import { matchesSearch } from '@/lib/search';
+import { apiErrorMessage, type WorkFront } from '@/lib/types';
+import { useStoredUser } from '@/lib/use-stored-user';
 import { useUnits } from '@/components/unit-picker';
+import { confirmAction, notify } from '@/components/feedback';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PageHeader, Segmented } from '@/components/ops';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Activity, Briefcase, Edit2, Plus, Power, Trash2 } from 'lucide-react';
-import { notify, confirmAction } from '@/components/feedback';
 
-type FormState = { name: string; client: string };
-const EMPTY: FormState = { name: '', client: '' };
+const ALL = 'ALL';
 
 /**
- * Frentes de trabalho / contratos. Cada frota pertence a uma frente; gestores, supervisores e
- * motoristas só veem as frentes em que estão vinculados. Só o administrador da empresa chega aqui.
+ * Frentes de trabalho: o gestor cadastra as de cada contrato. No aplicativo, o motorista escolhe uma ao
+ * iniciar a rota, e ela sai no relatório de km. Só desativa, não exclui (o histórico das rotas guarda o nome).
  */
-export default function FrentesPage() {
-  const { units, loaded, reload } = useUnits();
-  const [editing, setEditing] = useState<Unit | null>(null);
+export default function WorkFrontsPage() {
+  const manager = canManage(useStoredUser()?.role);
+  const { units, loaded: unitsLoaded } = useUnits();
+  const [fronts, setFronts] = useState<WorkFront[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [unitFilter, setUnitFilter] = useState(ALL);
+  const [editing, setEditing] = useState<WorkFront | null>(null);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<FormState>(EMPTY);
+  const [name, setName] = useState('');
+  const [unitId, setUnitId] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const activeUnits = useMemo(() => units.filter((u) => u.isActive), [units]);
+
+  // O estado só muda quando a resposta chega.
+  const load = useCallback(
+    () =>
+      api
+        .get<WorkFront[]>('/work-fronts')
+        .then((res) => {
+          setFronts(res.data);
+          setError('');
+        })
+        .catch((err) => setError(apiErrorMessage(err, 'Não foi possível carregar as frentes de trabalho.')))
+        .finally(() => setLoaded(true)),
+    [],
+  );
+  useEffect(() => { void load(); }, [load]);
+
+  const [state, setState] = useState<'ALL' | 'ON' | 'OFF'>('ALL');
+  const shown = fronts.filter((f) => (unitFilter === ALL || f.unitId === unitFilter) && (state === 'ALL' || (state === 'ON') === f.isActive) && matchesSearch(search, f.name, f.unit.name));
+  const activeCount = fronts.filter((f) => f.isActive).length;
 
   function startCreate() {
     setEditing(null);
-    setForm(EMPTY);
+    setName('');
+    // Com um contrato só, ele já vem escolhido.
+    setUnitId(activeUnits.length === 1 ? activeUnits[0].id : unitFilter !== ALL ? unitFilter : '');
     setOpen(true);
   }
 
-  function startEdit(unit: Unit) {
-    setEditing(unit);
-    setForm({ name: unit.name, client: unit.client ?? '' });
+  function startEdit(front: WorkFront) {
+    setEditing(front);
+    setName(front.name);
+    setUnitId(front.unitId);
     setOpen(true);
   }
 
-  async function handleSubmit(event: React.FormEvent) {
+  async function submit(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);
-    const body = { name: form.name.trim(), client: form.client.trim() || null };
     try {
-      if (editing) await api.patch(`/units/${editing.id}`, body);
-      else await api.post('/units', body);
+      if (editing) await api.patch(`/work-fronts/${editing.id}`, { name: name.trim() });
+      else await api.post('/work-fronts', { unitId, name: name.trim() });
       setOpen(false);
-      await reload();
-    } catch (error) {
-      notify(apiErrorMessage(error, 'Não foi possível salvar a frente de trabalho.'));
+      await load();
+    } catch (err) {
+      notify(apiErrorMessage(err, 'Não foi possível salvar a frente de trabalho.'));
     } finally {
       setSaving(false);
     }
   }
 
-  async function toggleActive(unit: Unit) {
-    const question = unit.isActive
-      ? `Desativar a frente "${unit.name}"? Gestores, supervisores e motoristas vinculados deixam de ver as frotas, veículos, inspeções e NCs dela. Você (administrador) continua vendo tudo.`
-      : `Reativar a frente "${unit.name}"? Quem está vinculado volta a ver os dados dela.`;
-    if (!(await confirmAction({ message: question, title: unit.isActive ? 'Desativar frente de trabalho' : 'Reativar frente de trabalho', confirmLabel: unit.isActive ? 'Desativar' : 'Reativar', danger: unit.isActive }))) return;
+  async function toggleActive(front: WorkFront) {
+    const off = front.isActive;
+    const ok = await confirmAction({
+      message: off
+        ? `Desativar a frente de trabalho "${front.name}"? Ela deixa de aparecer para o motorista escolher no aplicativo. As rotas já feitas continuam no relatório.`
+        : `Reativar a frente de trabalho "${front.name}"? Ela volta a aparecer para o motorista no aplicativo.`,
+      title: off ? 'Desativar frente de trabalho' : 'Reativar frente de trabalho',
+      confirmLabel: off ? 'Desativar' : 'Reativar',
+      danger: off,
+    });
+    if (!ok) return;
     try {
-      await api.patch(`/units/${unit.id}`, { isActive: !unit.isActive });
-      await reload();
-    } catch (error) {
-      notify(apiErrorMessage(error, 'Não foi possível alterar a frente de trabalho.'));
+      await api.patch(`/work-fronts/${front.id}`, { isActive: !off });
+      await load();
+    } catch (err) {
+      notify(apiErrorMessage(err, 'Não foi possível alterar a frente de trabalho.'));
     }
   }
 
-  async function remove(unit: Unit) {
-    if (!(await confirmAction({ message: `Excluir a frente "${unit.name}"? Os vínculos de colaboradores, usuários e modelos com ela serão removidos.`, title: 'Excluir frente de trabalho', confirmLabel: 'Excluir', danger: true }))) return;
-    try {
-      await api.delete(`/units/${unit.id}`);
-      await reload();
-    } catch (error) {
-      notify(apiErrorMessage(error, 'Não foi possível excluir a frente de trabalho.'));
-    }
-  }
+  const canSave = name.trim().length > 0 && (!!editing || unitId !== '');
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Frentes de trabalho</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Separe a operação por frente ou contrato. Cada frota pertence a uma frente, e gestores, supervisores e
-            motoristas só veem as frentes em que estão vinculados.
-          </p>
-        </div>
-        <Button className="shrink-0 bg-emerald-700 text-white hover:bg-emerald-800" onClick={startCreate}>
-          <Plus className="mr-2 h-4 w-4" /> Nova frente
-        </Button>
-      </div>
+      <PageHeader
+        title="Frentes de trabalho"
+        subtitle="Cadastre as frentes de trabalho de cada contrato. No aplicativo, o motorista escolhe uma ao iniciar a rota, e ela aparece no relatório Rotas e km."
+        actions={manager && (
+          <Button size="sm" onClick={startCreate} disabled={!unitsLoaded || activeUnits.length === 0}>
+            <Plus className="mr-2 h-4 w-4" />Nova frente de trabalho
+          </Button>
+        )}
+      />
 
-      <Card className="border-slate-200 shadow-sm">
-        <CardHeader className="border-b border-slate-100 pb-3">
-          <CardTitle className="text-base font-semibold text-slate-700">Frentes e contratos</CardTitle>
+      {error && <ErrorBanner message={error} onRetry={() => void load()} />}
+
+      <Card className="shadow-sm">
+        <CardHeader className="flex flex-col gap-3 border-b sm:flex-row sm:items-center sm:justify-between">
+          <Segmented label="Situação" value={state} onChange={setState} options={[
+            { value: 'ALL', label: 'Todas', count: loaded ? fronts.length : undefined },
+            { value: 'ON', label: 'Ativas', count: loaded ? activeCount : undefined },
+            { value: 'OFF', label: 'Inativas', count: loaded ? fronts.length - activeCount : undefined },
+          ]} />
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {activeUnits.length > 1 && (
+              <Select value={unitFilter} onValueChange={(v) => setUnitFilter((v as string) || ALL)}>
+                <SelectTrigger aria-label="Filtrar por contrato" className="h-9 w-full sm:w-52"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Todos os contratos</SelectItem>
+                  {units.map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+              <Input aria-label="Buscar frentes de trabalho" placeholder="Frente ou contrato" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-full pl-8 text-sm sm:w-64" />
+            </div>
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           {!loaded ? (
             <div className="flex flex-col items-center p-8 text-center text-sm text-slate-500">
               <Activity className="mb-2 h-6 w-6 animate-pulse text-slate-300" />
-              Carregando frentes...
+              Carregando frentes de trabalho...
             </div>
-          ) : units.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500">Nenhuma frente de trabalho cadastrada.</div>
+          ) : shown.length === 0 ? (
+            <div className="px-6 py-10 text-center text-sm text-slate-500">
+              {fronts.length > 0 ? 'Nenhuma frente de trabalho para os filtros escolhidos.' : manager ? 'Nenhuma frente de trabalho cadastrada. Toque em "Nova frente de trabalho" para começar.' : 'Nenhuma frente de trabalho cadastrada.'}
+            </div>
           ) : (
             <Table>
               <TableHeader className="bg-slate-50/50">
                 <TableRow>
-                  <TableHead>Frente / contrato</TableHead>
-                  <TableHead className="hidden sm:table-cell">Cliente</TableHead>
-                  <TableHead className="hidden md:table-cell">Vínculos</TableHead>
+                  <TableHead>Frente de trabalho</TableHead>
+                  <TableHead className="hidden sm:table-cell">Contrato</TableHead>
                   <TableHead className="hidden sm:table-cell">Situação</TableHead>
-                  <TableHead className="text-right">Ações</TableHead>
+                  {manager && <TableHead className="text-right">Ações</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {units.map((unit) => (
-                  <TableRow key={unit.id}>
+                {shown.map((front) => (
+                  <TableRow key={front.id} className={front.isActive ? '' : 'opacity-70'}>
                     <TableCell className="font-medium text-slate-900">
                       <div className="flex items-center">
-                        <Briefcase className="mr-2 h-4 w-4 shrink-0 text-slate-500" />
-                        <span>{unit.name}</span>
+                        <Layers className="mr-2 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+                        <span>{front.name}</span>
                       </div>
-                      {unit.client && <div className="ml-6 text-xs text-slate-500 sm:hidden">{unit.client}</div>}
+                      <div className="ml-6 text-xs text-slate-500 sm:hidden">{front.unit.name}{front.isActive ? '' : ' · Inativa'}</div>
                     </TableCell>
-                    <TableCell className="hidden text-slate-600 sm:table-cell">{unit.client || <span className="text-slate-300">—</span>}</TableCell>
-                    <TableCell className="hidden whitespace-normal text-xs text-slate-500 md:table-cell">
-                      {unit._count?.fleets ?? 0} {unit._count?.fleets === 1 ? 'frota' : 'frotas'} ·{' '}
-                      {unit._count?.employees ?? 0} {unit._count?.employees === 1 ? 'colaborador' : 'colaboradores'} ·{' '}
-                      {unit._count?.users ?? 0} {unit._count?.users === 1 ? 'gestor/supervisor' : 'gestores/supervisores'}
-                    </TableCell>
+                    <TableCell className="hidden text-slate-600 sm:table-cell">{front.unit.name}</TableCell>
                     <TableCell className="hidden sm:table-cell">
-                      <Badge
-                        variant="secondary"
-                        className={unit.isActive ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-100 text-slate-500'}
-                      >
-                        {unit.isActive ? 'Ativa' : 'Inativa'}
+                      <Badge variant="secondary" className={front.isActive ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-100 text-slate-500'}>
+                        {front.isActive ? 'Ativa' : 'Inativa'}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
-                        <Button variant="ghost" size="icon" title="Editar" aria-label={`Editar ${unit.name}`} onClick={() => startEdit(unit)}>
-                          <Edit2 className="h-4 w-4 text-slate-500" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          title={unit.isActive ? 'Desativar' : 'Reativar'}
-                          aria-label={`${unit.isActive ? 'Desativar' : 'Reativar'} ${unit.name}`}
-                          onClick={() => toggleActive(unit)}
-                        >
-                          <Power className={`h-4 w-4 ${unit.isActive ? 'text-amber-600' : 'text-emerald-600'}`} />
-                        </Button>
-                        {(unit._count?.fleets ?? 0) === 0 && (
-                          <Button variant="ghost" size="icon" title="Excluir" aria-label={`Excluir ${unit.name}`} onClick={() => remove(unit)}>
-                            <Trash2 className="h-4 w-4 text-rose-600" />
+                    {manager && (
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-1">
+                          <Button variant="ghost" size="icon" title="Renomear" aria-label={`Renomear ${front.name}`} onClick={() => startEdit(front)}>
+                            <Edit2 className="h-4 w-4 text-slate-500" />
                           </Button>
-                        )}
-                      </div>
-                    </TableCell>
+                          <Button variant="ghost" size="icon" title={front.isActive ? 'Desativar' : 'Reativar'} aria-label={`${front.isActive ? 'Desativar' : 'Reativar'} ${front.name}`} onClick={() => toggleActive(front)}>
+                            <Power className={`h-4 w-4 ${front.isActive ? 'text-amber-600' : 'text-brand-600'}`} />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -170,48 +205,35 @@ export default function FrentesPage() {
         </CardContent>
       </Card>
 
-      <Card className="border-slate-200 bg-slate-50/60 shadow-none">
-        <CardContent className="space-y-1 p-4 text-sm text-slate-600">
-          <p className="font-medium text-slate-800">Como funciona</p>
-          <p>• <strong>Frotas:</strong> cada frota pertence a uma frente (escolha em Frotas).</p>
-          <p>• <strong>Gestores e supervisores:</strong> escolha as frentes de cada um em Usuários.</p>
-          <p>• <strong>Motoristas:</strong> escolha as frentes em Colaboradores. No aplicativo, eles só veem os veículos dessas frentes.</p>
-          <p>• <strong>Modelos de checklist:</strong> valem para todas as frentes ou só para as escolhidas.</p>
-          <p>• <strong>Administradores</strong> veem todas as frentes.</p>
-        </CardContent>
-      </Card>
-
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{editing ? 'Editar frente de trabalho' : 'Nova frente de trabalho'}</DialogTitle>
-            <DialogDescription>Ex.: um contrato com um cliente, uma obra ou uma base de operação.</DialogDescription>
+            <DialogTitle>{editing ? 'Renomear frente de trabalho' : 'Nova frente de trabalho'}</DialogTitle>
+            <DialogDescription>
+              {editing ? `Contrato: ${editing.unit.name}. O nome novo vale também nas rotas já feitas.` : 'A frente pertence a um contrato. O motorista escolhe entre as frentes do contrato do veículo.'}
+            </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-            <div className="space-y-2">
-              <Label htmlFor="unit-name">Nome da frente / contrato *</Label>
-              <Input
-                id="unit-name"
-                placeholder="Ex.: Contrato Mina Norte"
-                value={form.name}
-                maxLength={120}
-                onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-                required
-              />
+          <form onSubmit={submit} className="space-y-4">
+            {!editing && (
+              <div className="space-y-1.5">
+                <Label htmlFor="front-unit">Contrato *</Label>
+                {activeUnits.length === 1 ? (
+                  <p id="front-unit" className="rounded-md border bg-slate-50 px-3 py-2 text-sm text-slate-800">{activeUnits[0].name}</p>
+                ) : (
+                  <Select value={unitId} onValueChange={(v) => setUnitId((v as string) || '')}>
+                    <SelectTrigger id="front-unit" className="w-full"><SelectValue placeholder="Escolha o contrato" /></SelectTrigger>
+                    <SelectContent>{activeUnits.map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                )}
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label htmlFor="front-name">Nome da frente de trabalho *</Label>
+              <Input id="front-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoFocus />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="unit-client">Cliente</Label>
-              <Input
-                id="unit-client"
-                placeholder="Ex.: Mineradora Exemplo S.A."
-                value={form.client}
-                maxLength={120}
-                onChange={(event) => setForm((current) => ({ ...current, client: event.target.value }))}
-              />
-            </div>
-            <DialogFooter className="mt-4">
+            <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-              <Button type="submit" disabled={saving || !form.name.trim()}>{saving ? 'Salvando...' : 'Salvar'}</Button>
+              <Button type="submit" disabled={saving || !canSave}>{saving ? 'Salvando...' : 'Salvar'}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

@@ -4,7 +4,7 @@ import { ClsServiceManager } from 'nestjs-cls';
 import { UNIT_SCOPE_KEY, UnitScope, unitScopeFilter, withUnitScope } from '../common/unit-scope';
 
 // Modelos que possuem tenantId obrigatório
-const MODELS_WITH_TENANT = ['Role', 'User', 'Employee', 'Unit', 'Department', 'Fleet', 'Vehicle', 'Checklist', 'Template', 'TemplateCategory', 'TemplateItem', 'ChecklistAnswer', 'NonConformity', 'NcAction', 'MaintenancePlan', 'MaintenanceRecord', 'DrivingFeedback', 'Suggestion', 'ElectromechanicalInspection', 'ElectromechanicalRelease', 'LegalRequirement', 'RequirementCheck'];
+const MODELS_WITH_TENANT = ['Role', 'User', 'Employee', 'Unit', 'Department', 'Fleet', 'Vehicle', 'Checklist', 'Template', 'TemplateCategory', 'TemplateItem', 'ChecklistAnswer', 'NonConformity', 'NcAction', 'MaintenancePlan', 'MaintenanceRecord', 'DrivingFeedback', 'Suggestion', 'ElectromechanicalInspection', 'ElectromechanicalRelease', 'RouteLeg', 'WorkFront', 'JobFunction', 'FuelRecord', 'Assignment', 'ExtraShift', 'SubmissionIssue', 'ScheduleSnapshot', 'SchedulePublication', 'EsgTopic', 'EsgStakeholderGroup', 'EsgSurvey', 'EsgResponse', 'EsgAnswer', 'EsgConsultation', 'EsgValidation', 'EsgActionPlan', 'EsgSettings', 'EsgAuditLog', 'EsgQuestion', 'DiCensus', 'DiQuestion', 'DiResponse', 'DiAnswer', 'DiParticipation', 'DiEvidence', 'DiActionPlan', 'DiAuditLog', 'ChecklistSignature', 'BreathTest', 'BreathDevice', 'LegalRequirement', 'RequirementCheck'];
 
 // Toda operação que lê ou altera registros existentes recebe o filtro de tenant.
 // groupBy/aggregate e as variantes *OrThrow também, para nenhuma consulta escapar do isolamento.
@@ -46,7 +46,7 @@ export function createTenantPrismaClient() {
             // Operações de Leitura / Atualização / Deleção
             if (TENANT_FILTERED_OPERATIONS.includes(operation)) {
               (args as any).where = { ...(args as any).where, tenantId };
-              // Frente de trabalho: gestor, supervisor e motorista só alcançam as frentes em que estão vinculados.
+              // Contrato: gestor, supervisor e motorista só alcançam os contratos em que estão vinculados.
               const scope = cls?.get<UnitScope | undefined>(UNIT_SCOPE_KEY);
               const filter = scope ? unitScopeFilter(model, scope) : null;
               if (filter) (args as any).where = withUnitScope((args as any).where, filter);

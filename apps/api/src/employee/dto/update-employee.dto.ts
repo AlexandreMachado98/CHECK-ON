@@ -1,5 +1,8 @@
 import {
   ArrayMaxSize,
+  Matches,
+  IsIn,
+  MaxLength,
   IsArray,
   IsBoolean,
   IsDateString,
@@ -8,11 +11,13 @@ import {
   IsUUID,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { EmployeeTrainingDto } from './employee-training.dto';
+import { CNH_CATEGORIES } from '../cnh';
+import { AVATARS } from '../../common/avatars';
 
 export class UpdateEmployeeDto {
-  /** Frentes de trabalho em que o funcionário trabalha. O motorista do app vê os veículos delas. */
+  /** Contratos em que o funcionário trabalha. O motorista do app vê os veículos deles. */
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(100)
@@ -58,6 +63,31 @@ export class UpdateEmployeeDto {
   @IsOptional()
   @IsDateString()
   clientIntegrationExpiresAt?: string | null;
+
+  /** CNH: número (só dígitos), categoria e validade. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20, { message: 'Número da CNH muito longo.' })
+  cnhNumber?: string | null;
+
+  /** Telefone com DDD (só números, 10 a 13 dígitos); vazio apaga. */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.replace(/\D/g, '') || null : value))
+  @Matches(/^\d{10,13}$/, { message: 'Telefone inválido: use DDD + número (ex.: 67 99999-9999).' })
+  phone?: string | null;
+
+  /** Emoji no lugar da foto de perfil. */
+  @IsOptional()
+  @IsIn([...AVATARS], { message: 'Escolha um dos emojis da lista.' })
+  avatar?: string | null;
+
+  @IsOptional()
+  @IsIn(CNH_CATEGORIES, { message: 'Categoria da CNH inválida.' })
+  cnhCategory?: string | null;
+
+  @IsOptional()
+  @IsDateString({}, { message: 'Validade da CNH inválida.' })
+  cnhExpiresAt?: string | null;
 
   @IsOptional()
   @IsArray()

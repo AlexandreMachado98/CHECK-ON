@@ -151,6 +151,9 @@ fun QueueScreen(vm: AppViewModel, onOpenInspection: (vehicleId: String, template
     val lastSync by vm.lastSync.collectAsState()
     val history by vm.history.collectAsState()
     var toDiscard by remember { mutableStateOf<QueuedInspection?>(null) }
+    // Celular sem espaço ao apagar: avisa em vez de fechar o app (a inspeção continua na fila).
+    var discardFailed by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val pending = queue.count { it.state == "PENDING" }
     val redo = rememberRedo(vm, onOpenInspection)
 
@@ -158,12 +161,13 @@ fun QueueScreen(vm: AppViewModel, onOpenInspection: (vehicleId: String, template
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(ScreenPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (discardFailed) Banner("Celular sem espaço", "Não foi possível apagar a inspeção. Libere espaço (fotos e vídeos antigos) e tente de novo.", Tone.Danger)
         if (!online && pending > 0) Banner("Sem internet", "As inspeções serão enviadas sozinhas quando a conexão voltar.", Tone.Info)
         lastSync?.error?.let { Banner("Erro no último envio", it, Tone.Danger) }
         if (pending > 0) PrimaryButton(if (syncing) Rules.syncingText(syncProgress) else "Enviar agora ($pending)", onClick = vm::syncNow, loading = syncing, enabled = online)
         if (queue.isEmpty()) Muted("Tudo enviado. Nenhuma inspeção guardada neste celular.", Modifier.fillMaxWidth().padding(top = 8.dp))
         queue.forEach { item ->
-            val photos = item.payload.answers.count { it.localPhoto != null }
+            val photos = item.payload.answers.sumOf { Rules.localPhotos(it).size }
             AppCard(accent = if (item.state == "REJECTED") Palette.Danger else Palette.Warning) {
                 Text("${item.vehicleLabel} · ${item.templateName}", fontWeight = FontWeight.Bold, color = Palette.Text)
                 Muted("Feita em ${formatDateTime(item.payload.completedAt)}" + if (photos > 0) " · ${Rules.plural(photos, "foto", "fotos")}" else "")
@@ -176,9 +180,9 @@ fun QueueScreen(vm: AppViewModel, onOpenInspection: (vehicleId: String, template
             }
         }
         if (history.isNotEmpty()) {
-            SectionTitle("Enviadas por este celular")
+            SectionTitle("Suas inspeções enviadas")
             history.forEach { sentItem -> SentInspectionCard(sentItem) }
-            Muted("Mostra as últimas ${history.size} enviadas. O histórico completo fica no portal.", Modifier.fillMaxWidth())
+            Muted("Mostra as últimas ${history.size} enviadas, inclusive as de hoje feitas em outro celular. O histórico completo fica no portal.", Modifier.fillMaxWidth())
         }
     }
 
@@ -187,7 +191,7 @@ fun QueueScreen(vm: AppViewModel, onOpenInspection: (vehicleId: String, template
             onDismissRequest = { toDiscard = null },
             title = { Text("Apagar esta inspeção?") },
             text = { Text("${item.vehicleLabel} · ${item.templateName}\n\nEla foi recusada pelo servidor e será apagada deste celular. Se precisar, faça a inspeção de novo.") },
-            confirmButton = { TextButton(onClick = { vm.discard(item.clientId); toDiscard = null }) { Text("Apagar", color = Palette.Danger) } },
+            confirmButton = { TextButton(onClick = { toDiscard = null; scope.launch { discardFailed = !vm.discard(item.clientId) } }) { Text("Apagar", color = Palette.Danger) } },
             dismissButton = { TextButton(onClick = { toDiscard = null }) { Text("Cancelar") } },
         )
     }

@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { APP_MANAGER_ROLES } from '../role/role-definitions';
 import { SUBSCRIPTION_EXPIRED_MESSAGE, subscriptionExpired } from '../subscription/subscription';
 
 /** Quanto tempo a situação de um usuário/empresa fica em memória antes de ser consultada de novo. */
@@ -12,7 +13,8 @@ type UserState = { isActive: boolean; mustChangePassword: boolean; passwordChang
  * Sessão do aplicativo (login sem senha): só as rotas do app. Portal, cadastros e relatórios ficam
  * fechados mesmo para supervisor/gestor que entrou pelo app.
  */
-const APP_ROUTE_PREFIXES = ['/mobile/', '/checklists/submit', '/checklists/sync', '/checklists/photos', '/auth/me', '/auth/logout'];
+// O relatório de rota (/routes/report) é do portal: o token do aplicativo não entra.
+const APP_ROUTE_PREFIXES = ['/mobile/', '/checklists/submit', '/checklists/sync', '/checklists/photos', '/routes/legs', '/routes/sync', '/routes/open', '/routes/my-day', '/auth/me', '/auth/logout'];
 
 /** Com senha provisória, o login só serve para trocar a senha (e consultar quem está logado / sair). */
 const ALLOWED_WITH_TEMPORARY_PASSWORD = ['/auth/change-password', '/auth/me', '/auth/logout'];
@@ -29,7 +31,7 @@ export class SessionGuardCache {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async assertValid(payload: { sub: string; tenantId: string; iat?: number; impersonatedBy?: string; channel?: string }, path = '') {
+  async assertValid(payload: { sub: string; tenantId: string; iat?: number; impersonatedBy?: string; channel?: string; role?: string }, path = '') {
     const [user, tenant] = await Promise.all([this.user(payload.sub), this.tenant(payload.tenantId)]);
     if (!user || !user.isActive) throw new UnauthorizedException('Seu acesso foi bloqueado. Procure o administrador da sua empresa.');
     if (!tenant || !tenant.isActive) throw new UnauthorizedException('A empresa desta conta está desativada.');
@@ -46,13 +48,23 @@ export class SessionGuardCache {
       throw new UnauthorizedException('Sua senha foi alterada. Entre novamente com a senha nova.');
     }
     const route = path.replace(/^\/api(?=\/)/, '').split('?')[0];
-    if (payload.channel === 'app') {
+    if (payload.channel === 'app' && payload.role && APP_MANAGER_ROLES.includes(payload.role)) {
+      throw new UnauthorizedException({ statusCode: 401, message: 'Seu perfil é de gestão: entre de novo no app com a senha do portal.', code: 'PASSWORD_REQUIRED' });
+    }
+    if (payload.channel === 'app' || payload.channel === 'app-pw') {
+      // App com senha (gestão): pode trocar a própria senha e, com a senha provisória, só isso até trocar.
+      if (payload.channel === 'app-pw') {
+        if (user.mustChangePassword && !ALLOWED_WITH_TEMPORARY_PASSWORD.includes(route) && (await this.stillMustChange(payload.sub))) {
+          throw new ForbiddenException({ statusCode: 403, message: 'Defina uma nova senha para continuar.', code: 'PASSWORD_CHANGE_REQUIRED' });
+        }
+        if (route === '/auth/change-password') return;
+      }
       if (!APP_ROUTE_PREFIXES.some((prefix) => route === prefix || route.startsWith(prefix))) {
         throw new ForbiddenException({ statusCode: 403, message: 'Este acesso é só para o aplicativo. No portal, entre com a sua senha.', code: 'APP_ONLY_SESSION' });
       }
       return; // sem senha no app: a troca obrigatória de senha não se aplica
     }
-    if (user.mustChangePassword && !payload.impersonatedBy && !ALLOWED_WITH_TEMPORARY_PASSWORD.includes(route)) {
+    if (user.mustChangePassword && !payload.impersonatedBy && !ALLOWED_WITH_TEMPORARY_PASSWORD.includes(route) && (await this.stillMustChange(payload.sub))) {
       throw new ForbiddenException({ statusCode: 403, message: 'Defina uma nova senha para continuar.', code: 'PASSWORD_CHANGE_REQUIRED' });
     }
   }
@@ -63,6 +75,15 @@ export class SessionGuardCache {
 
   invalidateUser(userId: string) {
     this.users.delete(userId);
+  }
+
+  /**
+   * Antes de recusar por senha provisória, confere no banco: a troca pode ter sido feita em outro servidor
+   * (no Vercel cada instância tem a sua memória) e a cópia daqui ainda estaria com a senha provisória.
+   */
+  private async stillMustChange(userId: string): Promise<boolean> {
+    this.users.delete(userId);
+    return (await this.user(userId))?.mustChangePassword === true;
   }
 
   // SQL direto: aqui ainda não há empresa no contexto, e a consulta não deve depender do filtro de tenant.

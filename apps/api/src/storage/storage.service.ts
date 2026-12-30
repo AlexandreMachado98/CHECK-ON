@@ -14,7 +14,7 @@ const ALLOWED_PREFIXES = ['employee-photos/', 'checklist-photos/'];
 export const PHOTO_ROUTE = 'fotos';
 
 /** Chaves que a API entrega: fotos de crachá e de inspeção (nomes UUID, sem subpastas inesperadas). */
-const SERVABLE_KEY = /^(employee-photos\/|checklist-photos\/[A-Za-z0-9-]+\/)[0-9a-f-]{36}\.(jpg|png|webp)$/;
+const SERVABLE_KEY = /^((employee-photos\/|checklist-photos\/[A-Za-z0-9-]+\/)[0-9a-f-]{36}\.(jpg|png|webp)|esg-evidence\/[A-Za-z0-9-]+\/[0-9a-f-]{36}\.(jpg|png|webp|pdf))$/;
 
 /**
  * Larguras das versões reduzidas (/fotos/<chave>?w=320): miniatura do portal e foto do PDF.
@@ -158,6 +158,42 @@ export class StorageService {
     return this.storeImage(fileBuffer, mimetype, `checklist-photos/${tenantId}`);
   }
 
+  /** Evidência da materialidade ESG (ata, documento, foto): PDF ou imagem, separada por empresa. */
+  async uploadEsgEvidence(fileBuffer: Buffer, mimetype: string, tenantId: string): Promise<string> {
+    if (!/^[A-Za-z0-9-]+$/.test(tenantId)) throw new BadRequestException('Empresa inválida.');
+    const isPdf = fileBuffer.length > 4 && fileBuffer.subarray(0, 5).toString('latin1') === '%PDF-';
+    if (!isPdf) return this.storeImage(fileBuffer, mimetype, `esg-evidence/${tenantId}`);
+    if (fileBuffer.length > MAX_IMAGE_BYTES) throw new BadRequestException('O arquivo precisa ter até 4 MB.');
+    if (mimetype !== 'application/pdf') throw new BadRequestException('Envie um PDF ou uma imagem JPEG, PNG ou WebP.');
+    const key = `esg-evidence/${tenantId}/${randomUUID()}.pdf`;
+    await this.driver.put(key, fileBuffer, 'application/pdf');
+    return `${this.driver.publicBaseUrl}/${key}`;
+  }
+
+  /**
+   * Foto do visor e assinatura do bafômetro: dado sensível. Devolve só a chave (nunca um endereço público) e fica fora
+   * da rota aberta /fotos; quem entrega é a API, com login e permissão.
+   */
+  async uploadBreathPhoto(fileBuffer: Buffer, mimetype: string, tenantId: string): Promise<string> {
+    if (!/^[A-Za-z0-9-]+$/.test(tenantId)) throw new BadRequestException('Empresa inválida.');
+    const url = await this.storeImage(fileBuffer, mimetype, `breath-photos/${tenantId}`);
+    return url.slice(this.driver.publicBaseUrl.length + 1);
+  }
+
+  isBreathPhotoKey(key: string, tenantId: string): boolean {
+    const prefix = `breath-photos/${tenantId}/`;
+    return key.startsWith(prefix) && /^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(key.slice(prefix.length));
+  }
+
+  async getBreathPhoto(key: string, tenantId: string): Promise<StoredFile | null> {
+    return this.isBreathPhotoKey(key, tenantId) ? this.driver.get(key) : null;
+  }
+
+  async deleteTenantBreathPhotos(tenantId: string): Promise<number> {
+    if (!/^[A-Za-z0-9-]+$/.test(tenantId)) throw new BadRequestException('Empresa inválida.');
+    return this.driver.removePrefix(`breath-photos/${tenantId}/`);
+  }
+
   /** Exclusão definitiva da empresa: apaga a pasta inteira das fotos de inspeção dela. */
   async deleteTenantChecklistPhotos(tenantId: string): Promise<number> {
     if (!/^[A-Za-z0-9-]+$/.test(tenantId)) throw new BadRequestException('Empresa inválida.');
@@ -208,6 +244,7 @@ export class StorageService {
    */
   async getResizedPhoto(key: string, width: PhotoWidth): Promise<StoredFile | null> {
     if (!SERVABLE_KEY.test(key) || !PHOTO_WIDTHS.includes(width)) return null;
+    if (key.endsWith('.pdf')) return this.driver.get(key); // documento: sem miniatura
     const target = resizedKey(key, width);
     const cached = await this.driver.get(target);
     if (cached) return cached;
@@ -320,6 +357,7 @@ export class StorageService {
 }
 
 function contentTypeFor(key: string): string {
+  if (key.endsWith('.pdf')) return 'application/pdf';
   if (key.endsWith('.png')) return 'image/png';
   if (key.endsWith('.webp')) return 'image/webp';
   return 'image/jpeg';

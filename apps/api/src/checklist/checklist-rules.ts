@@ -43,7 +43,17 @@ export interface RawAnswer {
   textValue?: string;
   numberValue?: number;
   photoUrl?: string;
+  photoUrls?: string[];
   observations?: string;
+}
+
+/** Máximo de fotos por item do checklist. */
+export const MAX_ANSWER_PHOTOS = 3;
+
+/** Fotos do item: photoUrl e photoUrls juntos, sem vazias nem repetidas (função pura). */
+export function answerPhotos(answer: Pick<RawAnswer, 'photoUrl' | 'photoUrls'>): string[] {
+  const all = [answer.photoUrl, ...(answer.photoUrls ?? [])].map((u) => (typeof u === 'string' ? u.trim() : '')).filter(Boolean);
+  return [...new Set(all)];
 }
 
 export interface NormalizedAnswer {
@@ -53,6 +63,7 @@ export interface NormalizedAnswer {
   textValue: string | null;
   numberValue: number | null;
   photoUrl: string | null;
+  photoUrls: string[];
   observations: string | null;
 }
 
@@ -78,7 +89,7 @@ function hasValue(item: RuleItem, answer: RawAnswer): boolean {
     case 'NUMBER':
       return typeof answer.numberValue === 'number' && Number.isFinite(answer.numberValue);
     case 'PHOTO':
-      return clean(answer.photoUrl) !== null;
+      return answerPhotos(answer).length > 0;
     case 'PASS_FAIL':
     default:
       return typeof answer.isCompliant === 'boolean';
@@ -97,11 +108,13 @@ export function validateAnswers(
   const normalized: NormalizedAnswer[] = [];
   const itemsById = new Map(items.map((item) => [item.id, item]));
   const seen = new Set<string>();
+  // Item que não existe mais no modelo (o modelo mudou depois que o celular o baixou): um aviso só, em linguagem do gestor.
+  let unknownItems = 0;
 
   for (const answer of answers) {
     const item = itemsById.get(answer.itemId);
     if (!item) {
-      errors.push(`O item ${answer.itemId} não pertence a este template.`);
+      unknownItems++;
       continue;
     }
     if (seen.has(item.id)) {
@@ -124,7 +137,8 @@ export function validateAnswers(
         notApplicable: true,
         textValue: null,
         numberValue: null,
-        photoUrl: clean(answer.photoUrl),
+        photoUrl: answerPhotos(answer)[0] ?? null,
+        photoUrls: answerPhotos(answer),
         observations,
       });
       continue;
@@ -141,7 +155,11 @@ export function validateAnswers(
     }
 
     const isCompliant = item.type === 'PASS_FAIL' ? answer.isCompliant === true : answer.isCompliant !== false;
-    if (photoIsRequired(item, isCompliant) && clean(answer.photoUrl) === null) {
+    if (answerPhotos(answer).length > MAX_ANSWER_PHOTOS) {
+      errors.push(`O item "${item.text}" tem mais de ${MAX_ANSWER_PHOTOS} fotos.`);
+      continue;
+    }
+    if (photoIsRequired(item, isCompliant) && answerPhotos(answer).length === 0) {
       errors.push(
         item.photoRequirement === 'ALWAYS'
           ? `O item "${item.text}" exige foto.`
@@ -157,7 +175,8 @@ export function validateAnswers(
       textValue: clean(answer.textValue),
       numberValue:
         typeof answer.numberValue === 'number' && Number.isFinite(answer.numberValue) ? answer.numberValue : null,
-      photoUrl: clean(answer.photoUrl),
+      photoUrl: answerPhotos(answer)[0] ?? null,
+      photoUrls: answerPhotos(answer),
       observations: clean(answer.observations),
     });
   }
@@ -168,6 +187,9 @@ export function validateAnswers(
     }
   }
 
+  if (unknownItems) {
+    errors.unshift(`${unknownItems === 1 ? '1 resposta é de um item que não existe mais' : `${unknownItems} respostas são de itens que não existem mais`} neste modelo de checklist: o modelo foi alterado depois que o celular o baixou. Peça ao motorista para abrir o aplicativo com internet e refazer a inspeção.`);
+  }
   return { errors, answers: normalized };
 }
 

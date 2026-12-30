@@ -31,6 +31,18 @@ describe('validateAnswers', () => {
     expect(answers.find((a) => a.itemId === 'obs')?.textValue).toBe('tudo certo');
   });
 
+  it('itens que não existem mais no modelo viram um aviso só, sem o código interno', () => {
+    const { errors } = validateAnswers(items, [
+      { itemId: 'pneu', isCompliant: true },
+      { itemId: 'km', numberValue: 10 },
+      { itemId: '85a13d2c-93a7-4e07-8901-c9f34fa75fab', isCompliant: true },
+      { itemId: 'e8bca319-fc7b-46a3-a275-678eb598a476', isCompliant: true },
+    ]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^2 respostas são de itens que não existem mais neste modelo/);
+    expect(errors[0]).not.toMatch(/85a13d2c/);
+  });
+
   it('aponta item obrigatório ausente ou sem valor', () => {
     const { errors } = validateAnswers(items, [{ itemId: 'km' }]);
     expect(errors).toHaveLength(2);
@@ -179,5 +191,27 @@ describe('N/A (não se aplica)', () => {
 
   it('resposta normal continua com notApplicable = false', () => {
     expect(validateAnswers([comum], [{ itemId: 'a', isCompliant: false }]).answers[0]).toMatchObject({ notApplicable: false, isCompliant: false });
+  });
+});
+
+describe('até 3 fotos por item', () => {
+  const photoItem: RuleItem[] = [{ id: 'freio', text: 'Freio', type: 'PASS_FAIL', isRequired: true, isCritical: false, photoRequirement: 'ALWAYS' } as RuleItem];
+
+  it('junta photoUrl e photoUrls sem repetir; a primeira fica em photoUrl', () => {
+    const { errors, answers } = validateAnswers(photoItem, [{ itemId: 'freio', isCompliant: true, photoUrl: 'a', photoUrls: ['a', 'b', 'c'] }]);
+    expect(errors).toEqual([]);
+    expect(answers[0].photoUrl).toBe('a');
+    expect(answers[0].photoUrls).toEqual(['a', 'b', 'c']);
+  });
+
+  it('só photoUrls também vale como foto exigida', () => {
+    const { errors, answers } = validateAnswers(photoItem, [{ itemId: 'freio', isCompliant: true, photoUrls: ['x'] }]);
+    expect(errors).toEqual([]);
+    expect(answers[0].photoUrl).toBe('x');
+  });
+
+  it('recusa mais de 3 fotos', () => {
+    const { errors } = validateAnswers(photoItem, [{ itemId: 'freio', isCompliant: true, photoUrls: ['a', 'b', 'c', 'd'] }]);
+    expect(errors[0]).toContain('mais de 3 fotos');
   });
 });

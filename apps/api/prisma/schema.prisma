@@ -17,9 +17,13 @@ datasource db {
 model Tenant {
   id                  String    @id @default(uuid())
   name                String
+  // Legenda da escala editada pela empresa: sigla -> descrição (ex.: {"F": "Folga", "D1": "Turno da manhã"}).
+  scheduleLegend      Json?
   // Código da empresa no login por matrícula (ex.: "GAMA"): empresa + matrícula + senha
   code                String?   @unique
   cnpj                String?   @unique
+  // Logo oficial da empresa (comunicados e relatórios), enviada pelo painel
+  logoUrl             String?
   isActive            Boolean   @default(true)
   plan                String    @default("STARTER") // STARTER, PRO, ENTERPRISE
   storageUsed         BigInt    @default(0) // in bytes
@@ -29,6 +33,16 @@ model Tenant {
   phone               String?
   // NC crítica ativa bloqueia o veículo automaticamente (desligado: o veículo fica em "Atenção")
   autoBlockCriticalNc Boolean   @default(true)
+  // Função Escala: desligada, o app do motorista não mostra nada de escala.
+  scheduleEnabled     Boolean   @default(true)
+  // Bafômetro no início do turno: desligado até a empresa ligar. breathEnabledAt: a partir de quando cobrar o teste.
+  breathEnabled       Boolean   @default(false)
+  breathEnabledAt     DateTime?
+  // Limite em mg/L de ar expirado (0 = tolerância zero) e por quantas horas o teste vale.
+  breathLimit         Float     @default(0)
+  breathValidHours    Int       @default(12)
+  // Sem teste, o app não deixa iniciar a rota. Desligado: só avisa. Acima do limite sempre bloqueia.
+  breathBlockRoute    Boolean   @default(false)
   // "Revogar todas as sessões": tokens emitidos antes deste instante deixam de valer
   sessionsRevokedAt   DateTime?
   // Assinatura (controlada pelo DDS Master): TESTE, MENSAL ou ANUAL.
@@ -45,27 +59,56 @@ model Tenant {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  users              User[]
-  employees          Employee[]
-  roles              Role[]
-  departments        Department[]
-  units              Unit[]
-  fleets             Fleet[]
-  vehicles           Vehicle[]
-  checklists         Checklist[]                   @relation("TenantToChecklist")
-  templates          Template[]
-  ncs                NonConformity[]               @relation("TenantToNC")
-  accessLogs         AdminAccessLog[]
-  masterLogs         MasterAuditLog[]
-  ncActions          NcAction[]
-  maintenancePlans   MaintenancePlan[]
-  maintenanceRecords MaintenanceRecord[]
-  drivingFeedback    DrivingFeedback[]
-  suggestions        Suggestion[]
-  electromechanical  ElectromechanicalInspection[]
-  emReleases         ElectromechanicalRelease[]
-  legalRequirements  LegalRequirement[]
-  requirementChecks  RequirementCheck[]
+  users                User[]
+  employees            Employee[]
+  roles                Role[]
+  departments          Department[]
+  units                Unit[]
+  fleets               Fleet[]
+  vehicles             Vehicle[]
+  checklists           Checklist[]                   @relation("TenantToChecklist")
+  templates            Template[]
+  ncs                  NonConformity[]               @relation("TenantToNC")
+  accessLogs           AdminAccessLog[]
+  masterLogs           MasterAuditLog[]
+  ncActions            NcAction[]
+  maintenancePlans     MaintenancePlan[]
+  maintenanceRecords   MaintenanceRecord[]
+  drivingFeedback      DrivingFeedback[]
+  suggestions          Suggestion[]
+  electromechanical    ElectromechanicalInspection[]
+  emReleases           ElectromechanicalRelease[]
+  submissionIssues     SubmissionIssue[]
+  routeLegs            RouteLeg[]
+  assignments          Assignment[]
+  extraShifts          ExtraShift[]
+  scheduleSnapshots    ScheduleSnapshot[]
+  schedulePublications SchedulePublication[]
+  fuelRecords          FuelRecord[]
+  breathTests          BreathTest[]
+  breathDevices        BreathDevice[]
+  workFronts           WorkFront[]
+  jobFunctions         JobFunction[]
+  esgTopics            EsgTopic[]
+  esgGroups            EsgStakeholderGroup[]
+  esgSurveys           EsgSurvey[]
+  esgResponses         EsgResponse[]
+  esgConsultations     EsgConsultation[]
+  esgValidations       EsgValidation[]
+  esgActionPlans       EsgActionPlan[]
+  esgSettings          EsgSettings?
+  esgLogs              EsgAuditLog[]
+  esgQuestions         EsgQuestion[]
+  diCensuses           DiCensus[]
+  diQuestions          DiQuestion[]
+  diResponses          DiResponse[]
+  diParticipation      DiParticipation[]
+  diEvidence           DiEvidence[]
+  diActionPlans        DiActionPlan[]
+  diLogs               DiAuditLog[]
+  checklistSignatures  ChecklistSignature[]
+  legalRequirements    LegalRequirement[]
+  requirementChecks    RequirementCheck[]
 }
 
 // ---------------------------------------------------------
@@ -109,6 +152,10 @@ model User {
   roleId                  String
   role                    Role      @relation(fields: [roleId], references: [id])
   employeeId              String?   @unique
+  avatar                  String?
+  // Assinatura salva do responsável (Supervisor/TST): imagem desenhada ou importada, usada ao assinar checklists.
+  signatureUrl            String?
+  signatureUpdatedAt      DateTime?
   employee                Employee? @relation(fields: [employeeId], references: [id])
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
@@ -184,17 +231,32 @@ model Employee {
   matricula                   String?
   name                        String
   jobTitle                    String?
+  // Escala de trabalho do colaborador (5X2, 12X36...), escolhida pelo gestor na tela da escala.
+  workScale                   String?
+  // Folguista: cobre as folgas de um grupo de motoristas (os que apontam para ele em reliefId).
+  isRelief                    Boolean    @default(false)
+  reliefId                    String?
+  relief                      Employee?  @relation("ReliefGroup", fields: [reliefId], references: [id], onDelete: SetNull)
+  relieved                    Employee[] @relation("ReliefGroup")
   admissionDate               DateTime?
   departmentName              String?
   supervisorId                String?
   supervisor                  Employee?  @relation("EmployeeSupervisor", fields: [supervisorId], references: [id], onDelete: SetNull)
   directReports               Employee[] @relation("EmployeeSupervisor")
   photoUrl                    String?
+  // Emoji escolhido pelo colaborador (no lugar da foto de perfil).
+  avatar                      String?
+  // Telefone (opcional): o supervisor liga ou chama no WhatsApp pelo app.
+  phone                       String?
   badgeToken                  String?    @unique
   companyIntegrationDate      DateTime?
   companyIntegrationExpiresAt DateTime?
   clientIntegrationDate       DateTime?
   clientIntegrationExpiresAt  DateTime?
+  // CNH do motorista: número, categoria (A, B, AB, C, D, E...) e validade (aviso no app e no painel de vencimentos).
+  cnhNumber                   String?
+  cnhCategory                 String?
+  cnhExpiresAt                DateTime?  @db.Date
   isActive                    Boolean    @default(true)
   createdAt                   DateTime   @default(now())
   updatedAt                   DateTime   @updatedAt
@@ -204,6 +266,11 @@ model Employee {
   trainings       EmployeeTraining[]
   units           EmployeeUnit[]
   drivingFeedback DrivingFeedback[]
+  routeLegs       RouteLeg[]
+  assignments     Assignment[]
+  extraShifts     ExtraShift[]
+  fuelRecords     FuelRecord[]
+  breathTests     BreathTest[]
 
   @@index([tenantId, isActive])
   @@index([tenantId, matricula])
@@ -217,6 +284,8 @@ model EmployeeTraining {
   name        String
   completedAt DateTime
   expiresAt   DateTime?
+  // Validade indeterminada (a lei não exige renovação): não entra nos vencimentos.
+  noExpiry    Boolean   @default(false)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -227,8 +296,8 @@ model EmployeeTraining {
 // ORGANIZATIONAL STRUCTURE
 // ---------------------------------------------------------
 
-/// Frente de trabalho / contrato. Cada frota pertence a uma frente; gestores, supervisores e
-/// motoristas só enxergam as frentes em que estão vinculados (o administrador da empresa vê todas).
+/// Contrato. Cada frota pertence a um contrato; gestores, supervisores e
+/// motoristas só enxergam os contratos em que estão vinculados (o administrador da empresa vê todos).
 model Unit {
   id        String   @id @default(uuid())
   tenantId  String
@@ -245,12 +314,13 @@ model Unit {
   employees    EmployeeUnit[]
   templates    TemplateUnit[]
   suggestions  Suggestion[]
+  workFronts   WorkFront[]
   requirements LegalRequirement[]
 
   @@index([tenantId])
 }
 
-/// Frentes que um login do portal (gestor, supervisor) pode ver.
+/// Contratos que um login do portal (gestor, supervisor) pode ver.
 model UserUnit {
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -261,7 +331,7 @@ model UserUnit {
   @@index([unitId])
 }
 
-/// Frentes em que um funcionário trabalha. O motorista do app vê os veículos e checklists delas.
+/// Contratos em que um funcionário trabalha. O motorista do app vê os veículos e checklists deles.
 model EmployeeUnit {
   employeeId String
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
@@ -272,7 +342,7 @@ model EmployeeUnit {
   @@index([unitId])
 }
 
-/// Frentes em que um modelo de checklist vale (quando Template.allUnits é falso).
+/// Contratos em que um modelo de checklist vale (quando Template.allUnits é falso).
 model TemplateUnit {
   templateId String
   template   Template @relation(fields: [templateId], references: [id], onDelete: Cascade)
@@ -281,6 +351,19 @@ model TemplateUnit {
 
   @@id([templateId, unitId])
   @@index([unitId])
+}
+
+// Funções (cargos) cadastradas pelo gestor, além das quatro fixas (Motorista, Técnico, Operador e Supervisor).
+// O colaborador guarda o nome da função em Employee.jobTitle.
+model JobFunction {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, name])
 }
 
 model Department {
@@ -319,37 +402,48 @@ model Fleet {
 }
 
 model Vehicle {
-  id                 String                        @id @default(uuid())
-  tenantId           String
-  tenant             Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  fleetId            String
-  fleet              Fleet                         @relation(fields: [fleetId], references: [id])
-  plate              String
-  prefix             String?
-  brand              String?
-  model              String?
-  year               Int?
-  status             String                        @default("LIBERADO") // LIBERADO, ATENCAO, BLOQUEADO
+  id                  String                        @id @default(uuid())
+  tenantId            String
+  tenant              Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fleetId             String
+  fleet               Fleet                         @relation(fields: [fleetId], references: [id])
+  plate               String
+  prefix              String?
+  brand               String?
+  model               String?
+  year                Int?
+  status              String                        @default("LIBERADO") // LIBERADO, ATENCAO, BLOQUEADO
   // Maior km informado nas inspeções (hodômetro).
-  mileage            Int                           @default(0)
-  qrCode             String?                       @unique
+  mileage             Int                           @default(0)
+  // Última correção do km feita pelo gestor (o km só sobe sozinho; baixar exige justificativa).
+  mileageNote         String?
+  mileageEditedBy     String?
+  mileageEditedAt     DateTime?
+  qrCode              String?                       @unique
   // Código do QR do passageiro (adesivo dentro do veículo, página pública "Como estou dirigindo").
   // Diferente do qrCode da inspeção; pode ser trocado (o adesivo antigo para de valer).
-  passengerToken     String?                       @unique
+  passengerToken      String?                       @unique
   // Inspeção eletromecânica: validade vigente (a maior entre as inspeções registradas). Vencida, o
   // veículo fica bloqueado; o gestor pode liberar provisoriamente até emReleasedUntil.
-  emExpiresAt        DateTime?                     @db.Date
-  emReleasedUntil    DateTime?                     @db.Date
-  isActive           Boolean                       @default(true)
-  createdAt          DateTime                      @default(now())
-  updatedAt          DateTime                      @updatedAt
-  Checklist          Checklist[]
-  ncs                NonConformity[]
-  maintenanceRecords MaintenanceRecord[]
-  drivingFeedback    DrivingFeedback[]
-  suggestions        Suggestion[]
-  electromechanical  ElectromechanicalInspection[]
-  emReleases         ElectromechanicalRelease[]
+  emExpiresAt         DateTime?                     @db.Date
+  emReleasedUntil     DateTime?                     @db.Date
+  // Documentos do veículo com validade (painel de vencimentos e aviso no app).
+  crlvExpiresAt       DateTime?                     @db.Date
+  insuranceExpiresAt  DateTime?                     @db.Date
+  tachographExpiresAt DateTime?                     @db.Date
+  isActive            Boolean                       @default(true)
+  createdAt           DateTime                      @default(now())
+  updatedAt           DateTime                      @updatedAt
+  Checklist           Checklist[]
+  ncs                 NonConformity[]
+  maintenanceRecords  MaintenanceRecord[]
+  drivingFeedback     DrivingFeedback[]
+  suggestions         Suggestion[]
+  electromechanical   ElectromechanicalInspection[]
+  routeLegs           RouteLeg[]
+  assignments         Assignment[]
+  fuelRecords         FuelRecord[]
+  emReleases          ElectromechanicalRelease[]
 
   @@unique([tenantId, plate])
   @@index([tenantId, isActive, status])
@@ -361,20 +455,24 @@ model Vehicle {
 // ---------------------------------------------------------
 
 model Template {
-  id          String   @id @default(uuid())
-  tenantId    String
-  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  name        String
-  description String?
-  isActive    Boolean  @default(true)
+  id            String    @id @default(uuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name          String
+  description   String?
+  isActive      Boolean   @default(true)
   // Sobe a cada mudança em seções ou itens; o app envia a versão que usou no checklist
-  version     Int      @default(1)
-  // Vale em todas as frentes de trabalho. Falso: só nas frentes de TemplateUnit.
-  allUnits    Boolean  @default(true)
+  version       Int       @default(1)
+  // Vale em todos os contratos. Falso: só nos contratos de TemplateUnit.
+  allUnits      Boolean   @default(true)
   // Pede o km do veículo (hodômetro) no checklist do app; obrigatório no app quando ligado.
-  askOdometer Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  askOdometer   Boolean   @default(true)
+  // Versão do formulário do cliente (ex.: "Rev. 05") e data da revisão: o cliente atualiza a planilha e o
+  // modelo acompanha. Aparece no app, no portal e fica gravada em cada checklist feito.
+  formVersion   String?
+  formUpdatedAt DateTime? @db.Date
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   categories TemplateCategory[]
   checklists Checklist[]
@@ -439,6 +537,8 @@ model Checklist {
   // Modelo como estava quando o checklist foi preenchido
   templateVersion Int?
   templateName    String?
+  // Versão do formulário do cliente quando o checklist foi enviado (ex.: "Rev. 05 · 10/12/2026").
+  formVersion     String?
 
   status       String    @default("IN_PROGRESS") // IN_PROGRESS, COMPLETED, SYNCED
   startedAt    DateTime  @default(now())
@@ -454,11 +554,15 @@ model Checklist {
   signedName   String?
   // Km do veículo (hodômetro) informado na inspeção. Vazio em inspeções antigas ou de modelo que não pede.
   odometerKm   Int?
+  // Aceita com aviso: o veículo ou o modelo mudou depois da inspeção, ou o km tinha um salto absurdo.
+  syncWarning  String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   answers         ChecklistAnswer[]
+  // Conferência do responsável (Supervisor ou TST): basta uma assinatura para contar como conferido.
+  signatures      ChecklistSignature[]
   drivingFeedback DrivingFeedback[]
 
   @@unique([tenantId, clientId])
@@ -479,10 +583,12 @@ model ChecklistAnswer {
 
   isCompliant   Boolean // true = Conforme, false = Não Conforme (N/A é gravado como true: não abre NC)
   // "Não se aplica": o item não existe neste veículo. Não conta como conforme nem como não conforme.
-  notApplicable Boolean @default(false)
+  notApplicable Boolean  @default(false)
   textValue     String?
   numberValue   Float?
   photoUrl      String?
+  // Até 3 fotos do item (a primeira também fica em photoUrl, para quem lê só uma).
+  photoUrls     String[] @default([])
   observations  String?
 
   // Cópia da pergunta no momento da resposta: editar o modelo não altera o histórico
@@ -508,15 +614,16 @@ model ChecklistAnswer {
 }
 
 model NonConformity {
-  id        String          @id @default(uuid())
+  id        String           @id @default(uuid())
   tenantId  String
-  tenant    Tenant          @relation("TenantToNC", fields: [tenantId], references: [id], onDelete: Cascade)
-  answerId  String          @unique
-  answer    ChecklistAnswer @relation("NcOrigin", fields: [answerId], references: [id], onDelete: Cascade)
+  tenant    Tenant           @relation("TenantToNC", fields: [tenantId], references: [id], onDelete: Cascade)
+  // Vazio na avaria relatada pelo motorista no app (não vem de uma resposta de inspeção).
+  answerId  String?          @unique
+  answer    ChecklistAnswer? @relation("NcOrigin", fields: [answerId], references: [id], onDelete: Cascade)
   vehicleId String?
-  vehicle   Vehicle?        @relation(fields: [vehicleId], references: [id])
+  vehicle   Vehicle?         @relation(fields: [vehicleId], references: [id])
   itemId    String?
-  item      TemplateItem?   @relation(fields: [itemId], references: [id])
+  item      TemplateItem?    @relation(fields: [itemId], references: [id])
 
   status           String    @default("OPEN") // OPEN, IN_PROGRESS, RESOLVED, CLOSED
   severity         String    @default("MEDIUM") // LOW, MEDIUM, HIGH, CRITICAL
@@ -528,9 +635,20 @@ model NonConformity {
   recurrences ChecklistAnswer[] @relation("NcRecurrence")
   actions     NcAction[]
 
+  // CHECKLIST (resposta de inspeção) ou RELATO (avaria relatada pelo motorista no app, a qualquer hora).
+  source          String   @default("CHECKLIST")
+  // Relato: UUID gerado no celular (o envio sem internet pode se repetir sem duplicar).
+  clientId        String?
+  reportCategory  String?
+  reportText      String?
+  reportPhotoUrls String[] @default([])
+  reportedById    String?
+  reportedByName  String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([tenantId, clientId])
   @@index([tenantId, vehicleId, itemId, status])
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
@@ -642,7 +760,7 @@ model DrivingFeedback {
   @@index([vehicleId])
 }
 
-// Sugestão de melhoria enviada pelo passageiro pela página do QR do veículo. A frente é a da placa
+// Sugestão de melhoria enviada pelo passageiro pela página do QR do veículo. O contrato é a da placa
 // (frota do veículo) no momento do envio. Só as priorizadas pelo gestor contam na nota da empresa.
 model Suggestion {
   id            String    @id @default(uuid())
@@ -724,6 +842,787 @@ model ElectromechanicalRelease {
   createdAt DateTime  @default(now())
 
   @@index([tenantId, vehicleId])
+}
+
+/// Trecho de uma rota: o motorista informa o km ao sair e ao chegar. Uma viagem de ida e volta
+/// tem dois trechos (IDA e VOLTA) com o mesmo tripId. O app envia o trecho inteiro, aberto ou
+/// fechado, e o servidor grava pelo clientId (o envio pode se repetir sem duplicar).
+model RouteLeg {
+  id              String     @id @default(uuid())
+  tenantId        String
+  tenant          Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vehicleId       String
+  vehicle         Vehicle    @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  driverId        String
+  driver          Employee   @relation(fields: [driverId], references: [id])
+  // Frente de trabalho escolhida no app ao iniciar a rota (vazia nas rotas antigas e nos contratos sem frentes).
+  workFrontId     String?
+  workFront       WorkFront? @relation(fields: [workFrontId], references: [id], onDelete: SetNull)
+  // UUID gerado no celular (idempotência do sync offline) e o que agrupa a ida com a volta.
+  clientId        String
+  tripId          String
+  kind            String // IDA ou VOLTA
+  // IDA: o destino. VOLTA: o ponto de partida. Texto livre digitado pelo motorista.
+  originName      String?
+  destinationName String?
+  startKm         Int
+  // Vazios enquanto o trecho está em andamento.
+  endKm           Int?
+  startedAt       DateTime
+  endedAt         DateTime?
+  // Última correção feita pelo gestor no portal (quem, quando e por quê).
+  editedByName    String?
+  editedAt        DateTime?
+  editNote        String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@unique([tenantId, clientId])
+  @@index([tenantId, startedAt])
+  @@index([tenantId, driverId, startedAt])
+  @@index([tenantId, vehicleId, startedAt])
+  @@index([tripId])
+}
+
+/// Frente de trabalho: cadastrada pelo gestor dentro de um contrato (Unit). O motorista escolhe uma ao
+/// iniciar a rota no aplicativo, e ela sai no relatório de km. Só desativa, não exclui (o histórico das rotas guarda o nome).
+model WorkFront {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  unitId    String
+  unit      Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  routeLegs   RouteLeg[]
+  assignments Assignment[]
+  extraShifts ExtraShift[]
+
+  @@unique([unitId, name])
+  @@index([tenantId, unitId])
+}
+
+/// Abastecimento registrado pelo motorista no app: litros, valor e km do painel (com a foto do cupom).
+/// O consumo (km/l) sai da diferença de km entre dois abastecimentos do mesmo veículo.
+// Aparelho de bafômetro (etilômetro) da empresa. Só desativa: os testes guardam o aparelho usado.
+model BreathDevice {
+  id                   String       @id @default(uuid())
+  tenantId             String
+  tenant               Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brand                String
+  model                String?
+  serialNumber         String
+  calibrationExpiresAt DateTime?    @db.Date
+  isActive             Boolean      @default(true)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  tests                BreathTest[]
+
+  @@unique([tenantId, serialNumber])
+}
+
+// Teste de bafômetro do início do turno, registrado pelo motorista no app. Dado sensível: fotos só com login.
+model BreathTest {
+  id             String        @id @default(uuid())
+  tenantId       String
+  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  driverId       String
+  driver         Employee      @relation(fields: [driverId], references: [id])
+  deviceId       String?
+  device         BreathDevice? @relation(fields: [deviceId], references: [id])
+  // UUID gerado no celular (o envio sem internet pode se repetir sem duplicar).
+  clientId       String
+  // APROVADO, ACIMA (do limite) ou NAO_REALIZADO.
+  status         String
+  resultMgL      Float?
+  // Limite da empresa no momento do envio.
+  limitMgL       Float
+  testNumber     String?
+  // NAO_REALIZADO: RECUSA, APARELHO ou OUTRO.
+  reason         String?
+  note           String?
+  // Chaves no armazenamento (nunca endereço público).
+  photoKey       String?
+  signatureKey   String?
+  deviceInfo     String?
+  testedAt       DateTime
+  // Decisão do gestor: LIBERADO ou AFASTADO.
+  decision       String?
+  decidedById    String?
+  decidedByName  String?
+  decidedAt      DateTime?
+  decisionNote   String?
+  // Correção do resultado digitado: o valor original fica guardado.
+  originalResult Float?
+  editedByName   String?
+  editedAt       DateTime?
+  editNote       String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([tenantId, clientId])
+  @@index([tenantId, testedAt])
+  @@index([tenantId, driverId, testedAt])
+}
+
+model FuelRecord {
+  id         String   @id @default(uuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vehicleId  String
+  vehicle    Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  driverId   String
+  driver     Employee @relation(fields: [driverId], references: [id])
+  // UUID gerado no celular (o envio sem internet pode se repetir sem duplicar).
+  clientId   String
+  odometerKm Int
+  liters     Float
+  totalCost  Float?
+  fuelType   String?
+  station    String?
+  // Tanque cheio: só entre dois tanques cheios o consumo é exato.
+  fullTank   Boolean  @default(true)
+  photoUrl   String?
+  filledAt   DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([tenantId, clientId])
+  @@index([tenantId, filledAt])
+  @@index([tenantId, vehicleId, filledAt])
+}
+
+/// Escala do dia: o gestor define para cada motorista o veículo, a frente de trabalho e o destino previstos.
+/// O app mostra a escala de hoje e já preenche a rota (o motorista pode mudar). Um registro por motorista por dia.
+model Assignment {
+  id              String     @id @default(uuid())
+  tenantId        String
+  tenant          Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  day             DateTime   @db.Date
+  driverId        String
+  driver          Employee   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  vehicleId       String?
+  vehicle         Vehicle?   @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  workFrontId     String?
+  workFront       WorkFront? @relation(fields: [workFrontId], references: [id], onDelete: SetNull)
+  destinationName String?
+  notes           String?
+  // Turno previsto ("07:00" e "16:00"; fim antes do início = termina no dia seguinte). Usado na conferência legal.
+  shiftStart      String?
+  shiftEnd        String?
+  // Horário de almoço (intervalo para refeição); sem ele, a conferência desconta o mínimo da lei.
+  breakStart      String?
+  breakEnd        String?
+  // Escala gravada mesmo fora da lei: quem assumiu o risco, quando e por quê (fica registrado e sai na impressão).
+  riskAcceptedBy  String?
+  riskAcceptedAt  DateTime?
+  riskNote        String?
+  updatedByName   String?
+  // Gerado pela escala automática (true) ou ajustado à mão (false): "Refazer" só troca os gerados.
+  autoGenerated   Boolean    @default(false)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@unique([tenantId, day, driverId])
+  @@index([tenantId, day])
+}
+
+// Trabalho fora da escala avisado pelo app: o colaborador estava de folga (ou sem escala) e foi chamado para
+// trabalhar, por exemplo para cobrir uma falta. Fica pendente até o gestor confirmar no portal (vira escala do dia,
+// com a conferência legal) ou recusar.
+// Cópia da escala antes de limpar ou de gerar automaticamente ("Restaurar escala" volta a ela).
+// [scope]: { from, to, driverIds, workFrontId? } — o que é apagado ao restaurar antes de recriar [rows].
+model ScheduleSnapshot {
+  id            String    @id @default(uuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  month         String
+  reason        String // LIMPAR, GERAR, RESTAURAR
+  label         String
+  scope         Json
+  rows          Json
+  rowCount      Int
+  createdByName String?
+  restoredAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([tenantId, month, createdAt])
+}
+
+model ExtraShift {
+  id             String     @id @default(uuid())
+  tenantId       String
+  tenant         Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  day            DateTime   @db.Date
+  driverId       String
+  driver         Employee   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  workFrontId    String?
+  workFront      WorkFront? @relation(fields: [workFrontId], references: [id], onDelete: SetNull)
+  // COBRIR_FALTA | TROCA_FOLGA | HORA_EXTRA
+  reason         String
+  // Quem liberou (gestor, supervisor ou administrador), escolhido pelo colaborador no app.
+  authorizerId   String?
+  authorizerName String
+  note           String?
+  // PENDENTE | CONFIRMADO | RECUSADO
+  status         String     @default("PENDENTE")
+  decidedByName  String?
+  decidedAt      DateTime?
+  decisionNote   String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@unique([tenantId, day, driverId])
+  @@index([tenantId, status])
+}
+
+/// Envio do app com problema: recusado (o app não conseguiu gravar) ou aceito com aviso. Aparece no Painel do dia para
+/// o gestor saber que existe e agir (antes, a recusa só aparecia na fila do celular do motorista).
+model SubmissionIssue {
+  id           String   @id @default(uuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  // CHECKLIST ou ROTA.
+  kind         String
+  clientId     String
+  userName     String?
+  vehicleLabel String?
+  reason       String
+  // true: gravado com aviso; false: recusado.
+  accepted     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
+// Erros do sistema (API, portal e app), agrupados por assinatura: o mesmo erro repetido soma em [count].
+// Sem dados pessoais: só a mensagem técnica, a tela/rota e a versão. Fica fora do filtro por empresa
+// (o administrador da plataforma vê todos); [tenantId] é só referência.
+model ErrorEvent {
+  id          String    @id @default(uuid())
+  fingerprint String    @unique
+  source      String // API, PORTAL, APP
+  message     String
+  detail      String?
+  path        String?
+  method      String?
+  status      Int?
+  appVersion  String?
+  userAgent   String?
+  tenantId    String?
+  userId      String?
+  count       Int       @default(1)
+  firstSeenAt DateTime  @default(now())
+  lastSeenAt  DateTime  @default(now())
+  resolvedAt  DateTime?
+
+  @@index([lastSeenAt])
+}
+
+// Escala lançada no app: o motorista só vê a escala (turno do dia, folga) dos meses lançados pelo gestor.
+model SchedulePublication {
+  id              String   @id @default(uuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  month           String
+  publishedByName String?
+  publishedAt     DateTime @default(now())
+
+  @@unique([tenantId, month])
+}
+
+// ── Materialidade ESG (dupla materialidade) ────────────────────────────────────────────────────────────
+
+/// Tema material: código e descrição da matriz da empresa; notas da gestão (não aparecem para quem responde).
+model EsgTopic {
+  id             String   @id @default(uuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code           String
+  name           String
+  description    String?
+  /// AMBIENTAL, SOCIAL ou GOVERNANCA
+  pillar         String
+  /// Públicos relacionados (ids de EsgStakeholderGroup)
+  groupIds       String[] @default([])
+  /// Avaliação da gestão (1 a 5): impacto e financeira. Opcional.
+  impactScore    Float?
+  financialScore Float?
+  /// Classificação de materialidade registrada pela gestão (texto livre ou da escala).
+  classification String?
+  referenceYear  Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  answers     EsgAnswer[]
+  actionPlans EsgActionPlan[]
+
+  @@unique([tenantId, referenceYear, code])
+  @@index([tenantId, referenceYear])
+}
+
+/// Parte interessada (público) que pode participar dos questionários; peso no cálculo das médias.
+model EsgStakeholderGroup {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  active    Boolean  @default(true)
+  weight    Float    @default(1)
+  /// Palavras para sugerir temas a este público (separadas por vírgula).
+  keywords  String?
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+/// Questionário de materialidade: rascunho, publicado (link público) ou encerrado.
+model EsgSurvey {
+  id                   String    @id @default(uuid())
+  tenantId             String
+  tenant               Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title                String
+  description          String?
+  referenceYear        Int
+  unitName             String?
+  /// DRAFT, PUBLISHED ou CLOSED
+  status               String    @default("DRAFT")
+  anonymous            Boolean   @default(true)
+  /// Justificativa obrigatória em cada tema avaliado.
+  requireJustification Boolean   @default(false)
+  /// Todos os temas do público precisam de resposta (nota ou NA).
+  requireAllTopics     Boolean   @default(true)
+  startsAt             DateTime?
+  endsAt               DateTime?
+  /// TEMAS (cada público avalia temas da matriz) ou PERGUNTAS (perguntas importadas por CSV, por público)
+  kind                 String    @default("TEMAS")
+  /// Públicos e temas de cada público: [{ groupId, topicIds: [], focus?, sourceId? }]
+  config               Json      @default("[]")
+  version              Int       @default(1)
+  publicToken          String    @unique
+  createdByName        String?
+  publishedAt          DateTime?
+  closedAt             DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  responses EsgResponse[]
+  versions  EsgSurveyVersion[]
+  questions EsgQuestion[]
+
+  @@index([tenantId, referenceYear])
+}
+
+/// Versão do questionário usada nas respostas (guardada ao publicar e ao alterar um questionário já respondido).
+model EsgSurveyVersion {
+  id        String    @id @default(uuid())
+  surveyId  String
+  survey    EsgSurvey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  version   Int
+  snapshot  Json
+  createdAt DateTime  @default(now())
+
+  @@unique([surveyId, version])
+}
+
+/// Resposta enviada pelo link público (um respondente, um público).
+model EsgResponse {
+  id                String    @id @default(uuid())
+  tenantId          String
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  surveyId          String
+  survey            EsgSurvey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  surveyVersion     Int
+  groupId           String?
+  groupName         String
+  unitName          String?
+  respondentName    String?
+  respondentContact String?
+  suggestions       String?
+  newTopics         String?
+  /// Impressão do aparelho (hash) para barrar envio repetido; não identifica a pessoa.
+  deviceHash        String?
+  submittedAt       DateTime  @default(now())
+
+  answers EsgAnswer[]
+
+  @@index([tenantId, surveyId])
+  @@index([surveyId, deviceHash])
+}
+
+/// Nota de um tema numa resposta: impacto e financeira de 1 a 5; nulo = NA (não entra na média).
+model EsgAnswer {
+  id            String       @id @default(uuid())
+  tenantId      String
+  responseId    String
+  response      EsgResponse  @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  topicId       String?
+  topic         EsgTopic?    @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  /// Pergunta respondida (questionário importado); topicCode/topicName guardam o id e o texto da época.
+  questionId    String?
+  question      EsgQuestion? @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  topicCode     String
+  topicName     String
+  pillar        String
+  impact        Int?
+  financial     Int?
+  justification String?
+
+  @@index([tenantId, topicId])
+  @@index([responseId])
+  @@index([questionId])
+}
+
+/// Pergunta de um questionário importado por CSV, direcionada a um público, ligada a temas da matriz.
+model EsgQuestion {
+  id                  String    @id @default(uuid())
+  tenantId            String
+  tenant              Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  surveyId            String
+  survey              EsgSurvey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  groupId             String
+  groupName           String
+  /// pergunta_id do arquivo (único no questionário)
+  externalId          String
+  order               Int
+  text                String
+  /// Códigos informados no arquivo (temas_codigos)
+  topicCodes          String[]  @default([])
+  /// Temas da matriz ligados à pergunta; só entram na consolidação dos temas quando linkValidated
+  topicIds            String[]  @default([])
+  linkValidated       Boolean   @default(false)
+  linkValidatedByName String?
+  /// IMPACTO e/ou FINANCEIRA
+  dimensions          String[]  @default(["IMPACTO", "FINANCEIRA"])
+  /// [{ value: "1".."5" | "NA", label }]
+  options             Json      @default("[]")
+  required            Boolean   @default(false)
+  /// Pergunta retirada numa reimportação mas com respostas: fica guardada, fora do formulário.
+  active              Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  answers EsgAnswer[]
+
+  @@unique([surveyId, externalId])
+  @@index([tenantId, surveyId])
+}
+
+/// Outros métodos de consulta (atas, auditorias, requisitos contratuais, entrevistas, documentos), com anexos.
+model EsgConsultation {
+  id             String   @id @default(uuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  groupId        String?
+  groupName      String?
+  method         String
+  title          String
+  description    String?
+  date           DateTime @db.Date
+  referenceYear  Int
+  attachmentUrls String[] @default([])
+  createdByName  String?
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, referenceYear])
+}
+
+/// Validação e aprovação dos resultados pela gestão (registro para auditoria).
+model EsgValidation {
+  id              String   @id @default(uuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  referenceYear   Int
+  responsibleName String
+  responsibleRole String?
+  decision        String
+  approvedTopics  String[] @default([])
+  validatedByName String?
+  validatedAt     DateTime @default(now())
+
+  @@index([tenantId, referenceYear])
+}
+
+/// Plano de ação ligado (ou não) a um tema material.
+model EsgActionPlan {
+  id            String    @id @default(uuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  topicId       String?
+  topic         EsgTopic? @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  referenceYear Int
+  description   String
+  objective     String?
+  goal          String?
+  indicator     String?
+  owner         String?
+  dueDate       DateTime? @db.Date
+  /// SUGERIDO (gerado pelo sistema, aguarda aprovação), PLANEJADO, EM_ANDAMENTO, CONCLUIDO
+  status        String    @default("PLANEJADO")
+  /// BAIXA, MEDIA, ALTA
+  priority      String    @default("MEDIA")
+  /// Situação que motivou a ação (ex.: material nas duas dimensões, dados insuficientes)
+  opportunity   String?
+  suggested     Boolean   @default(false)
+  evidence      String?
+  evidenceUrls  String[]  @default([])
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([tenantId, referenceYear])
+}
+
+/// Metodologia: faixas de classificação, limite de materialidade e mínimo de avaliações.
+model EsgSettings {
+  id               String   @id @default(uuid())
+  tenantId         String   @unique
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Faixas: [{ from, label }] em ordem crescente (de "from" até a próxima).
+  bands            Json
+  /// Média a partir da qual o tema é material naquela dimensão.
+  materialityLimit Float    @default(4)
+  /// Mínimo de avaliações válidas para classificar (abaixo: "Dados insuficientes").
+  minValidAnswers  Int      @default(3)
+  methodology      String?
+  updatedByName    String?
+  updatedAt        DateTime @updatedAt
+}
+
+/// Histórico das alterações do módulo (quem, quando, o quê).
+model EsgAuditLog {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entity    String
+  entityId  String?
+  action    String
+  actorName String?
+  detail    String?
+  at        DateTime @default(now())
+
+  @@index([tenantId, at(sort: Desc)])
+}
+
+// ── Censo de Diversidade e Inclusão (anônimo, integrado ao ESG) ──────────────
+
+/// Aplicação do censo: questionário (perguntas importadas por CSV), período, público elegível e privacidade.
+model DiCensus {
+  id                 String    @id @default(uuid())
+  tenantId           String
+  tenant             Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title              String
+  description        String?
+  referenceYear      Int
+  unitName           String?
+  startsAt           DateTime?
+  endsAt             DateTime?
+  eligibleCount      Int?
+  /// DRAFT, PUBLISHED ou CLOSED
+  status             String    @default("DRAFT")
+  version            Int       @default(1)
+  publicToken        String    @unique
+  privacyNotice      String?
+  /// Menor grupo exibido nos resultados (nunca abaixo de 5)
+  minGroupSize       Int       @default(5)
+  /// Meses após o encerramento para descartar as respostas individuais (o consolidado fica)
+  retentionMonths    Int?
+  /// Validação do encarregado de dados (DPO) antes de publicar
+  dpoName            String?
+  dpoRole            String?
+  dpoNotes           String?
+  dpoApprovedAt      DateTime?
+  dpoApprovedVersion Int?
+  /// Análise e validação da gestão (relatório)
+  analystName        String?
+  analysisSummary    String?
+  validatedByName    String?
+  validationRole     String?
+  validationDecision String?
+  validatedAt        DateTime?
+  /// Consolidado guardado ao encerrar / descartar (com supressão aplicada)
+  resultsSnapshot    Json?
+  responsesPurgedAt  DateTime?
+  createdByName      String?
+  publishedAt        DateTime?
+  closedAt           DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  questions     DiQuestion[]
+  responses     DiResponse[]
+  participation DiParticipation[]
+  versions      DiCensusVersion[]
+
+  @@index([tenantId, referenceYear])
+}
+
+model DiCensusVersion {
+  id        String   @id @default(uuid())
+  censusId  String
+  census    DiCensus @relation(fields: [censusId], references: [id], onDelete: Cascade)
+  version   Int
+  snapshot  Json
+  createdAt DateTime @default(now())
+
+  @@unique([censusId, version])
+}
+
+/// Pergunta do censo (pergunta_id, seção, ordem, tipo, alternativas, indicador).
+model DiQuestion {
+  id         String   @id @default(uuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  censusId   String
+  census     DiCensus @relation(fields: [censusId], references: [id], onDelete: Cascade)
+  externalId String
+  section    String
+  order      Int
+  text       String
+  /// UNICA, MULTIPLA ou TEXTO
+  type       String
+  options    String[] @default([])
+  required   Boolean  @default(false)
+  indicator  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  answers DiAnswer[]
+
+  @@unique([censusId, externalId])
+  @@index([tenantId, censusId])
+}
+
+/// Resposta anônima: sem nome, documento, aparelho ou IP; só o dia do envio.
+model DiResponse {
+  id            String   @id @default(uuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  censusId      String
+  census        DiCensus @relation(fields: [censusId], references: [id], onDelete: Cascade)
+  censusVersion Int
+  submittedOn   DateTime @db.Date
+
+  answers DiAnswer[]
+
+  @@index([tenantId, censusId])
+}
+
+model DiAnswer {
+  id         String     @id @default(uuid())
+  tenantId   String
+  responseId String
+  response   DiResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  questionId String
+  question   DiQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  /// Alternativas escolhidas (vazio = em branco)
+  values     String[]   @default([])
+  text       String?
+
+  @@index([questionId])
+  @@index([responseId])
+}
+
+/// Barreira de reenvio pelo mesmo aparelho: hash sem ligação com a resposta (nem horário).
+model DiParticipation {
+  id       String   @id @default(uuid())
+  tenantId String
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  censusId String
+  census   DiCensus @relation(fields: [censusId], references: [id], onDelete: Cascade)
+  hash     String
+
+  @@unique([censusId, hash])
+}
+
+/// Evidências do censo: comunicados, artes, campanhas, atas, aprovações e execução de planos.
+model DiEvidence {
+  id             String   @id @default(uuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  censusId       String?
+  referenceYear  Int
+  kind           String
+  title          String
+  description    String?
+  date           DateTime @db.Date
+  attachmentUrls String[] @default([])
+  createdByName  String?
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, referenceYear])
+}
+
+/// Plano de ação do censo (manual ou sugerido a partir dos indicadores; sugestão nasce como rascunho).
+model DiActionPlan {
+  id             String    @id @default(uuid())
+  tenantId       String
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  censusId       String?
+  referenceYear  Int
+  indicator      String?
+  opportunity    String?
+  description    String
+  objective      String?
+  goal           String?
+  owner          String?
+  dueDate        DateTime? @db.Date
+  /// BAIXA, MEDIA, ALTA
+  priority       String    @default("MEDIA")
+  /// RASCUNHO, PLANEJADO, EM_ANDAMENTO, CONCLUIDO, CANCELADO
+  status         String    @default("PLANEJADO")
+  suggested      Boolean   @default(false)
+  evidence       String?
+  evidenceUrls   String[]  @default([])
+  effectiveness  String?
+  approvedByName String?
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([tenantId, referenceYear])
+}
+
+model DiAuditLog {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entity    String
+  entityId  String?
+  action    String
+  actorName String?
+  detail    String?
+  at        DateTime @default(now())
+
+  @@index([tenantId, at(sort: Desc)])
+}
+
+/// Assinatura eletrônica de conferência de um checklist pelo responsável (Supervisor ou TST), feita no portal.
+/// Guarda uma cópia da imagem e dos dados de quem assinou (o histórico não muda se o usuário mudar depois)
+/// e o código (SHA-256) do conteúdo do checklist no momento da assinatura, para provar que nada mudou depois.
+model ChecklistSignature {
+  id          String    @id @default(uuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  checklistId String
+  checklist   Checklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+  userId      String
+  userName    String
+  role        String
+  imageUrl    String
+  contentHash String
+  ip          String?
+  userAgent   String?
+  signedAt    DateTime  @default(now())
+
+  @@unique([checklistId, userId])
+  @@index([tenantId, signedAt(sort: Desc)])
 }
 
 // ---------------------------------------------------------

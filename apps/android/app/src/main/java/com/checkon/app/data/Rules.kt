@@ -2,6 +2,8 @@ package com.checkon.app.data
 
 import java.text.Normalizer
 import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -11,10 +13,51 @@ import java.time.format.DateTimeFormatter
  */
 object Rules {
 
-    /** Prefixo do QR Code impresso pelo portal (Veículos → QR Code). */
-    const val VEHICLE_QR_PREFIX = "CHECKON:VEICULO:"
 
     fun hasPhoto(answer: Answer?): Boolean = !answer?.photoUrl.isNullOrBlank() || !answer?.localPhoto.isNullOrBlank()
+
+    /** Máximo de fotos por item (igual à API). */
+    const val MAX_PHOTOS = 3
+
+    /** Fotos do item guardadas no celular, na ordem (a primeira é [Answer.localPhoto]). */
+    fun localPhotos(answer: Answer?): List<String> = listOfNotNull(answer?.localPhoto) + answer?.extraLocalPhotos.orEmpty()
+
+    /** Mais uma foto no item (até [MAX_PHOTOS]): a primeira vai em localPhoto, as outras na lista. */
+    fun addPhoto(answer: Answer, path: String): Answer =
+        if (answer.localPhoto == null) answer.copy(localPhoto = path, photoUrl = null)
+        else answer.copy(extraLocalPhotos = (answer.extraLocalPhotos.orEmpty() + path).take(MAX_PHOTOS - 1), extraPhotoUrls = null)
+
+    /** Tira uma foto do item; a seguinte sobe para o lugar dela. */
+    fun removePhoto(answer: Answer, path: String): Answer {
+        val rest = localPhotos(answer) - path
+        return answer.copy(localPhoto = rest.firstOrNull(), photoUrl = null, extraLocalPhotos = rest.drop(1).ifEmpty { null }, extraPhotoUrls = null)
+    }
+
+    /**
+     * Foto apagada do celular: continua valendo se já foi enviada (o endereço fica); a que nem subiu sai, e a
+     * pessoa tira de novo. Sem a primeira, a seguinte sobe para o lugar dela.
+     */
+    fun keepPhotosStillUsable(answer: Answer, fileExists: (String) -> Boolean): Answer {
+        val first = answer.localPhoto
+        val firstUrl = answer.photoUrl
+        val extras = answer.extraLocalPhotos.orEmpty()
+        val urls = answer.extraPhotoUrls.orEmpty()
+        val keptExtras = extras.indices.filter { i -> i < urls.size || fileExists(extras[i]) }
+        var result = answer.copy(
+            localPhoto = first?.takeIf(fileExists),
+            extraLocalPhotos = keptExtras.map { extras[it] }.ifEmpty { null },
+            extraPhotoUrls = keptExtras.filter { it < urls.size }.map { urls[it] }.ifEmpty { null },
+        )
+        if (result.localPhoto == null && firstUrl == null && !result.extraLocalPhotos.isNullOrEmpty()) {
+            val next = result.extraLocalPhotos!!
+            val nextUrls = result.extraPhotoUrls.orEmpty()
+            result = result.copy(localPhoto = next.first(), photoUrl = nextUrls.firstOrNull(), extraLocalPhotos = next.drop(1).ifEmpty { null }, extraPhotoUrls = nextUrls.drop(1).ifEmpty { null })
+        }
+        return result
+    }
+
+    /** A resposta sem nenhuma foto (troca de veículo, respostas reaproveitadas). */
+    fun withoutPhotos(answer: Answer): Answer = answer.copy(localPhoto = null, photoUrl = null, extraLocalPhotos = null, extraPhotoUrls = null, photoUrls = null)
 
     fun isNotApplicable(answer: Answer?): Boolean = answer?.notApplicable == true
 
@@ -144,7 +187,7 @@ object Rules {
     ): Pair<Draft, List<String>> {
         val itemIds = template.allItems.map { it.id }.toSet()
         val kept = item.payload.answers.filter { it.itemId in itemIds }
-            .map { answer -> if (answer.localPhoto != null && !fileExists(answer.localPhoto)) answer.copy(localPhoto = null) else answer }
+            .map { answer -> keepPhotosStillUsable(answer, fileExists) }
         val draft = Draft(
             clientId = newClientId,
             vehicleId = item.payload.vehicleId,
@@ -155,8 +198,8 @@ object Rules {
             startedAt = now.toString(),
             answers = kept.associateBy { it.itemId },
         )
-        val keptPhotos = kept.mapNotNull { it.localPhoto }.toSet()
-        val dropped = item.payload.answers.mapNotNull { it.localPhoto }.filter { it !in keptPhotos } +
+        val keptPhotos = kept.flatMap { localPhotos(it) }.toSet()
+        val dropped = item.payload.answers.flatMap { localPhotos(it) }.filter { it !in keptPhotos } +
             listOfNotNull(item.payload.signatureLocal)
         return draft to dropped
     }
@@ -284,6 +327,8 @@ object Rules {
                 observations = answer.observations?.trim()?.takeIf { it.isNotEmpty() },
                 localPhoto = answer.localPhoto,
                 photoUrl = answer.photoUrl,
+                extraLocalPhotos = answer.extraLocalPhotos,
+                extraPhotoUrls = answer.extraPhotoUrls,
             )
         }
 
@@ -299,24 +344,6 @@ object Rules {
 
     /** Código da empresa como a API espera: sem espaços e em maiúsculas. */
     fun normalizeCompanyCode(value: String): String = value.filterNot { it.isWhitespace() }.uppercase()
-
-    /**
-     * Acha o veículo pelo conteúdo do QR Code, sem internet: aceita o QR do portal,
-     * o código de QR cadastrado no veículo ou a placa/prefixo escritos no QR.
-     */
-    fun findVehicleByQr(vehicles: List<Vehicle>, raw: String): Vehicle? {
-        val data = raw.trim()
-        if (data.isEmpty()) return null
-        if (data.uppercase().startsWith(VEHICLE_QR_PREFIX)) {
-            val id = data.substring(VEHICLE_QR_PREFIX.length).trim()
-            return vehicles.firstOrNull { it.id == id }
-        }
-        vehicles.firstOrNull { it.qrCode != null && it.qrCode == data }?.let { return it }
-        val plate = normalizePlate(data)
-        if (plate.isEmpty()) return null
-        return vehicles.firstOrNull { normalizePlate(it.plate) == plate }
-            ?: vehicles.firstOrNull { it.prefix != null && normalizePlate(it.prefix) == plate }
-    }
 
     /** Filtro da lista de veículos: placa, prefixo, marca, modelo ou frota. */
     fun matchesVehicle(vehicle: Vehicle, query: String): Boolean {
@@ -388,19 +415,96 @@ object Rules {
     fun plural(count: Int, singular: String, plural: String): String = "$count ${if (count == 1) singular else plural}"
 
     /**
-     * Checklists que valem para o veículo: os de todas as frentes e os da frente de trabalho dele.
-     * Sem a frente do veículo (servidor antigo), mostra todos, como antes.
+     * Aviso extra ao sair do app: o que ainda não foi enviado fica só neste celular. Quem vai usar outro celular
+     * precisa conectar este à internet antes, senão esses registros não aparecem no outro aparelho nem no portal.
+     */
+    fun logoutWarning(inspections: Int, routeLegs: Int): String {
+        if (inspections <= 0 && routeLegs <= 0) return ""
+        val items = listOfNotNull(
+            if (inspections > 0) plural(inspections, "inspeção", "inspeções") else null,
+            if (routeLegs > 0) plural(routeLegs, "destino de rota", "destinos de rota") else null,
+        ).joinToString(" e ")
+        return "\n\nAinda falta enviar: $items. Ficam guardados só neste celular e são enviados quando você entrar de novo nele, com internet." +
+            "\n\nVai usar outro celular? Conecte este à internet e espere o envio antes de sair."
+    }
+
+    /**
+     * Checklists que valem para o veículo: os de todos os contratos e os do contrato dele.
+     * Sem o contrato do veículo (servidor antigo), mostra todos, como antes.
      */
     fun templatesForVehicle(templates: List<Template>, vehicle: Vehicle): List<Template> {
         val unitId = vehicle.fleet?.unitId ?: return templates
         return templates.filter { it.allUnits || it.units.any { unit -> unit.unitId == unitId } }
     }
 
-    /** Frentes de trabalho dos veículos (id → nome), na ordem do nome. Vazio se o servidor não informa. */
+    /** Veículos para onde a inspeção em andamento pode ir: outro veículo em que o mesmo checklist vale. */
+    fun vehiclesForDraft(vehicles: List<Vehicle>, templates: List<Template>, draft: Draft): List<Vehicle> =
+        vehicles.filter { vehicle ->
+            vehicle.id != draft.vehicleId && templatesForVehicle(templates, vehicle).any { it.id == draft.templateId }
+        }
+
+    /**
+     * Troca o veículo da inspeção em andamento sem perder o que foi preenchido: ficam as respostas (conforme,
+     * não conforme, N/A, valores) e as observações. Saem as fotos, o km e a assinatura, que eram do veículo anterior.
+     */
+    fun moveDraft(draft: Draft, vehicle: Vehicle): Draft = draft.copy(
+        vehicleId = vehicle.id,
+        vehicleLabel = vehicle.label,
+        answers = draft.answers.mapValues { (_, answer) -> withoutPhotos(answer) },
+        signature = emptyList(),
+        odometerKm = null,
+    )
+
+    /**
+     * Inspeção nova do [vehicle] já preenchida com as respostas da última inspeção deste celular ([last]): usada na
+     * troca de veículo da rota. Só vale se a última foi hoje, em outro veículo, e o mesmo checklist vale para este.
+     * Sem fotos, km e assinatura (são do veículo anterior). Null: começa vazia, pelo caminho normal.
+     */
+    fun draftFromLast(last: LastAnswers?, vehicle: Vehicle, templates: List<Template>, now: Instant, zone: ZoneId, clientId: String): Draft? {
+        if (last == null || last.vehicleId == vehicle.id || last.answers.isEmpty()) return null
+        val day = runCatching { Instant.parse(last.completedAt) }.getOrNull()?.atZone(zone)?.toLocalDate() ?: return null
+        if (day != now.atZone(zone).toLocalDate()) return null
+        val template = templatesForVehicle(templates, vehicle).firstOrNull { it.id == last.templateId } ?: return null
+        val itemIds = template.categories.flatMap { it.items }.map { it.id }.toSet()
+        return Draft(
+            clientId = clientId,
+            vehicleId = vehicle.id,
+            vehicleLabel = vehicle.label,
+            templateId = template.id,
+            templateName = template.name,
+            templateVersion = template.version,
+            startedAt = now.toString(),
+            answers = last.answers
+                .filter { it.itemId in itemIds }
+                .associate { it.itemId to withoutPhotos(it) },
+        )
+    }
+
+    /** Título do dia no histórico: "Hoje", "Ontem" ou "terça, 02/12/2026". */
+    fun historyDay(completedAt: String, now: Instant, zone: ZoneId): String {
+        val day = runCatching { Instant.parse(completedAt) }.getOrNull()?.atZone(zone)?.toLocalDate() ?: return "Sem data"
+        val today = now.atZone(zone).toLocalDate()
+        return when (day) {
+            today -> "Hoje"
+            today.minusDays(1) -> "Ontem"
+            else -> DateTimeFormatter.ofPattern("EEEE, dd/MM/yyyy", java.util.Locale.forLanguageTag("pt-BR")).format(day)
+        }
+    }
+
+    /** Aparelho em que a inspeção foi enviada, a partir do texto gravado ("Android 14 - samsung SM-A256E - app 1.4.37"). */
+    fun deviceModel(deviceInfo: String?): String? {
+        val parts = deviceInfo?.split(" - ")?.map { it.trim() } ?: return null
+        return parts.getOrNull(1)?.takeIf { it.isNotBlank() }
+    }
+
+    /** Fotos da inspeção em andamento guardadas no celular. */
+    fun draftPhotos(draft: Draft): List<String> = draft.answers.values.flatMap { localPhotos(it) }
+
+    /** Contratos dos veículos (id → nome), na ordem do nome. Vazio se o servidor não informa. */
     fun vehicleUnits(vehicles: List<Vehicle>): List<Pair<String, String>> =
         vehicles.mapNotNull { vehicle ->
             val id = vehicle.fleet?.unitId ?: return@mapNotNull null
-            id to (vehicle.fleet.unit?.name ?: "Frente")
+            id to (vehicle.fleet.unit?.name ?: "Contrato")
         }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
 
     val STATUS_LABEL = mapOf("LIBERADO" to "Liberado", "ATENCAO" to "Atenção", "BLOQUEADO" to "Bloqueado")
@@ -409,4 +513,60 @@ object Rules {
     /** Texto do aparelho só com ASCII (o cabeçalho HTTP não aceita acentos). */
     fun asciiOnly(text: String): String =
         Normalizer.normalize(text, Normalizer.Form.NFD).filter { it.code in 0x20..0x7e }.take(200)
+
+    /** Dias de antecedência do aviso de laudo a vencer (igual ao EM_WARN_DAYS da API). */
+    const val EM_WARN_DAYS = 15
+
+    enum class EmLevel { Danger, Warning }
+
+    /** [title] e [text] vão no aviso da tela do veículo; [shortText] na etiqueta da lista. */
+    data class EmNotice(val level: EmLevel, val title: String, val text: String, val shortText: String)
+
+    /** "2027-03-10" (ou com hora) vira "10/03/2027"; texto inválido vira vazio. */
+    fun dayBr(iso: String?): String {
+        val parts = iso?.take(10)?.split("-").orEmpty()
+        return if (parts.size == 3 && parts.all { it.isNotBlank() }) "${parts[2]}/${parts[1]}/${parts[0]}" else ""
+    }
+
+    private fun isoDay(iso: String?): LocalDate? = try {
+        iso?.take(10)?.let { LocalDate.parse(it) }
+    } catch (e: java.time.format.DateTimeParseException) {
+        null
+    }
+
+    /**
+     * Aviso do laudo eletromecânico para o motorista. Recalcula pelas datas (a lista fica no aparelho,
+     * e "vence em 6 dias" ficaria errado dias depois, sem internet). Sem laudo ou em dia: sem aviso.
+     */
+    fun emNotice(em: EmStatus?, today: LocalDate = LocalDate.now()): EmNotice? {
+        val expires = isoDay(em?.expiresAt) ?: return null
+        val daysLeft = ChronoUnit.DAYS.between(today, expires).toInt()
+        val expiresText = dayBr(em?.expiresAt)
+        if (daysLeft < 0) {
+            val releasedUntil = isoDay(em?.releasedUntil)
+            if (releasedUntil != null && !releasedUntil.isBefore(today)) {
+                val untilText = dayBr(em?.releasedUntil)
+                return EmNotice(
+                    EmLevel.Warning,
+                    "Liberado provisoriamente",
+                    "O laudo eletromecânico venceu em $expiresText, mas o gestor liberou o veículo até $untilText. Depois dessa data ele volta a ser bloqueado se não houver laudo novo.",
+                    "Liberado até $untilText",
+                )
+            }
+            return EmNotice(
+                EmLevel.Danger,
+                "Eletromecânica vencida",
+                "O laudo venceu em $expiresText. O veículo fica bloqueado até o laudo novo ser registrado: fale com o seu gestor.",
+                "Laudo vencido",
+            )
+        }
+        if (daysLeft > EM_WARN_DAYS) return null
+        val vence = if (daysLeft == 0) "vence hoje" else "vence em ${plural(daysLeft, "dia", "dias")}"
+        return EmNotice(
+            EmLevel.Warning,
+            "Eletromecânica $vence",
+            "Validade do laudo: $expiresText. Avise o gestor para renovar a tempo, antes de o veículo ser bloqueado.",
+            "Laudo $vence",
+        )
+    }
 }

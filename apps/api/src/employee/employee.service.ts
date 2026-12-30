@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, UnauthorizedException } from '@nestjs/common';
+import { cnhNumberValue } from './cnh';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { ClsServiceManager } from 'nestjs-cls';
@@ -34,21 +35,33 @@ const trainingData = (items: CreateEmployeeDto['trainings'] = []) =>
   items.map((training) => ({
     name: training.name.trim(),
     completedAt: new Date(training.completedAt),
-    expiresAt: dateValue(training.expiresAt),
+    noExpiry: training.noExpiry === true,
+    expiresAt: training.noExpiry ? null : dateValue(training.expiresAt),
   }));
 
-export interface PhotoUploadFile {
-  buffer: Buffer;
-  originalname: string;
-  mimetype: string;
-}
-
 @Injectable()
-export class EmployeeService {
+export class EmployeeService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(EmployeeService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
   ) {}
+
+  /** A foto de perfil saiu do sistema (agora é emoji): apaga as fotos que ainda estiverem guardadas. */
+  async onApplicationBootstrap() {
+    await this.purgeProfilePhotos().catch((error: Error) => this.logger.warn(`Limpeza das fotos de perfil: ${error.message}`));
+  }
+
+  async purgeProfilePhotos() {
+    const rows = await this.prisma.employee.findMany({ where: { photoUrl: { not: null } }, select: { id: true, photoUrl: true }, take: 500 });
+    for (const row of rows) {
+      await this.storage.deleteFile(row.photoUrl as string).catch(() => undefined);
+      await this.prisma.employee.updateMany({ where: { id: row.id }, data: { photoUrl: null } });
+    }
+    if (rows.length) this.logger.log(`${rows.length} foto(s) de perfil apagada(s).`);
+    return rows.length;
+  }
 
   async create(createDto: CreateEmployeeDto) {
     await this.assertSupervisor(createDto.supervisorId);
@@ -68,6 +81,9 @@ export class EmployeeService {
         companyIntegrationExpiresAt: dateValue(employee.companyIntegrationExpiresAt),
         clientIntegrationDate: dateValue(employee.clientIntegrationDate),
         clientIntegrationExpiresAt: dateValue(employee.clientIntegrationExpiresAt),
+        cnhNumber: cnhNumberValue(employee.cnhNumber),
+        cnhCategory: employee.cnhCategory === undefined ? undefined : employee.cnhCategory || null,
+        cnhExpiresAt: dateValue(employee.cnhExpiresAt),
         badgeToken: randomBytes(32).toString('hex'),
         trainings: { create: trainingData(trainings) },
         units: { create: units.map((unitId) => ({ unitId })) },
@@ -84,7 +100,7 @@ export class EmployeeService {
    * Importação por planilha. Confere todas as linhas antes de gravar; com qualquer problema não grava
    * nada e devolve o motivo de cada linha. Exige o mesmo que o cadastro da tela (nome, matrícula,
    * função e admissão). A matrícula é o login do app, então não pode repetir na empresa inteira
-   * (inclusive em frentes que quem importa não vê) nem dentro da planilha.
+   * (inclusive em contratos que quem importa não vê) nem dentro da planilha.
    */
   async importEmployees(dto: ImportEmployeesDto) {
     const tenantId = ClsServiceManager.getClsService()?.get<string>('tenantId');
@@ -102,6 +118,9 @@ export class EmployeeService {
         WHERE "tenantId" = ${tenantId} AND lower("matricula") IN (${Prisma.join(matriculas)})`;
       for (const e of found) taken.set(e.matricula.toLowerCase(), e.name);
     }
+
+    // Funções cadastradas pelo gestor também valem na planilha (pelo nome, sem acento nem caixa).
+    const custom = new Map((await this.prisma.jobFunction.findMany({ select: { name: true } })).map((f) => [plain(f.name), f.name]));
 
     const seen = new Map<string, number>();
     const today = new Date();
@@ -121,8 +140,8 @@ export class EmployeeService {
       let jobTitle: string | null = null;
       if (!row.jobTitle?.trim()) errors.push('função em branco');
       else {
-        jobTitle = JOB_TITLES[plain(row.jobTitle)] ?? (Object.values(JOB_TITLES).includes(row.jobTitle.trim().toUpperCase()) ? row.jobTitle.trim().toUpperCase() : null);
-        if (!jobTitle) errors.push(`função "${row.jobTitle.trim()}" não reconhecida (use Motorista, Técnico, Operador ou Supervisor)`);
+        jobTitle = JOB_TITLES[plain(row.jobTitle)] ?? custom.get(plain(row.jobTitle)) ?? (Object.values(JOB_TITLES).includes(row.jobTitle.trim().toUpperCase()) ? row.jobTitle.trim().toUpperCase() : null);
+        if (!jobTitle) errors.push(`função "${row.jobTitle.trim()}" não reconhecida (use Motorista, Técnico, Operador, Supervisor ou uma função cadastrada)`);
       }
       let admissionDate: Date | null = null;
       if (!row.admissionDate?.trim()) errors.push('admissão em branco');
@@ -137,12 +156,12 @@ export class EmployeeService {
         unitIds = [];
         for (const n of unitNames) {
           const ids = unitsByName.get(plain(n)) ?? [];
-          if (ids.length === 0) errors.push(`frente "${n}" não encontrada`);
-          else if (ids.length > 1) errors.push(`há mais de uma frente "${n}" (renomeie uma delas)`);
+          if (ids.length === 0) errors.push(`contrato "${n}" não encontrado`);
+          else if (ids.length > 1) errors.push(`há mais de um contrato "${n}" (renomeie um deles)`);
           else if (!unitIds.includes(ids[0])) unitIds.push(ids[0]);
         }
       } else if (currentUnitIds() && defaultUnits.length === 0) {
-        errors.push('informe a frente de trabalho');
+        errors.push('informe o contrato');
       }
       return {
         line,
@@ -218,6 +237,9 @@ export class EmployeeService {
         companyIntegrationExpiresAt: dateValue(employee.companyIntegrationExpiresAt),
         clientIntegrationDate: dateValue(employee.clientIntegrationDate),
         clientIntegrationExpiresAt: dateValue(employee.clientIntegrationExpiresAt),
+        cnhNumber: cnhNumberValue(employee.cnhNumber),
+        cnhCategory: employee.cnhCategory === undefined ? undefined : employee.cnhCategory || null,
+        cnhExpiresAt: dateValue(employee.cnhExpiresAt),
         trainings: trainings === undefined
           ? undefined
           : { deleteMany: {}, create: trainingData(trainings) },
@@ -231,30 +253,10 @@ export class EmployeeService {
     });
   }
 
-  /** Todas as frentes do funcionário, inclusive as que quem edita não vê (para preservá-las). */
+  /** Todos os contratos do funcionário, inclusive as que quem edita não vê (para preservá-las). */
   private async currentUnitIds(employeeId: string): Promise<string[]> {
     const rows = await this.prisma.employee.findUnique({ where: { id: employeeId }, select: { units: { select: { unitId: true } } } });
     return rows?.units.map((row) => row.unitId) ?? [];
-  }
-
-  async uploadPhoto(id: string, file: PhotoUploadFile) {
-    const employee = await this.findOne(id);
-    const photoUrl = await this.storage.uploadFile(file.buffer, file.originalname, file.mimetype);
-    let updated;
-    try {
-      updated = await this.prisma.employee.update({ where: { id }, data: { photoUrl } });
-    } catch (error) {
-      await this.storage.deleteFile(photoUrl);
-      throw error;
-    }
-    if (employee.photoUrl) {
-      try {
-        await this.storage.deleteFile(employee.photoUrl);
-      } catch {
-        // The saved photo remains valid; a later storage cleanup can remove the orphaned file.
-      }
-    }
-    return updated;
   }
 
   async rotateBadgeToken(id: string) {
@@ -280,7 +282,7 @@ export class EmployeeService {
 
     return {
       name: employee.name,
-      photoUrl: employee.photoUrl,
+      avatar: employee.avatar,
       jobTitle: employee.jobTitle,
       departmentName: employee.departmentName,
       admissionDate: employee.admissionDate,
@@ -290,14 +292,44 @@ export class EmployeeService {
       companyIntegrationExpiresAt: employee.companyIntegrationExpiresAt,
       clientIntegrationDate: employee.clientIntegrationDate,
       clientIntegrationExpiresAt: employee.clientIntegrationExpiresAt,
-      trainings: employee.trainings.map(({ name, completedAt, expiresAt }) => ({ name, completedAt, expiresAt })),
+      trainings: employee.trainings.map(({ name, completedAt, expiresAt, noExpiry }) => ({ name, completedAt, expiresAt, noExpiry })),
       verifiedAt: new Date().toISOString(),
     };
   }
 
+  /**
+   * Exclui o colaborador, o acesso dele ao aplicativo (se tiver) e a foto do crachá. Quem já fez inspeção
+   * ou viagem não pode ser excluído: o histórico precisa do motorista. Nesse caso, inative, ou exclua
+   * antes as inspeções e viagens de teste.
+   */
   async remove(id: string) {
     const employee = await this.findOne(id);
-    const removed = await this.prisma.employee.delete({ where: { id } });
+    const [inspections, trips, fuel, breath] = await Promise.all([
+      this.prisma.checklist.count({ where: { driverId: id } }),
+      this.prisma.routeLeg.count({ where: { driverId: id } }),
+      this.prisma.fuelRecord.count({ where: { driverId: id } }),
+      this.prisma.breathTest.count({ where: { driverId: id } }),
+    ]);
+    if (inspections > 0 || trips > 0 || fuel > 0 || breath > 0) {
+      const parts = [
+        inspections > 0 ? `${inspections} ${inspections === 1 ? 'inspeção' : 'inspeções'}` : '',
+        trips > 0 ? `${trips} ${trips === 1 ? 'destino de rota' : 'destinos de rota'}` : '',
+        fuel > 0 ? `${fuel} ${fuel === 1 ? 'abastecimento' : 'abastecimentos'}` : '',
+        breath > 0 ? `${breath} ${breath === 1 ? 'registro de bafômetro' : 'registros de bafômetro'}` : '',
+      ].filter(Boolean);
+      throw new ConflictException(
+        `${employee.name} tem ${parts.join(' e ')} no histórico. Inative o colaborador para manter o histórico, ou exclua antes essas inspeções e viagens (se forem de teste).`,
+      );
+    }
+    const removed = await this.prisma.$transaction(async (tx) => {
+      // Só o acesso de operação (motorista) vai embora; um usuário do painel ligado ao cadastro continua, sem o vínculo.
+      const login = await tx.user.findFirst({ where: { employeeId: id }, select: { id: true, role: { select: { name: true } } } });
+      if (login) {
+        if (['SUPER_ADMIN', 'ADMIN_EMPRESA', 'GESTOR'].includes(login.role.name)) await tx.user.update({ where: { id: login.id }, data: { employeeId: null } });
+        else await tx.user.delete({ where: { id: login.id } });
+      }
+      return tx.employee.delete({ where: { id } });
+    });
     // A foto do crachá ia ficar na nuvem sem dono: apaga junto (falha aqui não desfaz a exclusão).
     if (employee.photoUrl) await this.storage.deleteFile(employee.photoUrl).catch(() => undefined);
     return removed;

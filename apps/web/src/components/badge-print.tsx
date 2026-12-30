@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import { initials } from '@/lib/avatars';
 
 /** Um crachá pronto para imprimir: os textos já formatados e o endereço público do QR. */
 export type BadgeCard = {
@@ -10,7 +11,7 @@ export type BadgeCard = {
   role: string;
   matricula: string;
   company: string;
-  photoUrl?: string | null;
+  avatar?: string | null;
   url: string;
 };
 
@@ -40,7 +41,7 @@ export function BadgesPrint({ cards, skipped, win, onDone }: { cards: BadgeCard[
     const html = cards.map((c, i) => `<div class="card">
   <div class="top"><span class="brand">CHECK-ON</span><span class="tag">Identificação operacional</span></div>
   <div class="body">
-    <div class="photo">${c.photoUrl ? `<img src="${escapeHtml(c.photoUrl)}" alt="">` : '<span>sem foto</span>'}</div>
+    <div class="photo">${c.avatar ? `<span class="emoji">${escapeHtml(c.avatar)}</span>` : `<span class="initials">${escapeHtml(initials(c.name))}</span>`}</div>
     <div class="info">
       <div class="name">${escapeHtml(c.name)}</div>
       <div class="role">${escapeHtml(c.role)}</div>
@@ -66,7 +67,8 @@ export function BadgesPrint({ cards, skipped, win, onDone }: { cards: BadgeCard[
   .tag { font-size: 5.5pt; text-transform: uppercase; letter-spacing: .12em; color: #a7f3d0; }
   .body { flex: 1; display: grid; grid-template-columns: 22mm 1fr 27mm; gap: 2.5mm; padding: 2.5mm 3mm; align-items: center; }
   .photo { width: 22mm; height: 29mm; border-radius: 1.5mm; background: #f1f5f9; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 5.5pt; color: #64748b; }
-  .photo img { width: 100%; height: 100%; object-fit: cover; }
+  .photo .emoji { font-size: 34pt; line-height: 1; }
+  .photo .initials { font-size: 16pt; font-weight: 700; color: #334155; }
   .name { font-weight: 800; font-size: 9.5pt; line-height: 1.15; }
   .role { color: #047857; font-weight: 600; font-size: 7pt; margin: .6mm 0 1.6mm; }
   .small { font-size: 5pt; text-transform: uppercase; letter-spacing: .12em; color: #64748b; }

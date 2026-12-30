@@ -25,7 +25,7 @@ export class SuggestionService {
 
   // ── Passageiro (sem login) ────────────────────────────────────────────────
 
-  /** Grava a sugestão na frente em que a placa do QR está cadastrada e devolve o protocolo. */
+  /** Grava a sugestão no contrato em que a placa do QR está cadastrada e devolve o protocolo. */
   async submit(token: string, dto: SubmitSuggestionDto, ip: string | undefined) {
     const ipKey = `suggestion-ip:${ip ?? 'desconhecido'}`;
     if (await this.ipLimiter.isBlocked(ipKey)) {
@@ -133,6 +133,19 @@ export class SuggestionService {
   /** Para o painel: sugestões recebidas esperando o gestor priorizar ou arquivar. */
   async summary() {
     return { received: await this.prisma.suggestion.count({ where: { status: 'RECEBIDA' } }) };
+  }
+
+  async remove(id: string) {
+    const s = await this.prisma.suggestion.findFirst({ where: { id }, select: { id: true } });
+    if (!s) throw new NotFoundException('Sugestão não encontrada.');
+    await this.prisma.suggestion.delete({ where: { id } });
+    return { ok: true };
+  }
+
+  /** Várias de uma vez: só as da empresa (o filtro de empresa vale na consulta). */
+  async removeMany(ids: string[]) {
+    const r = await this.prisma.suggestion.deleteMany({ where: { id: { in: [...new Set(ids)] } } });
+    return { removed: r.count };
   }
 
   async handle(id: string, dto: HandleSuggestionDto, actor: Actor) {

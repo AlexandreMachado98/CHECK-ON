@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { PrismaExceptionFilter } from './common/prisma-exception.filter';
 import { createValidationPipe } from './common/validation';
 import { ClientAbortFilter } from './common/client-abort.filter';
+import { ErrorLogService } from './error-log/error-log';
 import { corsOrigins, isProduction, storageDriver, validateEnvOnStartup } from './config/env';
 
 // O Prisma devolve BigInt (ex.: Tenant.storageUsed), que o JSON padrão não sabe serializar.
@@ -37,11 +38,14 @@ async function bootstrap() {
 
   if (storageDriver() === 'local') {
     const uploadsDirectory = resolve(process.env.UPLOADS_DIRECTORY || 'uploads');
+    // Bafômetro: dado sensível, só pela API com login.
+    app.use('/uploads/breath-photos', (_req: express.Request, res: express.Response) => { res.sendStatus(404); });
     app.use('/uploads', express.static(uploadsDirectory, { dotfiles: 'deny', index: false, maxAge: '1d' }));
   }
 
   // O Nest consulta os filtros do último para o primeiro: Prisma primeiro, depois o geral.
-  app.useGlobalFilters(new ClientAbortFilter(app.get(HttpAdapterHost).httpAdapter), new PrismaExceptionFilter());
+  const errorLog = app.get(ErrorLogService);
+  app.useGlobalFilters(new ClientAbortFilter(app.get(HttpAdapterHost).httpAdapter, errorLog), new PrismaExceptionFilter(errorLog));
 
   app.useGlobalPipes(createValidationPipe());
 

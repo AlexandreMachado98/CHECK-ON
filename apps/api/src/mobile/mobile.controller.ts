@@ -1,4 +1,5 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Req, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -12,8 +13,8 @@ export class MobileController {
   constructor(private readonly service: MobileService) {}
 
   @Get('bootstrap')
-  bootstrap() {
-    return this.service.bootstrap();
+  bootstrap(@Req() req: Request) {
+    return this.service.bootstrap((req.user as { id?: string } | undefined)?.id);
   }
 
   @Get('vehicles/by-qr/:qrCode')

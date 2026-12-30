@@ -1,17 +1,22 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { ErrorState, ClearFilters } from '@/components/page-states';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { SIGNER_LABEL, SIGNER_ROLES, SignaturePad, loadMySignature } from '@/components/signature-pad';
+import type { ChecklistSignature } from '@/lib/types';
 import api from '@/lib/api';
-import { apiErrorMessage, type Checklist, type ChecklistAnswer, type PageResult } from '@/lib/types';
+import { apiErrorMessage, type Checklist, type ChecklistAnswer, type PageResult, answerPhotoList } from '@/lib/types';
 import { Pagination } from '@/components/pagination';
 import { useDebounced } from '@/lib/use-debounced';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { PageHeader, ROW_EDGE, Segmented } from '@/components/ops';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ClipboardList, Search, Activity, Calendar, Car, User, Clock, ArrowRight, MessageSquare, Download, Trash2 } from 'lucide-react';
-import { seesAllUnits } from '@/lib/roles';
+import { canManage } from '@/lib/roles';
 import { getStoredUser } from '@/lib/session';
 import { NC_SEVERITY, NC_STATUS } from '@/lib/status';
 import { format } from 'date-fns';
@@ -19,23 +24,37 @@ import { ptBR } from 'date-fns/locale';
 import { photoAtWidth } from '@/lib/photo-url';
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { notify, confirmAction } from '@/components/feedback';
 import { formatKm } from '@/lib/utils';
 import { useStoredUser } from '@/lib/use-stored-user';
 
+// useSearchParams (filtro ?assinatura=pendente vindo do Painel do dia) precisa de Suspense na página pré-renderizada.
 export default function ExecutionsPage() {
+  return (
+    <Suspense fallback={null}>
+      <Executions />
+    </Suspense>
+  );
+}
+
+function Executions() {
   const [checklists, setChecklists] = useState<Checklist[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  // Conferência do responsável: ?assinatura=pendente abre já filtrado (aviso do Painel do dia).
+  const [signFilter, setSignFilter] = useState<'ALL' | 'PENDING' | 'SIGNED'>(useSearchParams().get('assinatura') === 'pendente' ? 'PENDING' : 'ALL');
+  const me = useStoredUser();
+  const canSign = SIGNER_ROLES.includes(me?.role ?? '');
+  const [mySignature, setMySignature] = useState<string | null | undefined>(undefined);
+  const [signing, setSigning] = useState(false);
   const [selectedChecklist, setSelectedChecklist] = useState<Checklist | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
   const [pdfWorking, setPdfWorking] = useState(false);
-  // Excluir inspeção: só o administrador (não tem como desfazer).
-  const canDelete = seesAllUnits(useStoredUser()?.role);
+  // Excluir inspeção: administrador e gestor (não tem como desfazer).
+  const canDelete = canManage(me?.role);
   const [deleting, setDeleting] = useState(false);
 
   async function handleDelete() {
@@ -80,7 +99,7 @@ export default function ExecutionsPage() {
 
   // Nova busca ou filtro volta para a primeira página, já nesta renderização: assim a busca sai
   // uma vez só, na página 1 (antes saía também a página antiga, que podia chegar depois).
-  const filterKey = `${debouncedSearch}|${statusFilter}`;
+  const filterKey = `${debouncedSearch}|${statusFilter}|${signFilter}`;
   const [pageFilterKey, setPageFilterKey] = useState(filterKey);
   if (pageFilterKey !== filterKey) {
     setPageFilterKey(filterKey);
@@ -90,7 +109,7 @@ export default function ExecutionsPage() {
   useEffect(() => {
     fetchChecklists();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, debouncedSearch, statusFilter]);
+  }, [page, debouncedSearch, statusFilter, signFilter]);
 
   async function fetchChecklists() {
     try {
@@ -98,7 +117,7 @@ export default function ExecutionsPage() {
       setLoadError('');
       // Lista paginada e filtrada no servidor; as respostas de cada inspeção vêm só nos detalhes.
       const res = await api.get<PageResult<Checklist>>('/checklists', {
-        params: { page, pageSize: PAGE_SIZE, search: debouncedSearch.trim() || undefined, status: statusFilter },
+        params: { page, pageSize: PAGE_SIZE, search: debouncedSearch.trim() || undefined, status: statusFilter, signature: signFilter },
       });
       setChecklists(res.data.items);
       setTotal(res.data.total);
@@ -113,7 +132,7 @@ export default function ExecutionsPage() {
   function getStatusBadge(status: string) {
     switch (status) {
       case 'IN_PROGRESS':
-        return <Badge className="bg-amber-50 text-amber-700 hover:bg-amber-100 border-amber-200">Em Andamento</Badge>;
+        return <Badge className="bg-amber-50 text-amber-700 hover:bg-amber-100 border-amber-200">Em andamento</Badge>;
       case 'COMPLETED':
       case 'SYNCED':
         return <Badge className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200">Finalizado</Badge>;
@@ -123,9 +142,28 @@ export default function ExecutionsPage() {
   }
 
   const filteredChecklists = checklists;
-  const hasFilters = !!debouncedSearch.trim() || statusFilter !== 'ALL';
+  const hasFilters = !!debouncedSearch.trim() || statusFilter !== 'ALL' || signFilter !== 'ALL';
+  const signedByMe = (c: Checklist | null) => !!c?.signatures?.some((x) => x.userId === me?.id);
+
+  /** Conferência: assina com a assinatura salva (se não tiver, cadastra ali mesmo). */
+  async function handleSign() {
+    const c = selectedChecklist;
+    if (!c) return;
+    setSigning(true);
+    try {
+      const { data } = await api.post<ChecklistSignature[]>(`/checklists/${c.id}/sign`);
+      setSelectedChecklist({ ...c, signatures: data });
+      notify('Checklist assinado.', 'success');
+      void fetchChecklists();
+    } catch (error) {
+      notify(apiErrorMessage(error, 'Não foi possível assinar.'));
+    } finally {
+      setSigning(false);
+    }
+  }
 
   async function openDetails(checklist: Checklist) {
+    if (canSign && mySignature === undefined) loadMySignature().then((s) => setMySignature(s.signatureUrl)).catch(() => setMySignature(null));
     setSelectedChecklist(checklist);
     setDetailError('');
     setDetailLoading(true);
@@ -141,39 +179,35 @@ export default function ExecutionsPage() {
 
   return (
     <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Inspeções Realizadas</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Histórico completo de checklists e vistorias executadas em campo.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Inspeções"
+        subtitle={loading ? 'Checklists feitos pelos motoristas no aplicativo.' : `${total} ${total === 1 ? 'inspeção' : 'inspeções'}${hasFilters ? ' com os filtros' : ''} · clique numa linha para ver os itens, as fotos e a assinatura.`}
+      />
 
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <CardTitle className="text-base font-semibold text-slate-700">Histórico de Execuções</CardTitle>
+          <Segmented label="Situação" value={statusFilter === 'SYNCED' ? 'COMPLETED' : statusFilter} onChange={setStatusFilter} options={[
+            { value: 'ALL', label: 'Todas' },
+            { value: 'IN_PROGRESS', label: 'Em andamento' },
+            { value: 'COMPLETED', label: 'Finalizadas' },
+          ]} />
+          <Segmented label="Conferência do responsável" value={signFilter} onChange={setSignFilter} options={[
+            { value: 'ALL', label: 'Conferência: todas' },
+            { value: 'PENDING', label: 'Aguardando assinatura' },
+            { value: 'SIGNED', label: 'Assinadas' },
+          ]} />
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-60">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
               <Input 
                 type="text" 
-                placeholder="Buscar placa, motorista ou modelo..." 
+                aria-label="Buscar placa, motorista ou modelo" 
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 h-9 text-sm bg-slate-50" 
               />
             </div>
-            <Select value={statusFilter} onValueChange={(val) => setStatusFilter(val || 'ALL')}>
-              <SelectTrigger aria-label="Filtrar por situação" className="h-9 w-36 text-xs bg-slate-50">
-                <SelectValue placeholder="Todos os status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Todos os status</SelectItem>
-                <SelectItem value="IN_PROGRESS">Em Andamento</SelectItem>
-                <SelectItem value="COMPLETED">Finalizado</SelectItem>
-              </SelectContent>
-            </Select>
+            <ClearFilters active={hasFilters} onClear={() => { setSearch(''); setStatusFilter('ALL'); setSignFilter('ALL'); }} />
           </div>
         </CardHeader>
         <CardContent className="p-0">
@@ -183,10 +217,7 @@ export default function ExecutionsPage() {
               Carregando inspeções...
             </div>
           ) : loadError ? (
-            <div className="p-10 text-center text-sm">
-              <p className="text-rose-700 mb-3">{loadError}</p>
-              <Button variant="outline" size="sm" onClick={fetchChecklists}>Tentar de novo</Button>
-            </div>
+            <ErrorState message={loadError} onRetry={fetchChecklists} />
           ) : total === 0 && !hasFilters ? (
             <div className="py-20 px-6 text-center flex flex-col items-center bg-slate-50/30">
               <div className="h-16 w-16 bg-white rounded-full flex items-center justify-center mb-4 border border-slate-200 shadow-sm">
@@ -198,7 +229,7 @@ export default function ExecutionsPage() {
               </p>
             </div>
           ) : total === 0 ? (
-            <div className="py-12 px-6 text-center text-slate-500 text-sm">
+            <div className="px-6 py-10 text-center text-sm text-slate-500">
               Nenhuma inspeção encontrada para os filtros selecionados.
             </div>
           ) : (
@@ -216,7 +247,7 @@ export default function ExecutionsPage() {
               </TableHeader>
               <TableBody>
                 {filteredChecklists.map((c) => (
-                  <TableRow key={c.id} className="hover:bg-slate-50/50 transition-colors cursor-pointer" onClick={() => openDetails(c)}>
+                  <TableRow key={c.id} className={`cursor-pointer transition-colors ${ROW_EDGE[c.status === 'IN_PROGRESS' ? 'warn' : (c.ncCount ?? c.answers?.filter((x) => !x.isCompliant).length ?? 0) > 0 ? 'bad' : 'ok']}`} onClick={() => openDetails(c)}>
                     <TableCell>
                       <div className="flex flex-col">
                         <span className="font-medium text-slate-900 flex items-center">
@@ -231,12 +262,13 @@ export default function ExecutionsPage() {
                     </TableCell>
                     <TableCell className="font-medium text-slate-800 hidden md:table-cell">
                       {c.templateName || c.template?.name || 'Modelo não identificado'}
+                      {c.formVersion && <span className="block text-xs font-normal text-slate-500">Versão do checklist: {c.formVersion}</span>}
                     </TableCell>
                     <TableCell className="min-w-0">
                       {c.vehicle ? (
                         <div className="flex items-center">
                           <Car className="h-4 w-4 mr-2 text-slate-500" />
-                          <span className="font-medium">{c.vehicle.plate}</span>
+                          <span className="plate text-[13px] text-slate-900">{c.vehicle.plate}</span>
                         </div>
                       ) : (
                         <span className="text-slate-500 text-sm">N/D</span>
@@ -249,6 +281,7 @@ export default function ExecutionsPage() {
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:hidden">
                         {getStatusBadge(c.status)}
+                        <SignatureLine c={c} />
                         {(() => {
                           const nc = c.ncCount ?? c.answers?.filter(a => !a.isCompliant).length ?? 0;
                           return nc > 0 ? <span className="text-xs font-semibold text-rose-700">{nc} {nc === 1 ? 'item NC' : 'itens NC'}</span> : null;
@@ -275,6 +308,7 @@ export default function ExecutionsPage() {
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
                       {getStatusBadge(c.status)}
+                      <SignatureLine c={c} />
                     </TableCell>
                     <TableCell className="text-right">
                       <Button 
@@ -283,7 +317,7 @@ export default function ExecutionsPage() {
                         className="text-primary hover:text-primary hover:bg-primary/10"
                         onClick={(event) => { event.stopPropagation(); openDetails(c); }}
                       >
-                        <span className="hidden xl:inline">Ver Detalhes</span>
+                        <span className="hidden xl:inline">Ver detalhes</span>
                         <span className="sr-only xl:hidden">Ver detalhes</span>
                         <ArrowRight className="h-4 w-4 ml-1" />
                       </Button>
@@ -303,9 +337,9 @@ export default function ExecutionsPage() {
       <Dialog open={!!selectedChecklist} onOpenChange={(open) => !open && setSelectedChecklist(null)}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto custom-scrollbar">
           <DialogHeader>
-            <DialogTitle>Detalhes da Inspeção</DialogTitle>
+            <DialogTitle>Detalhes da inspeção</DialogTitle>
             <DialogDescription>
-              {selectedChecklist?.template?.name || 'Inspeção Operacional'} realizada em {selectedChecklist?.startedAt ? format(new Date(selectedChecklist.startedAt), "dd/MM/yyyy 'às' HH:mm") : '—'}
+              {selectedChecklist?.templateName || selectedChecklist?.template?.name || 'Inspeção operacional'}{selectedChecklist?.formVersion ? ` (versão do checklist ${selectedChecklist.formVersion})` : ''} realizada em {selectedChecklist?.startedAt ? format(new Date(selectedChecklist.startedAt), "dd/MM/yyyy 'às' HH:mm") : '—'}
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">
@@ -316,7 +350,7 @@ export default function ExecutionsPage() {
                 onClick={handleDelete}
                 disabled={deleting || !selectedChecklist}
                 className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-                title="Excluir esta inspeção (só o administrador)"
+                title="Excluir esta inspeção"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 {deleting ? 'Excluindo...' : 'Excluir'}
@@ -350,9 +384,18 @@ export default function ExecutionsPage() {
                     <span className="font-semibold text-slate-800 tabular-nums">{formatKm(selectedChecklist.odometerKm)}</span>
                   </div>
                 )}
+                {(selectedChecklist.syncWarning || (selectedChecklist.notices?.length ?? 0) > 0) && (
+                  // Km corrigido pelo motorista no app e avisos do envio (veículo mudou de contrato etc.).
+                  <div className="col-span-full rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    {selectedChecklist.syncWarning && <p>{selectedChecklist.syncWarning}</p>}
+                    {selectedChecklist.notices?.filter((n) => n.kind === 'KM_INSPECAO').map((n, i) => (
+                      <p key={i}>{n.userName ?? 'Motorista'} corrigiu no app em {new Date(n.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}: {n.reason}</p>
+                    ))}
+                  </div>
+                )}
                 {selectedChecklist.vehicle?.fleet && (
                   <div>
-                    <span className="text-xs text-slate-500 block">Frota / frente</span>
+                    <span className="text-xs text-slate-500 block">Frota / contrato</span>
                     <span className="font-semibold text-slate-800">{selectedChecklist.vehicle.fleet.name}</span>
                     {selectedChecklist.vehicle.fleet.unit && (
                       <span className="text-xs text-slate-500 block">{selectedChecklist.vehicle.fleet.unit.name}</span>
@@ -409,7 +452,7 @@ export default function ExecutionsPage() {
               </div>
 
               <div>
-                <h4 className="text-sm font-semibold text-slate-800 mb-2">Itens Inspecionados</h4>
+                <h4 className="text-sm font-semibold text-slate-800 mb-2">Itens inspecionados</h4>
                 {detailLoading ? (
                   <p className="text-sm text-slate-500 py-4 text-center">Carregando itens da inspeção...</p>
                 ) : detailError ? (
@@ -474,6 +517,44 @@ export default function ExecutionsPage() {
                   <p className="text-xs text-slate-500 italic">Sem assinatura (inspeção feita numa versão do aplicativo anterior à assinatura).</p>
                 )}
               </div>
+
+              <div>
+                <h4 className="mb-2 text-sm font-semibold text-slate-800">Conferência do responsável</h4>
+                {!!selectedChecklist.signatures?.length && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {selectedChecklist.signatures.map((sg) => (
+                      <div key={sg.id ?? sg.userName} className="rounded-lg border bg-white p-3 text-center">
+                        {sg.imageUrl && <img src={sg.imageUrl} alt={`Assinatura de ${sg.userName}`} className="mx-auto h-20 w-auto max-w-full object-contain" />}
+                        <div className="mx-auto mt-1 w-56 max-w-full border-t border-slate-300 pt-1 text-sm font-medium text-slate-800">{sg.userName}</div>
+                        <p className="text-xs text-slate-500">{sg.roleLabel ?? sg.role} · {format(new Date(sg.signedAt), "dd/MM/yyyy 'às' HH:mm")}</p>
+                        {sg.intact === false
+                          ? <p className="mt-1 text-xs font-semibold text-rose-700">O checklist mudou depois desta assinatura.</p>
+                          : sg.contentHash && <p className="mt-1 font-mono text-[10px] text-slate-400" title="Código do conteúdo assinado (SHA-256)">código {sg.contentHash.slice(0, 16)}…</p>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {!selectedChecklist.signatures?.length && <p className="text-xs text-amber-700">Aguardando a assinatura de um responsável (Supervisor, TST, gestor ou administrador).</p>}
+                {canSign && selectedChecklist.status !== 'IN_PROGRESS' && !signedByMe(selectedChecklist) && !detailLoading && (
+                  <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    {mySignature === undefined ? <p className="text-xs text-slate-500">Carregando a sua assinatura…</p>
+                      : mySignature ? (
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <img src={mySignature} alt="Sua assinatura" className="h-12 w-auto max-w-[10rem] rounded border bg-white object-contain p-1" />
+                            <p className="text-xs text-slate-600">Ao assinar, você confirma que conferiu este checklist. Ficam registrados seu nome, perfil, data, hora e o código do conteúdo.</p>
+                          </div>
+                          <Button size="sm" onClick={() => void handleSign()} disabled={signing}>{signing ? 'Assinando…' : `Assinar como ${SIGNER_LABEL[me?.role ?? ''] ?? 'responsável'}`}</Button>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <p className="text-xs font-medium text-slate-700">Cadastre a sua assinatura (uma vez só) para assinar a conferência:</p>
+                          <SignaturePad current={null} compact onSaved={setMySignature} />
+                        </div>
+                      )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </DialogContent>
@@ -486,20 +567,34 @@ function AnswerValue({ answer }: { answer: ChecklistAnswer }) {
   const parts: string[] = [];
   if (answer.numberValue !== null && answer.numberValue !== undefined) parts.push(answer.numberValue.toLocaleString('pt-BR'));
   if (answer.textValue) parts.push(answer.textValue);
-  if (parts.length === 0 && !answer.photoUrl) return null;
+  const photos = answerPhotoList(answer);
+  if (parts.length === 0 && !photos.length) return null;
   return (
     <div className="mt-1 text-sm text-slate-700">
       {parts.join(' · ')}
-      {answer.photoUrl && (
-        <a href={answer.photoUrl} target="_blank" rel="noreferrer" className="mt-2 block w-fit" title="Abrir foto em tamanho real">
-          <img
-            src={photoAtWidth(answer.photoUrl, 320)}
-            alt={`Foto do item ${answer.item?.text ?? ''}`}
-            loading="lazy"
-            className="h-24 w-32 rounded-md border border-slate-200 object-cover"
-          />
-        </a>
+      {photos.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {photos.map((url, i) => (
+            <a key={url} href={url} target="_blank" rel="noreferrer" className="block w-fit" title="Abrir foto em tamanho real">
+              <img
+                src={photoAtWidth(url, 320)}
+                alt={`Foto ${i + 1} do item ${answer.item?.text ?? ''}`}
+                loading="lazy"
+                className="h-24 w-32 rounded-md border border-slate-200 object-cover"
+              />
+            </a>
+          ))}
+        </div>
       )}
     </div>
   );
+}
+
+/** Linha curta da conferência na lista: quem assinou ou "aguardando". */
+function SignatureLine({ c }: { c: Checklist }) {
+  if (c.status === 'IN_PROGRESS') return null;
+  const first = c.signatures?.[0];
+  return first
+    ? <p className="mt-1 text-[11px] text-emerald-700" title={`Assinado por ${first.userName} em ${format(new Date(first.signedAt), 'dd/MM/yyyy HH:mm')}`}>Assinado · {first.userName.split(' ')[0]}{(c.signatures?.length ?? 0) > 1 ? ' +1' : ''}</p>
+    : <p className="mt-1 text-[11px] font-medium text-amber-700">Aguardando assinatura</p>;
 }

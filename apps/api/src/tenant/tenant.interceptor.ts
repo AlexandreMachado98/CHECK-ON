@@ -19,7 +19,7 @@ export class TenantInterceptor implements NestInterceptor {
     if (!user?.tenantId) return next.handle();
     this.cls.set('tenantId', user.tenantId);
 
-    // Administrador vê todas as frentes de trabalho: sem escopo.
+    // Administrador vê todos os contratos: sem escopo.
     if (seesAllUnits(user.role)) return next.handle();
 
     return from(this.resolveScope(user.id, user.tenantId, user.role)).pipe(
@@ -31,8 +31,8 @@ export class TenantInterceptor implements NestInterceptor {
   }
 
   /**
-   * Frentes que o login enxerga. Gestor e supervisor: vínculos do login. Motorista: vínculos do
-   * funcionário dele. Só frentes ativas da mesma empresa. SQL direto: a consulta não pode passar
+   * Contratos que o login enxerga. Gestor e supervisor: vínculos do login. Motorista: vínculos do
+   * funcionário dele. Só contratos ativos da mesma empresa. SQL direto: a consulta não pode passar
    * pelo próprio filtro que ela alimenta.
    */
   private async resolveScope(userId: string, tenantId: string, role: string): Promise<UnitScope> {

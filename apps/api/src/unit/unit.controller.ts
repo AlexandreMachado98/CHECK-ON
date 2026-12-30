@@ -8,7 +8,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { ADMIN_EMPRESA, OPERATION_ROLES, SUPER_ADMIN } from '../role/role-definitions';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
-// Cadastrar, editar e excluir frentes: só o administrador. Ver a lista: quem opera o portal (só as frentes dele).
+// Cadastrar, editar e excluir contratos: só o administrador. Ver a lista: quem opera o portal (só os contratos dele).
 @Roles(ADMIN_EMPRESA, SUPER_ADMIN)
 @Controller('units')
 export class UnitController {

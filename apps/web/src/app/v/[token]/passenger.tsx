@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Bus, CheckCircle2, ChevronRight, Lightbulb, LoaderCircle, ShieldCheck, Star, ThumbsUp, TriangleAlert, UserRound, XCircle } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Bus, CheckCircle2, ChevronRight, Lightbulb, LoaderCircle, MapPin, ShieldCheck, Star, ThumbsUp, TriangleAlert, UserRound, XCircle } from 'lucide-react';
 import api from '@/lib/api';
 import { toggleTag, type TagGroups } from '@/lib/driving';
 import { useHydrated } from '@/lib/use-stored-user';
 import { apiErrorMessage } from '@/lib/types';
+import { Avatar } from '@/components/avatar';
 
 type DriverOption = { checklistId: string; driverName: string; plate: string; prefix: string | null; model: string | null; completedAt: string | null };
 type PublicVehicle = {
@@ -17,6 +18,10 @@ type PublicVehicle = {
   tags: Record<string, string>;
   /** API antiga não manda: todos os pontos viram "de atenção". */
   tagGroups?: TagGroups;
+  /** Quem dirige agora (rota de hoje ou checklist), com o link do crachá público. */
+  driver?: { name: string; avatar: string | null; jobTitle: string | null; badgeToken: string | null } | null;
+  /** Rota de hoje do veículo (sem km). */
+  route?: { kind: 'IDA' | 'VOLTA'; originName: string | null; destinationName: string | null; workFront: string | null; startedAt: string; endedAt: string | null; status: 'EM_ANDAMENTO' | 'CONCLUIDA' } | null;
   /** Quadro de segurança: checklist de hoje, eletromecânica e situação (API antiga não manda). */
   safety?: {
     checklistToday: { at: string | null; driverName: string } | null;
@@ -119,7 +124,7 @@ function SafetyPanel({ safety, onReport }: { safety: Safety; onReport: (message:
   return (
     <section aria-labelledby="safety-title" className={`mb-5 rounded-lg border p-4 ${blocked || !checklist ? 'border-rose-200 bg-rose-50/60' : 'border-emerald-200 bg-emerald-50/50'}`}>
       <h2 id="safety-title" className="flex items-center gap-2 text-base font-bold text-slate-900">
-        <ShieldCheck className="h-5 w-5 text-emerald-700" aria-hidden="true" /> Segurança deste veículo
+        <ShieldCheck className="h-5 w-5 text-brand-700" aria-hidden="true" /> Segurança deste veículo
       </h2>
       <ul className="mt-3 space-y-3">
         <SafetyLine
@@ -149,6 +154,45 @@ function SafetyPanel({ safety, onReport }: { safety: Safety; onReport: (message:
 }
 
 /** Página do passageiro: "Como estou dirigindo?" (identifica o motorista pelo checklist do dia). */
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+/** Quem está dirigindo agora: foto, nome, função e o crachá público (verificação da empresa). */
+function DriverCard({ driver }: { driver: NonNullable<PublicVehicle['driver']> }) {
+  return (
+    <section aria-label="Motorista" className="mb-4 flex items-center gap-3 rounded-lg border border-slate-200 p-3">
+      <Avatar emoji={driver.avatar} name={driver.name} className="h-14 w-14 rounded-full text-3xl" />
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Motorista agora</p>
+        <p className="truncate text-base font-bold text-slate-900">{driver.name}</p>
+        {driver.jobTitle && <p className="text-sm text-slate-600">{driver.jobTitle}</p>}
+      </div>
+      {driver.badgeToken && (
+        <Link href={`/badge/${driver.badgeToken}`} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">
+          <BadgeCheck className="h-4 w-4" aria-hidden="true" />Ver crachá
+        </Link>
+      )}
+    </section>
+  );
+}
+
+/** Rota de hoje: para onde vai (ou de onde volta), a frente de trabalho e o horário. */
+function RouteCard({ route }: { route: NonNullable<PublicVehicle['route']> }) {
+  const where = route.kind === 'IDA' ? `Para ${route.destinationName ?? 'o destino'}` : `Volta de ${route.originName ?? 'destino'}${route.destinationName ? ` para ${route.destinationName}` : ''}`;
+  const open = route.status === 'EM_ANDAMENTO';
+  return (
+    <section aria-label="Rota de hoje" className="mb-4 rounded-lg border border-slate-200 p-3">
+      <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <MapPin className="h-3.5 w-3.5" aria-hidden="true" />Rota de hoje
+        <span className={`ml-auto rounded-full px-2 py-0.5 text-[10px] font-bold ${open ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{open ? 'Em andamento' : 'Concluída'}</span>
+      </p>
+      <p className="mt-1 text-base font-semibold text-slate-900">{where}</p>
+      <p className="text-sm text-slate-600">
+        {route.workFront ? `${route.workFront} · ` : ''}saída às {hhmm(route.startedAt)}{route.endedAt ? ` · chegada às ${hhmm(route.endedAt)}` : ''}
+      </p>
+    </section>
+  );
+}
+
 export default function PassengerPage({ token }: { token: string }) {
   const [data, setData] = useState<PublicVehicle | null>(null);
   const [error, setError] = useState('');
@@ -163,6 +207,8 @@ export default function PassengerPage({ token }: { token: string }) {
   const [category, setCategory] = useState('');
   const [text, setText] = useState('');
   const [created, setCreated] = useState<SavedSuggestion | null>(null);
+  // Aviso da tela "obrigado": calculado ao enviar, porque o formulário é limpo logo depois.
+  const [serious, setSerious] = useState(false);
   // Protocolos guardados neste celular: lidos depois da hidratação (só existem no navegador).
   const hydrated = useHydrated();
   const mine = hydrated ? savedSuggestions() : [];
@@ -173,9 +219,49 @@ export default function PassengerPage({ token }: { token: string }) {
       .catch((err) => setError(apiErrorMessage(err, 'Não foi possível abrir esta página. Confira a internet e leia o QR Code de novo.')));
   }, [token]);
 
+  // Cada etapa entra no histórico do navegador. A página abre direto pelo QR Code, e sem isso o botão
+  // Voltar do celular fechava o navegador. `depth` conta quantas etapas há acima do início.
+  useEffect(() => {
+    // Volta de outra página (ex.: acompanhar a sugestão): recomeça no início, sem etapa antiga no histórico.
+    window.history.replaceState({ step: 'menu', depth: 0 }, '', window.location.href);
+    const onPop = (event: PopStateEvent) => setStep((event.state?.step as Step | undefined) ?? 'menu');
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  function depth(): number {
+    return (window.history.state?.depth as number | undefined) ?? 0;
+  }
+
+  /** Abre a próxima etapa como uma entrada nova do histórico (o Voltar do navegador volta para a anterior). */
+  function go(next: Step) {
+    setSendError('');
+    window.history.pushState({ step: next, depth: depth() + 1 }, '', window.location.href);
+    setStep(next);
+  }
+
+  /** Troca a etapa atual sem criar entrada (depois de enviar, o Voltar não reabre o formulário preenchido). */
+  function finish(next: Step) {
+    window.history.replaceState({ step: next, depth: depth() }, '', window.location.href);
+    setStep(next);
+  }
+
+  /** Volta uma etapa, como o botão do navegador. */
+  function goBack(fallback: Step) {
+    if (depth() > 0) window.history.back();
+    else setStep(fallback);
+  }
+
+  /** Volta direto ao início, passando por cima das etapas intermediárias. */
+  function goHome() {
+    const d = depth();
+    if (d > 0) window.history.go(-d);
+    else setStep('menu');
+  }
+
   function chooseDriver(option: DriverOption | null) {
     setDriver(option);
-    setStep('rate');
+    go('rate');
   }
 
   async function send(e: React.FormEvent) {
@@ -192,7 +278,14 @@ export default function PassengerPage({ token }: { token: string }) {
         ...(contact.trim() ? { contact: contact.trim() } : {}),
         deviceId: deviceId(),
       });
-      setStep('done');
+      // Formulário limpo: voltar pelo navegador não deixa reenviar a mesma avaliação.
+      setSerious(rating <= 2 || tags.includes('CELULAR'));
+      setRating(0);
+      setTags([]);
+      setComment('');
+      setContact('');
+      setDriver(null);
+      finish('done');
     } catch (err) {
       setSendError(apiErrorMessage(err, 'Não foi possível enviar. Confira a internet e tente de novo.'));
     } finally {
@@ -216,7 +309,10 @@ export default function PassengerPage({ token }: { token: string }) {
       const item = { ...res.data, at: new Date().toISOString() };
       saveSuggestion(item);
       setCreated(item);
-      setStep('suggested');
+      setCategory('');
+      setText('');
+      setContact('');
+      finish('suggested');
     } catch (err) {
       setSendError(apiErrorMessage(err, 'Não foi possível enviar. Confira a internet e tente de novo.'));
     } finally {
@@ -224,25 +320,20 @@ export default function PassengerPage({ token }: { token: string }) {
     }
   }
 
-  function openStep(next: Step) {
-    setSendError('');
-    setStep(next);
-  }
-
   const back = (to: Step) => (
-    <button type="button" onClick={() => openStep(to)} className="mb-3 inline-flex items-center text-sm font-medium text-slate-600 hover:text-slate-900">
+    <button type="button" onClick={() => goBack(to)} className="mb-3 inline-flex items-center text-sm font-medium text-slate-600 hover:text-slate-900">
       <ArrowLeft className="mr-1 h-4 w-4" aria-hidden="true" /> Voltar
     </button>
   );
 
   return (
     <main className="min-h-dvh bg-slate-50 text-slate-900">
-      <header className="bg-emerald-700 px-4 pb-6 pt-5 text-white">
+      <header className="bg-brand-700 px-4 pb-6 pt-5 text-white">
         <div className="mx-auto max-w-md">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-100">CHECK-ON</p>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-100">CHECK-ON</p>
           <h1 className="mt-1 text-xl font-bold">{data?.companyName ?? 'Canal do passageiro'}</h1>
           {data && (
-            <p className="mt-1 flex items-center text-sm text-emerald-50">
+            <p className="mt-1 flex items-center text-sm text-brand-50">
               <Bus className="mr-1.5 h-4 w-4 shrink-0" aria-hidden="true" /> {vehicleLine(data.vehicle)}
             </p>
           )}
@@ -260,13 +351,15 @@ export default function PassengerPage({ token }: { token: string }) {
             <div className="flex justify-center py-8"><LoaderCircle className="h-6 w-6 animate-spin text-slate-400" aria-label="Carregando" /></div>
           ) : step === 'menu' ? (
             <>
+              {data.driver && <DriverCard driver={data.driver} />}
+              {data.route && <RouteCard route={data.route} />}
               {data.safety && (
                 <SafetyPanel
                   safety={data.safety}
                   onReport={(message) => {
                     setCategory('SEGURANCA');
                     setText(message);
-                    openStep('suggest');
+                    go('suggest');
                   }}
                 />
               )}
@@ -274,7 +367,7 @@ export default function PassengerPage({ token }: { token: string }) {
               <p className="mt-1 text-sm text-slate-600">Sua opinião vai direto para a gestão da frota.</p>
               <button
                 type="button"
-                onClick={() => setStep('driver')}
+                onClick={() => go('driver')}
                 className="mt-4 flex w-full items-center gap-3 rounded-lg border border-slate-200 p-4 text-left transition-colors hover:border-emerald-600 hover:bg-emerald-50"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800"><Star className="h-5 w-5" aria-hidden="true" /></span>
@@ -286,7 +379,7 @@ export default function PassengerPage({ token }: { token: string }) {
               </button>
               <button
                 type="button"
-                onClick={() => openStep('suggest')}
+                onClick={() => go('suggest')}
                 className="mt-3 flex w-full items-center gap-3 rounded-lg border border-slate-200 p-4 text-left transition-colors hover:border-emerald-600 hover:bg-emerald-50"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-800"><Lightbulb className="h-5 w-5" aria-hidden="true" /></span>
@@ -316,13 +409,13 @@ export default function PassengerPage({ token }: { token: string }) {
             <form onSubmit={sendSuggestion}>
               {back('menu')}
               <h2 className="text-lg font-bold">Sugestão de melhoria</h2>
-              <p className="mt-1 text-sm text-slate-600">A sugestão vai para a gestão da frente de trabalho deste veículo. Você recebe um protocolo para acompanhar.</p>
+              <p className="mt-1 text-sm text-slate-600">A sugestão vai para a gestão do contrato deste veículo. Você recebe um protocolo para acompanhar.</p>
               <fieldset className="mt-4">
                 <legend className="text-sm font-semibold">Assunto</legend>
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   {CATEGORIES.map(([key, label]) => (
                     <label key={key} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-sm ${category === key ? 'border-emerald-600 bg-emerald-50 font-medium text-emerald-900' : 'border-slate-200'}`}>
-                      <input type="radio" name="category" value={key} className="h-4 w-4 accent-emerald-700" checked={category === key} onChange={() => setCategory(key)} />
+                      <input type="radio" name="category" value={key} className="h-4 w-4 accent-brand-700" checked={category === key} onChange={() => setCategory(key)} />
                       {label}
                     </label>
                   ))}
@@ -330,15 +423,15 @@ export default function PassengerPage({ token }: { token: string }) {
               </fieldset>
               <div className="mt-4">
                 <label htmlFor="suggestion" className="text-sm font-semibold">Sua sugestão</label>
-                <textarea id="suggestion" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={5} placeholder="O que pode melhorar? Ex.: antecipar a saída das 6h para chegar antes da troca de turno." className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+                <textarea id="suggestion" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={5} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30" />
                 <p className="mt-1 text-right text-xs text-slate-600">{text.length}/1000</p>
               </div>
               <div className="mt-2">
                 <label htmlFor="suggestion-contact" className="text-sm font-semibold">Seu contato <span className="font-normal text-slate-500">(opcional)</span></label>
-                <input id="suggestion-contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} placeholder="Telefone ou e-mail" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+                <input id="suggestion-contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30" />
               </div>
               {sendError && <p role="alert" className="mt-3 text-sm text-rose-700">{sendError}</p>}
-              <button type="submit" disabled={sending} className="mt-5 w-full rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">
+              <button type="submit" disabled={sending} className="mt-5 w-full rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
                 {sending ? 'Enviando...' : 'Enviar sugestão'}
               </button>
               <p className="mt-3 flex items-start gap-1.5 text-xs text-slate-600">
@@ -348,13 +441,16 @@ export default function PassengerPage({ token }: { token: string }) {
             </form>
           ) : step === 'suggested' && created ? (
             <div className="py-4 text-center">
-              <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" aria-hidden="true" />
+              <CheckCircle2 className="mx-auto h-12 w-12 text-brand-600" aria-hidden="true" />
               <h2 className="mt-3 text-lg font-bold">Sugestão enviada!</h2>
               <p className="mt-1 text-sm text-slate-600">Guarde o seu protocolo:</p>
               <p className="mt-2 font-mono text-2xl font-bold tracking-wider">{created.protocol}</p>
-              <Link href={`/s/${created.followToken}`} className="mt-4 inline-block w-full rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800">
+              <Link href={`/s/${created.followToken}`} className="mt-4 inline-block w-full rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800">
                 Acompanhar a sugestão
               </Link>
+              <button type="button" onClick={goHome} className="mt-3 w-full rounded-lg border border-slate-300 px-4 py-3 font-semibold text-slate-800 hover:bg-slate-50">
+                Voltar ao início
+              </button>
               <p className="mt-3 text-xs text-slate-600">O link fica salvo neste celular: é só ler o QR Code de novo. Quando a empresa resolver, você pode dar uma nota para a solução.</p>
             </div>
           ) : step === 'driver' ? (
@@ -365,11 +461,11 @@ export default function PassengerPage({ token }: { token: string }) {
                 <>
                   <p className="mt-1 text-sm text-slate-600">Pela inspeção de hoje, o motorista deste veículo é:</p>
                   <div className="mt-3 rounded-lg border-2 border-emerald-600 bg-emerald-50 p-4">
-                    <p className="flex items-center text-lg font-bold"><UserRound className="mr-2 h-5 w-5 text-emerald-700" aria-hidden="true" /> {data.current.driverName}</p>
+                    <p className="flex items-center text-lg font-bold"><UserRound className="mr-2 h-5 w-5 text-brand-700" aria-hidden="true" /> {data.current.driverName}</p>
                     <p className="mt-0.5 text-sm text-slate-700">{vehicleLine(data.current)}</p>
                     {data.current.completedAt && <p className="text-xs text-slate-600">Inspeção feita às {time(data.current.completedAt)}</p>}
                   </div>
-                  <button type="button" onClick={() => chooseDriver(data.current)} className="mt-3 w-full rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800">
+                  <button type="button" onClick={() => chooseDriver(data.current)} className="mt-3 w-full rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800">
                     É este motorista
                   </button>
                 </>
@@ -418,7 +514,7 @@ export default function PassengerPage({ token }: { token: string }) {
                         aria-checked={rating === value}
                         aria-label={`${value} ${value === 1 ? 'estrela' : 'estrelas'}: ${label}`}
                         onClick={() => setRating(value)}
-                        className="flex flex-1 flex-col items-center rounded-lg py-2 hover:bg-amber-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700"
+                        className="flex flex-1 flex-col items-center rounded-lg py-2 hover:bg-amber-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700"
                       >
                         <Star className={`h-9 w-9 ${on ? 'fill-amber-400 text-amber-500' : 'text-slate-300'}`} aria-hidden="true" />
                         <span className={`mt-1 text-xs ${rating === value ? 'font-bold text-slate-900' : 'text-slate-600'}`}>{label}</span>
@@ -432,7 +528,7 @@ export default function PassengerPage({ token }: { token: string }) {
                 const groups = data.tagGroups ?? { positive: [], attention: Object.keys(data.tags) };
                 const positive = (
                   <fieldset key="positive" className="mt-5">
-                    <legend className="flex items-center gap-1.5 text-sm font-semibold text-emerald-900">
+                    <legend className="flex items-center gap-1.5 text-sm font-semibold text-brand-900">
                       <ThumbsUp className="h-4 w-4" aria-hidden="true" /> O que foi bom? <span className="font-normal text-slate-500">(opcional)</span>
                     </legend>
                     <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -440,7 +536,7 @@ export default function PassengerPage({ token }: { token: string }) {
                         const checked = tags.includes(key);
                         return (
                           <label key={key} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-sm ${checked ? 'border-emerald-500 bg-emerald-50 font-medium text-emerald-900' : 'border-slate-200'}`}>
-                            <input type="checkbox" className="h-4 w-4 accent-emerald-700" checked={checked} onChange={() => setTags(toggleTag(tags, key))} />
+                            <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={checked} onChange={() => setTags(toggleTag(tags, key))} />
                             {data.tags[key] ?? key}
                           </label>
                         );
@@ -473,15 +569,15 @@ export default function PassengerPage({ token }: { token: string }) {
 
               <div className="mt-5">
                 <label htmlFor="comment" className="text-sm font-semibold">Comentário <span className="font-normal text-slate-500">(opcional)</span></label>
-                <textarea id="comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} rows={3} placeholder="Conte o que aconteceu, se quiser" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+                <textarea id="comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} rows={3} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30" />
               </div>
               <div className="mt-3">
                 <label htmlFor="contact" className="text-sm font-semibold">Seu contato <span className="font-normal text-slate-500">(opcional, para retorno)</span></label>
-                <input id="contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} placeholder="Telefone ou e-mail" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+                <input id="contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30" />
               </div>
 
               {sendError && <p role="alert" className="mt-3 text-sm text-rose-700">{sendError}</p>}
-              <button type="submit" disabled={sending} className="mt-5 w-full rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">
+              <button type="submit" disabled={sending} className="mt-5 w-full rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
                 {sending ? 'Enviando...' : 'Enviar avaliação'}
               </button>
               <p className="mt-3 flex items-start gap-1.5 text-xs text-slate-600">
@@ -491,9 +587,12 @@ export default function PassengerPage({ token }: { token: string }) {
             </form>
           ) : (
             <div className="py-4 text-center">
-              <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" aria-hidden="true" />
+              <CheckCircle2 className="mx-auto h-12 w-12 text-brand-600" aria-hidden="true" />
               <h2 className="mt-3 text-lg font-bold">Obrigado pela avaliação!</h2>
-              <p className="mt-1 text-sm text-slate-600">Ela foi enviada para a gestão da frota{rating <= 2 || tags.includes('CELULAR') ? ', que vai tratar o caso' : ''}.</p>
+              <p className="mt-1 text-sm text-slate-600">Ela foi enviada para a gestão da frota{serious ? ', que vai tratar o caso' : ''}.</p>
+              <button type="button" onClick={goHome} className="mt-4 w-full rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800">
+                Voltar ao início
+              </button>
             </div>
           )}
         </section>

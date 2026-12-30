@@ -73,7 +73,7 @@ export function LoginIntro() {
   const steps = [
     {
       title: 'No pátio',
-      text: 'O motorista escaneia o QR Code do veículo e faz a inspeção pelo celular, com registro de fotos. Mesmo sem internet, o trabalho continua: os dados ficam salvos no aparelho e são enviados automaticamente quando a conexão volta.',
+      text: 'O motorista escolhe o veículo no app e faz a inspeção pelo celular, com registro de fotos. Mesmo sem internet, o trabalho continua: os dados ficam salvos no aparelho e são enviados automaticamente quando a conexão volta.',
     },
     {
       title: 'Na oficina',
@@ -96,7 +96,7 @@ export function LoginIntro() {
       <ol className="mt-10 space-y-6 border-l border-white/10 pl-6">
         {steps.map((step) => (
           <li key={step.title} className="relative">
-            <span className="absolute -left-[29px] top-1.5 h-2 w-2 rounded-full bg-emerald-400 ring-4 ring-slate-950" aria-hidden="true" />
+            <span className="absolute -left-[29px] top-1.5 h-2 w-2 rounded-full bg-brand-400 ring-4 ring-slate-950" aria-hidden="true" />
             <h3 className="text-sm font-semibold text-slate-100">{step.title}</h3>
             <p className="mt-1 text-sm leading-relaxed text-slate-400">{step.text}</p>
           </li>
