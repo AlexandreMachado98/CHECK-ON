@@ -257,61 +257,60 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
           )}
 
           {step === 1 && (
-            <div className="grid gap-4 lg:grid-cols-[1fr_15rem]">
-              <div className="space-y-2">
+            <div className="space-y-4">
+              <div className="min-w-0 space-y-2">
                 <div className="overflow-x-auto rounded-lg border">
-                  <table className="w-full text-sm">
+                  <table className="w-full min-w-[44rem] text-sm">
                     <thead className="bg-slate-50 text-xs text-slate-500">
                       <tr>
                         <th className="px-2 py-2 text-left">Motorista</th>
                         {frontIds.length > 1 && <th className="px-2 py-2 text-left">Frente</th>}
                         <th className="px-2 py-2 text-left">Escala</th>
-                        <th className="px-2 py-2 text-left">Horário</th>
-                        <th className="px-2 py-2 text-left">Almoço (opcional)</th>
+                        <th className="px-2 py-2 text-left">Horário e almoço</th>
                         <th className="px-2 py-2" />
                       </tr>
                     </thead>
                     <tbody>
-                      {team.length === 0 && <tr><td colSpan={6} className="p-3 text-sm text-slate-500">Ninguém na equipe ainda: adicione à direita.</td></tr>}
+                      {team.length === 0 && <tr><td colSpan={5} className="p-3 text-sm text-slate-500">Ninguém na equipe ainda: adicione à direita.</td></tr>}
                       {team.map((p) => {
                         const m = members[p.id];
                         const work = hoursOf(m) - (m.breakStart && m.breakEnd ? hoursOf({ start: m.breakStart, end: m.breakEnd }) : 0);
                         return (
                           <tr key={p.id} className="border-t align-top">
-                            <td className="px-2 py-1.5">
+                            <td className="min-w-[11rem] px-2 py-1.5">
                               <span className="block font-medium text-slate-800">{p.name}</span>
                               {p.workScale && p.workScale !== m.scale && <span className="block text-[11px] text-amber-700">Cadastro: {p.workScale.replace('X', 'x')} (passa a {m.scale.replace('X', 'x')})</span>}
                             </td>
                             {frontIds.length > 1 && (
                               <td className="px-2 py-1.5">
-                                <select aria-label={`Frente de ${p.name}`} className={`${selectClass} h-8 min-w-[10rem]`} value={m.frontId} onChange={(e) => setMember(p.id, { frontId: e.target.value })}>
+                                <select aria-label={`Frente de ${p.name}`} className={`${selectClass} h-8 min-w-[11rem]`} value={m.frontId} onChange={(e) => setMember(p.id, { frontId: e.target.value })}>
                                   {frontIds.map((f) => <option key={f} value={f}>{fronts.find((x) => x.id === f)?.name}</option>)}
                                 </select>
                               </td>
                             )}
                             <td className="px-2 py-1.5">
-                              <select aria-label={`Escala de ${p.name}`} className={`${selectClass} h-8 w-24`} value={m.scale} onChange={(e) => setMember(p.id, { scale: e.target.value })}>
+                              <select aria-label={`Escala de ${p.name}`} className={`${selectClass} h-8 min-w-[5.5rem]`} value={m.scale} onChange={(e) => setMember(p.id, { scale: e.target.value })}>
                                 {usable.map((x) => <option key={x.code} value={x.code}>{x.code.replace('X', 'x')}</option>)}
                               </select>
                             </td>
                             <td className="px-2 py-1.5">
-                              <span className="flex items-center gap-1">
-                                <Input type="time" aria-label={`Início da jornada de ${p.name}`} value={m.start} onChange={(e) => setMember(p.id, { start: e.target.value })} className="h-8 w-28 px-1.5 text-xs" />
+                              <span className="flex items-center gap-1 whitespace-nowrap">
+                                <span className="w-12 shrink-0 text-[11px] text-slate-500">Jornada</span>
+                                <Input type="time" aria-label={`Início da jornada de ${p.name}`} value={m.start} onChange={(e) => setMember(p.id, { start: e.target.value })} className="h-8 w-28 shrink-0 px-1.5 text-xs" />
                                 <span className="text-xs text-slate-400">–</span>
-                                <Input type="time" aria-label={`Fim da jornada de ${p.name}`} value={m.end} onChange={(e) => setMember(p.id, { end: e.target.value })} className="h-8 w-28 px-1.5 text-xs" />
+                                <Input type="time" aria-label={`Fim da jornada de ${p.name}`} value={m.end} onChange={(e) => setMember(p.id, { end: e.target.value })} className="h-8 w-28 shrink-0 px-1.5 text-xs" />
+                              </span>
+                              <span className="mt-1 flex items-center gap-1 whitespace-nowrap">
+                                <span className="w-12 shrink-0 text-[11px] text-slate-500">Almoço</span>
+                                <Input type="time" aria-label={`Início do almoço de ${p.name}`} value={m.breakStart} onChange={(e) => setMember(p.id, { breakStart: e.target.value })} className="h-8 w-28 shrink-0 px-1.5 text-xs" />
+                                <span className="text-xs text-slate-400">–</span>
+                                <Input type="time" aria-label={`Fim do almoço de ${p.name}`} value={m.breakEnd} onChange={(e) => setMember(p.id, { breakEnd: e.target.value })} className="h-8 w-28 shrink-0 px-1.5 text-xs" />
                               </span>
                               {m.start && m.end && <span className="mt-0.5 block text-[11px] text-slate-500">{Math.round(work * 10) / 10} h de trabalho{!m.breakStart && hoursOf(m) > 6 ? ' (sem almoço informado: desconta 1 h)' : ''}</span>}
                             </td>
-                            <td className="px-2 py-1.5">
-                              <span className="flex items-center gap-1">
-                                <Input type="time" aria-label={`Início do almoço de ${p.name}`} value={m.breakStart} onChange={(e) => setMember(p.id, { breakStart: e.target.value })} className="h-8 w-28 px-1.5 text-xs" />
-                                <span className="text-xs text-slate-400">–</span>
-                                <Input type="time" aria-label={`Fim do almoço de ${p.name}`} value={m.breakEnd} onChange={(e) => setMember(p.id, { breakEnd: e.target.value })} className="h-8 w-28 px-1.5 text-xs" />
-                              </span>
-                            </td>
-                            <td className="px-2 py-1.5 text-right">
-                              <button type="button" className="mr-2 text-xs font-semibold text-brand-700 hover:underline" title="Usar esta escala e este horário para todos" onClick={() => applyToAll({ scale: m.scale, start: m.start, end: m.end, breakStart: m.breakStart, breakEnd: m.breakEnd })}>Copiar p/ todos</button>
-                              <button type="button" className="text-xs font-semibold text-rose-700 hover:underline" onClick={() => toggleMember(p.id, false)}>Tirar</button>
+                            <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                              <button type="button" className="block w-full py-1 text-right text-xs font-semibold text-brand-700 hover:underline" title="Usar esta escala e este horário para todos" onClick={() => applyToAll({ scale: m.scale, start: m.start, end: m.end, breakStart: m.breakStart, breakEnd: m.breakEnd })}>Copiar p/ todos</button>
+                              <button type="button" className="block w-full py-1 text-right text-xs font-semibold text-rose-700 hover:underline" onClick={() => toggleMember(p.id, false)}>Tirar</button>
                             </td>
                           </tr>
                         );
@@ -323,9 +322,9 @@ export function AutoDialog({ month, monthLabel, people, scales, fronts = [], uni
               </div>
               <div className="space-y-1.5">
                 <p className="text-xs font-medium text-slate-700">Adicionar à equipe</p>
-                <div className="max-h-80 divide-y overflow-y-auto rounded-lg border">
+                <div className="grid max-h-60 gap-1 overflow-y-auto rounded-lg border p-1 sm:grid-cols-2 lg:grid-cols-3">
                   {free.map((p) => (
-                    <button key={p.id} type="button" className="block w-full px-2 py-1.5 text-left text-sm hover:bg-slate-50" onClick={() => toggleMember(p.id, true)}>
+                    <button key={p.id} type="button" className="block w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-50" onClick={() => toggleMember(p.id, true)}>
                       + {p.name}
                       <span className="block text-[11px] text-slate-500">{[frontMembers.includes(p.id) ? 'desta frente' : null, p.isRelief ? 'folguista' : null, p.workScale].filter(Boolean).join(' · ')}</span>
                     </button>

@@ -123,29 +123,31 @@ private fun ProgressRing(done: Int, total: Int) {
 
 /** Atalhos redondos: nova inspeção, avaria, abastecimento e rota. */
 @Composable
-fun QuickActions(enabled: Boolean, onInspection: () -> Unit, onDamage: () -> Unit, onFuel: () -> Unit, onRoute: () -> Unit) {
+/** Atalhos da tela inicial. [onBreath]: só quando a empresa usa o bafômetro; ele vem primeiro, como no "Seu dia". */
+fun QuickActions(enabled: Boolean, onInspection: () -> Unit, onDamage: () -> Unit, onFuel: () -> Unit, onRoute: () -> Unit, onBreath: (() -> Unit)? = null) {
     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-        QuickAction("Inspeção", Icons.AutoMirrored.Filled.Assignment, Palette.Primary, enabled, onInspection)
-        QuickAction("Rota", Icons.Filled.Place, Palette.Info, enabled, onRoute)
-        QuickAction("Avaria", Icons.Filled.ReportProblem, Palette.Danger, enabled, onDamage)
-        QuickAction("Abastecer", Icons.Filled.LocalGasStation, Palette.Warning, enabled, onFuel)
+        onBreath?.let { QuickAction("Bafômetro", Icons.Filled.Air, Palette.Info, enabled, it, Modifier.weight(1f)) }
+        QuickAction("Inspeção", Icons.AutoMirrored.Filled.Assignment, Palette.Primary, enabled, onInspection, Modifier.weight(1f))
+        QuickAction("Rota", Icons.Filled.Place, Palette.Info, enabled, onRoute, Modifier.weight(1f))
+        QuickAction("Avaria", Icons.Filled.ReportProblem, Palette.Danger, enabled, onDamage, Modifier.weight(1f))
+        QuickAction("Abastecer", Icons.Filled.LocalGasStation, Palette.Warning, enabled, onFuel, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun QuickAction(label: String, icon: ImageVector, tint: androidx.compose.ui.graphics.Color, enabled: Boolean, onClick: () -> Unit) {
+private fun QuickAction(label: String, icon: ImageVector, tint: androidx.compose.ui.graphics.Color, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(4.dp),
+        modifier = modifier.clip(RoundedCornerShape(16.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(4.dp),
     ) {
         Box(
-            Modifier.size(60.dp).clip(RoundedCornerShape(20.dp)).background(Palette.Surface).border(1.dp, Palette.Border, RoundedCornerShape(20.dp)),
+            Modifier.size(56.dp).clip(RoundedCornerShape(20.dp)).background(Palette.Surface).border(1.dp, Palette.Border, RoundedCornerShape(20.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null, tint = if (enabled) tint else Palette.Muted, modifier = Modifier.size(26.dp))
         }
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Palette.Text)
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Palette.Text, maxLines = 1)
     }
 }
 

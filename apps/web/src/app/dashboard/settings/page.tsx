@@ -47,6 +47,9 @@ const TABS = [
   { id: 'security', label: 'Segurança', icon: Shield },
 ] as const;
 
+/** Nome da aba no endereço (?aba=...). */
+const TAB_BY_PARAM: Record<string, (typeof TABS)[number]['id']> = { empresa: 'company', preferencias: 'preferences', plano: 'plan', seguranca: 'security' };
+
 function formatCnpj(cnpj: string | null) {
   if (!cnpj || cnpj.length !== 14) return cnpj ?? '';
   return cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
@@ -93,6 +96,9 @@ export default function SettingsPage() {
       const res = await api.get<Company>('/company');
       setCompany(res.data);
       setForm(toForm(res.data));
+      // Link direto para uma aba (ex.: /dashboard/settings?aba=preferencias, vindo dos Primeiros passos ou do Bafômetro).
+      const tab = TAB_BY_PARAM[new URLSearchParams(window.location.search).get('aba') ?? ''];
+      if (tab) setActiveTab(tab);
     } catch (error) {
       setLoadError(apiErrorMessage(error, 'Não foi possível carregar os dados da empresa.'));
     } finally {

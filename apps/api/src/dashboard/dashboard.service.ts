@@ -29,6 +29,8 @@ type SummaryRow = {
   hasMaintenancePlan: boolean;
   hasPassengerQr: boolean;
   hasElectromechanical: boolean;
+  breathEnabled: boolean;
+  hasBreathDevice: boolean;
 };
 
 
@@ -86,7 +88,9 @@ export class DashboardService {
         EXISTS (SELECT 1 FROM "Checklist" WHERE "tenantId" = ${tenantId}) AS "hasInspection",
         EXISTS (SELECT 1 FROM "MaintenancePlan" WHERE "tenantId" = ${tenantId} AND "isActive") AS "hasMaintenancePlan",
         EXISTS (SELECT 1 FROM "Vehicle" WHERE "tenantId" = ${tenantId} AND "isActive" AND "passengerToken" IS NOT NULL) AS "hasPassengerQr",
-        EXISTS (SELECT 1 FROM "ElectromechanicalInspection" WHERE "tenantId" = ${tenantId}) AS "hasElectromechanical"
+        EXISTS (SELECT 1 FROM "ElectromechanicalInspection" WHERE "tenantId" = ${tenantId}) AS "hasElectromechanical",
+        COALESCE((SELECT "breathEnabled" FROM "Tenant" WHERE "id" = ${tenantId}), false) AS "breathEnabled",
+        EXISTS (SELECT 1 FROM "BreathDevice" WHERE "tenantId" = ${tenantId} AND "isActive") AS "hasBreathDevice"
     `;
 
     return {
@@ -105,6 +109,9 @@ export class DashboardService {
         hasMaintenancePlan: row.hasMaintenancePlan,
         hasPassengerQr: row.hasPassengerQr,
         hasElectromechanical: row.hasElectromechanical,
+        // Bafômetro: ligado em Configurações e com ao menos um aparelho ativo para o motorista escolher.
+        breathEnabled: row.breathEnabled,
+        hasBreathDevice: row.hasBreathDevice,
       },
     };
   }
