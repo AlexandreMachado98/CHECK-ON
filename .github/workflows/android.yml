@@ -36,6 +36,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Mudou o app e não subiu o versionCode: os celulares não recebem a atualização (o app só oferece versão com código
+      # maior que o instalado, e a Release de mesmo código só troca o arquivo). Falha o PR antes de mesclar.
+      - name: Versão nova do app
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          if git diff --quiet FETCH_HEAD -- app/src/main app/build.gradle.kts; then
+            echo "O app não mudou."; exit 0
+          fi
+          BASE=$(git show FETCH_HEAD:apps/android/app/build.gradle.kts | grep -oP 'versionCode = \K[0-9]+')
+          HEAD=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
+          if [ "$HEAD" -le "$BASE" ]; then
+            echo "::error file=apps/android/app/build.gradle.kts::O app mudou, mas o versionCode continua $HEAD (na ${{ github.base_ref }}: $BASE). Suba o versionCode e o versionName, senão os celulares não recebem a atualização."
+            exit 1
+          fi
+          echo "versionCode $BASE → $HEAD"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
