@@ -19,6 +19,7 @@ import { ReliefDialog } from './relief';
 import { AutoDialog } from './auto';
 import { ClearDialog, RestoreDialog } from './clear-restore';
 import { PublicationBar } from './publication';
+import { WorkDaysDialog } from './work-days';
 import { localIsoToday } from '@/lib/electromechanical';
 import { KIND_LABEL, customColor, isCustomCode, type DayMark, type LegendItem } from '@/lib/schedule-legend';
 import { useStoredUser } from '@/lib/use-stored-user';
@@ -86,6 +87,8 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
     try { localStorage.setItem(`escala.incluidos.${month}`, JSON.stringify([...next])); } catch {}
   };
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  // Dias de trabalho no calendário (padrão) ou a mesma escala por dia da semana.
+  const [byWeekday, setByWeekday] = useState(false);
   // Um dia de um motorista, editado direto na grade.
   const [cellEdit, setCellEdit] = useState<CellEdit | null>(null);
   const [covering, setCovering] = useState(false);
@@ -212,7 +215,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-slate-500">Clique num dia para definir o turno, o veículo e o destino (ou folga). Clique no nome para definir o mês inteiro; na coluna ESCALA, para escolher a escala.</p>
+          <p className="text-xs text-slate-500">Clique num dia para definir o turno, o veículo e o destino (ou folga). Clique no nome para ajustar os dias de trabalho do mês (trabalho ou folga, dia a dia ou pelo ciclo da escala); na coluna ESCALA, para escolher a escala.</p>
           <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
             <input type="checkbox" checked={!hidePlate} onChange={toggleHidePlate} />Mostrar frota e placa
           </label>
@@ -343,9 +346,14 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
           }}
         />
       )}
-      {editing && data && (
-        <BulkDialog driver={editing} month={month} days={data.days} options={data} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />
-      )}
+      {editing && data && (() => {
+        const row = data.rows.find((r) => r.driver.id === editing.id);
+        const done = () => { setEditing(null); setByWeekday(false); void load(); };
+        const close = () => { setEditing(null); setByWeekday(false); };
+        return byWeekday || !row
+          ? <BulkDialog driver={editing} month={month} days={data.days} options={data} onClose={close} onSaved={done} />
+          : <WorkDaysDialog row={row} month={month} monthLabel={monthTitle(month).toLowerCase()} days={data.days} scales={data.scales ?? []} options={data} onClose={close} onSaved={done} onWeekdays={() => setByWeekday(true)} />;
+      })()}
       {legal.dialog}
       {autoOpen && data && (
         <AutoDialog

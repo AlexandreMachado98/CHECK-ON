@@ -582,3 +582,70 @@ export class SchedulePublicationDto {
   @IsBoolean()
   published: boolean;
 }
+
+/**
+ * Dias de trabalho de um colaborador no mês, marcados um a um: os dias da lista ficam como trabalho; os outros do
+ * período ficam de folga (a escala deles é apagada). Dias com ausência marcada (férias, atestado...) não mudam.
+ */
+export class WorkDaysDto {
+  @IsUUID('all', { message: 'Colaborador inválido.' })
+  driverId: string;
+
+  @Matches(MONTH_PATTERN, { message: 'Mês inválido. Use AAAA-MM.' })
+  month: string;
+
+  /** Ajusta só a partir deste dia (os anteriores ficam como estão). Vazio: o mês inteiro. */
+  @IsOptional()
+  @Matches(DAY_PATTERN, { message: DAY_MESSAGE })
+  from?: string | null;
+
+  /** Dias de trabalho ("2026-12-07"...). Lista vazia: o colaborador fica de folga no período inteiro. */
+  @IsArray()
+  @ArrayMaxSize(31)
+  @Matches(DAY_PATTERN, { each: true, message: DAY_MESSAGE })
+  workDays: string[];
+
+  /** Sigla de trabalho da legenda (ex.: TR). Vazio: T. Vale para os dias novos (e os que já tinham, com [applyToKept]). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(8)
+  code?: string | null;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
+  shiftStart?: string | null;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário inválido. Use HH:MM.' })
+  shiftEnd?: string | null;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakStart?: string | null;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'Horário de almoço inválido. Use HH:MM.' })
+  breakEnd?: string | null;
+
+  @IsOptional()
+  @IsUUID('all', { message: 'Veículo inválido.' })
+  vehicleId?: string | null;
+
+  @IsOptional()
+  @IsUUID('all', { message: 'Frente de trabalho inválida.' })
+  workFrontId?: string | null;
+
+  /** true: o horário, o veículo e a frente também valem para os dias que já tinham escala. false: esses ficam como estão. */
+  @IsOptional()
+  @IsBoolean()
+  applyToKept?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  acceptRisk?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  riskNote?: string | null;
+}

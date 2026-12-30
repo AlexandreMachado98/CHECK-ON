@@ -5,7 +5,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { OPERATION_ROLES } from '../role/role-definitions';
-import { SchedulePublicationDto, AssignmentCandidatesQuery, AssignmentDayQuery, AssignmentMonthQuery, AutoScheduleDto, BulkAssignmentDto, ClearScheduleDto, ContinueMonthDto, CopyAssignmentsDto, FrontMembersQuery, LegendDto, PlanMonthDto, SaveAssignmentDto, ScheduleMarkDto, ShiftMonthDto, SnapshotsQuery, VehicleMonthDto, WorkFrontMonthDto, WorkScaleDto } from './assignment.dto';
+import { SchedulePublicationDto, AssignmentCandidatesQuery, AssignmentDayQuery, AssignmentMonthQuery, AutoScheduleDto, BulkAssignmentDto, ClearScheduleDto, ContinueMonthDto, CopyAssignmentsDto, FrontMembersQuery, LegendDto, PlanMonthDto, SaveAssignmentDto, ScheduleMarkDto, ShiftMonthDto, SnapshotsQuery, VehicleMonthDto, WorkFrontMonthDto, WorkScaleDto, WorkDaysDto } from './assignment.dto';
 import { AssignmentService } from './assignment.service';
 
 export const userIdOf = (req: Request) => (req.user as { id: string }).id;
@@ -123,6 +123,12 @@ export class AssignmentController {
   @Get('month')
   month(@Query() query: AssignmentMonthQuery) {
     return this.service.month(query.month);
+  }
+
+  /** Dias de trabalho de um colaborador no mês, marcados um a um (os outros dias ficam de folga). */
+  @Put('work-days')
+  setWorkDays(@Body() dto: WorkDaysDto, @Req() req: Request) {
+    return this.service.setWorkDays(dto, userIdOf(req));
   }
 
   @Post('bulk')
