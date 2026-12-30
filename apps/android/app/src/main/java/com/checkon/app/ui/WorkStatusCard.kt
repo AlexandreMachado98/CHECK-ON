@@ -54,6 +54,17 @@ fun WorkStatusCard(vm: AppViewModel, bootstrap: Bootstrap?) {
             PrimaryButton("Fui chamado para trabalhar", onClick = { open = true }, enabled = canAsk)
             if (!canAsk) Muted("Nenhum gestor ou supervisor ativo para liberar. Fale com o gestor por telefone.")
         }
+        is WorkStatusRules.Card.Absence -> AppCard(accent = Palette.Warning) {
+            IconRow(Icons.Filled.EventBusy, Palette.Warning) {
+                Column {
+                    Text("Hoje: ${card.label ?: "ausência"} (${card.code})", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    Muted("Marcado pelo gestor na escala. Você não está escalado hoje.")
+                }
+            }
+            // Raro, mas acontece: chamado para trabalhar durante a ausência. O aviso continua possível.
+            val canAsk = status?.authorizers?.isNotEmpty() == true
+            if (canAsk) SecondaryButton("Fui chamado para trabalhar", onClick = { open = true })
+        }
         is WorkStatusRules.Card.Pending -> AppCard(accent = Palette.Info) {
             Text("Trabalho fora da escala avisado", fontWeight = FontWeight.Bold, color = Palette.Text)
             Muted("${card.info.reason}, liberado por ${card.info.authorizerName}${card.info.workFrontName?.let { " · $it" } ?: ""}. Aguardando o gestor confirmar no portal; você já pode trabalhar.")

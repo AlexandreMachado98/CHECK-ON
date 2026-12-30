@@ -7,6 +7,8 @@ object WorkStatusRules {
     sealed interface Card {
         /** De folga hoje: pode avisar que foi chamado para trabalhar. */
         data object DayOff : Card
+        /** Ausência marcada hoje (férias, atestado...): mostra a sigla e o nome no lugar da folga. */
+        data class Absence(val code: String, val label: String?) : Card
         data class Pending(val info: ExtraShiftInfo) : Card
         data class Confirmed(val info: ExtraShiftInfo) : Card
         data class Rejected(val info: ExtraShiftInfo) : Card
@@ -23,6 +25,7 @@ object WorkStatusRules {
             extra?.status == "PENDENTE" -> Card.Pending(extra)
             extra?.status == "CONFIRMADO" -> Card.Confirmed(extra)
             extra?.status == "RECUSADO" -> Card.Rejected(extra)
+            status.status == "FOLGA" && status.absence != null -> Card.Absence(status.absence.code, status.absence.label)
             status.status == "FOLGA" -> Card.DayOff
             else -> null
         }

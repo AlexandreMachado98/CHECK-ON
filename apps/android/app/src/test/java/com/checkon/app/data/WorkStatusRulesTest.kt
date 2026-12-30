@@ -14,6 +14,14 @@ class WorkStatusRulesTest {
     }
 
     @Test
+    fun `ausencia marcada hoje mostra a sigla e o nome no lugar da folga`() {
+        val card = WorkStatusRules.cardFor(WorkStatus("2026-12-08", "FOLGA", absence = TodayAbsence("FER", "Férias")), "2026-12-08")
+        assertEquals(WorkStatusRules.Card.Absence("FER", "Férias"), card)
+        // Aviso de trabalho fora da escala continua valendo mais que a ausência.
+        assertTrue(WorkStatusRules.cardFor(WorkStatus("2026-12-08", "FOLGA", info, absence = TodayAbsence("FER", "Férias")), "2026-12-08") is WorkStatusRules.Card.Pending)
+    }
+
+    @Test
     fun `escalado ou sem escala nao mostra nada`() {
         assertNull(WorkStatusRules.cardFor(WorkStatus("2026-12-08", "ESCALADO"), "2026-12-08"))
         assertNull(WorkStatusRules.cardFor(WorkStatus("2026-12-08", "SEM_ESCALA"), "2026-12-08"))

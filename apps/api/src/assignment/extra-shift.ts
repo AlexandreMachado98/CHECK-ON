@@ -134,15 +134,24 @@ export class ExtraShiftService {
     const supervisorId = account.employee?.supervisorId ?? null;
     const supervisorLogin = supervisorId ? await this.prisma.user.findFirst({ where: { employeeId: supervisorId, isActive: true, role: { name: { in: AUTHORIZER_ROLES } } }, select: { id: true } }) : null;
     const to = new Date(date.getTime() + 31 * 86_400_000);
-    const [today, any, extra, authorizers] = await Promise.all([
+    const [today, any, extra, authorizers, mark] = await Promise.all([
       this.prisma.assignment.count({ where: { driverId: account.employeeId, day: date } }),
       this.prisma.assignment.count({ where: { driverId: account.employeeId, day: { gte: from, lte: to } } }),
       this.prisma.extraShift.findFirst({ where: { driverId: account.employeeId, day: date }, include: { workFront: { select: { name: true } } } }),
       this.authorizers(),
+      this.prisma.scheduleMark.findFirst({ where: { driverId: account.employeeId, day: date }, select: { code: true } }),
     ]);
+    // Ausência marcada hoje (férias, atestado...): o app mostra a sigla e o nome no lugar de "hoje é sua folga".
+    let absence: { code: string; label: string | null } | null = null;
+    if (!today && mark) {
+      const tenant = await this.prisma.tenant.findFirst({ where: { id: this.cls.get<string>('tenantId') }, select: { scheduleLegend: true } });
+      const sigla = (await daySiglas(this.prisma, tenant?.scheduleLegend, [account.employeeId], [day])).off(account.employeeId, day);
+      absence = { code: sigla.code, label: sigla.codeLabel };
+    }
     return {
       day,
-      status: today ? 'ESCALADO' : any ? 'FOLGA' : 'SEM_ESCALA',
+      status: today ? 'ESCALADO' : any || absence ? 'FOLGA' : 'SEM_ESCALA',
+      absence,
       extraShift: extra
         ? {
             status: extra.status,
