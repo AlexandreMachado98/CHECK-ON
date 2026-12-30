@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { scheduleVisibleInApp } from '../company/company-settings';
+import { scheduleTabVisibleInApp, scheduleVisibleInApp } from '../company/company-settings';
 import { localDay } from '../route/route-rules';
 import { dashboardTimeZone } from '../dashboard/time-zone';
 import { DAMAGE_CATEGORIES, type DamageCategory } from './field-reports';
@@ -157,7 +157,7 @@ export class MobileService {
     // CNH de quem está logado (o app avisa vencida ou perto de vencer).
     const driver = userId ? await this.driverInfo(userId) : null;
     // A escala só vai para o app com a função Escala ligada e o mês lançado pelo gestor ("Lançar no app").
-    const showSchedule = userId ? await this.scheduleVisible(userId).catch(() => false) : false;
+    const { today: showSchedule, tab: showScheduleTab } = userId ? await this.scheduleVisible(userId).catch(() => ({ today: false, tab: false })) : { today: false, tab: false };
     // Escala de hoje do motorista (o app mostra e já preenche a rota). Falha aqui não derruba o pacote.
     const assignment = showSchedule && userId && this.assignments ? await this.assignments.todayFor(userId).catch(() => null) : null;
     // Escalado, de folga ou sem escala hoje, e o aviso de trabalho fora da escala (com quem pode liberar).
@@ -170,8 +170,9 @@ export class MobileService {
       driver,
       assignment,
       workStatus,
-      // O app só mostra a aba Escala do colaborador quando a escala do mês foi lançada.
-      scheduleVisible: showSchedule,
+      // O app mostra a aba Escala quando o mês de hoje ou um mês seguinte foi lançado (o mês que vem, lançado antes de
+      // começar, já aparece na semana).
+      scheduleVisible: showScheduleTab,
       templates,
       vehicles: vehicles.map((vehicle) => ({
         ...withEffectiveStatus(vehicle),
@@ -183,10 +184,18 @@ export class MobileService {
     };
   }
 
-  /** Escala visível no app hoje para este login (função ligada e mês lançado). */
-  private async scheduleVisible(userId: string): Promise<boolean> {
+  /**
+   * Escala no app para este login: [today] o mês de hoje está lançado (turno e folga de hoje); [tab] a aba Escala
+   * aparece (o mês de hoje ou um seguinte está lançado).
+   */
+  private async scheduleVisible(userId: string): Promise<{ today: boolean; tab: boolean }> {
     const account = await this.prisma.user.findFirst({ where: { id: userId }, select: { tenantId: true } });
-    return scheduleVisibleInApp(this.prisma as never, account?.tenantId, localDay(new Date(), dashboardTimeZone()));
+    const day = localDay(new Date(), dashboardTimeZone());
+    const [today, tab] = await Promise.all([
+      scheduleVisibleInApp(this.prisma as never, account?.tenantId, day),
+      scheduleTabVisibleInApp(this.prisma as never, account?.tenantId, day),
+    ]);
+    return { today, tab: today || tab };
   }
 
   private async driverInfo(userId: string) {

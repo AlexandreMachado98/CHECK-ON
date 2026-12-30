@@ -20,7 +20,7 @@ const monthOf = (day: string) => day.slice(0, 7);
 
 type ScheduleReader = {
   tenant: { findUnique(args: { where: { id: string }; select: { scheduleEnabled: true } }): Promise<{ scheduleEnabled: boolean } | null> };
-  schedulePublication: { findFirst(args: { where: { tenantId: string; month: string }; select: { id: true } }): Promise<{ id: string } | null> };
+  schedulePublication: { findFirst(args: { where: { tenantId: string; month: string | { gte: string } }; select: { id: true } }): Promise<{ id: string } | null> };
 };
 
 /**
@@ -32,4 +32,16 @@ export async function scheduleVisibleInApp(client: ScheduleReader, tenantId: str
   const tenant = await client.tenant.findUnique({ where: { id: tenantId }, select: { scheduleEnabled: true } });
   if (!tenant?.scheduleEnabled) return false;
   return !!(await client.schedulePublication.findFirst({ where: { tenantId, month: monthOf(day) }, select: { id: true } }));
+}
+
+/**
+ * A aba Escala aparece no app? Com a função ligada e o mês de hoje OU um mês seguinte lançado: o gestor costuma lançar
+ * o mês que vem antes de ele começar, e o colaborador já precisa ver (o mês de hoje sem lançar continua sem turno e sem
+ * folga; a semana mostra só os dias dos meses lançados).
+ */
+export async function scheduleTabVisibleInApp(client: ScheduleReader, tenantId: string | null | undefined, day: string): Promise<boolean> {
+  if (!tenantId) return false;
+  const tenant = await client.tenant.findUnique({ where: { id: tenantId }, select: { scheduleEnabled: true } });
+  if (!tenant?.scheduleEnabled) return false;
+  return !!(await client.schedulePublication.findFirst({ where: { tenantId, month: { gte: monthOf(day) } }, select: { id: true } }));
 }
