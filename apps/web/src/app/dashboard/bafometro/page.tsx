@@ -126,7 +126,7 @@ export default function BreathPage() {
       {error && <ErrorBanner message={error} onRetry={() => { void loadToday(); void loadReport(); void loadDevices(); }} />}
       {settings && !settings.enabled && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          O bafômetro está desligado: o aplicativo ainda não pede o teste. {user?.role === 'ADMIN_EMPRESA' || user?.role === 'SUPER_ADMIN' ? <Link href="/dashboard/settings" className="font-semibold underline">Ligue em Configurações, aba Preferências</Link> : 'Peça ao administrador da empresa para ligar em Configurações, aba Preferências.'}
+          O bafômetro está desligado: o aplicativo ainda não pede o teste. {user?.role === 'ADMIN_EMPRESA' || user?.role === 'SUPER_ADMIN' ? <Link href="/dashboard/settings?aba=preferencias" className="font-semibold underline">Ligue em Configurações, aba Preferências</Link> : 'Peça ao administrador da empresa para ligar em Configurações, aba Preferências.'}
         </p>
       )}
       {settings?.enabled && calibration.length > 0 && (
