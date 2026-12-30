@@ -123,7 +123,10 @@ private fun ProgressRing(done: Int, total: Int) {
 
 /** Atalhos redondos: nova inspeção, avaria, abastecimento e rota. */
 @Composable
-/** Atalhos da tela inicial. [onBreath]: só quando a empresa usa o bafômetro; ele vem primeiro, como no "Seu dia". */
+/**
+ * Atalhos da tela inicial. [onBreath]: só quando a empresa usa o bafômetro e o teste do dia já não é o próximo passo
+ * (enquanto é, o botão verde do "Seu dia" já leva ao teste; não repete). Vem primeiro, como no "Seu dia".
+ */
 fun QuickActions(enabled: Boolean, onInspection: () -> Unit, onDamage: () -> Unit, onFuel: () -> Unit, onRoute: () -> Unit, onBreath: (() -> Unit)? = null) {
     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
         onBreath?.let { QuickAction("Bafômetro", Icons.Filled.Air, Palette.Info, enabled, it, Modifier.weight(1f)) }

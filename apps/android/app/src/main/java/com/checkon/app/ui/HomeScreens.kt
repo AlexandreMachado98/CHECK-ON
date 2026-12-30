@@ -353,7 +353,7 @@ fun HomeScreen(
             // Discreto: a tela inicial pode ser vista por outras pessoas.
             if (breathState == com.checkon.app.data.BreathRules.State.BLOQUEADO) Banner("Fale com o seu gestor antes de dirigir", "Os detalhes estão na tela Bafômetro.", Tone.Danger)
             todayAssignment?.notes?.takeIf { it.isNotBlank() }?.let { Muted("Recado da escala: $it") }
-            QuickActions(enabled = bootstrap != null, onInspection = onNewInspection, onDamage = onDamage, onFuel = onFuel, onRoute = onRoute, onBreath = onBreath.takeIf { breathState != null })
+            QuickActions(enabled = bootstrap != null, onInspection = onNewInspection, onDamage = onDamage, onFuel = onFuel, onRoute = onRoute, onBreath = onBreath.takeIf { breathState != null && dayState.next != com.checkon.app.data.DayRules.Step.BAFOMETRO })
 
             // CNH vencida ou perto de vencer (validade cadastrada no portal).
             com.checkon.app.data.VehicleRules.cnhLine(bootstrap?.driver)?.let {
