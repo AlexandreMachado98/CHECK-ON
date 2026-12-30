@@ -86,6 +86,11 @@ class ManagerRulesTest {
         assertEquals("F", ScheduleRules.code(ScheduleCell("2027-03-01")))
         assertEquals("T", ScheduleRules.code(ScheduleCell("2027-03-01", off = false, start = "07:00", end = "16:00")))
         assertEquals("T", ScheduleRules.code(ScheduleCell("2027-03-01", off = false, start = "19:00", end = "07:00")))
+        // Sigla da empresa vinda da API (turno renomeado, folga renomeada, ausência).
+        assertEquals("M", ScheduleRules.code(ScheduleCell("2027-03-01", off = false, start = "07:00", end = "15:00", code = "M")))
+        assertEquals("FG", ScheduleRules.code(ScheduleCell("2027-03-01", code = "FG")))
+        assertEquals("FE", ScheduleRules.code(ScheduleCell("2027-03-01", code = "FE", absence = true)))
+        assertEquals("F", ScheduleRules.code(ScheduleCell("2027-03-01", code = "")))
         assertEquals("07–16", ScheduleRules.presetLabel("07:00" to "16:00"))
         assertTrue(ScheduleRules.validTime("23:59"))
         assertFalse(ScheduleRules.validTime("24:00"))

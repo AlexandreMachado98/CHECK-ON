@@ -234,6 +234,12 @@ data class ScheduleCell(
     val front: String? = null,
     val destination: String? = null,
     val risk: Boolean = false,
+    /** Sigla do dia como na escala do portal (T1, FG, FE...); nula em dia montado no app e ainda não salvo. */
+    val code: String? = null,
+    /** Descrição da sigla na legenda da empresa (ex.: Manhã, Folga, Férias). */
+    val codeLabel: String? = null,
+    /** Ausência marcada pelo gestor (férias, atestado...), não folga da escala. */
+    val absence: Boolean = false,
 )
 
 @Serializable
@@ -266,7 +272,8 @@ object ScheduleRules {
     fun validTime(value: String): Boolean = TIME.matches(value)
 
     /** Sigla da célula, igual ao portal: T para dia de trabalho, F para folga. */
-    fun code(cell: ScheduleCell): String = if (cell.off) "F" else "T"
+    /** Sigla do dia: a da escala da empresa quando a API manda; senão F (folga) ou T (trabalho). */
+    fun code(cell: ScheduleCell): String = cell.code?.takeIf { it.isNotBlank() } ?: if (cell.off) "F" else "T"
 
     /** Rótulo do turno pronto pelo horário (ex.: 07–16). */
     fun presetLabel(times: Pair<String, String>): String = "${times.first.take(2)}–${times.second.take(2)}"

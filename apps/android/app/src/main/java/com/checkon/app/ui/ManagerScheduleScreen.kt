@@ -153,7 +153,7 @@ fun ManagerScheduleScreen(vm: AppViewModel, onTools: () -> Unit = {}) {
                     Banner("Escala", "$n motorista${if (n == 1) "" else "s"} com alerta nesta semana (lei, fora da escala ou domingos sem folga). Toque no ⚠ ao lado do nome.", if (severe) Tone.Danger else Tone.Warning)
                 }
             }
-            item { Muted("Toque num dia para mudar. T trabalho · F folga") }
+            item { Muted("Toque num dia para mudar. As siglas são as da escala do portal: verde trabalho, amarelo ausência, cinza folga.") }
             if (w.drivers.size > 6) {
                 item {
                     OutlinedTextField(value = search, onValueChange = { search = it.take(40) }, label = { Text("Buscar pelo nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -226,7 +226,12 @@ fun ManagerScheduleScreen(vm: AppViewModel, onTools: () -> Unit = {}) {
 @Composable
 private fun DayChip(weekday: String, cell: ScheduleCell, onClick: () -> Unit) {
     val code = ScheduleRules.code(cell)
-    val bg = if (cell.off) Palette.Border else Palette.PrimarySoft
+    // Trabalho em verde, ausência marcada (férias, atestado...) em amarelo e folga em cinza.
+    val bg = when {
+        !cell.off -> Palette.PrimarySoft
+        cell.absence -> Palette.WarningSoft
+        else -> Palette.Border
+    }
     Column(
         Modifier
             // Altura livre: com a fonte do celular maior, a sigla não fica cortada.
@@ -242,7 +247,11 @@ private fun DayChip(weekday: String, cell: ScheduleCell, onClick: () -> Unit) {
     ) {
         Text(weekday, fontSize = 10.sp, color = Palette.Muted)
         Text(TeamRules.dayBr(cell.day).take(2), fontSize = 11.sp, color = Palette.Muted)
-        Text(code, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (cell.off) Palette.Muted else Palette.PrimaryDark)
+        Text(code, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, color = when {
+            !cell.off -> Palette.PrimaryDark
+            cell.absence -> Palette.Text
+            else -> Palette.Muted
+        })
     }
 }
 
@@ -299,6 +308,10 @@ private fun DayEditDialog(vm: AppViewModel, driver: TeamPerson, cell: ScheduleCe
         title = { Text("${driver.name.substringBefore(' ')} · ${TeamRules.dayBr(cell.day)}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Sigla do dia na escala da empresa (ex.: "M · Manhã", "FE · Férias").
+                cell.code?.takeIf { it.isNotBlank() }?.let { code ->
+                    Muted(listOfNotNull(code, cell.codeLabel).distinct().joinToString(" · ") + if (cell.absence) " (ausência marcada no portal)" else "")
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = !off, onClick = { off = false }, label = { Text("Trabalha") })
                     FilterChip(selected = off, onClick = { off = true }, label = { Text("Folga") })
