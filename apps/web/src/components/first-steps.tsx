@@ -26,6 +26,9 @@ export function firstSteps(summary: DashboardSummary): Step[] {
     ...(setup && 'hasElectromechanical' in setup
       ? [{ done: !!setup.hasElectromechanical, title: 'Registrar a 1ª inspeção eletromecânica', hint: 'Validade do laudo de cada veículo: vencida, o veículo é bloqueado sozinho até o laudo novo (ou liberação provisória).', href: '/dashboard/vehicles', action: 'Registrar inspeção', extra: true }]
       : []),
+    ...(setup && 'hasElectromechanical' in setup
+      ? [{ done: !!setup.hasElectromechanical, title: 'Registrar a 1ª inspeção eletromecânica', hint: 'Validade do laudo de cada veículo: vencida, o veículo é bloqueado sozinho até o laudo novo (ou liberação provisória).', href: '/dashboard/vehicles', action: 'Registrar inspeção', extra: true }]
+      : []),
   ];
 }
 

@@ -25,6 +25,7 @@ import { WorkFrontModule } from './work-front/work-front.module';
 import { JobFunctionModule } from './job-function/job-function.module';
 import { SuggestionModule } from './suggestion/suggestion.module';
 import { ElectromechanicalModule } from './electromechanical/em.module';
+import { RequirementModule } from './requirement/requirement.module';
 import { VehicleModule } from './vehicle/vehicle.module';
 import { TemplateModule } from './template/template.module';
 import { ChecklistModule } from './checklist/checklist.module';
@@ -69,6 +70,7 @@ import { TenantInterceptor } from './tenant/tenant.interceptor';
     JobFunctionModule,
     SuggestionModule,
     ElectromechanicalModule,
+    RequirementModule,
     VehicleModule,
     TemplateModule,
     ChecklistModule,

@@ -44,6 +44,9 @@ export class UnitService {
     if (unit._count.fleets > 0) {
       throw new ConflictException('Este contrato tem frotas. Mova as frotas para outro contrato ou desative o contrato.');
     }
+    if (await this.prisma.legalRequirement.count({ where: { unitId: id } })) {
+      throw new ConflictException('Este contrato tem requisitos legais e contratuais na matriz. Mude o contrato deles ou desative o contrato.');
+    }
     return this.prisma.unit.delete({ where: { id } });
   }
 

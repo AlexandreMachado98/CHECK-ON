@@ -34,6 +34,7 @@ import {
   KeyRound,
   Briefcase,
   Route,
+  Scale,
   Layers,
   Smartphone,
   Fuel,
@@ -109,6 +110,7 @@ const MENU_GROUPS: { title: string; collapsible?: boolean; items: { name: string
     items: [
       { name: 'Materialidade ESG', path: '/dashboard/esg', icon: Leaf },
       { name: 'Censo de Diversidade', path: '/dashboard/censo', icon: Users2 },
+      { name: 'Requisitos legais', path: '/dashboard/requirements', icon: Scale },
     ]
   },
   {

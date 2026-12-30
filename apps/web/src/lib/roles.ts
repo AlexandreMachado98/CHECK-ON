@@ -58,6 +58,7 @@ const COMPANY_PATHS = [
   '/dashboard/reports',
   '/dashboard/esg',
   '/dashboard/censo',
+  '/dashboard/requirements',
   '/dashboard/settings',
 ];
 /** Contratos: só o administrador cadastra (os demais veem só os contratos deles). */
@@ -82,6 +83,7 @@ const SUPERVISOR_PATHS = [
   '/dashboard/maintenance',
   '/dashboard/employees',
   '/dashboard/reports',
+  '/dashboard/requirements',
 ];
 
 const PATHS_BY_ROLE: Record<string, string[]> = {
