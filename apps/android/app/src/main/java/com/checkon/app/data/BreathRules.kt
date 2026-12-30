@@ -75,6 +75,15 @@ object BreathRules {
         }
     }
 
+    /**
+     * O checklist só abre com o bafômetro em dia: devolve o que falta (PENDENTE ou BLOQUEADO) ou nulo quando está
+     * liberado. [config] nulo: a empresa não usa o bafômetro, ou o usuário não é colaborador (gestor), e nada trava.
+     */
+    fun checklistLock(config: BreathConfig?, local: List<BreathMoment>, now: Instant): State? {
+        if (config == null) return null
+        return state(merge(config.tests, local), now, config.validHours).takeIf { it != State.OK }
+    }
+
     /** Quando pode repetir o teste (nulo: já pode). */
     fun retestAt(tests: List<BreathMoment>, now: Instant): Instant? {
         val over = tests.filter { it.status == ACIMA }.map { instant(it.testedAt) }.filter { it <= now }.maxOrNull() ?: return null

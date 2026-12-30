@@ -99,4 +99,19 @@ class BreathRulesTest {
         val old = BreathMoment("a", BreathRules.APROVADO, testedAt = "2026-12-27T05:00:00Z")
         assertEquals(1, BreathRules.prune(listOf(old, moment("b", BreathRules.APROVADO, "06:00")), at("07:00")).size)
     }
+
+    @Test
+    fun `checklist trava sem bafometro em dia e libera depois do teste aprovado`() {
+        assertNull(BreathRules.checklistLock(null, emptyList(), at("07:00")))
+        val config = BreathConfig()
+        assertEquals(BreathRules.State.PENDENTE, BreathRules.checklistLock(config, emptyList(), at("07:00")))
+        // Feito no celular, ainda sem internet: já libera.
+        assertNull(BreathRules.checklistLock(config, listOf(moment("a", BreathRules.APROVADO, "06:50")), at("07:00")))
+        assertEquals(BreathRules.State.BLOQUEADO, BreathRules.checklistLock(config, listOf(moment("b", BreathRules.ACIMA, "06:50")), at("07:00")))
+        // Liberado pelo gestor depois de um resultado acima do limite.
+        val released = BreathConfig(tests = listOf(moment("c", BreathRules.ACIMA, "06:00", BreathRules.LIBERADO, "06:30")))
+        assertNull(BreathRules.checklistLock(released, emptyList(), at("07:00")))
+        // Vencido: pede o teste de novo.
+        assertEquals(BreathRules.State.PENDENTE, BreathRules.checklistLock(BreathConfig(tests = listOf(moment("d", BreathRules.APROVADO, "06:00"))), emptyList(), at("18:01")))
+    }
 }

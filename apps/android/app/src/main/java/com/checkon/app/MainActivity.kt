@@ -43,6 +43,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.checkon.app.ui.AppViewModel
 import com.checkon.app.ui.BOTTOM_TABS
+import com.checkon.app.ui.BreathLock
 import com.checkon.app.ui.BottomTabs
 import com.checkon.app.ui.ScheduleScreen
 import com.checkon.app.ui.CheckOnTheme
@@ -324,12 +325,14 @@ private fun AppNavigation(vm: AppViewModel) {
                 }
                 composable("history") { HistoryScreen(vm, onOpen = { nav.navigate("history/$it") }) }
                 composable("history/{id}") { back -> HistoryDetailScreen(vm, back.arguments?.getString("id") ?: "") }
-                composable("vehicles") { VehiclesScreen(vm, onVehicle = { nav.navigate("vehicle/$it") }) }
+                composable("vehicles") { BreathLock(vm, onBreath = { nav.navigate("breath") }) { VehiclesScreen(vm, onVehicle = { nav.navigate("vehicle/$it") }) } }
                 composable("vehicle/{id}") { back ->
-                    VehicleScreen(vm, back.arguments?.getString("id") ?: "", onStart = { v, t -> nav.navigate("inspection/$v/$t") })
+                    BreathLock(vm, onBreath = { nav.navigate("breath") }) {
+                        VehicleScreen(vm, back.arguments?.getString("id") ?: "", onStart = { v, t -> nav.navigate("inspection/$v/$t") })
+                    }
                 }
                 composable("inspection/{vehicleId}/{templateId}") { back ->
-                    InspectionScreen(
+                    BreathLock(vm, onBreath = { nav.navigate("breath") }) { InspectionScreen(
                         vm,
                         vehicleId = back.arguments?.getString("vehicleId") ?: "",
                         templateId = back.arguments?.getString("templateId") ?: "",
@@ -340,7 +343,7 @@ private fun AppNavigation(vm: AppViewModel) {
                         onVehicleChanged = { v, t ->
                             nav.navigate("inspection/$v/$t") { popUpTo("inspection/{vehicleId}/{templateId}") { inclusive = true } }
                         },
-                    )
+                    ) }
                 }
                 composable("done/{clientId}") { back ->
                     DoneScreen(
