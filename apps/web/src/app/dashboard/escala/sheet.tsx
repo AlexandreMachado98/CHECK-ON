@@ -337,7 +337,7 @@ export function ScheduleSheet({
                   )}
                   <td className={`${s.info} ${s.name} rounded-sm bg-gradient-to-r from-[#16346b] via-[#2563a8] to-[#16346b] text-center font-bold uppercase text-[#ffffff]`}>
                     {onDriver ? (
-                      <button type="button" title="Definir a escala no mês" onClick={() => onDriver(l.row)} className="w-full py-1 font-bold uppercase hover:underline">{l.row.driver.name}</button>
+                      <button type="button" title="Ajustar os dias de trabalho no mês" onClick={() => onDriver(l.row)} className="w-full py-1 font-bold uppercase hover:underline">{l.row.driver.name}</button>
                     ) : l.row.driver.name}
                     {driverExtra?.(l.row)}
                   </td>

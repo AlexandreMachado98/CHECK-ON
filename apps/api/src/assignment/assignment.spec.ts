@@ -19,6 +19,7 @@ function build(opts: { busy?: unknown[]; driver?: unknown; vehicle?: unknown; fr
       ),
       findFirst: vi.fn().mockResolvedValue(opts.row ?? null),
       createMany: vi.fn().mockResolvedValue({ count: 0 }),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     scheduleMark: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
@@ -226,5 +227,54 @@ describe('escala automática', () => {
   it('5x1 folga um a cada seis dias', async () => {
     const { autoWorkDays } = await import('./assignment');
     expect(autoWorkDays(dec, '5X1', 0, true).length).toBe(26);
+  });
+});
+
+describe('Dias de trabalho do colaborador no mês', () => {
+  const days = (rows: { day: Date }[]) => rows.map((r) => r.day.toISOString().slice(0, 10));
+  const base = { driverId: ids.driver, month: '2026-12', from: '2026-12-01', shiftStart: '07:00', shiftEnd: '16:00' };
+
+  it('dias marcados viram trabalho; os desmarcados que tinham escala ficam de folga; os que já tinham ficam como estão', async () => {
+    const had = [{ day: dayDate('2026-12-02'), shiftStart: '06:00', shiftEnd: '15:00', breakStart: null, breakEnd: null }, { day: dayDate('2026-12-03'), shiftStart: '06:00', shiftEnd: '15:00', breakStart: null, breakEnd: null }];
+    const { service, prisma } = build({ source: had });
+    const r = await service.setWorkDays({ ...base, workDays: ['2026-12-01', '2026-12-02', '2026-12-04'] }, 'u1');
+    expect(r).toMatchObject({ created: 2, updated: 0, removed: 1 });
+    expect(days(prisma.assignment.createMany.mock.calls[0][0].data)).toEqual(['2026-12-01', '2026-12-04']);
+    expect(prisma.assignment.createMany.mock.calls[0][0].data[0]).toMatchObject({ shiftStart: '07:00', shiftEnd: '16:00', updatedByName: 'Gestor Ana' });
+    expect(prisma.assignment.deleteMany.mock.calls[0][0].where.day.in.map((d: Date) => d.toISOString().slice(0, 10))).toEqual(['2026-12-03']);
+    expect(prisma.assignment.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('com "usar também nos dias que já tinham", troca o horário deles', async () => {
+    const had = [{ day: dayDate('2026-12-02'), shiftStart: '06:00', shiftEnd: '15:00', breakStart: null, breakEnd: null }];
+    const { service, prisma } = build({ source: had });
+    expect(await service.setWorkDays({ ...base, workDays: ['2026-12-02'], applyToKept: true }, 'u1')).toMatchObject({ created: 0, updated: 1, removed: 0 });
+    expect(prisma.assignment.updateMany.mock.calls[0][0].data).toMatchObject({ shiftStart: '07:00', shiftEnd: '16:00' });
+  });
+
+  it('recusa dia fora do mês, dia com ausência marcada e dia novo sem horário', async () => {
+    await expect(build().service.setWorkDays({ ...base, workDays: ['2027-01-02'] }, 'u1')).rejects.toThrow('fora do período');
+    await expect(build().service.setWorkDays({ ...base, from: '2026-12-10', workDays: ['2026-12-05'] }, 'u1')).rejects.toThrow('fora do período');
+    const marked = build();
+    marked.prisma.scheduleMark.findMany.mockResolvedValue([{ driverId: ids.driver, day: dayDate('2026-12-05') }]);
+    await expect(marked.service.setWorkDays({ ...base, workDays: ['2026-12-05'] }, 'u1')).rejects.toThrow('ausência marcada');
+    await expect(build().service.setWorkDays({ ...base, shiftStart: null, shiftEnd: null, workDays: ['2026-12-05'] }, 'u1')).rejects.toThrow('horário do turno');
+    await expect(build({ driver: null }).service.setWorkDays({ ...base, workDays: [] }, 'u1')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('nada mudou: não grava nada', async () => {
+    const had = [{ day: dayDate('2026-12-02'), shiftStart: '07:00', shiftEnd: '16:00', breakStart: null, breakEnd: null }];
+    const { service, prisma } = build({ source: had });
+    expect(await service.setWorkDays({ ...base, workDays: ['2026-12-02'] }, 'u1')).toMatchObject({ created: 0, updated: 0, removed: 0 });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('fora da lei (sete dias seguidos): 409 com os problemas, sem gravar', async () => {
+    const { service, prisma } = build();
+    const week = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14'];
+    const err = await service.setWorkDays({ ...base, workDays: week }, 'u1').catch((e) => e);
+    expect(err.getStatus?.()).toBe(409);
+    expect(err.getResponse().code).toBe('LEGAL_RISK');
+    expect(prisma.assignment.createMany).not.toHaveBeenCalled();
   });
 });

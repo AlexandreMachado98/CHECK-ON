@@ -6,7 +6,7 @@ import { dashboardTimeZone } from '../dashboard/time-zone';
 import { localDay } from '../route/route-rules';
 import { parseScale, planCoverage, sundayDebtOf } from './coverage-plan';
 import { PRINT_NOTES, RULES, WORK_SCALES, checkSchedule, scaleRhythmIssues, sundayStreakIssues, monthLimit, rulesFor, scaleOf, type Issue, type ScheduleDay } from './labor-rules';
-import { SchedulePublicationDto, AutoScheduleDto, BulkAssignmentDto, ClearScheduleDto, ContinueMonthDto, CopyAssignmentsDto, LegendDto, PlanMemberDto, PlanMonthDto, SaveAssignmentDto, ScheduleMarkDto, ShiftMonthDto, VehicleMonthDto, WorkFrontMonthDto, WorkScaleDto } from './assignment.dto';
+import { SchedulePublicationDto, AutoScheduleDto, BulkAssignmentDto, ClearScheduleDto, ContinueMonthDto, CopyAssignmentsDto, LegendDto, PlanMemberDto, PlanMonthDto, SaveAssignmentDto, ScheduleMarkDto, ShiftMonthDto, VehicleMonthDto, WorkDaysDto, WorkFrontMonthDto, WorkScaleDto } from './assignment.dto';
 import { CYCLES, DAY_MS, MAX_SNAPSHOTS, PatternDay, SCALE_PERIOD, SnapshotScope, clean, continuingIndex, dayDate, daysInRange, detectPeriod, isAutoWorkDay, isCustomCode, isShiftCode, legendItems, markedKeys, monthDays, type LegendItem, monthRange, newIssues, realization, shiftDay, shiftsOverlap, sourceDay, vehicleLabel } from './schedule-utils';
 
 @Injectable()
@@ -335,6 +335,100 @@ export class AssignmentService {
       if (unitId && front.unitId !== unitId) throw new BadRequestException('A frente de trabalho é de outro contrato. Escolha uma frente do contrato do veículo.');
     }
     return driver.id;
+  }
+
+  /**
+   * Dias de trabalho de um colaborador no mês, marcados um a um. Os dias da lista viram trabalho (os novos com o
+   * horário, o veículo e a frente informados); os outros dias do período ficam de folga (a escala deles é apagada).
+   * Dias com ausência marcada não mudam. Confere a lei com o mês como vai ficar, antes de gravar.
+   */
+  async setWorkDays(dto: WorkDaysDto, userId: string) {
+    const tenantId = this.requireTenant();
+    const from = dto.from && dto.from.startsWith(dto.month) ? dto.from : null;
+    const period = monthDays(dto.month).filter((day) => !from || day >= from);
+    if (!period.length) throw new BadRequestException('Nenhum dia do mês a partir dessa data.');
+    const inPeriod = new Set(period);
+    const outside = dto.workDays.filter((day) => !inPeriod.has(day));
+    if (outside.length) throw new BadRequestException(`Dia fora do período: ${outside[0].slice(8, 10)}/${outside[0].slice(5, 7)}.`);
+    const work = new Set(dto.workDays);
+    if (!dto.shiftStart !== !dto.shiftEnd) throw new BadRequestException('Informe o início e o fim do turno (ou deixe os dois vazios).');
+    if (!dto.breakStart !== !dto.breakEnd) throw new BadRequestException('Informe o início e o fim do almoço (ou deixe os dois vazios).');
+    const driverId = await this.checkRefs(dto.driverId, dto.vehicleId, dto.workFrontId);
+    const code = await this.workCode(dto.code);
+
+    const [existing, marked] = await Promise.all([
+      this.prisma.assignment.findMany({
+        where: { driverId, day: { in: period.map(dayDate) } },
+        select: { day: true, shiftStart: true, shiftEnd: true, breakStart: true, breakEnd: true },
+      }),
+      markedKeys(this.prisma, [driverId], period[0], period[period.length - 1]),
+    ]);
+    const blocked = dto.workDays.filter((day) => marked.has(`${driverId}|${day}`)).sort();
+    if (blocked.length) {
+      throw new BadRequestException(`O dia ${blocked[0].slice(8, 10)}/${blocked[0].slice(5, 7)} tem ausência marcada (férias, atestado...). Tire a marca no dia antes de pôr trabalho.`);
+    }
+    const had = new Map(existing.map((row) => [row.day.toISOString().slice(0, 10), row]));
+    const toCreate = [...work].filter((day) => !had.has(day)).sort();
+    const toRemove = [...had.keys()].filter((day) => !work.has(day)).sort();
+    const toUpdate = dto.applyToKept ? [...work].filter((day) => had.has(day)).sort() : [];
+    if (toCreate.length && !dto.shiftStart) throw new BadRequestException('Informe o horário do turno para os dias novos de trabalho.');
+
+    const shift = (day: string): ScheduleDay => ({ day, start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null, breakStart: dto.breakStart ?? null, breakEnd: dto.breakEnd ?? null });
+    const changes = new Map<string, ScheduleDay | null>([
+      ...toCreate.map((day) => [day, shift(day)] as const),
+      ...toUpdate.filter(() => !!dto.shiftStart).map((day) => [day, shift(day)] as const),
+      ...toRemove.map((day) => [day, null] as const),
+    ]);
+    if (!changes.size && !toUpdate.length) return { created: 0, updated: 0, removed: 0, warnings: [], riskAccepted: [] };
+
+    const placed = [...toCreate, ...toUpdate];
+    if (dto.vehicleId && placed.length) {
+      // Mesmo veículo com outro motorista no mesmo horário: recusa e diz quais dias e com quem.
+      const others = await this.prisma.assignment.findMany({
+        where: { day: { in: placed.map(dayDate) }, vehicleId: dto.vehicleId, driverId: { not: driverId } },
+        select: { day: true, shiftStart: true, shiftEnd: true, driver: { select: { name: true } } },
+        orderBy: { day: 'asc' },
+      });
+      const clashes = others.filter((o) => shiftsOverlap({ start: o.shiftStart, end: o.shiftEnd }, { start: dto.shiftStart ?? null, end: dto.shiftEnd ?? null }));
+      if (clashes.length) {
+        const list = clashes.slice(0, 5).map((c) => `${c.day.toISOString().slice(8, 10)}/${c.day.toISOString().slice(5, 7)} com ${c.driver.name}`);
+        throw new ConflictException(`Este veículo já está com outro motorista no mesmo horário: ${list.join('; ')}${clashes.length > 5 ? ` e mais ${clashes.length - 5}` : ''}. Escolha outro veículo ou deixe sem veículo.`);
+      }
+    }
+
+    const legal = changes.size ? await this.legalGate(driverId, changes, dto) : { errors: [], alerts: [], riskNote: null };
+    const actor = await this.actorName(userId);
+    const risk = { riskAcceptedBy: legal.riskNote ? actor : null, riskAcceptedAt: legal.riskNote ? new Date() : null, riskNote: legal.riskNote };
+    const fields = {
+      shiftStart: dto.shiftStart ?? null,
+      shiftEnd: dto.shiftEnd ?? null,
+      breakStart: dto.breakStart ?? null,
+      breakEnd: dto.breakEnd ?? null,
+      vehicleId: dto.vehicleId ?? null,
+      workFrontId: dto.workFrontId ?? null,
+      code,
+    };
+    await this.prisma.$transaction(async (tx) => {
+      if (toRemove.length) await tx.assignment.deleteMany({ where: { driverId, day: { in: toRemove.map(dayDate) } } });
+      if (toCreate.length) {
+        await tx.assignment.createMany({ data: toCreate.map((day) => ({ tenantId, driverId, day: dayDate(day), ...fields, ...risk, updatedByName: actor })), skipDuplicates: true });
+      }
+      if (toUpdate.length) {
+        // Dias que já tinham escala: o horário só muda se veio no pedido; veículo e frente, só se foram escolhidos.
+        await tx.assignment.updateMany({
+          where: { driverId, day: { in: toUpdate.map(dayDate) } },
+          data: {
+            ...(dto.shiftStart ? { shiftStart: fields.shiftStart, shiftEnd: fields.shiftEnd, breakStart: fields.breakStart, breakEnd: fields.breakEnd } : {}),
+            ...(dto.vehicleId ? { vehicleId: dto.vehicleId } : {}),
+            ...(dto.workFrontId ? { workFrontId: dto.workFrontId } : {}),
+            ...(legal.riskNote ? risk : {}),
+            code,
+            updatedByName: actor,
+          },
+        });
+      }
+    }, { maxWait: 10_000, timeout: 20_000 });
+    return { created: toCreate.length, updated: toUpdate.length, removed: toRemove.length, warnings: legal.alerts, riskAccepted: legal.errors };
   }
 
   /**
