@@ -8,6 +8,7 @@ import { dashboardTimeZone, startOfDayInTimeZone } from '../dashboard/time-zone'
 import { localDay } from '../route/route-rules';
 import { ACTIVE_NC_STATUSES } from '../checklist/checklist-rules';
 import { DAMAGE_CATEGORIES, type DamageCategory } from './field-reports';
+import { legendItems } from '../assignment/schedule-utils';
 
 /** Quem vê a equipe no app: supervisor, gestor e administrador da empresa. */
 const TEAM_ROLES = ['ADMIN_EMPRESA', 'GESTOR', 'SUPERVISOR'];
@@ -61,7 +62,7 @@ export class TeamService {
     }
     const ids = drivers.map((d) => d.id);
     const vehicleSel = { select: { plate: true, prefix: true } } as const;
-    const [assignments, anyAssignment, checklists, legs, ncs, damages] = await Promise.all([
+    const [assignments, anyAssignment, checklists, legs, ncs, damages, marks] = await Promise.all([
       this.prisma.assignment.findMany({
         where: { day: new Date(`${day}T00:00:00Z`), driverId: { in: ids } },
         select: { driverId: true, shiftStart: true, shiftEnd: true, destinationName: true, vehicle: vehicleSel },
@@ -84,7 +85,11 @@ export class TeamService {
         select: { id: true, severity: true, status: true, createdAt: true, source: true, reportCategory: true, item: { select: { text: true } }, answer: { select: { itemText: true } }, vehicle: vehicleSel },
       }),
       this.prisma.nonConformity.count({ where: { source: 'RELATO', createdAt: { gte: start } } }),
+      // Ausências marcadas na escala hoje (férias, atestado...).
+      this.prisma.scheduleMark.findMany({ where: { day: new Date(`${day}T00:00:00Z`), driverId: { in: ids } }, select: { tenantId: true, driverId: true, code: true } }),
     ]);
+    const legend = marks.length ? legendItems((await this.prisma.tenant.findFirst({ where: { id: marks[0].tenantId }, select: { scheduleLegend: true } }))?.scheduleLegend) : [];
+    const absenceBy = new Map(marks.map((m) => [m.driverId, { code: m.code, label: legend.find((i) => i.code === m.code)?.label ?? null }]));
     const first = <T extends { driverId: string }>(rows: T[]) => {
       const map = new Map<string, T>();
       for (const row of rows) if (!map.has(row.driverId)) map.set(row.driverId, row);
@@ -100,10 +105,13 @@ export class TeamService {
       const a = assignmentBy.get(driver.id);
       const c = checklistBy.get(driver.id);
       const leg = legBy.get(driver.id);
-      const state = teamState({ openLeg: !!leg && !leg.endedAt, legsToday: legsToday.get(driver.id) ?? 0, checklistToday: !!c, scheduled: !!a, companyUsesSchedule: anyAssignment > 0 });
+      const absence = absenceBy.get(driver.id) ?? null;
+      const state = teamState({ openLeg: !!leg && !leg.endedAt, legsToday: legsToday.get(driver.id) ?? 0, checklistToday: !!c, scheduled: !!a, companyUsesSchedule: anyAssignment > 0 || !!absence });
       return {
         driver,
         state,
+        // Férias, atestado...: fica como FOLGA (apps antigos), com a sigla e o nome da legenda para o app novo.
+        absence: state === 'FOLGA' ? absence : null,
         assignment: a ? { vehicle: a.vehicle ? label(a.vehicle) : null, shift: a.shiftStart && a.shiftEnd ? `${a.shiftStart}–${a.shiftEnd}` : null, destination: a.destinationName } : null,
         checklist: c?.completedAt ? { at: hhmm(c.completedAt, timeZone), vehicle: label(c.vehicle) } : null,
         route: leg
@@ -130,6 +138,7 @@ export class TeamService {
         checklistOnly: count('CHECKLIST_FEITO'),
         notStarted: count('NAO_INICIOU'),
         off: count('FOLGA'),
+        absent: rows.filter((r) => r.absence).length,
         openNcs: ncs.length,
         damageToday: damages,
       },
@@ -180,7 +189,7 @@ export class TeamDriverService {
     if (!driver) throw new NotFoundException('Colaborador não encontrado.');
     const days = nextDays(day);
     const vehicleSel = { select: { plate: true, prefix: true } } as const;
-    const [assignments, legs, checklists] = await Promise.all([
+    const [assignments, legs, checklists, marks] = await Promise.all([
       this.prisma.assignment.findMany({
         where: { driverId: driver.id, day: { gte: new Date(`${days[0]}T00:00:00Z`), lte: new Date(`${days[6]}T00:00:00Z`) } },
         select: { day: true, shiftStart: true, shiftEnd: true, destinationName: true, vehicle: vehicleSel, workFront: { select: { name: true } } },
@@ -197,8 +206,15 @@ export class TeamDriverService {
         take: 5,
         select: { id: true, completedAt: true, templateName: true, vehicle: vehicleSel, _count: { select: { answers: { where: { isCompliant: false } } } } },
       }),
+      // Ausências marcadas na escala (férias, atestado...) nos 7 dias.
+      this.prisma.scheduleMark.findMany({
+        where: { driverId: driver.id, day: { gte: new Date(`${days[0]}T00:00:00Z`), lte: new Date(`${days[6]}T00:00:00Z`) } },
+        select: { tenantId: true, day: true, code: true },
+      }),
     ]);
     const byDay = new Map(assignments.map((a) => [a.day.toISOString().slice(0, 10), a]));
+    const legend = marks.length ? legendItems((await this.prisma.tenant.findFirst({ where: { id: marks[0].tenantId }, select: { scheduleLegend: true } }))?.scheduleLegend) : [];
+    const markBy = new Map(marks.map((m) => [m.day.toISOString().slice(0, 10), { code: m.code, label: legend.find((i) => i.code === m.code)?.label ?? null }]));
     return {
       day,
       driver: { ...driver, cnhExpiresAt: driver.cnhExpiresAt?.toISOString().slice(0, 10) ?? null },
@@ -208,6 +224,8 @@ export class TeamDriverService {
           day: d,
           weekday: weekdayOf(d),
           off: !a,
+          // Dia de folga com ausência marcada: a sigla e o nome da legenda ("FER · Férias").
+          absence: a ? null : (markBy.get(d) ?? null),
           shift: a?.shiftStart && a.shiftEnd ? `${a.shiftStart}–${a.shiftEnd}` : null,
           vehicle: a?.vehicle ? label(a.vehicle) : null,
           front: a?.workFront?.name ?? null,

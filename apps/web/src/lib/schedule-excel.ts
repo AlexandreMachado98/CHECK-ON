@@ -1,5 +1,5 @@
 import type { CellObject, Row, SheetData as XlsxData } from 'write-excel-file/browser';
-import { colorOf, hoursOf, shiftCodes, type SheetData } from '@/app/dashboard/escala/sheet';
+import { colorOf, customCodeDays, hoursOf, shiftCodes, type SheetData } from '@/app/dashboard/escala/sheet';
 import { KIND_LABEL, customColor, isCustomCode, shownCode } from './schedule-legend';
 import { BAD_TEXT, BOLD, CENTER, TOTAL, WARN, WARN_TEXT, cell, downloadXlsx, excelTitle, header, widths, type ExcelSheet } from './excel-kit';
 
@@ -72,15 +72,16 @@ export async function downloadScheduleXlsx(data: SheetData, company: string | nu
 
   // ─── Aba "Legenda": o que cada sigla quer dizer ────────────────────────────────
   const legendMap = new Map((data.legend ?? []).map((i) => [i.code, i.label]));
-  const legend: XlsxData = [...title(`Legenda — ${monthName}`, 3), header(['Sigla', 'Quer dizer', 'Tipo'])];
+  const codeDays = customCodeDays(rows, days);
+  const legend: XlsxData = [...title(`Legenda — ${monthName}`, 4), header(['Sigla', 'Quer dizer', 'Tipo', '#Dias no mês'])];
   const badge = (code: string, color: { bg: string; fg: string }) => cell(code, { ...CENTER, fontWeight: 'bold', backgroundColor: color.bg, textColor: color.fg });
-  legend.push([badge(shownCode(data.legend, 'F'), colorOf('F')), cell(legendMap.get('F') ?? 'Folga'), cell('Folga')]);
+  legend.push([badge(shownCode(data.legend, 'F'), colorOf('F')), cell(legendMap.get('F') ?? 'Folga'), cell('Folga'), cell(null)]);
   for (const [key, code] of codes) {
     const [start, end] = key.split('-');
-    legend.push([badge(shownCode(data.legend, code), colorOf(code)), cell([legendMap.get(code), `${start} às ${end}`].filter(Boolean).join(' · ')), cell('Turno')]);
+    legend.push([badge(shownCode(data.legend, code), colorOf(code)), cell([legendMap.get(code), `${start} às ${end}`].filter(Boolean).join(' · ')), cell('Turno'), cell(null)]);
   }
-  if (!codes.size) legend.push([badge(shownCode(data.legend, 'T'), colorOf('T')), cell(legendMap.get('T') ?? 'Trabalho'), cell('Turno')]);
-  for (const i of (data.legend ?? []).filter((x) => isCustomCode(x.code))) legend.push([badge(i.code, customColor(i)), cell(i.label), cell(i.kind ? KIND_LABEL[i.kind] : null)]);
+  if (!codes.size) legend.push([badge(shownCode(data.legend, 'T'), colorOf('T')), cell(legendMap.get('T') ?? 'Trabalho'), cell('Turno'), cell(null)]);
+  for (const i of (data.legend ?? []).filter((x) => isCustomCode(x.code))) legend.push([badge(i.code, customColor(i)), cell(i.label), cell(i.kind ? KIND_LABEL[i.kind] : null), codeDays.get(i.code) ? cell(codeDays.get(i.code)) : cell(null)]);
 
   // ─── Aba "Dias": o detalhe de cada dia (para filtrar) ────────────────────────────────
   const detailHead = ['Data', 'Dia', 'Colaborador', 'Sigla', 'Quer dizer', 'Início', 'Fim', '#Horas', 'Veículo', 'Frente / destino', 'Observação'];
@@ -108,7 +109,7 @@ export async function downloadScheduleXlsx(data: SheetData, company: string | nu
 
   const sheets: ExcelSheet[] = [
     { sheet: 'Escala', data: grid, orientation: 'landscape', showGridLines: false, stickyRowsCount: 3, stickyColumnsCount: 1, headerRow: 3, columns: widths([30, 12, 11, ...days.map(() => 5.5), 9, 10, 8]) },
-    { sheet: 'Legenda', data: legend, showGridLines: false, headerRow: 3, columns: widths([10, 46, 12]) },
+    { sheet: 'Legenda', data: legend, showGridLines: false, headerRow: 3, columns: widths([10, 46, 12, 12]) },
     { sheet: 'Dias', data: detail, orientation: 'landscape', showGridLines: false, stickyRowsCount: 3, headerRow: 3, filterColumns: detailHead.length, columns: widths([11, 6, 30, 8, 24, 8, 8, 8, 16, 24, 44]) },
   ];
   await downloadXlsx(sheets, `escala-${data.month}.xlsx`);

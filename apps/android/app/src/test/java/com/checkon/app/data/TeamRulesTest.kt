@@ -11,6 +11,20 @@ class TeamRulesTest {
         assertEquals("Folga" to TeamRules.Tone.Muted, TeamRules.stateLabelOf("FOLGA"))
     }
 
+    @Test fun `ausente pela escala mostra a sigla e o motivo e tem filtro proprio`() {
+        val ferias = TeamDriver(TeamPerson("d1", "Ana"), "FOLGA", absence = TeamAbsence("FER", "Férias"))
+        val semNome = TeamDriver(TeamPerson("d2", "Bia"), "FOLGA", absence = TeamAbsence("ATE"))
+        val folga = TeamDriver(TeamPerson("d3", "Carla"), "FOLGA")
+        assertEquals("FER · Férias" to TeamRules.Tone.Warning, TeamRules.labelOf(ferias))
+        assertEquals("ATE" to TeamRules.Tone.Warning, TeamRules.labelOf(semNome))
+        assertEquals("Folga" to TeamRules.Tone.Muted, TeamRules.labelOf(folga))
+        val all = listOf(ferias, semNome, folga, TeamDriver(TeamPerson("d4", "Davi"), "EM_ROTA"))
+        assertEquals(listOf("d1", "d2"), all.filter { TeamRules.matches(it, "AUSENTE") }.map { it.driver.id })
+        assertEquals(listOf("d3"), all.filter { TeamRules.matches(it, "FOLGA") }.map { it.driver.id })
+        assertEquals(listOf("d4"), all.filter { TeamRules.matches(it, "EM_ROTA") }.map { it.driver.id })
+        assertEquals(4, all.count { TeamRules.matches(it, null) })
+    }
+
     @Test fun `linhas do motorista com escala, checklist, rota e aviso de outro veiculo`() {
         val row = TeamDriver(
             driver = TeamPerson("d1", "Ana"),

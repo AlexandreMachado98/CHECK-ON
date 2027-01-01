@@ -119,8 +119,13 @@ fun TeamDriverScreen(vm: AppViewModel, id: String, onInspection: (String) -> Uni
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("${w.weekday} ${TeamRules.dayBr(w.day)}", fontWeight = if (w.day == d.day) FontWeight.Bold else FontWeight.Normal, color = Palette.Text, modifier = Modifier.weight(0.35f))
                             Text(
-                                if (w.off) "Folga" else listOfNotNull(w.shift, w.front, w.vehicle).joinToString(" · ").ifEmpty { "Escalado" },
-                                color = if (w.off) Palette.Muted else Palette.Text,
+                                when {
+                                    w.absence != null -> listOfNotNull(w.absence.code, w.absence.label).joinToString(" · ")
+                                    w.off -> "Folga"
+                                    else -> listOfNotNull(w.shift, w.front, w.vehicle).joinToString(" · ").ifEmpty { "Escalado" }
+                                },
+                                color = when { w.absence != null -> Palette.Warning; w.off -> Palette.Muted; else -> Palette.Text },
+                                fontWeight = if (w.absence != null) FontWeight.Bold else FontWeight.Normal,
                                 fontSize = 14.sp,
                                 modifier = Modifier.weight(0.65f),
                             )

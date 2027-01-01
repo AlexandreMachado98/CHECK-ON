@@ -115,6 +115,16 @@ const COLORS: Record<string, { bg: string; fg: string }> = {
   T: { bg: '#a5d15a', fg: '#1f2a10' },
   F: { bg: '#c7ccd3', fg: '#1e293b' },
 };
+/** Quantos dias cada sigla da empresa aparece no mês: ausências marcadas e dias de trabalho com sigla própria. */
+export function customCodeDays(rows: Pick<SheetRow, 'days' | 'marks'>[], days: string[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) for (const d of days) {
+    const code = r.days[d] ? r.days[d].code : r.marks?.[d]?.code;
+    if (code) out.set(code, (out.get(code) ?? 0) + 1);
+  }
+  return out;
+}
+
 export const colorOf = (code: string) => COLORS[code.replace(/\d+$/, '')] ?? COLORS.T;
 
 interface Line {
@@ -247,6 +257,8 @@ export function ScheduleSheet({
   const cols = info + days.length + 2;
   const legendMap = new Map((data.legend ?? []).map((i) => [i.code, i.label]));
   const customItem = new Map((data.legend ?? []).filter((i) => isCustomCode(i.code)).map((i) => [i.code, i]));
+  // Dias de cada sigla da empresa no mês (férias, atestado, treinamento...), entre os colaboradores da grade.
+  const codeDays = customCodeDays(lines.map((l) => l.row), days);
   // Sigla que aparece: F, T e turnos podem ter outra sigla escolhida na legenda (ex.: FG para folga).
   const shown = (code: string) => shownCode(data.legend, code);
 
@@ -427,6 +439,7 @@ export function ScheduleSheet({
             <p key={i.code} className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">
               <span className="inline-block min-w-[2.6em] rounded-sm px-1 text-center font-bold" style={{ backgroundColor: customColor(i).bg, color: customColor(i).fg }}>{i.code}</span>
               {i.label}{i.kind && <span className="text-[0.85em] text-slate-500">({KIND_LABEL[i.kind].toLowerCase()})</span>}
+              {!!codeDays.get(i.code) && <span className="ml-auto shrink-0 font-semibold tabular-nums">{codeDays.get(i.code)} {codeDays.get(i.code) === 1 ? 'dia' : 'dias'}</span>}
             </p>
           ))}
           <p className="flex items-center gap-2 border-t border-slate-200 px-2 py-0.5">

@@ -650,6 +650,8 @@ data class TeamSummary(
     val checklistOnly: Int = 0,
     val notStarted: Int = 0,
     val off: Int = 0,
+    /** Dos de folga, quantos estão ausentes pela escala (férias, atestado...). */
+    val absent: Int = 0,
     val openNcs: Int = 0,
     val damageToday: Int = 0,
 )
@@ -674,7 +676,12 @@ data class TeamDriver(
     val assignment: TeamAssignment? = null,
     val checklist: TeamChecklist? = null,
     val route: TeamRoute? = null,
+    /** Ausente pela escala hoje (férias, atestado...): sigla e nome da legenda. Vem com state FOLGA. */
+    val absence: TeamAbsence? = null,
 )
+
+@Serializable
+data class TeamAbsence(val code: String, val label: String? = null)
 
 @Serializable
 data class TeamNc(val id: String, val severity: String, val status: String, val vehicle: String, val text: String, val since: String)
