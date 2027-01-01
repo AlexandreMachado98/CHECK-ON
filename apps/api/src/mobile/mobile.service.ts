@@ -161,7 +161,8 @@ export class MobileService {
     // Escala de hoje do motorista (o app mostra e já preenche a rota). Falha aqui não derruba o pacote.
     const assignment = showSchedule && userId && this.assignments ? await this.assignments.todayFor(userId).catch(() => null) : null;
     // Escalado, de folga ou sem escala hoje, e o aviso de trabalho fora da escala (com quem pode liberar).
-    const workStatus = showSchedule && userId && this.extraShifts ? await this.extraShifts.workStatusFor(userId).catch(() => null) : null;
+    // Com o mês de hoje ou um seguinte lançado: a situação de hoje e o amanhã (a API decide o que cada um mostra).
+    const workStatus = (showSchedule || showScheduleTab) && userId && this.extraShifts ? await this.extraShifts.workStatusFor(userId).catch(() => null) : null;
     // Bafômetro do início do turno (nulo: função desligada ou login sem colaborador). Falha aqui não derruba o pacote.
     const breath = userId && this.breath ? await this.breath.forApp(userId).catch(() => null) : null;
     return {

@@ -38,4 +38,16 @@ object WorkStatusRules {
         "ADMIN_EMPRESA" -> "Administrador"
         else -> role
     }
+
+    /**
+     * A linha "Amanhã" da tela inicial ("M · 07:00–15:00 · ABC1D23 · Norte", "FO · Folga semanal"). Nula sem escala
+     * lançada para amanhã ou quando a situação guardada no celular é de outro dia (aberto sem internet no dia seguinte).
+     */
+    fun tomorrowText(status: WorkStatus?, today: String): String? {
+        val t = status?.tomorrow ?: return null
+        val expected = runCatching { java.time.LocalDate.parse(today).plusDays(1).toString() }.getOrNull()
+        if (t.day != expected) return null
+        val front = (t.workFrontName ?: t.destinationName)?.takeIf { t.working && it.isNotBlank() }
+        return listOfNotNull(WeekChangeRules.describe(t), front).joinToString(" · ")
+    }
 }

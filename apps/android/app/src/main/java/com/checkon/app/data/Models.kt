@@ -551,6 +551,8 @@ data class WorkStatus(
     val suggestedAuthorizerId: String? = null,
     /** Ausência marcada hoje pelo gestor (férias, atestado...): a sigla da empresa e o nome. */
     val absence: TodayAbsence? = null,
+    /** Amanhã na escala (como na Minha semana); nulo se o mês de amanhã não foi lançado no app. */
+    val tomorrow: WeekDay? = null,
 )
 
 @Serializable

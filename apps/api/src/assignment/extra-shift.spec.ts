@@ -10,6 +10,7 @@ function build(opts: { scheduled?: number; any?: number; extra?: unknown; author
     assignment: {
       count: vi.fn().mockImplementation(({ where }) => Promise.resolve(where.day instanceof Date ? (opts.scheduled ?? 0) : (opts.any ?? 0))),
       findMany: vi.fn().mockResolvedValue([]),
+      findFirst: vi.fn().mockResolvedValue(null),
     },
     scheduleMark: {
       findFirst: vi.fn().mockResolvedValue(opts.mark ? { code: opts.mark } : null),
@@ -49,6 +50,28 @@ describe('ExtraShiftService', () => {
     expect(status?.status).toBe('FOLGA');
     expect(status?.absence).toEqual({ code: 'FE', label: 'Férias' });
     expect((await build({ scheduled: 0, any: 5 }).service.workStatusFor('u1'))?.absence).toBeNull();
+  });
+
+  it('traz o dia de amanhã (sigla, turno, veículo e frente) para a tela inicial', async () => {
+    const now = new Date('2027-02-03T15:00:00Z');
+    const { service, prisma } = build({ scheduled: 1 });
+    prisma.assignment.findFirst.mockResolvedValue({ code: null, shiftStart: '07:00', shiftEnd: '15:00', destinationName: null, vehicle: { plate: 'ABC1D23', prefix: 'SM1' }, workFront: { name: 'Norte' } });
+    prisma.assignment.findMany.mockResolvedValue([{ shiftStart: '07:00', shiftEnd: '15:00' }]);
+    const status = await service.workStatusFor('u1', now);
+    expect(status?.tomorrow).toEqual({ day: '2027-02-04', working: true, code: 'T', codeLabel: null, absence: false, shiftStart: '07:00', shiftEnd: '15:00', vehicleLabel: 'ABC1D23 · SM1', workFrontName: 'Norte', destinationName: null });
+    // Sem escala amanhã: folga; mês de amanhã não lançado no app: nada.
+    prisma.assignment.findFirst.mockResolvedValue(null);
+    expect((await service.workStatusFor('u1', now))?.tomorrow).toMatchObject({ working: false, code: 'F', codeLabel: 'Folga' });
+    prisma.schedulePublication.findFirst.mockImplementation(({ where }) => Promise.resolve(where.month === '2027-02' || where.month?.gte === '2027-02' ? { id: 'p1' } : null));
+    const lastDay = await service.workStatusFor('u1', new Date('2027-02-28T15:00:00Z'));
+    expect(lastDay?.tomorrow).toBeNull();
+    // Último dia do mês sem lançar, com o mês seguinte lançado: só o amanhã (sem situação de hoje).
+    prisma.schedulePublication.findFirst.mockImplementation(({ where }) => Promise.resolve(where.month === '2027-03' ? { id: 'p1' } : null));
+    prisma.assignment.findFirst.mockResolvedValue({ code: null, shiftStart: '07:00', shiftEnd: '15:00', destinationName: null, vehicle: null, workFront: null });
+    const onlyTomorrow = await service.workStatusFor('u1', new Date('2027-02-28T15:00:00Z'));
+    expect(onlyTomorrow).toMatchObject({ day: '2027-02-28', status: 'SEM_ESCALA', extraShift: null, tomorrow: { day: '2027-03-01', working: true, shiftStart: '07:00' } });
+    // No meio do mês sem lançar: nada.
+    expect(await service.workStatusFor('u1', new Date('2027-02-10T15:00:00Z'))).toBeNull();
   });
 
   it('não aceita aviso de quem já está escalado hoje', async () => {
