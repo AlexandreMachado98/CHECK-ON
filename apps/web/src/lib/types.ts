@@ -110,6 +110,8 @@ export interface Tenant {
 export interface Employee {
   id: string;
   name: string;
+  /** Ausente hoje pela escala (férias, atestado...): sigla, nome da legenda e o último dia seguido (AAAA-MM-DD). */
+  absenceToday?: { code: string; label: string | null; until: string } | null;
   /** CNH: só dígitos, categoria e validade ("2027-03-10T00:00:00.000Z"). */
   cnhNumber?: string | null;
   cnhCategory?: string | null;

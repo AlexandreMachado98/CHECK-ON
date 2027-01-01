@@ -10,6 +10,9 @@ import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { ImportEmployeesDto } from './dto/import-employees.dto';
 import { resolveUnitAssignment, visibleUnitsInclude } from '../unit/unit-assignment';
 import { currentUnitIds } from '../common/unit-scope';
+import { legendItems } from '../assignment/schedule-utils';
+import { dashboardTimeZone } from '../dashboard/time-zone';
+import { localDay } from '../route/route-rules';
 
 const dateValue = (value?: string | null): Date | null | undefined =>
   value === undefined ? undefined : value === null || value === '' ? null : new Date(value);
@@ -38,6 +41,32 @@ const trainingData = (items: CreateEmployeeDto['trainings'] = []) =>
     noExpiry: training.noExpiry === true,
     expiresAt: training.noExpiry ? null : dateValue(training.expiresAt),
   }));
+
+/** Até quantos dias à frente a lista de colaboradores procura o fim de uma ausência. */
+const ABSENCE_WINDOW_DAYS = 90;
+
+/**
+ * Quem está ausente hoje e até quando: a partir de hoje, os dias seguidos com a mesma sigla. [marks] em ordem de dia,
+ * com o dia em AAAA-MM-DD.
+ */
+export function absencesToday(marks: { driverId: string; day: string; code: string }[], today: string): Map<string, { code: string; until: string }> {
+  const byDriver = new Map<string, Map<string, string>>();
+  for (const m of marks) {
+    const days = byDriver.get(m.driverId) ?? new Map<string, string>();
+    days.set(m.day, m.code);
+    byDriver.set(m.driverId, days);
+  }
+  const next = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const out = new Map<string, { code: string; until: string }>();
+  for (const [driverId, days] of byDriver) {
+    const code = days.get(today);
+    if (!code) continue;
+    let until = today;
+    while (days.get(next(until)) === code) until = next(until);
+    out.set(driverId, { code, until });
+  }
+  return out;
+}
 
 @Injectable()
 export class EmployeeService implements OnApplicationBootstrap {
@@ -193,8 +222,8 @@ export class EmployeeService implements OnApplicationBootstrap {
     return { created: created.count, invalid: 0, results: summary };
   }
 
-  async findAll() {
-    return this.prisma.employee.findMany({
+  async findAll(now = new Date()) {
+    const rows = await this.prisma.employee.findMany({
       include: {
         tenant: { select: { name: true } },
         // Situação do acesso (aplicativo / portal) mostrada na tela Colaboradores.
@@ -204,6 +233,22 @@ export class EmployeeService implements OnApplicationBootstrap {
         units: visibleUnitsInclude(),
       },
       orderBy: { createdAt: 'desc' },
+    });
+    // Ausente hoje pela escala (férias, atestado...): a sigla, o nome da legenda e até quando vai.
+    const today = localDay(now, dashboardTimeZone());
+    const from = new Date(`${today}T00:00:00Z`);
+    const marks = rows.length
+      ? await this.prisma.scheduleMark.findMany({
+          where: { day: { gte: from, lte: new Date(from.getTime() + ABSENCE_WINDOW_DAYS * 86_400_000) }, driverId: { in: rows.map((r) => r.id) } },
+          orderBy: { day: 'asc' },
+          select: { tenantId: true, driverId: true, day: true, code: true },
+        })
+      : [];
+    const legend = marks.length ? legendItems((await this.prisma.tenant.findFirst({ where: { id: marks[0].tenantId }, select: { scheduleLegend: true } }))?.scheduleLegend) : [];
+    const away = absencesToday(marks.map((m) => ({ driverId: m.driverId, day: m.day.toISOString().slice(0, 10), code: m.code })), today);
+    return rows.map((r) => {
+      const a = away.get(r.id);
+      return { ...r, absenceToday: a ? { ...a, label: legend.find((i) => i.code === a.code)?.label ?? null } : null };
     });
   }
 

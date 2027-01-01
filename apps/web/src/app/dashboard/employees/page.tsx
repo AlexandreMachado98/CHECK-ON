@@ -980,6 +980,11 @@ function Employees() {
                           <Avatar emoji={employee.avatar} name={employee.name} className="h-10 w-10 text-xl" />
                           <div className="min-w-0">
                             <p className="truncate font-semibold text-slate-900">{employee.name}</p>
+                            {employee.absenceToday && (
+                              <Badge className="mt-0.5 max-w-full truncate border-amber-200 bg-amber-50 text-amber-800" title="Ausência marcada na escala">
+                                {[employee.absenceToday.code, employee.absenceToday.label].filter(Boolean).join(' · ')} até {employee.absenceToday.until.slice(8, 10)}/{employee.absenceToday.until.slice(5, 7)}
+                              </Badge>
+                            )}
                             {manager && <DriverRatingLine value={ratings.get(employee.id)} />}
                             <p className="mt-0.5 hidden truncate text-xs text-slate-500 md:block">{employee.departmentName || 'Setor não informado'}</p>
                             {/* Celular e tablet: matrícula e função aqui (as colunas ficam escondidas). */}
