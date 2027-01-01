@@ -10,7 +10,9 @@ import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { ImportEmployeesDto } from './dto/import-employees.dto';
 import { resolveUnitAssignment, visibleUnitsInclude } from '../unit/unit-assignment';
 import { currentUnitIds } from '../common/unit-scope';
-import { legendItems } from '../assignment/schedule-utils';
+import { absencesToday, legendItems } from '../assignment/schedule-utils';
+
+export { absencesToday };
 import { dashboardTimeZone } from '../dashboard/time-zone';
 import { localDay } from '../route/route-rules';
 
@@ -44,29 +46,6 @@ const trainingData = (items: CreateEmployeeDto['trainings'] = []) =>
 
 /** Até quantos dias à frente a lista de colaboradores procura o fim de uma ausência. */
 const ABSENCE_WINDOW_DAYS = 90;
-
-/**
- * Quem está ausente hoje e até quando: a partir de hoje, os dias seguidos com a mesma sigla. [marks] em ordem de dia,
- * com o dia em AAAA-MM-DD.
- */
-export function absencesToday(marks: { driverId: string; day: string; code: string }[], today: string): Map<string, { code: string; until: string }> {
-  const byDriver = new Map<string, Map<string, string>>();
-  for (const m of marks) {
-    const days = byDriver.get(m.driverId) ?? new Map<string, string>();
-    days.set(m.day, m.code);
-    byDriver.set(m.driverId, days);
-  }
-  const next = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-  const out = new Map<string, { code: string; until: string }>();
-  for (const [driverId, days] of byDriver) {
-    const code = days.get(today);
-    if (!code) continue;
-    let until = today;
-    while (days.get(next(until)) === code) until = next(until);
-    out.set(driverId, { code, until });
-  }
-  return out;
-}
 
 @Injectable()
 export class EmployeeService implements OnApplicationBootstrap {
