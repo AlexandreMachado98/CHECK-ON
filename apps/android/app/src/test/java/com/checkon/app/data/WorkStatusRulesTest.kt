@@ -40,4 +40,15 @@ class WorkStatusRulesTest {
         val confirmed = WorkStatusRules.cardFor(WorkStatus("2026-12-08", "ESCALADO", info.copy(status = "CONFIRMADO")), "2026-12-08")
         assertTrue(confirmed is WorkStatusRules.Card.Confirmed)
     }
+
+    @Test
+    fun `linha de amanha com sigla, turno, veiculo e frente`() {
+        val work = WorkStatus(day = "2027-02-03", status = "ESCALADO", tomorrow = WeekDay(day = "2027-02-04", working = true, shiftStart = "07:00", shiftEnd = "15:00", vehicleLabel = "ABC1D23", workFrontName = "Norte", code = "M", codeLabel = "Manhã"))
+        assertEquals("M · 07:00–15:00 · ABC1D23 · Norte", WorkStatusRules.tomorrowText(work, "2027-02-03"))
+        val off = work.copy(tomorrow = WeekDay(day = "2027-02-04", working = false, code = "FO", codeLabel = "Folga semanal"))
+        assertEquals("FO · Folga semanal", WorkStatusRules.tomorrowText(off, "2027-02-03"))
+        // Situação guardada de outro dia (app aberto sem internet no dia seguinte) ou sem escala lançada: nada.
+        assertNull(WorkStatusRules.tomorrowText(work, "2027-02-04"))
+        assertNull(WorkStatusRules.tomorrowText(work.copy(tomorrow = null), "2027-02-03"))
+    }
 }

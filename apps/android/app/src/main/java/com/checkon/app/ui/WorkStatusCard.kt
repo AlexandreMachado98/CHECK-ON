@@ -10,6 +10,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -34,11 +35,32 @@ import com.checkon.app.data.WorkStatusRules
 import kotlinx.coroutines.launch
 
 /**
- * Escala de hoje na tela inicial quando o colaborador não está escalado: "hoje é sua folga" e, se foi chamado para
+ * Escala na tela inicial: amanhã (sigla e turno) e, quando o colaborador não está escalado hoje, "hoje é sua folga" e, se foi chamado para
  * trabalhar (cobrir uma falta, por exemplo), o aviso ao gestor com quem liberou. Depois mostra se o gestor confirmou.
  */
 @Composable
 fun WorkStatusCard(vm: AppViewModel, bootstrap: Bootstrap?) {
+    TodayStatusCard(vm, bootstrap)
+    TomorrowCard(bootstrap)
+}
+
+/** Amanhã na escala: uma linha discreta, com ou sem o cartão de hoje. */
+@Composable
+private fun TomorrowCard(bootstrap: Bootstrap?) {
+    WorkStatusRules.tomorrowText(bootstrap?.workStatus, java.time.LocalDate.now().toString())?.let { text ->
+        AppCard {
+            IconRow(Icons.Filled.Event, Palette.Primary) {
+                Column {
+                    Text("Amanhã", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.Muted)
+                    Text(text, fontWeight = FontWeight.Bold, color = Palette.Text)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayStatusCard(vm: AppViewModel, bootstrap: Bootstrap?) {
     val status = bootstrap?.workStatus
     val card = WorkStatusRules.cardFor(status, java.time.LocalDate.now().toString()) ?: return
     var open by remember { mutableStateOf(false) }

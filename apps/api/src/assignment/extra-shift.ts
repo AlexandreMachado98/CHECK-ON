@@ -148,10 +148,14 @@ export class ExtraShiftService {
       const sigla = (await daySiglas(this.prisma, tenant?.scheduleLegend, [account.employeeId], [day])).off(account.employeeId, day);
       absence = { code: sigla.code, label: sigla.codeLabel };
     }
+    // Amanhã (se o mês dele estiver lançado no app): o colaborador sabe o dia seguinte sem abrir a escala.
+    const next = new Date(date.getTime() + 86_400_000).toISOString().slice(0, 10);
+    const tomorrow = (await scheduleVisibleInApp(this.prisma as never, this.cls.get<string>('tenantId'), next)) ? await this.scheduledDay(account.employeeId, next) : null;
     return {
       day,
       status: today ? 'ESCALADO' : any || absence ? 'FOLGA' : 'SEM_ESCALA',
       absence,
+      tomorrow,
       extraShift: extra
         ? {
             status: extra.status,
@@ -163,6 +167,29 @@ export class ExtraShiftService {
         : null,
       authorizers: authorizers.map((u) => ({ id: u.id, name: u.name, role: u.role.name })),
       suggestedAuthorizerId: supervisorLogin?.id ?? (authorizers.length === 1 ? authorizers[0].id : null),
+    };
+  }
+
+  /** Um dia da escala de um colaborador, como na Minha semana (sigla, turno, veículo, frente). */
+  private async scheduledDay(employeeId: string, day: string) {
+    const [r, tenant] = await Promise.all([
+      this.prisma.assignment.findFirst({
+        where: { driverId: employeeId, day: dayDate(day) },
+        select: { code: true, shiftStart: true, shiftEnd: true, destinationName: true, vehicle: { select: { plate: true, prefix: true } }, workFront: { select: { name: true } } },
+      }),
+      this.prisma.tenant.findFirst({ where: { id: this.cls.get<string>('tenantId') }, select: { scheduleLegend: true } }),
+    ]);
+    const siglas = await daySiglas(this.prisma, tenant?.scheduleLegend, [employeeId], [day]);
+    if (!r) return { day, working: false, shiftStart: null, shiftEnd: null, vehicleLabel: null, workFrontName: null, destinationName: null, ...siglas.off(employeeId, day) };
+    return {
+      day,
+      working: true,
+      ...siglas.work(day, r),
+      shiftStart: r.shiftStart,
+      shiftEnd: r.shiftEnd,
+      vehicleLabel: r.vehicle ? (r.vehicle.prefix ? `${r.vehicle.plate} · ${r.vehicle.prefix}` : r.vehicle.plate) : null,
+      workFrontName: r.workFront?.name ?? null,
+      destinationName: r.destinationName,
     };
   }
 
