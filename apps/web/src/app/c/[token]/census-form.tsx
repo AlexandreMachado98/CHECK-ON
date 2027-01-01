@@ -27,6 +27,15 @@ function deviceId(): string {
   }
 }
 
+/** Este navegador já enviou o censo deste link? Só um aviso local (a barreira de verdade é a da API). */
+const sentKey = (token: string) => `checkon-censo-enviado:${token}`;
+function alreadySent(token: string): boolean {
+  try { return localStorage.getItem(sentKey(token)) === '1'; } catch { return false; }
+}
+function markSent(token: string) {
+  try { localStorage.setItem(sentKey(token), '1'); } catch { /* navegador sem armazenamento: só perde o aviso */ }
+}
+
 export default function CensusForm({ token }: { token: string }) {
   const [census, setCensus] = useState<PublicCensus | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -41,7 +50,12 @@ export default function CensusForm({ token }: { token: string }) {
   useEffect(() => {
     let alive = true;
     api.get<PublicCensus>(`/public/censo/${encodeURIComponent(token)}`)
-      .then((r) => { if (alive) setCensus(r.data); })
+      .then((r) => {
+        if (!alive) return;
+        setCensus(r.data);
+        // Já respondeu neste aparelho: abre no agradecimento, sem preencher tudo de novo para ser barrado no fim.
+        if (alreadySent(token)) setDone(true);
+      })
       .catch((e) => { if (alive) setLoadError(apiErrorMessage(e, 'Censo não encontrado.')); });
     return () => { alive = false; };
   }, [token]);
@@ -72,9 +86,17 @@ export default function CensusForm({ token }: { token: string }) {
     try {
       await api.post(`/public/censo/${encodeURIComponent(token)}`, { answers: list, deviceId: deviceId(), website });
       // Confirmação só depois de a API gravar.
+      markSent(token);
       setDone(true);
       window.scrollTo({ top: 0 });
     } catch (e) {
+      // 409: este navegador já tinha respondido (ex.: aviso local apagado): mostra o agradecimento.
+      if ((e as { response?: { status?: number } }).response?.status === 409) {
+        markSent(token);
+        setDone(true);
+        window.scrollTo({ top: 0 });
+        return;
+      }
       setError(apiErrorMessage(e, 'Não foi possível enviar. Tente de novo.'));
     } finally {
       setSending(false);

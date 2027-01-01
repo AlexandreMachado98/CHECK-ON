@@ -116,6 +116,10 @@ export default function SurveyForm({ token, initialGroup }: { token: string; ini
         const fixed = res.data.groups.find((g) => g.id === initialGroup);
         const only = fixed ?? (res.data.groups.length === 1 ? res.data.groups[0] : null);
         if (only) { setGroupId(only.id); setRelation(isStaff(only.name) ? 'STAFF' : only.id); }
+        // Já respondeu neste aparelho: abre no protocolo, sem preencher tudo de novo para ser barrado no fim.
+        let sent = '';
+        try { sent = localStorage.getItem(`checkon-esg-enviado:${token}`) ?? ''; } catch { /* sem armazenamento */ }
+        if (sent) { setProtocol(sent); return; }
         if (!res.data.closed) restoreDraft(res.data);
       })
       .catch((e) => { if (alive) setLoadError(apiErrorMessage(e, 'Questionário não encontrado.')); });
@@ -214,7 +218,7 @@ export default function SurveyForm({ token, initialGroup }: { token: string; ini
         ...(survey!.anonymous ? {} : { respondentName: extra.respondentName.trim(), respondentContact: extra.respondentContact.trim() || null }),
       });
       setProtocol(data.protocol);
-      try { localStorage.removeItem(draftKey); } catch { /* ignora */ }
+      try { localStorage.removeItem(draftKey); localStorage.setItem(`checkon-esg-enviado:${token}`, data.protocol); } catch { /* ignora */ }
       window.scrollTo({ top: 0 });
     } catch (e) {
       setError(apiErrorMessage(e, 'Não foi possível enviar. Tente de novo.'));
