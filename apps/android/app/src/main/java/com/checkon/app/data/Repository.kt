@@ -163,10 +163,27 @@ class Repository(
 
     /** Minha semana: busca na API e guarda a última no celular (para ver sem internet). */
     suspend fun myWeek(start: String?): WeekSchedule {
-        val week = api.myWeek(start)
+        val fetched = api.myWeek(start)
+        // O que o gestor mudou desde a última consulta; os dias novos já ficam guardados, os mudados só no "Entendi".
+        val week = userId()?.let { id ->
+            runCatching {
+                val seen = store.readSeenSchedule(id)
+                val changes = WeekChangeRules.changes(seen, fetched)
+                store.saveSeenSchedule(id, WeekChangeRules.remember(seen, fetched))
+                fetched.copy(changes = changes)
+            }.getOrNull()
+        } ?: fetched
         // Guarda só a semana atual: sem internet, a tela abre nela, e não numa semana que só foi consultada.
         if (start == null) lastWeek = week
         return week
+    }
+
+    /** "Entendi" no aviso de escala alterada: a semana como está agora passa a ser a vista. */
+    suspend fun acknowledgeWeek(week: WeekSchedule): WeekSchedule {
+        userId()?.let { id -> runCatching { store.saveSeenSchedule(id, WeekChangeRules.acknowledge(store.readSeenSchedule(id), week)) } }
+        val clean = week.copy(changes = emptyList())
+        if (lastWeek?.from == week.from) lastWeek = clean
+        return clean
     }
 
     /** Última semana vista nesta sessão do app. */
