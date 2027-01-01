@@ -143,6 +143,7 @@ class Repository(
     suspend fun dayMovement() = api.dayMovement()
     suspend fun scheduleWeek(start: String?) = api.scheduleWeek(start)
     suspend fun saveScheduleDay(payload: ScheduleSave) = api.saveScheduleDay(payload)
+    suspend fun markScheduleDay(payload: ScheduleMark) = api.markScheduleDay(payload)
     suspend fun managerNcs(status: String) = api.managerNcs(status)
     suspend fun managerNc(id: String) = api.managerNc(id)
     suspend fun managerNcPhoto(path: String) = api.managerNcPhoto(java.io.File(path))

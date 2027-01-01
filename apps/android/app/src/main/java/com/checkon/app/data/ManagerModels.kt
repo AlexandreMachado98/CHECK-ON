@@ -210,7 +210,16 @@ data class ScheduleWeek(
     val drivers: List<ScheduleRow> = emptyList(),
     val vehicles: List<ScheduleVehicle> = emptyList(),
     val fronts: List<ScheduleFront> = emptyList(),
+    /** Siglas de ausência da legenda da empresa (férias, atestado...), para marcar o dia pelo app. */
+    val absences: List<ScheduleAbsence> = emptyList(),
 )
+
+@Serializable
+data class ScheduleAbsence(val code: String, val label: String)
+
+/** Marca (ou tira, com [code] nulo) uma ausência nos dias do colaborador: PUT /mobile/gestao/escala/marca. */
+@Serializable
+data class ScheduleMark(val driverId: String, val from: String, val to: String, val code: String? = null, val replaceWork: Boolean? = null)
 
 @Serializable
 data class ScheduleWeekDay(val day: String, val weekday: String)

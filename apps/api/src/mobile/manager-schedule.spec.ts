@@ -20,5 +20,16 @@ describe('Escala pelo app', () => {
     expect(out.drivers[0].days[1]).toEqual({ day: '2027-03-02', off: true, code: 'FG', codeLabel: 'Folga', absence: false });
     expect(out.drivers[0].days[2]).toMatchObject({ off: true, code: 'FE', codeLabel: 'Férias', absence: true });
     expect(out.vehicles[0]).toEqual({ id: 'v1', label: 'ABC · SM1', unitId: 'u1' });
+    // Siglas de ausência da legenda para marcar pelo app.
+    expect(out.absences).toEqual([{ code: 'FE', label: 'Férias' }]);
+  });
+
+  it('marcar ausência pelo app usa as regras do portal', async () => {
+    const { ManagerScheduleController } = await import('./manager-schedule');
+    const assignments = { mark: vi.fn().mockResolvedValue({ marked: 1, removedMarks: 0, removedWork: 0 }) };
+    const controller = new ManagerScheduleController({} as never, assignments as never);
+    const dto = { driverId: 'e1', from: '2027-03-03', to: '2027-03-03', code: 'FE', replaceWork: true };
+    await controller.mark(dto, { user: { id: 'u', channel: 'portal' } } as never);
+    expect(assignments.mark).toHaveBeenCalledWith(dto, 'u');
   });
 });

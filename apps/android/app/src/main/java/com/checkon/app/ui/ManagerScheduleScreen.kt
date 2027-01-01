@@ -47,6 +47,7 @@ import com.checkon.app.data.ScheduleCell
 import com.checkon.app.data.ScheduleAlertRules
 import com.checkon.app.data.ScheduleRules
 import com.checkon.app.data.ScheduleSave
+import com.checkon.app.data.ScheduleMark
 import com.checkon.app.data.ScheduleWeek
 import com.checkon.app.data.TeamPerson
 import com.checkon.app.data.TeamRules
@@ -255,12 +256,17 @@ private fun DayChip(weekday: String, cell: ScheduleCell, onClick: () -> Unit) {
     }
 }
 
-/** Mudar um dia: trabalha (turno, veículo, frente) ou folga. Fora da lei, pede a justificativa de quem assume o risco. */
+/**
+ * Mudar um dia: trabalha (turno, veículo, frente), folga ou ausência da legenda (férias, atestado...). Fora da lei,
+ * pede a justificativa de quem assume o risco. Dia com ausência marcada: trabalhar ou folgar tira a marca antes.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DayEditDialog(vm: AppViewModel, driver: TeamPerson, cell: ScheduleCell, week: ScheduleWeek, onDismiss: () -> Unit, onSaved: (String) -> Unit) {
     val scope = rememberCoroutineScope()
-    var off by remember { mutableStateOf(cell.off) }
+    var mode by remember { mutableStateOf(if (cell.absence) DayMode.ABSENCE else if (cell.off) DayMode.OFF else DayMode.WORK) }
+    val off = mode != DayMode.WORK
+    var absenceCode by remember { mutableStateOf(cell.code?.takeIf { cell.absence && week.absences.any { a -> a.code == it } } ?: week.absences.firstOrNull()?.code) }
     var startTime by remember { mutableStateOf(cell.start ?: "07:00") }
     var endTime by remember { mutableStateOf(cell.end ?: "16:00") }
     var vehicleId by remember { mutableStateOf(cell.vehicleId) }
@@ -273,13 +279,23 @@ private fun DayEditDialog(vm: AppViewModel, driver: TeamPerson, cell: ScheduleCe
     val fronts = week.fronts.filter { unit == null || it.unitId == unit }
 
     fun save(acceptRisk: Boolean) {
-        if (!off && (!ScheduleRules.validTime(startTime) || !ScheduleRules.validTime(endTime))) {
+        if (mode == DayMode.WORK && (!ScheduleRules.validTime(startTime) || !ScheduleRules.validTime(endTime))) {
             error = "Horário inválido. Use HH:MM (ex.: 07:00)."
             return
         }
         saving = true
         scope.launch {
             try {
+                if (mode == DayMode.ABSENCE) {
+                    val code = absenceCode ?: return@launch
+                    // Troca o trabalho do dia pela ausência (o aviso já aparece no diálogo).
+                    vm.repository.markScheduleDay(ScheduleMark(driver.id, cell.day, cell.day, code, replaceWork = true))
+                    val label = week.absences.firstOrNull { it.code == code }?.label ?: code
+                    onSaved("${driver.name}: $code ($label) em ${TeamRules.dayBr(cell.day)}.")
+                    return@launch
+                }
+                // Dia com ausência marcada: tira a marca antes de escalar ou deixar de folga.
+                if (cell.absence) vm.repository.markScheduleDay(ScheduleMark(driver.id, cell.day, cell.day, null))
                 vm.repository.saveScheduleDay(
                     if (off) ScheduleSave(driver.id, cell.day)
                     else ScheduleSave(
@@ -312,11 +328,21 @@ private fun DayEditDialog(vm: AppViewModel, driver: TeamPerson, cell: ScheduleCe
                 cell.code?.takeIf { it.isNotBlank() }?.let { code ->
                     Muted(listOfNotNull(code, cell.codeLabel).distinct().joinToString(" · ") + if (cell.absence) " (ausência marcada no portal)" else "")
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !off, onClick = { off = false }, label = { Text("Trabalha") })
-                    FilterChip(selected = off, onClick = { off = true }, label = { Text("Folga") })
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = mode == DayMode.WORK, onClick = { mode = DayMode.WORK }, label = { Text("Trabalha") })
+                    FilterChip(selected = mode == DayMode.OFF, onClick = { mode = DayMode.OFF }, label = { Text("Folga") })
+                    if (week.absences.isNotEmpty()) FilterChip(selected = mode == DayMode.ABSENCE, onClick = { mode = DayMode.ABSENCE }, label = { Text("Ausência") })
                 }
-                if (!off) {
+                if (cell.absence && mode != DayMode.ABSENCE) Muted("Ao salvar, a marca ${cell.code ?: ""} sai deste dia.")
+                if (mode == DayMode.ABSENCE) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        week.absences.forEach { a ->
+                            FilterChip(selected = absenceCode == a.code, onClick = { absenceCode = a.code }, label = { Text("${a.code} · ${a.label}") })
+                        }
+                    }
+                    if (!cell.off) Muted("O turno deste dia sai da escala e fica a ausência.")
+                }
+                if (mode == DayMode.WORK) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ScheduleRules.PRESETS.forEach { (code, times) ->
                             FilterChip(selected = startTime == times.first && endTime == times.second, onClick = { startTime = times.first; endTime = times.second }, label = { Text(ScheduleRules.presetLabel(times)) })
@@ -347,6 +373,9 @@ private fun DayEditDialog(vm: AppViewModel, driver: TeamPerson, cell: ScheduleCe
         dismissButton = { TextButton(enabled = !saving, onClick = onDismiss) { Text("Cancelar") } },
     )
 }
+
+/** O que o dia vira no diálogo: trabalho, folga ou ausência da legenda. */
+private enum class DayMode { WORK, OFF, ABSENCE }
 
 /** Escolha simples numa lista (veículo ou frente). */
 @Composable

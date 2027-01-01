@@ -212,6 +212,11 @@ class Api(private val sessions: SessionStore, private val deviceInfo: String) {
         authorized { it.url("$baseUrl/mobile/gestao/escala").put(body.toRequestBody(json)) }
     }
 
+    suspend fun markScheduleDay(payload: ScheduleMark) {
+        val body = AppJson.encodeToString(ScheduleMark.serializer(), payload)
+        authorized { it.url("$baseUrl/mobile/gestao/escala/marca").put(body.toRequestBody(json)) }
+    }
+
     /** NCs para tratar (ACTIVE ou RESOLVED). */
     suspend fun managerNcs(status: String): ManagerNcList =
         parse(ManagerNcList.serializer(), authorized { it.url("$baseUrl/mobile/gestao/ncs?status=$status").get() })
