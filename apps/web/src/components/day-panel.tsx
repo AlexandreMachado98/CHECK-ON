@@ -17,7 +17,8 @@ interface Today {
   forgottenRoutes?: { id: string; startedAt: string; driver: string; plate: string; place: string }[];
   fleet: { total: number; released: number; attention: number; blocked: number; list: { id: string; plate: string; status: string; reason: string }[] };
   departures: number[];
-  schedule: { scheduled: number; started: number; fronts: { name: string; scheduled: number; started: number }[] } | null;
+  /** absences: ausências marcadas hoje (férias, atestado...), com a sigla e o nome da legenda. */
+  schedule: { scheduled: number; started: number; fronts: { name: string; scheduled: number; started: number }[]; absences?: { driverId: string; name: string; code: string; label: string | null }[] } | null;
 }
 interface Pending { key: string; tone: 'warn' | 'bad' | 'info'; title: string; sub: string; action: string; href: string }
 
@@ -196,6 +197,21 @@ export function DayPanel() {
               );
             })}
           </ul>
+          {!!today.schedule.absences?.length && (
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Ausentes hoje ({today.schedule.absences.length})</p>
+              <ul className="mt-1.5 space-y-1">
+                {today.schedule.absences.slice(0, 5).map((a) => (
+                  <li key={a.driverId} className="flex items-center gap-2 text-sm text-slate-700">
+                    <span className="min-w-[2.6rem] rounded bg-amber-100 px-1.5 text-center text-xs font-bold text-amber-900">{a.code}</span>
+                    <span className="truncate">{a.name}</span>
+                    {a.label && <span className="ml-auto shrink-0 text-xs text-slate-500">{a.label}</span>}
+                  </li>
+                ))}
+              </ul>
+              {today.schedule.absences.length > 5 && <p className="mt-1 text-xs text-slate-500">e mais {today.schedule.absences.length - 5}. Veja na escala.</p>}
+            </div>
+          )}
           {today.notStarted.late > 0 && (
             <div className="mt-4 flex items-center gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
               <span className="flex-1">{today.notStarted.late} {today.notStarted.late === 1 ? 'pessoa atrasada' : 'pessoas atrasadas'} mais de 30 min</span>
