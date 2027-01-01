@@ -51,4 +51,11 @@ class WorkStatusRulesTest {
         assertNull(WorkStatusRules.tomorrowText(work, "2027-02-04"))
         assertNull(WorkStatusRules.tomorrowText(work.copy(tomorrow = null), "2027-02-03"))
     }
+
+    @Test fun `ate quando vai a ausencia`() {
+        assertEquals("Só hoje.", WorkStatusRules.absenceUntilText("2027-01-01", "2027-01-01"))
+        assertEquals("Até dom, 03/01.", WorkStatusRules.absenceUntilText("2027-01-03", "2027-01-01"))
+        assertEquals(null, WorkStatusRules.absenceUntilText(null, "2027-01-01"))
+        assertEquals(null, WorkStatusRules.absenceUntilText("xx", "2027-01-01"))
+    }
 }
