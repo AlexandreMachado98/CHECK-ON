@@ -105,6 +105,8 @@ export class ManagerPanelService {
       inRoute: day.inRoute.now,
       today: { activeDrivers: activeToday, kmDriven: kmDriven(legsToday), trips: legsToday.length, openTrips: legsToday.filter((l) => !l.endedAt).length },
       notStarted: day.notStarted,
+      // Ausentes hoje pela escala (férias, atestado...), com a sigla e o nome da legenda.
+      absences: (day.schedule?.absences ?? []).slice(0, 20),
       fleet: { total: day.fleet.total, released: day.fleet.released, attention: day.fleet.attention, blocked: day.fleet.blocked, list: day.fleet.list.slice(0, 10) },
       ncs: { total: Object.values(bySeverity).reduce((a, b) => a + b, 0), bySeverity },
       alerts: {

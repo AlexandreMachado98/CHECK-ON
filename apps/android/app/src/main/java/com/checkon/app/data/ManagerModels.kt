@@ -16,9 +16,14 @@ data class ManagerPanel(
     val alerts: PanelAlerts = PanelAlerts(),
     val expirations: PanelExpirations = PanelExpirations(),
     val week: PanelWeek = PanelWeek(),
+    /** Ausentes hoje pela escala (férias, atestado...): sigla e nome da legenda da empresa. */
+    val absences: List<PanelAbsence> = emptyList(),
     /** Quando o celular baixou (preenchido no app). */
     val downloadedAt: Long = 0,
 )
+
+@Serializable
+data class PanelAbsence(val driverId: String = "", val name: String = "", val code: String = "", val label: String? = null)
 
 @Serializable
 data class PanelChecklists(val done: Int = 0, val expected: Int = 0, val yesterday: Int = 0)

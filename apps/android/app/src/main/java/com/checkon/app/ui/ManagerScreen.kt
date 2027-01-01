@@ -95,6 +95,16 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
                     Stat("NCs abertas", "${p.ncs.total}", (p.ncs.bySeverity["CRITICAL"] ?: 0).let { if (it > 0) "$it crítica${if (it == 1) "" else "s"}" else "nenhuma crítica" }, if ((p.ncs.bySeverity["CRITICAL"] ?: 0) > 0) Tone.Danger else Tone.Muted),
                 )
             }
+            // Ausentes hoje pela escala (férias, atestado...): quem não vem e por quê (toque abre a escala).
+            if (p.absences.isNotEmpty()) item {
+                AppCard(accent = Palette.Warning, onClick = onSchedule) {
+                    Text("Ausentes hoje (${p.absences.size})", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    p.absences.take(5).forEach { a ->
+                        Text(listOfNotNull(a.code, a.name, a.label).joinToString(" · "), fontSize = 13.sp, color = Palette.Text, maxLines = 1)
+                    }
+                    if (p.absences.size > 5) Muted("e mais ${p.absences.size - 5}. Toque para abrir a escala.")
+                }
+            }
             item {
                 StatRow(
                     Stat("Frota", "${p.fleet.released}/${p.fleet.total}", if (p.fleet.blocked > 0) "${p.fleet.blocked} bloqueado${if (p.fleet.blocked == 1) "" else "s"}" else "liberados", if (p.fleet.blocked > 0) Tone.Danger else Tone.Success, onFleet),
