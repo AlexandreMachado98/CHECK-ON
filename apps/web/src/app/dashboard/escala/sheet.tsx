@@ -115,7 +115,7 @@ const COLORS: Record<string, { bg: string; fg: string }> = {
   T: { bg: '#a5d15a', fg: '#1f2a10' },
   F: { bg: '#c7ccd3', fg: '#1e293b' },
 };
-const colorOf = (code: string) => COLORS[code.replace(/\d+$/, '')] ?? COLORS.T;
+export const colorOf = (code: string) => COLORS[code.replace(/\d+$/, '')] ?? COLORS.T;
 
 interface Line {
   row: SheetRow;

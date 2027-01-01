@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eraser, History, Repeat, Sparkles, Tags, UserCog, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search, MoreHorizontal } from 'lucide-react';
+import { Eraser, History, Repeat, Sparkles, Tags, UserCog, UserPlus, ChevronDown, ChevronLeft, ChevronRight, Printer, Scale, Search, MoreHorizontal, FileSpreadsheet } from 'lucide-react';
 import api from '@/lib/api';
 import { matchesSearch } from '@/lib/search';
 import { apiErrorMessage } from '@/lib/types';
@@ -101,6 +101,18 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
   const legal = useLegalRisk();
 
   /** Segue o ciclo de cada motorista do mês anterior (5x1, 1x1, semana...) nos dias ainda vazios deste mês. */
+  /** Baixa a escala do mês em planilha (.xlsx), com as siglas e as cores da grade. */
+  async function downloadSheet() {
+    if (!data) return;
+    try {
+      const { downloadScheduleXlsx } = await import('@/lib/schedule-excel');
+      await downloadScheduleXlsx(data, company);
+    } catch (err) {
+      console.error(err);
+      notify('Não foi possível gerar a planilha. Tente de novo.', 'error');
+    }
+  }
+
   async function continuePrevious() {
     const prev = monthTitle(shiftMonth(month, -1)).toLowerCase();
     const ok = await confirmAction({
@@ -195,6 +207,7 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
                   {[
                     { label: 'Legenda e siglas (férias, atestado…)', icon: Tags, run: () => setLegendOpen(true), off: !data },
                     { label: 'Imprimir a escala do mês', icon: Printer, run: () => window.open(`/imprimir/escala?month=${month}`, '_blank') },
+                    { label: 'Baixar planilha (Excel)', icon: FileSpreadsheet, run: downloadSheet, off: !data },
                     { label: continuing ? 'Continuando…' : 'Continuar do mês anterior', icon: Repeat, run: continuePrevious, off: !data || continuing },
                     { label: 'Folguistas', icon: UserCog, run: () => setReliefOpen(true), off: !data },
                     { label: 'Restaurar escala (cópias)', icon: History, run: () => setRestoreOpen(true), off: !data },
