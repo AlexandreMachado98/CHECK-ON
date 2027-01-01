@@ -110,6 +110,8 @@ data class TeamWeekDay(
     val vehicle: String? = null,
     val front: String? = null,
     val destination: String? = null,
+    /** Folga com ausência marcada na escala (férias, atestado...): sigla e nome da legenda. */
+    val absence: TeamAbsence? = null,
 )
 
 @Serializable

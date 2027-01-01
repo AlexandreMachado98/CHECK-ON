@@ -189,7 +189,7 @@ export class TeamDriverService {
     if (!driver) throw new NotFoundException('Colaborador não encontrado.');
     const days = nextDays(day);
     const vehicleSel = { select: { plate: true, prefix: true } } as const;
-    const [assignments, legs, checklists] = await Promise.all([
+    const [assignments, legs, checklists, marks] = await Promise.all([
       this.prisma.assignment.findMany({
         where: { driverId: driver.id, day: { gte: new Date(`${days[0]}T00:00:00Z`), lte: new Date(`${days[6]}T00:00:00Z`) } },
         select: { day: true, shiftStart: true, shiftEnd: true, destinationName: true, vehicle: vehicleSel, workFront: { select: { name: true } } },
@@ -206,8 +206,15 @@ export class TeamDriverService {
         take: 5,
         select: { id: true, completedAt: true, templateName: true, vehicle: vehicleSel, _count: { select: { answers: { where: { isCompliant: false } } } } },
       }),
+      // Ausências marcadas na escala (férias, atestado...) nos 7 dias.
+      this.prisma.scheduleMark.findMany({
+        where: { driverId: driver.id, day: { gte: new Date(`${days[0]}T00:00:00Z`), lte: new Date(`${days[6]}T00:00:00Z`) } },
+        select: { tenantId: true, day: true, code: true },
+      }),
     ]);
     const byDay = new Map(assignments.map((a) => [a.day.toISOString().slice(0, 10), a]));
+    const legend = marks.length ? legendItems((await this.prisma.tenant.findFirst({ where: { id: marks[0].tenantId }, select: { scheduleLegend: true } }))?.scheduleLegend) : [];
+    const markBy = new Map(marks.map((m) => [m.day.toISOString().slice(0, 10), { code: m.code, label: legend.find((i) => i.code === m.code)?.label ?? null }]));
     return {
       day,
       driver: { ...driver, cnhExpiresAt: driver.cnhExpiresAt?.toISOString().slice(0, 10) ?? null },
@@ -217,6 +224,8 @@ export class TeamDriverService {
           day: d,
           weekday: weekdayOf(d),
           off: !a,
+          // Dia de folga com ausência marcada: a sigla e o nome da legenda ("FER · Férias").
+          absence: a ? null : (markBy.get(d) ?? null),
           shift: a?.shiftStart && a.shiftEnd ? `${a.shiftStart}–${a.shiftEnd}` : null,
           vehicle: a?.vehicle ? label(a.vehicle) : null,
           front: a?.workFront?.name ?? null,
