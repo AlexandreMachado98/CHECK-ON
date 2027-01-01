@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.checkon.app.data.WeekDay
 import com.checkon.app.data.WeekSchedule
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 private val WEEKDAYS = listOf("SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM")
 
@@ -55,6 +57,8 @@ fun ScheduleScreen(vm: AppViewModel) {
     var week by remember { mutableStateOf(vm.repository.lastWeek) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var acknowledging by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(start) {
         loading = true
@@ -91,7 +95,16 @@ fun ScheduleScreen(vm: AppViewModel) {
         if (week?.hidden == true) {
             Banner("Escala ainda não lançada", "O gestor ainda não lançou a escala desta semana no aplicativo. Quando lançar, seus dias de trabalho e folgas aparecem aqui.", Tone.Info)
         }
+        week?.takeIf { !it.hidden && it.changes.isNotEmpty() }?.let { w ->
+            ChangesCard(w, saving = acknowledging) {
+                acknowledging = true
+                scope.launch {
+                    try { week = vm.repository.acknowledgeWeek(w) } finally { acknowledging = false }
+                }
+            }
+        }
         week?.takeIf { !it.hidden }?.let { w ->
+            val changed = w.changes.map { it.day }.toSet()
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 w.days.forEachIndexed { i, d ->
                     val today = d.day == w.today
@@ -108,7 +121,16 @@ fun ScheduleScreen(vm: AppViewModel) {
                             .height(70.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(bg)
-                            .border(if (d.working) 2.dp else 1.dp, if (d.working || today) Palette.Primary else Palette.Border, RoundedCornerShape(16.dp)),
+                            // Dia que o gestor mudou desde a última consulta: borda laranja até o "Entendi".
+                            .border(
+                                if (d.working || d.day in changed) 2.dp else 1.dp,
+                                when {
+                                    d.day in changed -> Palette.Warning
+                                    d.working || today -> Palette.Primary
+                                    else -> Palette.Border
+                                },
+                                RoundedCornerShape(16.dp),
+                            ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
@@ -183,6 +205,25 @@ private fun rangeText(w: WeekSchedule): String {
 }
 
 private fun formatHours(h: Double): String = if (h % 1.0 == 0.0) "${h.toInt()} h" else "${"%.1f".format(h).replace('.', ',')} h"
+
+/** "Sua escala mudou": o que o gestor mudou desde a última consulta, dia a dia (como era e como ficou). */
+@Composable
+private fun ChangesCard(w: WeekSchedule, saving: Boolean, onAcknowledge: () -> Unit) {
+    AppCard(accent = Palette.Warning) {
+        Text("Sua escala mudou", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Palette.Text)
+        Muted("Desde a sua última consulta, o gestor mudou ${if (w.changes.size == 1) "este dia" else "estes dias"}:")
+        w.changes.forEach { c ->
+            val i = w.days.indexOfFirst { it.day == c.day }
+            val label = WEEKDAYS.getOrElse(i) { "" } + " " + c.day.takeLast(2).trimStart('0')
+            Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.Text)
+                Text("Era: ${c.before}", fontSize = 13.sp, color = Palette.Muted)
+                Text("Agora: ${c.after}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.Text)
+            }
+        }
+        SecondaryButton("Entendi", onClick = onAcknowledge, loading = saving, enabled = !saving, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+    }
+}
 
 /** Sigla do dia num quadradinho com a cor do tipo: trabalho (verde), ausência (amarelo) ou folga (cinza). */
 @Composable

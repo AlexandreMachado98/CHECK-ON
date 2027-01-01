@@ -9,6 +9,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import java.io.File
 
 /** Sessão do aplicativo, guardada na área privada do app (o motorista continua conectado sem internet). */
@@ -85,6 +87,11 @@ class LocalStore(context: Context) {
 
     suspend fun readBootstrap(userId: String) = lock.withLock { read(file(userId, "bootstrap.json"), Bootstrap.serializer()) }
     suspend fun saveBootstrap(userId: String, value: Bootstrap) = lock.withLock { write(file(userId, "bootstrap.json"), Bootstrap.serializer(), value) }
+
+    /** Como cada dia da escala estava na última consulta (dia → texto), para avisar o que mudou. */
+    private val seenSerializer = MapSerializer(String.serializer(), String.serializer())
+    suspend fun readSeenSchedule(userId: String): Map<String, String> = lock.withLock { read(file(userId, "seen-schedule.json"), seenSerializer) ?: emptyMap() }
+    suspend fun saveSeenSchedule(userId: String, value: Map<String, String>) = lock.withLock { write(file(userId, "seen-schedule.json"), seenSerializer, value) }
 
     suspend fun readDraft(userId: String) = lock.withLock { read(file(userId, "draft.json"), Draft.serializer()) }
     suspend fun saveDraft(userId: String, value: Draft?) = lock.withLock { write(file(userId, "draft.json"), Draft.serializer(), value) }

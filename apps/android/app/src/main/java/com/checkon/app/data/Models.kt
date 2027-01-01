@@ -589,6 +589,9 @@ data class WeekSchedule(
     val limit: Int = 44,
     /** Escala cadastrada do colaborador (ex.: "4X2", "12X36"); nulo sem escala cadastrada. */
     val scale: String? = null,
+    /** Dias que o gestor mudou desde a última consulta neste celular (calculado no app; a API não manda). */
+    @kotlinx.serialization.Transient
+    val changes: List<DayChange> = emptyList(),
 )
 
 @Serializable
