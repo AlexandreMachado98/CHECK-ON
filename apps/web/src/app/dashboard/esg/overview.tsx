@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorBanner } from '@/components/page-states';
 import { PILLAR_COLORS, STATUS_BADGES, STATUS_LABELS, criticalityOf, score, type EsgResults, type Pillar, type TopicResult } from '@/lib/esg';
 import { MatrixChart, TopicDetail } from './matrix';
+import { nOf } from '@/lib/utils';
 
 interface Overview {
   totals: { topics: number; surveys: number; published: number; responses: number; groupsConsulted: number; material: number; pending: number };
@@ -136,7 +137,7 @@ export function EsgOverview({ year, onTab }: { year: number; onTab: (aba: string
             {!data.participation.length && <p className="text-sm text-slate-500">Nenhuma resposta recebida em {year}.</p>}
             {data.participation.map((p) => (
               <div key={p.group}>
-                <div className="flex justify-between gap-2 text-sm"><span className="text-slate-800">{p.group}</span><span className="shrink-0 whitespace-nowrap tabular-nums text-slate-600">{p.responses} resposta(s)</span></div>
+                <div className="flex justify-between gap-2 text-sm"><span className="text-slate-800">{p.group}</span><span className="shrink-0 whitespace-nowrap tabular-nums text-slate-600">{nOf(p.responses, 'resposta', 'respostas')}</span></div>
                 <div className="mt-1 h-2 rounded bg-slate-100"><div className="h-2 rounded bg-emerald-600" style={{ width: `${(p.responses / maxPart) * 100}%` }} /></div>
               </div>
             ))}

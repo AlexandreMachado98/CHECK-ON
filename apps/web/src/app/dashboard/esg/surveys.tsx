@@ -17,6 +17,7 @@ import { ErrorBanner } from '@/components/page-states';
 import { QuestionImportDialog, downloadQuestionTemplate } from './question-import';
 import { QuestionsDialog } from './questions';
 import { RELATION_HELP, endDay, isStaffGroup, todayLocal, PILLARS, STATUS_LABELS, SURVEY_STATUS, dayBr, score, surveyUrl, whatsappShare, type EsgGroup, type EsgResults, type EsgSurvey, type EsgTopic } from '@/lib/esg';
+import { nOf } from '@/lib/utils';
 
 type Form = {
   title: string; description: string; unitName: string; anonymous: boolean; requireJustification: boolean; requireAllTopics: boolean;
@@ -217,8 +218,8 @@ export function EsgSurveys({ year }: { year: number }) {
               </div>
               <p className="text-xs text-slate-600">
                 {s.kind === 'PERGUNTAS'
-                  ? `${s.config.filter((c) => c.include !== false).length} público(s) · ${s.questions} pergunta(s)`
-                  : `${s.config.length} público(s) · ${new Set(s.config.flatMap((c) => c.topicIds)).size} tema(s)`} · {s.responses} resposta(s)
+                  ? `${nOf(s.config.filter((c) => c.include !== false).length, 'público', 'públicos')} · ${nOf(s.questions, 'pergunta', 'perguntas')}`
+                  : `${nOf(s.config.length, 'público', 'públicos')} · ${nOf(new Set(s.config.flatMap((c) => c.topicIds)).size, 'tema', 'temas')}`} · {nOf(s.responses, 'resposta', 'respostas')}
                 {s.unitName ? ` · ${s.unitName}` : ''} · {s.startsAt ? `de ${dayBr(s.startsAt)} ` : ''}{s.endsAt ? `até ${dayBr(endDay(s.endsAt))}` : 'sem prazo'}
               </p>
               <p className="text-xs text-slate-500">{s.config.filter((c) => c.include !== false).map((c) => c.label || groups.find((g) => g.id === c.groupId)?.name).filter(Boolean).join(' · ')}</p>

@@ -1,6 +1,11 @@
 export { cn } from "cn"
 
 /** Quantidade no formato brasileiro, com ponto de milhar ("22.500"). */
+/** "1 resposta" / "2 respostas": contagem com a palavra no singular ou no plural. */
+export function nOf(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 export function formatCount(n: number): string {
   return n.toLocaleString('pt-BR');
 }

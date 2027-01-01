@@ -15,6 +15,7 @@ import { confirmAction, notify } from '@/components/feedback';
 import { CensusQuestionsDialog, downloadCensusTemplate } from './question-editor';
 import { CommunicationDialog } from './communication';
 import type { CensusTabProps } from './page';
+import { nOf } from '@/lib/utils';
 
 const thisYear = () => new Date().getFullYear();
 
@@ -216,7 +217,7 @@ export function CensusSurveys({ censuses, year, reload, go }: CensusTabProps) {
                 {c.status === 'DRAFT' && (c.dpoValid ? <span className="inline-flex items-center gap-1 text-xs text-emerald-700"><ShieldCheck className="h-3.5 w-3.5" />DPO validou</span> : <span className="text-xs text-amber-700">aguarda validação do DPO</span>)}
               </div>
               <p className="text-xs text-slate-600">
-                {c.referenceYear}{c.unitName ? ` · ${c.unitName}` : ''} · {c.questions} pergunta(s) · {c.responses} resposta(s){c.eligibleCount ? ` · ${c.eligibleCount} elegíveis` : ''} · {c.startsAt ? `de ${dayBr(c.startsAt)} ` : ''}{c.endsAt ? `até ${dayBr(endDay(c.endsAt))}` : 'sem prazo'}
+                {c.referenceYear}{c.unitName ? ` · ${c.unitName}` : ''} · {nOf(c.questions, 'pergunta', 'perguntas')} · {nOf(c.responses, 'resposta', 'respostas')}{c.eligibleCount ? ` · ${c.eligibleCount} elegíveis` : ''} · {c.startsAt ? `de ${dayBr(c.startsAt)} ` : ''}{c.endsAt ? `até ${dayBr(endDay(c.endsAt))}` : 'sem prazo'}
               </p>
               {c.responsesPurgedAt && <p className="text-xs text-slate-500">Respostas individuais descartadas em {dayBr(c.responsesPurgedAt)}; consolidado guardado.</p>}
               {c.status !== 'DRAFT' && c.eligibleCount ? (

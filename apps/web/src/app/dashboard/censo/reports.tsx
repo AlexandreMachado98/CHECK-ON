@@ -17,6 +17,7 @@ import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import type { Logo } from './communication';
 import type { CensusTabProps } from './page';
+import { nOf } from '@/lib/utils';
 
 type Evidence = { id: string; censusId: string | null; referenceYear: number; kind: string; title: string; description: string | null; date: string; attachmentUrls: string[]; createdByName: string | null };
 type AuditEntry = { id: string; at: string; actorName: string | null; entity: string; action: string; detail: string | null };
@@ -123,7 +124,7 @@ export function CensusReports({ selected, reload }: CensusTabProps) {
               ]} />
               <ReadinessList items={[
                 { ok: selected.status === 'CLOSED', text: selected.status === 'CLOSED' ? 'Censo encerrado' : 'Censo ainda aberto', hint: 'Encerre o censo (aba Questionários) para fechar os resultados do relatório.' },
-                { ok: selected.responses >= (detail?.minGroupSize ?? 5) || !!selected.responsesPurgedAt, text: `${selected.responses} resposta(s)`, hint: `Abaixo de ${detail?.minGroupSize ?? 5}, os resultados saem como "dados insuficientes".` },
+                { ok: selected.responses >= (detail?.minGroupSize ?? 5) || !!selected.responsesPurgedAt, text: nOf(selected.responses, 'resposta', 'respostas'), hint: `Abaixo de ${detail?.minGroupSize ?? 5}, os resultados saem como "dados insuficientes".` },
                 { ok: !!detail?.dpoApprovedAt, text: detail?.dpoApprovedAt ? 'Tratamento validado pelo DPO' : 'Sem validação do DPO', hint: 'Registre a validação do encarregado de dados na aba Questionários.' },
                 { ok: !!detail?.validatedAt, text: detail?.validatedAt ? 'Análise validada pela gestão' : 'Análise ainda não validada', hint: 'Preencha "Análise e validação da gestão" abaixo.' },
                 { ok: !!logo?.logoUrl, text: logo?.logoUrl ? 'Logo oficial cadastrada' : 'Sem logo oficial', hint: 'A capa sai sem logo.' },

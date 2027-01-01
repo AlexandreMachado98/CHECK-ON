@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import type { Distribution, HistoryPoint } from '@/lib/census';
 import { pctText, ppText } from '@/lib/census';
+import { nOf } from '@/lib/utils';
 
 /** Ordem fixa das cores categóricas (paleta validada para daltonismo nas posições adjacentes). */
 export const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
@@ -17,7 +18,7 @@ export function Insufficient({ k, what = 'respostas válidas' }: { k: number; wh
 
 /** Rodapé com denominador, válidas e abstenções (exigido em cada indicador). */
 export function Denominator({ d }: { d: { valid: number; abstentions: number; respondents: number } }) {
-  return <p className="mt-1 text-xs text-slate-500">Base: {d.valid} respostas válidas de {d.respondents} participantes · {d.abstentions} em branco ou &quot;Prefiro não responder&quot; (não contam como negativas).</p>;
+  return <p className="mt-1 text-xs text-slate-500">Base: {nOf(d.valid, 'resposta válida', 'respostas válidas')} de {nOf(d.respondents, 'participante', 'participantes')} · {d.abstentions} em branco ou &quot;Prefiro não responder&quot; (não contam como negativas).</p>;
 }
 
 /** Barras horizontais com quantidade e percentual; grupos pequenos ocultos. */
