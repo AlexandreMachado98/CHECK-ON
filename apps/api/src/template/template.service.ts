@@ -166,7 +166,7 @@ export class TemplateService {
   }
 
   /**
-   * Copia o modelo para outra(s) contrato(s) de trabalho: um modelo novo e independente, com as seções
+   * Copia o modelo para outros contratos de trabalho: um modelo novo e independente, com as seções
    * e os itens ativos, na versão 1 e como rascunho (para revisar antes de ativar no app).
    * O original não muda. Quem é limitado só copia modelos que vê, e só para os contratos dele.
    */

@@ -16,6 +16,7 @@ import type {
 } from './esg.dto';
 import { VISTEC_TOPICS } from './vistec-temas';
 import { VISTEC_MATERIALITY_QUESTIONS, VISTEC_MATERIALITY_SECTIONS, VISTEC_MATERIALITY_TITLE } from './vistec-materialidade';
+import { nOf } from '../common/plural';
 
 type Actor = { id: string };
 /** Seção de um público: temas (questionário por temas) ou foco e inclusão (questionário importado). */
@@ -31,8 +32,6 @@ const PUBLIC_IP_MAX = 200;
 const PUBLIC_IP_WINDOW_MS = 60 * 60 * 1000;
 
 const dayDate = (d?: string | null) => (d ? new Date(`${d}T00:00:00Z`) : null);
-/** "1 resposta" / "2 respostas" (textos do relatório). */
-const nOf = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const dayOf = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const clean = (s?: string | null, max = 2000) => (typeof s === 'string' ? s.trim().slice(0, max) || null : null);
 
@@ -854,7 +853,7 @@ export class EsgService {
     if (dto.validated && !ids.length) throw new BadRequestException('Escolha pelo menos um tema antes de validar o vínculo.');
     const name = dto.validated ? await this.actorName(actor) : null;
     const updated = await this.prisma.esgQuestion.update({ where: { id }, data: { topicIds: ids, linkValidated: dto.validated, linkValidatedByName: name } });
-    await this.log(actor, 'Pergunta', id, dto.validated ? 'VALIDAR VÍNCULO' : 'ALTERAR VÍNCULO', `${q.externalId}: ${ids.length} tema(s)${dto.validated ? ' (validado)' : ' (pendente)'}`);
+    await this.log(actor, 'Pergunta', id, dto.validated ? 'VALIDAR VÍNCULO' : 'ALTERAR VÍNCULO', `${q.externalId}: ${nOf(ids.length, 'tema', 'temas')}${dto.validated ? ' (validado)' : ' (pendente)'}`);
     return updated;
   }
 
@@ -886,7 +885,7 @@ export class EsgService {
   async relinkSurvey(surveyId: string, actor: Actor) {
     const s = await this.survey(surveyId);
     const r = await this.relinkByCodes(s.referenceYear, surveyId);
-    await this.log(actor, 'Pergunta', null, 'VINCULAR PELOS CÓDIGOS', `${s.title}: ${r.linked} ligada(s), ${r.direct} direta(s), ${r.pending} aguardando validação`);
+    await this.log(actor, 'Pergunta', null, 'VINCULAR PELOS CÓDIGOS', `${s.title}: ${nOf(r.linked, 'ligada', 'ligadas')}, ${nOf(r.direct, 'direta', 'diretas')}, ${r.pending} aguardando validação`);
     return r;
   }
 
@@ -895,7 +894,7 @@ export class EsgService {
     await this.survey(surveyId);
     const name = await this.actorName(actor);
     const r = await this.prisma.esgQuestion.updateMany({ where: { surveyId, id: { in: questionIds }, linkValidated: false, topicIds: { isEmpty: false } }, data: { linkValidated: true, linkValidatedByName: name } });
-    await this.log(actor, 'Pergunta', null, 'VALIDAR VÍNCULO', `${r.count} vínculo(s) validados no questionário ${surveyId}`);
+    await this.log(actor, 'Pergunta', null, 'VALIDAR VÍNCULO', `${nOf(r.count, 'vínculo validado', 'vínculos validados')} no questionário ${surveyId}`);
     return { validated: r.count };
   }
 
@@ -1056,7 +1055,7 @@ export class EsgService {
       this.tenant();
       await this.prisma.esgActionPlan.createMany({ data: todo.map((x) => ({ topicId: x.topicId, referenceYear: year, description: x.description.slice(0, 2000), objective: x.objective, goal: x.goal, indicator: x.indicator, priority: x.priority, opportunity: x.opportunity.slice(0, 1000), status: 'SUGERIDO', suggested: true })) as never });
     }
-    await this.log(actor, 'Plano de ação', null, origin === 'auto' ? 'SUGESTÕES AUTOMÁTICAS' : 'GERAR SUGESTÕES', `${todo.length} sugestão(ões) em ${year} (${list.length - todo.length} já existiam)`);
+    await this.log(actor, 'Plano de ação', null, origin === 'auto' ? 'SUGESTÕES AUTOMÁTICAS' : 'GERAR SUGESTÕES', `${nOf(todo.length, 'sugestão', 'sugestões')} em ${year} (${list.length - todo.length} já existiam)`);
     return { created: todo.length, skipped: list.length - todo.length };
   }
 
@@ -1098,7 +1097,7 @@ export class EsgService {
       this.tenant();
       await this.prisma.esgActionPlan.createMany({ data: todo.map((x) => ({ topicId: x.ref ? byCode.get(x.ref) ?? null : null, referenceYear: year, description: x.description, objective: x.objective || null, goal: x.goal || null, indicator: x.indicator || null, priority: x.priority, opportunity: `Análise por IA: ${x.situation}`.slice(0, 1000), status: 'SUGERIDO', suggested: true })) as never });
     }
-    await this.log(actor, 'Plano de ação', null, 'ANÁLISE POR IA', `Análise de ${year}: ${todo.length} sugestão(ões)`);
+    await this.log(actor, 'Plano de ação', null, 'ANÁLISE POR IA', `Análise de ${year}: ${nOf(todo.length, 'sugestão', 'sugestões')}`);
     return { summary: out.summary, findings: out.findings, created: todo.length, model: out.model };
   }
 

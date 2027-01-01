@@ -66,6 +66,7 @@ import com.checkon.app.data.PlanSummary
 import com.checkon.app.data.ScheduleVersion
 import com.checkon.app.data.TeamRules
 import com.checkon.app.data.VehiclePayload
+import com.checkon.app.data.Rules
 import kotlinx.coroutines.launch
 import java.time.YearMonth
 
@@ -1132,7 +1133,7 @@ fun SchedulePlanScreen(vm: AppViewModel, month: String, onDone: () -> Unit) {
                 SectionTitle("2. Equipe e folguistas")
                 val fixed = edits.count { it.value.role == PlanRole.FIXO }
                 val relief = edits.count { it.value.role == PlanRole.FOLGUISTA }
-                Muted("$fixed fixo(s) e $relief folguista(s). Sem folguista, nas folgas o horário fica sem ninguém. Busque para incluir outras pessoas.")
+                Muted("${Rules.plural(fixed, "fixo", "fixos")} e ${Rules.plural(relief, "folguista", "folguistas")}. Sem folguista, nas folgas o horário fica sem ninguém. Busque para incluir outras pessoas.")
                 Field("Buscar pelo nome para incluir", search, { search = it }, max = 40)
                 val q = search.trim().lowercase()
                 people.filter { (edits[it.id]?.role ?: PlanRole.FORA) != PlanRole.FORA || (q.isNotEmpty() && it.name.lowercase().contains(q)) }.forEach { p ->
@@ -1184,20 +1185,20 @@ fun SchedulePlanScreen(vm: AppViewModel, month: String, onDone: () -> Unit) {
                     p.gapCount == 0 -> Banner("Cobertura", "Todos os horários cobertos.", Tone.Success)
                     else -> Banner(
                         "Cobertura",
-                        "${p.gapCount} vaga(s) sem ninguém no mês" + (p.extraReliefNeeded?.takeIf { it > 0 }?.let { ". Precisa de mais $it folguista(s) para cobrir tudo." } ?: "."),
+                        "${Rules.plural(p.gapCount, "vaga", "vagas")} sem ninguém no mês" + (p.extraReliefNeeded?.takeIf { it > 0 }?.let { ". Precisa de mais ${Rules.plural(it, "folguista", "folguistas")} para cobrir tudo." } ?: "."),
                         Tone.Warning,
                     )
                 }
                 p.gaps.take(8).forEach { g -> Muted("${TeamRules.dayBr(g.day)} · ${g.front} ${g.letter}: falta ${g.missing}") }
                 if (p.issues.isNotEmpty()) {
-                    Banner("Alertas da lei", "${p.issues.size} alerta(s). Para gravar assim, escreva a justificativa.", Tone.Danger)
+                    Banner("Alertas da lei", "${Rules.plural(p.issues.size, "alerta", "alertas")}. Para gravar assim, escreva a justificativa.", Tone.Danger)
                     p.issues.take(10).forEach { Text("• $it", color = Palette.Danger, fontSize = 13.sp) }
                     Field("Justificativa (quem grava assume o risco)", note, { note = it }, max = 500)
                 }
                 SectionTitle("Pessoas")
                 p.rows.forEach { r ->
                     Text("${r.name}${if (r.relief) " (folguista)" else ""}", color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Muted(listOfNotNull(r.front, r.scale?.replace("X", "x"), "${r.workDays} dias de trabalho", "${r.sundaysOff} domingo(s) de folga").joinToString(" · "))
+                    Muted(listOfNotNull(r.front, r.scale?.replace("X", "x"), Rules.plural(r.workDays, "dia de trabalho", "dias de trabalho"), Rules.plural(r.sundaysOff, "domingo de folga", "domingos de folga")).joinToString(" · "))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SecondaryButton("Ajustar", onClick = { step = 1 }, modifier = Modifier.weight(1f))
@@ -1211,7 +1212,7 @@ fun SchedulePlanScreen(vm: AppViewModel, month: String, onDone: () -> Unit) {
                             try {
                                 val r = vm.repository.admin.plan(payload(confirm = true))
                                 saved = "${r.written} dias de trabalho gravados para ${r.rows.size} pessoas." +
-                                    (if (r.gapCount > 0) " Atenção: ${r.gapCount} vaga(s) sem ninguém." else "") +
+                                    (if (r.gapCount > 0) " Atenção: ${Rules.plural(r.gapCount, "vaga", "vagas")} sem ninguém." else "") +
                                     " Para os colaboradores verem, lance a escala no app na tela Escala."
                             } catch (e: ApiException) {
                                 error = problemOf(e)
