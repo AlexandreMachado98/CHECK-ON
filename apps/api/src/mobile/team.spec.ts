@@ -4,7 +4,7 @@ import { TeamService, teamState } from './team';
 const at = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 7, h, m)); // 07/12/2026 (UTC); São Paulo = UTC-3
 const veh = (plate: string) => ({ plate, prefix: null });
 
-function build(opts: { account?: unknown; team?: unknown[]; all?: unknown[]; assignments?: unknown[]; anyAssignment?: number; checklists?: unknown[]; legs?: unknown[]; ncs?: unknown[] } = {}) {
+function build(opts: { account?: unknown; team?: unknown[]; all?: unknown[]; assignments?: unknown[]; anyAssignment?: number; checklists?: unknown[]; legs?: unknown[]; ncs?: unknown[]; marks?: unknown[]; legend?: unknown } = {}) {
   const prisma = {
     user: { findFirst: vi.fn().mockResolvedValue('account' in opts ? opts.account : { employeeId: 'sup' }) },
     employee: { findMany: vi.fn().mockResolvedValueOnce(opts.team ?? []).mockResolvedValueOnce(opts.all ?? []) },
@@ -12,6 +12,8 @@ function build(opts: { account?: unknown; team?: unknown[]; all?: unknown[]; ass
     checklist: { findMany: vi.fn().mockResolvedValue(opts.checklists ?? []) },
     routeLeg: { findMany: vi.fn().mockResolvedValue(opts.legs ?? []) },
     nonConformity: { findMany: vi.fn().mockResolvedValue(opts.ncs ?? []), count: vi.fn().mockResolvedValue(2) },
+    scheduleMark: { findMany: vi.fn().mockResolvedValue(opts.marks ?? []) },
+    tenant: { findFirst: vi.fn().mockResolvedValue({ scheduleLegend: opts.legend ?? null }) },
   };
   return { service: new TeamService(prisma as never), prisma };
 }
@@ -69,5 +71,27 @@ describe('Equipe do dia (supervisor no app)', () => {
     expect(prisma.employee.findMany).toHaveBeenCalledTimes(1);
     expect(prisma.employee.findMany.mock.calls[0][0].where).not.toHaveProperty('id');
     expect(res.drivers).toHaveLength(1);
+  });
+
+  it('ausente pela escala (férias): fica como folga, com a sigla e o nome da legenda', async () => {
+    const { service } = build({
+      team: [{ id: 'd1', name: 'Ana', matricula: '1' }, { id: 'd2', name: 'Bruno', matricula: '2' }, { id: 'd3', name: 'Carla', matricula: '3' }],
+      anyAssignment: 1,
+      assignments: [{ driverId: 'd1', shiftStart: '07:00', shiftEnd: '16:00', destinationName: null, vehicle: null }],
+      marks: [{ tenantId: 't1', driverId: 'd2', code: 'FER' }],
+      legend: { FER: { label: 'Férias', kind: 'AUSENCIA' } },
+    });
+    const out = await service.today('u1', at(12));
+    const by = (id: string) => out.drivers.find((r) => r.driver.id === id)!;
+    expect(by('d2')).toMatchObject({ state: 'FOLGA', absence: { code: 'FER', label: 'Férias' } });
+    expect(by('d3')).toMatchObject({ state: 'FOLGA', absence: null });
+    expect(by('d1').absence).toBeNull();
+    expect(out.summary).toMatchObject({ off: 2, absent: 1 });
+  });
+
+  it('ausência sem nenhuma escala no dia: ainda conta como ausente, não como "não começou"', async () => {
+    const { service } = build({ team: [{ id: 'd1', name: 'Ana', matricula: '1' }], marks: [{ tenantId: 't1', driverId: 'd1', code: 'ATE' }] });
+    const out = await service.today('u1', at(12));
+    expect(out.drivers[0]).toMatchObject({ state: 'FOLGA', absence: { code: 'ATE', label: null } });
   });
 });

@@ -16,6 +16,19 @@ object TeamRules {
         else -> "Não começou" to Tone.Danger
     }
 
+    /** Etiqueta da linha: ausente pela escala mostra a sigla e o motivo ("FER · Férias") no lugar de "Folga". */
+    fun labelOf(row: TeamDriver): Pair<String, Tone> =
+        row.absence?.takeIf { row.state == "FOLGA" }?.let { a -> listOfNotNull(a.code, a.label).joinToString(" · ") to Tone.Warning }
+            ?: stateLabelOf(row.state)
+
+    /** Filtro dos cartões do topo: AUSENTE (férias, atestado...) e FOLGA (só a folga de verdade) se separam. */
+    fun matches(row: TeamDriver, filter: String?): Boolean = when (filter) {
+        null -> true
+        "AUSENTE" -> row.absence != null
+        "FOLGA" -> row.state == "FOLGA" && row.absence == null
+        else -> row.state == filter
+    }
+
     /** Linhas do motorista: escala, checklist e rota de hoje. */
     fun lines(row: TeamDriver): List<String> = listOfNotNull(
         row.assignment?.let { a ->

@@ -82,7 +82,8 @@ fun TeamScreen(vm: AppViewModel, onDriver: (String) -> Unit = {}) {
                     SummaryChip("Só checklist", s.checklistOnly, Tone.Warning, filter == "CHECKLIST_FEITO") { filter = if (filter == "CHECKLIST_FEITO") null else "CHECKLIST_FEITO" }
                     SummaryChip("Em rota", s.inRoute, Tone.Info, filter == "EM_ROTA") { filter = if (filter == "EM_ROTA") null else "EM_ROTA" }
                     SummaryChip("Concluíram", s.done, Tone.Success, filter == "ROTA_CONCLUIDA") { filter = if (filter == "ROTA_CONCLUIDA") null else "ROTA_CONCLUIDA" }
-                    if (s.off > 0) SummaryChip("Folga", s.off, Tone.Muted, filter == "FOLGA") { filter = if (filter == "FOLGA") null else "FOLGA" }
+                    if (s.absent > 0) SummaryChip("Ausentes", s.absent, Tone.Warning, filter == "AUSENTE") { filter = if (filter == "AUSENTE") null else "AUSENTE" }
+                    if (s.off - s.absent > 0) SummaryChip("Folga", s.off - s.absent, Tone.Muted, filter == "FOLGA") { filter = if (filter == "FOLGA") null else "FOLGA" }
                 }
             }
             if (current.summary.damageToday > 0) {
@@ -101,7 +102,7 @@ fun TeamScreen(vm: AppViewModel, onDriver: (String) -> Unit = {}) {
             }
             val query = search.trim().lowercase()
             val shown = current.drivers.filter {
-                (filter == null || it.state == filter) &&
+                TeamRules.matches(it, filter) &&
                     (query.isEmpty() || it.driver.name.lowercase().contains(query) || it.driver.matricula.orEmpty().lowercase().contains(query))
             }
             if (shown.isEmpty()) item { Muted(if (current.drivers.isEmpty()) "Nenhum motorista na equipe." else "Ninguém nesta situação agora.") }
@@ -137,7 +138,7 @@ private fun toneOf(tone: TeamRules.Tone): Tone = when (tone) {
 
 @Composable
 private fun DriverRow(row: TeamDriver, onClick: () -> Unit) {
-    val (label, teamTone) = TeamRules.stateLabelOf(row.state)
+    val (label, teamTone) = TeamRules.labelOf(row)
     val tone = toneOf(teamTone)
     AppCard(accent = when (row.state) { "NAO_INICIOU" -> Palette.Danger; "EM_ROTA" -> Palette.Primary; else -> null }, onClick = onClick) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
