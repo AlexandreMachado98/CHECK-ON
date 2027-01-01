@@ -101,7 +101,7 @@ fun ManagerScreen(vm: AppViewModel, onTeam: () -> Unit, onNcs: () -> Unit = {}, 
                     Text("Ausentes hoje (${p.absences.size})", fontWeight = FontWeight.Bold, color = Palette.Text)
                     p.absences.take(5).forEach { a ->
                         Text(
-                            listOfNotNull(a.code, a.name, a.label, a.until?.takeIf { it != p.day }?.let { "até ${TeamRules.dayBr(it)}" }).joinToString(" · "),
+                            listOfNotNull(a.code, a.name, a.label, a.until?.let { if (it == p.day) "volta amanhã" else "até ${TeamRules.dayBr(it)}" }).joinToString(" · "),
                             fontSize = 13.sp, color = Palette.Text, maxLines = 1,
                         )
                     }
