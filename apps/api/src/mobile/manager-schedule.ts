@@ -5,7 +5,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { PrismaService } from '../prisma/prisma.service';
-import { AssignmentService, SaveAssignmentDto, daySiglas } from '../assignment/assignment';
+import { AssignmentService, SaveAssignmentDto, ScheduleMarkDto, daySiglas, legendItems } from '../assignment/assignment';
 import { assertManagerSession } from './manager-panel';
 import { nextDays, weekdayOf } from './team';
 import { dashboardTimeZone } from '../dashboard/time-zone';
@@ -76,6 +76,8 @@ export class ManagerScheduleService {
       })),
       vehicles: vehicles.map((v) => ({ id: v.id, label: label(v), unitId: v.fleet.unitId })),
       fronts,
+      // Siglas de ausência da legenda (férias, atestado...), para marcar o dia pelo app.
+      absences: legendItems(tenant?.tenant?.scheduleLegend).filter((i) => i.kind === 'AUSENCIA').map((i) => ({ code: i.code, label: i.label })),
     };
   }
 
@@ -137,5 +139,15 @@ export class ManagerScheduleController {
   save(@Body() dto: SaveAssignmentDto, @Req() req: Request) {
     assertManagerSession(req.user as { channel?: string | null });
     return this.assignments.save(dto, (req.user as { id: string }).id);
+  }
+
+  /**
+   * Marca uma ausência da legenda (férias, atestado...) nos dias do colaborador, ou tira a marca (code vazio): as
+   * mesmas regras do portal. Com dias de trabalho no período, só troca com replaceWork (senão, 409 HAS_WORK).
+   */
+  @Put('marca')
+  mark(@Body() dto: ScheduleMarkDto, @Req() req: Request) {
+    assertManagerSession(req.user as { channel?: string | null });
+    return this.assignments.mark(dto, (req.user as { id: string }).id);
   }
 }
