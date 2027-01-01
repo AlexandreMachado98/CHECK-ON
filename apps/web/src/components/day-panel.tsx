@@ -207,7 +207,7 @@ export function DayPanel() {
                     <span className="truncate">{a.name}</span>
                     {(a.label || a.until) && (
                       <span className="ml-auto shrink-0 text-xs text-slate-500">
-                        {[a.label, a.until && a.until !== today.day ? `até ${a.until.slice(8, 10)}/${a.until.slice(5, 7)}` : null].filter(Boolean).join(' · ')}
+                        {[a.label, !a.until ? null : a.until === today.day ? 'volta amanhã' : `até ${a.until.slice(8, 10)}/${a.until.slice(5, 7)}`].filter(Boolean).join(' · ')}
                       </span>
                     )}
                   </li>
