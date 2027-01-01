@@ -86,7 +86,7 @@ function VehiclesContent() {
     const verb = status === 'BLOQUEADO' ? 'bloquear' : 'liberar';
     const detail = status === 'BLOQUEADO'
       ? ' O veículo aparece como bloqueado no portal e no aplicativo até alguém da gestão liberar.'
-      : status === 'ATENCAO' ? ` Ele tem ${vehicle._count?.ncs ?? 0} NC(s) ativa(s), então fica em "Atenção" até elas serem resolvidas.` : '';
+      : status === 'ATENCAO' ? (vehicle._count?.ncs ?? 0) === 1 ? ' Ele tem 1 NC ativa, então fica em "Atenção" até ela ser resolvida.' : ` Ele tem ${vehicle._count?.ncs ?? 0} NCs ativas, então fica em "Atenção" até elas serem resolvidas.` : '';
     if (!(await confirmAction({ message: `Deseja ${verb} o veículo ${vehicle.plate}?${detail}`, title: status === 'BLOQUEADO' ? 'Bloquear veículo' : 'Liberar veículo', confirmLabel: status === 'BLOQUEADO' ? 'Bloquear' : 'Liberar', danger: status === 'BLOQUEADO' }))) return;
     try {
       setSavingId(vehicle.id);

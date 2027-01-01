@@ -14,6 +14,7 @@ import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import { SheetImportDialog, type SheetImportConfig } from '@/components/sheet-import';
 import { CRITICALITY, criticalityOf, PILLARS, PILLAR_COLORS, STATUS_BADGES, STATUS_LABELS, dimensionText, score, type EsgGroup, type EsgResults, type EsgTopic, type MaterialityStatus, type Pillar, type TopicResult } from '@/lib/esg';
+import { nOf } from '@/lib/utils';
 
 /**
  * Matriz de dupla materialidade: X = financeira, Y = impacto; cada ponto é um tema (cor do pilar).
@@ -108,7 +109,7 @@ export function MatrixChart({ topics, limit, onSelect, selectedId, alert }: { to
         <span className="w-full text-slate-500">Quanto mais para cima e para a direita, mais prioritário. Clique num ponto para ver as notas de cada público.</span>
       </div>
       {topics.length > plotted.length && (
-        <p className="mt-1 text-xs text-slate-500">{topics.length - plotted.length} tema(s) fora da matriz por dados insuficientes ou sem avaliação.</p>
+        <p className="mt-1 text-xs text-slate-500">{nOf(topics.length - plotted.length, 'tema', 'temas')} fora da matriz por dados insuficientes ou sem avaliação.</p>
       )}
     </div>
   );
@@ -174,8 +175,8 @@ function topicImport(year: number, groups: EsgGroup[]): SheetImportConfig {
     },
     noun: ['tema', 'temas'],
     resultKey: { field: 'code', header: 'Código', mono: true },
-    previewNote: (r) => (Number(r.updated) ? `${r.updated} tema(s) com o mesmo código serão atualizados.` : null),
-    doneMessage: (r) => `${Number(r.created ?? 0)} tema(s) novos e ${Number(r.updated ?? 0)} atualizados.`,
+    previewNote: (r) => (Number(r.updated) ? (Number(r.updated) === 1 ? '1 tema com o mesmo código será atualizado.' : `${r.updated} temas com o mesmo código serão atualizados.`) : null),
+    doneMessage: (r) => `${nOf(Number(r.created ?? 0), 'tema novo', 'temas novos')} e ${nOf(Number(r.updated ?? 0), 'atualizado', 'atualizados')}.`,
   };
 }
 
@@ -210,7 +211,7 @@ export function EsgMatrix({ year }: { year: number }) {
     if (!(await confirmAction({ title: `Cadastrar temas em ${year}?`, message: 'Cadastra os 36 temas citados no questionário de materialidade da VISTEC (códigos E, S e G), com nomes sugeridos a partir das perguntas. Códigos que já existem no ano não são alterados. Depois, confira e edite os nomes conforme a matriz oficial.', confirmLabel: 'Cadastrar temas' }))) return;
     try {
       const { data } = await api.post<{ created: number; skipped: number; linked: number; pendingLinks: number }>('/esg/topics/template/vistec', null, { params: { year } });
-      notify(`${data.created} tema(s) cadastrados${data.skipped ? `, ${data.skipped} já existiam` : ''}.${data.linked ? ` ${data.linked} pergunta(s) do questionário ligadas aos temas${data.pendingLinks ? ` (${data.pendingLinks} aguardam validação em Perguntas e links)` : ''}.` : ''}`, 'success');
+      notify(`${nOf(data.created, 'tema cadastrado', 'temas cadastrados')}${data.skipped ? `, ${data.skipped} já existiam` : ''}.${data.linked ? ` ${nOf(data.linked, 'pergunta do questionário ligada', 'perguntas do questionário ligadas')} aos temas${data.pendingLinks ? ` (${data.pendingLinks} aguardam validação em Perguntas e links)` : ''}.` : ''}`, 'success');
       void load();
     } catch (e) {
       notify(apiErrorMessage(e, 'Não foi possível cadastrar os temas.'));
@@ -338,8 +339,8 @@ export function EsgMatrix({ year }: { year: number }) {
             </ul>
             {covered.length > 0 && (
               <div className="border-t px-4 py-2 text-xs text-slate-600">
-                <button type="button" className="underline" onClick={() => setShowCovered(!showCovered)}>{showCovered ? 'Ocultar' : 'Ver'} {covered.length} tema(s) crítico(s) ou alto(s) já com plano</button>
-                {showCovered && <ul className="mt-1 space-y-0.5">{covered.map(({ t, c }) => <li key={t.id}><span className={`mr-1 rounded border px-1 ${CRITICALITY[c.level].badge}`}>{CRITICALITY[c.level].label}</span>{t.code} {t.name} · {planCount.get(t.id)?.active} plano(s)</li>)}</ul>}
+                <button type="button" className="underline" onClick={() => setShowCovered(!showCovered)}>{showCovered ? 'Ocultar' : 'Ver'} {nOf(covered.length, 'tema crítico ou alto', 'temas críticos ou altos')} já com plano</button>
+                {showCovered && <ul className="mt-1 space-y-0.5">{covered.map(({ t, c }) => <li key={t.id}><span className={`mr-1 rounded border px-1 ${CRITICALITY[c.level].badge}`}>{CRITICALITY[c.level].label}</span>{t.code} {t.name} · {nOf(planCount.get(t.id)?.active ?? 0, 'plano', 'planos')}</li>)}</ul>}
               </div>
             )}
           </CardContent>
@@ -398,7 +399,7 @@ export function EsgMatrix({ year }: { year: number }) {
                         <td className="px-4 py-2 text-xs">{r ? dimensionText(r.financial) : '—'}</td>
                         <td className="px-4 py-2"><span className={`whitespace-nowrap rounded-md border px-2 py-0.5 text-xs ${STATUS_BADGES[st]}`}>{STATUS_LABELS[st]}</span></td>
                         <td className="px-4 py-2 text-xs">
-                          {pc?.active ? <span className="text-emerald-800">{pc.active} plano(s)</span> : isMaterial(st) ? <span className="font-medium text-amber-800">Sem plano</span> : <span className="text-slate-400">—</span>}
+                          {pc?.active ? <span className="text-emerald-800">{nOf(pc.active, 'plano', 'planos')}</span> : isMaterial(st) ? <span className="font-medium text-amber-800">Sem plano</span> : <span className="text-slate-400">—</span>}
                           {!!pc?.suggested && <span className="block whitespace-nowrap text-violet-800">+{pc.suggested} sugerido{pc.suggested > 1 ? 's' : ''}</span>}
                         </td>
                         <td className="px-4 py-2 text-right whitespace-nowrap">
@@ -434,7 +435,7 @@ export function EsgMatrix({ year }: { year: number }) {
               <div><Label htmlFor="t-name">Nome do tema *</Label><Input id="t-name" maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
               <div><Label htmlFor="t-desc">Descrição <span className="font-normal text-slate-400">(opcional)</span></Label><textarea id="t-desc" rows={2} maxLength={2000} placeholder="O que este tema cobre, em uma ou duas frases" className="w-full border border-input px-3 py-2 text-sm" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
             </DialogSection>
-            <DialogSection title="Públicos relacionados" hint={form.groupIds.length ? `${form.groupIds.length} selecionado(s)` : 'Marque quem é afetado por este tema.'} className="border-t border-slate-100 pt-4">
+            <DialogSection title="Públicos relacionados" hint={form.groupIds.length ? nOf(form.groupIds.length, 'selecionado', 'selecionados') : 'Marque quem é afetado por este tema.'} className="border-t border-slate-100 pt-4">
               <div className="flex flex-wrap gap-2">
                 {groups.map((g) => {
                   const on = form.groupIds.includes(g.id);

@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import { CONSULTATION_METHODS, RELATION_HELP, isStaffGroup, todayLocal, type EsgGroup } from '@/lib/esg';
+import { nOf } from '@/lib/utils';
 
 interface Consultation { id: string; groupName: string | null; method: string; title: string; description: string | null; date: string; attachmentUrls: string[]; createdByName: string | null }
 
@@ -120,9 +121,9 @@ export function EsgGroups({ year }: { year: number }) {
           <CardTitle className="text-base">Públicos (stakeholders)</CardTitle>
           {active.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-1 text-xs">
-              <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5">{active.length} ativo(s) de {groups.length}</span>
-              <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-800">{heard.length} ouvido(s) em {year}</span>
-              {active.length - heard.length > 0 && <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-900">{active.length - heard.length} ativo(s) sem consulta em {year}</span>}
+              <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5">{nOf(active.length, 'ativo', 'ativos')} de {groups.length}</span>
+              <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-800">{nOf(heard.length, 'ouvido', 'ouvidos')} em {year}</span>
+              {active.length - heard.length > 0 && <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-900">{nOf(active.length - heard.length, 'ativo', 'ativos')} sem consulta em {year}</span>}
             </div>
           )}
         </CardHeader>
@@ -149,7 +150,7 @@ export function EsgGroups({ year }: { year: number }) {
                     </td>
                     <td className="px-4 py-2 text-xs">
                       {(coverage[g.id] ?? 0) > 0 || records(g) > 0
-                        ? <span className="text-emerald-800">{[coverage[g.id] ? `${coverage[g.id]} resposta(s)` : null, records(g) ? `${records(g)} registro(s)` : null].filter(Boolean).join(' · ')}</span>
+                        ? <span className="text-emerald-800">{[coverage[g.id] ? nOf(coverage[g.id], 'resposta', 'respostas') : null, records(g) ? nOf(records(g), 'registro', 'registros') : null].filter(Boolean).join(' · ')}</span>
                         : g.active ? <button type="button" className="whitespace-nowrap text-amber-800 underline" onClick={() => consultFor(g)} title="Registrar ata, entrevista, auditoria ou documento para este público">Sem consulta: registrar</button> : <span>—</span>}
                     </td>
                     <td className="px-4 py-2"><input defaultValue={g.keywords ?? ''} maxLength={1000} className="h-8 w-full min-w-40 rounded-md border border-slate-300 px-2 text-xs" onBlur={(e) => { if (e.target.value !== (g.keywords ?? '')) void patch(g, { keywords: e.target.value }, 'Palavras salvas.'); }} aria-label={`Palavras de ${g.name}`} /></td>
@@ -190,7 +191,7 @@ export function EsgGroups({ year }: { year: number }) {
           </div>
           {consultations.length > 0 && (
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
-              <span>{consultations.length} registro(s){noAttachment ? <span className="text-amber-700"> · {noAttachment} sem anexo comprobatório</span> : ''}</span>
+              <span>{nOf(consultations.length, 'registro', 'registros')}{noAttachment ? <span className="text-amber-700"> · {noAttachment} sem anexo comprobatório</span> : ''}</span>
               <select aria-label="Filtrar por público" className="h-8 rounded-md border border-slate-300 bg-white px-2" value={filter} onChange={(e) => setFilter(e.target.value)}>
                 <option value="">Todos os públicos</option>
                 {[...new Set(consultations.map((c) => c.groupName).filter((n): n is string => !!n))].map((n) => <option key={n} value={n}>{n}</option>)}

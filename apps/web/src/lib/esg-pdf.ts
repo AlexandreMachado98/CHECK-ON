@@ -7,6 +7,7 @@ import { layoutMatrix } from './matrix-layout';
 import { loadPhoto } from './checklist-pdf';
 import { LINE, MARGIN, MUTED, SOFT, TEXT, createPdf } from './pdf-kit';
 import { PILLARS, PILLAR_COLORS, STATUS_LABELS, dayBr, isoDayBr, score, type EsgSettings, type Pillar, type TopicResult } from './esg';
+import { nOf } from './utils';
 
 type QStats = { average: number | null; valid: number; na: number };
 export const naPctOf = (d: QStats | null) => (d && d.valid + d.na ? Math.round((d.na / (d.valid + d.na)) * 1000) / 10 : null);
@@ -84,7 +85,7 @@ export async function downloadEsgReportPdf(r: EsgReport, sentAt: string): Promis
     body: [
       ['Organização', r.organization?.name ?? '—'],
       ['Período da consulta', r.period.from ? `${dayBr(r.period.from)} a ${dayBr(r.period.to)}` : 'Sem questionário publicado'],
-      ['Respostas recebidas', `${r.totals.responses} respostas de ${r.totals.groupsConsulted} públicos`],
+      ['Respostas recebidas', `${nOf(r.totals.responses, 'resposta', 'respostas')} de ${nOf(r.totals.groupsConsulted, 'público', 'públicos')}`],
       ['Questionários', String(r.surveys.length)],
       ['Responsável pela validação', v ? `${v.responsibleName}${v.responsibleRole ? ` (${v.responsibleRole})` : ''} em ${dayBr(v.validatedAt)}` : 'Validação ainda não registrada'],
       ['Data de envio', isoDayBr(sentAt)],

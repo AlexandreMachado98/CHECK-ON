@@ -87,7 +87,7 @@ export function EsgResponses({ year }: { year: number }) {
           <Input className="h-9 w-56" placeholder="Buscar nome, identificador, comentário" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(30); }} aria-label="Buscar nas respostas" />
           <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={onlyComments} onChange={(e) => setOnlyComments(e.target.checked)} />Só com comentários ({withComments})</label>
         </div>
-        <Button variant="outline" onClick={exportCsv} disabled={!filtered.length}><Download className="mr-1.5 h-4 w-4" />Exportar {filtered.length !== rows.length ? `${filtered.length} filtrada(s)` : 'respostas'} (Excel)</Button>
+        <Button variant="outline" onClick={exportCsv} disabled={!filtered.length}><Download className="mr-1.5 h-4 w-4" />Exportar {filtered.length !== rows.length ? nOf(filtered.length, 'filtrada', 'filtradas') : 'respostas'} (Excel)</Button>
       </div>
       {byGroup.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -151,7 +151,7 @@ export function EsgResponses({ year }: { year: number }) {
           </Card>
         );
       })}
-      {filtered.length > shown.length && <div className="text-center"><Button variant="outline" onClick={() => setLimit(limit + 30)}>Mostrar mais ({filtered.length - shown.length} restante(s))</Button></div>}
+      {filtered.length > shown.length && <div className="text-center"><Button variant="outline" onClick={() => setLimit(limit + 30)}>Mostrar mais ({nOf(filtered.length - shown.length, 'restante', 'restantes')})</Button></div>}
     </div>
   );
 }

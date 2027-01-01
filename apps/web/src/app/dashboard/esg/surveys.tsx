@@ -114,7 +114,7 @@ export function EsgSurveys({ year }: { year: number }) {
     try {
       const { data } = await api.get<{ topicIds: string[] }>('/esg/suggest', { params: { groupId, year } });
       setForm((f) => ({ ...f, groups: { ...f.groups, [groupId]: [...new Set([...(f.groups[groupId] ?? []), ...data.topicIds])] } }));
-      notify(data.topicIds.length ? `${data.topicIds.length} tema(s) sugeridos. Confira e ajuste.` : 'Nenhum tema combina com as palavras deste público. Marque os temas manualmente.', data.topicIds.length ? 'success' : 'info');
+      notify(data.topicIds.length ? `${nOf(data.topicIds.length, 'tema sugerido', 'temas sugeridos')}. Confira e ajuste.` : 'Nenhum tema combina com as palavras deste público. Marque os temas manualmente.', data.topicIds.length ? 'success' : 'info');
     } catch (e) {
       notify(apiErrorMessage(e, 'Não foi possível sugerir temas.'));
     }
@@ -151,13 +151,13 @@ export function EsgSurveys({ year }: { year: number }) {
     const labels = { publish: 'publicado', close: 'encerrado', reopen: 'reaberto', duplicate: 'duplicado' };
     const confirms: Partial<Record<typeof action, { title: string; message: string; label: string }>> = {
       publish: { title: `Publicar "${s.title}"?`, message: 'Os links passam a receber respostas. Depois de publicado, mudanças nas perguntas geram uma nova versão (as respostas recebidas ficam ligadas à versão em que foram dadas).', label: 'Publicar' },
-      close: { title: `Encerrar "${s.title}"?`, message: `Os links deixam de receber respostas (${s.responses} recebida(s)). O sistema gera as sugestões de plano de ação a partir dos resultados. Dá para reabrir depois.`, label: 'Encerrar' },
+      close: { title: `Encerrar "${s.title}"?`, message: `Os links deixam de receber respostas (${nOf(s.responses, 'recebida', 'recebidas')}). O sistema gera as sugestões de plano de ação a partir dos resultados. Dá para reabrir depois.`, label: 'Encerrar' },
     };
     const conf = confirms[action];
     if (conf && !(await confirmAction({ title: conf.title, message: conf.message, confirmLabel: conf.label }))) return;
     try {
       const { data } = await api.post<{ suggestionsCreated?: number }>(`/esg/surveys/${s.id}/${action}`);
-      notify(`Questionário ${labels[action]}.${data?.suggestionsCreated ? ` ${data.suggestionsCreated} sugestão(ões) de plano de ação geradas: aprove em Planos de ação.` : ''}`, 'success');
+      notify(`Questionário ${labels[action]}.${data?.suggestionsCreated ? ` ${nOf(data.suggestionsCreated, 'sugestão de plano de ação gerada', 'sugestões de plano de ação geradas')}: aprove em Planos de ação.` : ''}`, 'success');
       void load();
     } catch (e) {
       notify(apiErrorMessage(e, 'Não foi possível concluir.'));
@@ -180,7 +180,7 @@ export function EsgSurveys({ year }: { year: number }) {
     if (!(await confirmAction({ title: `Cadastrar "${VISTEC_TITLE}" em ${year}?`, message: 'Cria um rascunho com as 50 perguntas do arquivo da VISTEC, separadas pelos 7 públicos (textos, focos, temas e alternativas do arquivo). Depois é só conferir, publicar e enviar os links.', confirmLabel: 'Cadastrar rascunho' }))) return;
     try {
       const { data } = await api.post<{ survey: { id: string }; questions: number; createdGroups: string[]; pendingLinks: number }>('/esg/surveys/template/vistec', null, { params: { year } });
-      notify(`Rascunho criado com ${data.questions} perguntas${data.createdGroups.length ? `; públicos cadastrados: ${data.createdGroups.join(', ')}` : ''}${data.pendingLinks ? `; ${data.pendingLinks} vínculo(s) com a matriz aguardam validação` : ''}.`, 'success');
+      notify(`Rascunho criado com ${data.questions} perguntas${data.createdGroups.length ? `; públicos cadastrados: ${data.createdGroups.join(', ')}` : ''}${data.pendingLinks ? `; ${data.pendingLinks === 1 ? '1 vínculo com a matriz aguarda' : `${data.pendingLinks} vínculos com a matriz aguardam`} validação` : ''}.`, 'success');
       void load();
       setQuestionsOf(data.survey.id);
     } catch (e) {
@@ -318,7 +318,7 @@ export function EsgSurveys({ year }: { year: number }) {
                           ))}
                         </div>
                       )}
-                      {on && <p className="mt-1 text-xs text-slate-500">{chosen.length} tema(s) para este público.</p>}
+                      {on && <p className="mt-1 text-xs text-slate-500">{nOf(chosen.length, 'tema', 'temas')} para este público.</p>}
                     </div>
                     </div>
                   );

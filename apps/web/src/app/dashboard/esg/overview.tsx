@@ -88,11 +88,11 @@ export function EsgOverview({ year, onTab }: { year: number; onTab: (aba: string
     if (!t.surveys) steps.push({ text: 'Criar o questionário (ou cadastrar o modelo VISTEC).', tab: 'questionarios', label: 'Questionários' });
     else if (!t.published && !t.responses) steps.push({ text: 'Publicar o questionário para os links receberem respostas.', tab: 'questionarios', label: 'Questionários' });
     else if (!t.responses) steps.push({ text: 'Enviar os links ou o QR Code aos públicos: ainda não há respostas.', tab: 'questionarios', label: 'Compartilhar' });
-    if (data.uncoveredTopics.length && t.surveys) steps.push({ text: `${data.uncoveredTopics.length} tema(s) não aparecem em nenhum questionário.`, tab: 'questionarios', label: 'Questionários' });
-    if (t.responses && t.pending) steps.push({ text: `${t.pending} tema(s) sem avaliações suficientes: colete mais respostas ou registre outras consultas.`, tab: 'partes', label: 'Partes interessadas' });
-    if (needPlan) steps.push({ text: `${needPlan} tema(s) crítico(s) ou alto(s) sem plano de ação.`, tab: 'matriz', label: 'Ver na matriz' });
-    if (suggestions) steps.push({ text: `${suggestions} sugestão(ões) de plano aguardando aprovação.`, tab: 'planos', label: 'Planos de ação' });
-    if (late) steps.push({ text: `${late} plano(s) com prazo vencido.`, tab: 'planos', label: 'Planos de ação' });
+    if (data.uncoveredTopics.length && t.surveys) steps.push({ text: `${nOf(data.uncoveredTopics.length, 'tema não aparece', 'temas não aparecem')} em nenhum questionário.`, tab: 'questionarios', label: 'Questionários' });
+    if (t.responses && t.pending) steps.push({ text: `${nOf(t.pending, 'tema', 'temas')} sem avaliações suficientes: colete mais respostas ou registre outras consultas.`, tab: 'partes', label: 'Partes interessadas' });
+    if (needPlan) steps.push({ text: `${nOf(needPlan, 'tema crítico ou alto', 'temas críticos ou altos')} sem plano de ação.`, tab: 'matriz', label: 'Ver na matriz' });
+    if (suggestions) steps.push({ text: `${nOf(suggestions, 'sugestão de plano', 'sugestões de plano')} aguardando aprovação.`, tab: 'planos', label: 'Planos de ação' });
+    if (late) steps.push({ text: `${nOf(late, 'plano', 'planos')} com prazo vencido.`, tab: 'planos', label: 'Planos de ação' });
     if (t.responses && !validated) steps.push({ text: 'Registrar a validação da gestão (o relatório sai como leitura preliminar até lá).', tab: 'relatorios', label: 'Relatórios' });
   }
 

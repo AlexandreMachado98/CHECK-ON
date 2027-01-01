@@ -69,7 +69,7 @@ export function CensusIndicators({ selected, reload, go }: CensusTabProps) {
   async function suggest() {
     try {
       const { data: r } = await api.post<{ created: number; skipped: number }>(`/censo/censuses/${selected!.id}/suggest-actions`);
-      notify(r.created ? `${r.created} sugestão(ões) criadas como rascunho em Planos de ação.` : 'Nenhuma sugestão nova para estes indicadores.', 'success');
+      notify(r.created ? `${nOf(r.created, 'sugestão criada', 'sugestões criadas')} como rascunho em Planos de ação.` : 'Nenhuma sugestão nova para estes indicadores.', 'success');
       await reload();
       go({ aba: 'planos' });
     } catch (e) { notify(apiErrorMessage(e, 'Não foi possível sugerir ações.')); }

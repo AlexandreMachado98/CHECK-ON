@@ -18,6 +18,7 @@ import { AttachmentPicker } from './groups';
 import { AiAnalysisButton } from '@/components/ai-analysis';
 import { LateTag, PlanSummary, PlanTabs, isLate, isOpen, matchQuick, sortPlans, tabOf, type PlanQuick, type PlanTab } from '@/components/action-plans';
 import { TopicDetail } from './matrix';
+import { nOf } from '@/lib/utils';
 
 interface ActionPlan {
   id: string; topicId: string | null; description: string; objective: string | null; goal: string | null; indicator: string | null;
@@ -73,7 +74,7 @@ export function EsgActions({ year }: { year: number }) {
   async function fromPriorities() {
     try {
       const { data } = await api.post<{ created: number; skipped: number }>('/esg/actions/from-priorities', { referenceYear: year });
-      notify(data.created ? `${data.created} sugestão(ões) geradas. Aprove as que fazem sentido ou descarte as demais.` : 'Nenhuma sugestão nova: cada situação do ano já tem sugestão ou plano.', 'success');
+      notify(data.created ? `${nOf(data.created, 'sugestão gerada', 'sugestões geradas')}. Aprove as que fazem sentido ou descarte as demais.` : 'Nenhuma sugestão nova: cada situação do ano já tem sugestão ou plano.', 'success');
       void load();
     } catch (e) {
       notify(apiErrorMessage(e, 'Não foi possível gerar os planos.'));
@@ -91,11 +92,11 @@ export function EsgActions({ year }: { year: number }) {
   }
 
   async function approveAll(list: ActionPlan[]) {
-    if (!(await confirmAction({ title: `Aprovar ${list.length} sugestão(ões)?`, message: 'Todas viram planos "Planejado". Depois defina responsável e prazo de cada um.', confirmLabel: 'Aprovar todas' }))) return;
+    if (!(await confirmAction({ title: `Aprovar ${nOf(list.length, 'sugestão', 'sugestões')}?`, message: 'Todas viram planos "Planejado". Depois defina responsável e prazo de cada um.', confirmLabel: 'Aprovar todas' }))) return;
     let ok = 0;
     try {
       for (const a of list) { await api.patch(`/esg/actions/${a.id}`, { status: 'PLANEJADO' }); ok++; }
-      notify(`${ok} sugestão(ões) aprovadas. Defina responsável e prazo de cada plano.`, 'success');
+      notify(`${nOf(ok, 'sugestão aprovada', 'sugestões aprovadas')}. Defina responsável e prazo de cada plano.`, 'success');
       setFilter('planos');
     } catch (e) {
       notify(apiErrorMessage(e, `${ok} de ${list.length} aprovadas; as demais falharam.`));
@@ -173,7 +174,7 @@ export function EsgActions({ year }: { year: number }) {
             {filtered && <button type="button" className="text-xs underline" onClick={() => { setSearch(''); setQuick(''); setPriority(''); setTopicFilter(''); }}>Limpar filtros</button>}
           </div>
         )}
-        {!shown.length && <p className="rounded-md border border-dashed p-4 text-center text-sm text-slate-500">{filtered ? 'Nenhum plano com esses filtros.' : filter === 'sugestoes' ? 'Nenhuma sugestão aguardando aprovação. Use "Gerar sugestões" para criar a partir dos resultados.' : filter === 'descartadas' ? 'Nenhuma sugestão descartada.' : counts.sugestoes ? `Nenhum plano em ${year} ainda. Há ${counts.sugestoes} sugestão(ões) aguardando aprovação na aba Sugestões.` : `Nenhum plano em ${year}. Gere sugestões ou crie um plano.`}</p>}
+        {!shown.length && <p className="rounded-md border border-dashed p-4 text-center text-sm text-slate-500">{filtered ? 'Nenhum plano com esses filtros.' : filter === 'sugestoes' ? 'Nenhuma sugestão aguardando aprovação. Use "Gerar sugestões" para criar a partir dos resultados.' : filter === 'descartadas' ? 'Nenhuma sugestão descartada.' : counts.sugestoes ? `Nenhum plano em ${year} ainda. Há ${nOf(counts.sugestoes, 'sugestão', 'sugestões')} aguardando aprovação na aba Sugestões.` : `Nenhum plano em ${year}. Gere sugestões ou crie um plano.`}</p>}
         <ul className="divide-y text-sm">
           {shown.map((a) => {
             const late = isLate(a, SUG, OUT);
