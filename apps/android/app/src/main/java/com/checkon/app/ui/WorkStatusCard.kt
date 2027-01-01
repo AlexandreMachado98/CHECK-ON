@@ -80,6 +80,9 @@ private fun TodayStatusCard(vm: AppViewModel, bootstrap: Bootstrap?) {
             IconRow(Icons.Filled.EventBusy, Palette.Warning) {
                 Column {
                     Text("Hoje: ${card.label ?: "ausência"} (${card.code})", fontWeight = FontWeight.Bold, color = Palette.Text)
+                    WorkStatusRules.absenceUntilText(card.until, java.time.LocalDate.now().toString())?.let {
+                        Text(it, fontWeight = FontWeight.SemiBold, color = Palette.Text, fontSize = 14.sp)
+                    }
                     Muted("Marcado pelo gestor na escala. Você não está escalado hoje.")
                 }
             }

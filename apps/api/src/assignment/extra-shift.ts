@@ -12,6 +12,7 @@ import { localDay } from '../route/route-rules';
 import { AssignmentModule, AssignmentService, clean, dayDate, daySiglas } from './assignment';
 import { weeklyLimit, workedHours } from './labor-rules';
 import { scheduleVisibleInApp } from '../company/company-settings';
+import { absencesToday } from './schedule-utils';
 
 /**
  * Trabalho fora da escala: o colaborador está de folga (ou sem escala) e foi chamado para trabalhar, por exemplo para
@@ -119,6 +120,31 @@ export class ExtraShiftService {
   }
 
   /**
+   * Até quando vai a ausência de hoje: os dias seguidos com a mesma sigla (até 90 dias), sem passar de um mês que ainda
+   * não foi lançado no app (o colaborador não vê a escala de um mês antes de ela sair).
+   */
+  private async absenceUntil(employeeId: string, day: string, code: string, tenantId: string): Promise<string> {
+    const date = dayDate(day);
+    const ahead = await this.prisma.scheduleMark.findMany({
+      where: { driverId: employeeId, day: { gt: date, lte: new Date(date.getTime() + 90 * 86_400_000) } },
+      select: { day: true, code: true },
+    });
+    const marks = [{ driverId: employeeId, day, code }, ...ahead.map((m) => ({ driverId: employeeId, day: m.day.toISOString().slice(0, 10), code: m.code }))];
+    let until = absencesToday(marks, day).get(employeeId)?.until ?? day;
+    let month = day.slice(0, 7);
+    while (until.slice(0, 7) > month) {
+      const [y, m] = month.split('-').map(Number);
+      const nextMonth = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+      if (!(await scheduleVisibleInApp(this.prisma as never, tenantId, `${nextMonth}-01`))) {
+        until = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+        break;
+      }
+      month = nextMonth;
+    }
+    return until;
+  }
+
+  /**
    * Situação de hoje para o app: escalado, de folga (tem escala no mês, mas não hoje) ou sem escala (a empresa não
    * usa escala para ele), o aviso de trabalho fora da escala de hoje e quem pode liberar.
    */
@@ -150,11 +176,11 @@ export class ExtraShiftService {
       this.prisma.scheduleMark.findFirst({ where: { driverId: account.employeeId, day: date }, select: { code: true } }),
     ]);
     // Ausência marcada hoje (férias, atestado...): o app mostra a sigla e o nome no lugar de "hoje é sua folga".
-    let absence: { code: string; label: string | null } | null = null;
+    let absence: { code: string; label: string | null; until: string } | null = null;
     if (!today && mark) {
       const tenant = await this.prisma.tenant.findFirst({ where: { id: this.cls.get<string>('tenantId') }, select: { scheduleLegend: true } });
       const sigla = (await daySiglas(this.prisma, tenant?.scheduleLegend, [account.employeeId], [day])).off(account.employeeId, day);
-      absence = { code: sigla.code, label: sigla.codeLabel };
+      absence = { code: sigla.code, label: sigla.codeLabel, until: await this.absenceUntil(account.employeeId, day, mark.code, tenantId) };
     }
     const tomorrow = await tomorrowFor();
     return {

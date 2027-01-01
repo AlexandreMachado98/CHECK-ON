@@ -8,7 +8,7 @@ object WorkStatusRules {
         /** De folga hoje: pode avisar que foi chamado para trabalhar. */
         data object DayOff : Card
         /** Ausência marcada hoje (férias, atestado...): mostra a sigla e o nome no lugar da folga. */
-        data class Absence(val code: String, val label: String?) : Card
+        data class Absence(val code: String, val label: String?, val until: String? = null) : Card
         data class Pending(val info: ExtraShiftInfo) : Card
         data class Confirmed(val info: ExtraShiftInfo) : Card
         data class Rejected(val info: ExtraShiftInfo) : Card
@@ -25,10 +25,19 @@ object WorkStatusRules {
             extra?.status == "PENDENTE" -> Card.Pending(extra)
             extra?.status == "CONFIRMADO" -> Card.Confirmed(extra)
             extra?.status == "RECUSADO" -> Card.Rejected(extra)
-            status.status == "FOLGA" && status.absence != null -> Card.Absence(status.absence.code, status.absence.label)
+            status.status == "FOLGA" && status.absence != null -> Card.Absence(status.absence.code, status.absence.label, status.absence.until)
             status.status == "FOLGA" -> Card.DayOff
             else -> null
         }
+    }
+
+    /** Até quando vai a ausência: "Só hoje. Volta amanhã na escala." ou "Até sáb, 03/01." (nulo sem a data). */
+    fun absenceUntilText(until: String?, today: String): String? {
+        val end = until?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: return null
+        val now = runCatching { java.time.LocalDate.parse(today) }.getOrNull() ?: return null
+        if (!end.isAfter(now)) return "Só hoje."
+        val weekday = end.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.forLanguageTag("pt-BR")).trimEnd('.')
+        return "Até $weekday, %02d/%02d.".format(end.dayOfMonth, end.monthValue)
     }
 
     fun roleLabel(role: String): String = when (role) {

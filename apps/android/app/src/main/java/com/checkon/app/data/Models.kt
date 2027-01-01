@@ -556,7 +556,12 @@ data class WorkStatus(
 )
 
 @Serializable
-data class TodayAbsence(val code: String, val label: String? = null)
+data class TodayAbsence(
+    val code: String,
+    val label: String? = null,
+    /** Último dia seguido da ausência (AAAA-MM-DD), sem passar de um mês ainda não lançado. */
+    val until: String? = null,
+)
 
 @Serializable
 data class ExtraShiftInfo(

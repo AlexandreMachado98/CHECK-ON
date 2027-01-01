@@ -48,8 +48,26 @@ describe('ExtraShiftService', () => {
     prisma.scheduleMark.findMany.mockResolvedValue([{ driverId: 'emp-1', day: new Date(`${(await service.workStatusFor('u1', now))!.day}T00:00:00Z`), code: 'FE' }]);
     const status = await service.workStatusFor('u1', now);
     expect(status?.status).toBe('FOLGA');
-    expect(status?.absence).toEqual({ code: 'FE', label: 'Férias' });
+    expect(status?.absence).toMatchObject({ code: 'FE', label: 'Férias' });
     expect((await build({ scheduled: 0, any: 5 }).service.workStatusFor('u1'))?.absence).toBeNull();
+  });
+
+  it('ausência: até quando vai, sem passar de um mês que ainda não foi lançado no app', async () => {
+    const now = new Date('2027-01-30T15:00:00Z');
+    const { service, prisma } = build({ scheduled: 0, any: 0, mark: 'FE' });
+    const d = (iso: string) => new Date(`${iso}T00:00:00Z`);
+    // Férias de 30/01 a 03/02; 02/02 ainda FE, 04/02 atestado.
+    prisma.scheduleMark.findMany.mockImplementation(({ where }) =>
+      Promise.resolve(
+        where.day?.gt
+          ? [{ day: d('2027-01-31'), code: 'FE' }, { day: d('2027-02-01'), code: 'FE' }, { day: d('2027-02-02'), code: 'FE' }, { day: d('2027-02-03'), code: 'FE' }, { day: d('2027-02-04'), code: 'AT' }]
+          : [{ driverId: 'emp-1', day: d('2027-01-30'), code: 'FE' }],
+      ),
+    );
+    expect((await service.workStatusFor('u1', now))?.absence).toEqual({ code: 'FE', label: 'Férias', until: '2027-02-03' });
+    // Fevereiro ainda não lançado: para no fim de janeiro.
+    prisma.schedulePublication.findFirst.mockImplementation(({ where }) => Promise.resolve(where.month === '2027-01' || where.month?.gte === '2027-01' ? { id: 'p1' } : null));
+    expect((await service.workStatusFor('u1', now))?.absence?.until).toBe('2027-01-31');
   });
 
   it('traz o dia de amanhã (sigla, turno, veículo e frente) para a tela inicial', async () => {
