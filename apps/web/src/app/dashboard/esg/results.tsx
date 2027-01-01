@@ -14,12 +14,13 @@ import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import { RECOMMENDED_MIN, PILLARS, PILLAR_COLORS, STATUS_BADGES, STATUS_LABELS, score, type DimensionStats, type EsgResults, type MaterialityStatus } from '@/lib/esg';
 import { TopicDetail } from './matrix';
+import { nOf } from '@/lib/utils';
 
 const two = (v: number) => v.toFixed(2).replace('.', ',');
 
 /** Média de uma dimensão com barra (0 a 5) e a marca do limite de materialidade. */
 function Dim({ d, limit }: { d: DimensionStats; limit: number }) {
-  if (d.insufficient || d.average == null) return <span className="text-slate-500">Dados insuficientes ({d.valid} válidas)</span>;
+  if (d.insufficient || d.average == null) return <span className="text-slate-500">Dados insuficientes ({nOf(d.valid, 'válida', 'válidas')})</span>;
   const over = d.average >= limit;
   return (
     <span className="block min-w-36">

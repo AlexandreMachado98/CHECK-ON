@@ -12,6 +12,7 @@ import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import type { CensusTabProps } from './page';
 import { AiAnalysisButton } from '@/components/ai-analysis';
+import { nOf } from '@/lib/utils';
 
 type ActionPlan = { id: string; censusId: string | null; status: string };
 
@@ -22,13 +23,13 @@ export function RateTile({ label, rate, help, k }: { label: string; rate: Rate |
       <CardContent className="space-y-1 p-4">
         <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
         {!rate ? <p className="text-sm text-slate-500">Pergunta não encontrada</p> : rate.insufficient ? (
-          <><p className="text-lg font-semibold text-slate-500">Dados insuficientes</p><p className="text-xs text-slate-500">{rate.valid} válidas (mínimo {k})</p></>
+          <><p className="text-lg font-semibold text-slate-500">Dados insuficientes</p><p className="text-xs text-slate-500">{nOf(rate.valid, 'válida', 'válidas')} (mínimo {k})</p></>
         ) : rate.suppressed ? (
-          <><p className="text-lg font-semibold text-slate-500">Oculto</p><p className="text-xs text-slate-500">Grupo com menos de {k} pessoas · {rate.valid} válidas · {rate.abstentions} abstenções</p></>
+          <><p className="text-lg font-semibold text-slate-500">Oculto</p><p className="text-xs text-slate-500">Grupo com menos de {k} pessoas · {nOf(rate.valid, 'válida', 'válidas')} · {nOf(rate.abstentions, 'abstenção', 'abstenções')}</p></>
         ) : (
           <>
             <p className="text-2xl font-bold tabular-nums text-slate-900">{pctText(rate.pct)}</p>
-            <p className="text-xs text-slate-600">{rate.numerator} de {rate.valid} respostas válidas · {rate.abstentions} abstenções</p>
+            <p className="text-xs text-slate-600">{rate.numerator} de {nOf(rate.valid, 'resposta válida', 'respostas válidas')} · {nOf(rate.abstentions, 'abstenção', 'abstenções')}</p>
           </>
         )}
         <p className="text-[11px] leading-snug text-slate-500">{help}</p>
@@ -85,7 +86,7 @@ export function CensusIndicators({ selected, reload, go }: CensusTabProps) {
     <div className="space-y-6">
       <div className="flex flex-col gap-2 rounded-lg border bg-slate-50 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
         <p className="text-slate-700">
-          <strong>{data.title}</strong> · {data.responses} resposta(s) · grupos com menos de {k} pessoas ocultos (com supressão complementar){data.fromSnapshot ? ' · consolidado guardado (respostas individuais descartadas)' : ''}.
+          <strong>{data.title}</strong> · {nOf(data.responses, 'resposta', 'respostas')} · grupos com menos de {k} pessoas ocultos (com supressão complementar){data.fromSnapshot ? ' · consolidado guardado (respostas individuais descartadas)' : ''}.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={data.insufficient} title={data.insufficient ? `Precisa de pelo menos ${k} respostas` : undefined} onClick={() => void suggest()}><Sparkles className="mr-1 h-4 w-4" />Sugerir planos de ação</Button>
@@ -101,7 +102,7 @@ export function CensusIndicators({ selected, reload, go }: CensusTabProps) {
           <Card className="shadow-sm"><CardContent className="space-y-1 p-4">
             <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Participação estimada</p>
             <p className="text-2xl font-bold tabular-nums">{data.participation.pct == null ? '—' : pctText(data.participation.pct)}</p>
-            <p className="text-xs text-slate-600">{data.responses} respostas válidas · {data.eligible ?? '—'} elegíveis</p>
+            <p className="text-xs text-slate-600">{nOf(data.responses, 'resposta válida', 'respostas válidas')} · {data.eligible ?? '—'} elegíveis</p>
             <p className="text-[11px] leading-snug text-slate-500">{data.eligible ? data.participation.note : 'Informe o total de elegíveis na configuração.'}</p>
           </CardContent></Card>
           <RateTile label="Índice de inclusão" rate={data.indicators.inclusion} k={k} help='"Concordo totalmente" + "Concordo parcialmente" na percepção de respeito e inclusão.' />
@@ -165,7 +166,7 @@ export function CensusIndicators({ selected, reload, go }: CensusTabProps) {
               <p className="mb-1 text-sm font-medium"><span className="mr-2 font-mono text-xs text-slate-500">{q.externalId}</span>{q.text}</p>
               {q.dist ? <BarList dist={q.dist} k={k} /> : (
                 <div className="text-sm">
-                  <p className="text-slate-600">{q.comments} comentário(s).</p>
+                  <p className="text-slate-600">{nOf(q.comments, 'comentário', 'comentários')}.</p>
                   {q.texts ? <ul className="mt-1 max-h-60 list-disc space-y-1 overflow-y-auto pl-5 text-slate-700">{q.texts.map((t, i) => <li key={i}>{t}</li>)}</ul> : <p className="text-xs text-slate-500">Comentários aparecem só com pelo menos {k} respostas, sem data e em ordem aleatória (não são exportados).</p>}
                 </div>
               )}

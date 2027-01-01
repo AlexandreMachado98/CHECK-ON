@@ -13,6 +13,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
 import type { EsgSurvey } from '@/lib/esg';
+import { nOf } from '@/lib/utils';
 
 interface Response {
   id: string; surveyId: string; surveyVersion: number; groupName: string; unitName: string | null; respondentName: string | null; respondentContact: string | null;
@@ -96,7 +97,7 @@ export function EsgResponses({ year }: { year: number }) {
       )}
       {rows.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
-          <p>{filtered.length === rows.length ? `${rows.length} resposta(s)` : `${filtered.length} de ${rows.length} resposta(s)`}. NA = não tem conhecimento suficiente (fica fora das médias).</p>
+          <p>{filtered.length === rows.length ? nOf(rows.length, 'resposta', 'respostas') : `${filtered.length} de ${nOf(rows.length, 'resposta', 'respostas')}`}. NA = não tem conhecimento suficiente (fica fora das médias).</p>
           {shown.length > 0 && <button type="button" className="text-xs underline" onClick={() => setOpen(allOpen ? new Set() : new Set(shown.map((r) => r.id)))}>{allOpen ? 'Recolher todas' : 'Abrir todas'}</button>}
         </div>
       )}
@@ -120,7 +121,7 @@ export function EsgResponses({ year }: { year: number }) {
                       {r.suggestions && <span className="rounded border border-sky-200 bg-sky-50 px-1.5 text-xs text-sky-800">sugestão</span>}
                       {r.newTopics && <span className="rounded border border-violet-200 bg-violet-50 px-1.5 text-xs text-violet-800">novo tema</span>}
                     </span>
-                    <span className="block text-xs text-slate-600">{r.survey.title} (versão {r.surveyVersion}) · identificador {r.id.slice(0, 8).toUpperCase()}{r.unitName ? ` · ${r.unitName}` : ''}{r.respondentName ? ` · ${r.respondentName}${r.respondentContact ? ` (${r.respondentContact})` : ''}` : ' · anônimo'} · {r.answers.length} {r.answers.some((a) => a.questionId) ? 'pergunta(s)' : 'tema(s)'}{na ? ` · ${na} NA` : ''}</span>
+                    <span className="block text-xs text-slate-600">{r.survey.title} (versão {r.surveyVersion}) · identificador {r.id.slice(0, 8).toUpperCase()}{r.unitName ? ` · ${r.unitName}` : ''}{r.respondentName ? ` · ${r.respondentName}${r.respondentContact ? ` (${r.respondentContact})` : ''}` : ' · anônimo'} · {r.answers.some((a) => a.questionId) ? nOf(r.answers.length, 'pergunta', 'perguntas') : nOf(r.answers.length, 'tema', 'temas')}{na ? ` · ${na} NA` : ''}</span>
                   </span>
                 </button>
                 <Button size="sm" variant="ghost" className="text-rose-700" onClick={() => void remove(r)} aria-label="Excluir resposta" title="Excluir (envio indevido)"><Trash2 className="h-4 w-4" /></Button>

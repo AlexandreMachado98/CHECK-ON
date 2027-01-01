@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorBanner } from '@/components/page-states';
 import { RateTile, useCensusResults } from './indicators';
 import type { CensusTabProps } from './page';
+import { nOf } from '@/lib/utils';
 
 /** Visão geral: situação das aplicações, próximos passos e os indicadores principais da aplicação escolhida. */
 export function CensusOverview({ censuses, selected, go }: CensusTabProps) {
@@ -60,12 +61,12 @@ export function CensusOverview({ censuses, selected, go }: CensusTabProps) {
         <Card className="shadow-sm">
           <CardHeader className="border-b py-3"><CardTitle className="text-base">{selected.title} <span className={`ml-2 rounded-md border px-2 py-0.5 text-xs font-normal ${CENSUS_STATUS[selected.status]?.badge}`}>{CENSUS_STATUS[selected.status]?.label}</span></CardTitle></CardHeader>
           <CardContent className="space-y-4 pt-4">
-            <p className="text-sm text-slate-600">{selected.referenceYear}{selected.unitName ? ` · ${selected.unitName}` : ''} · {selected.startsAt ? `de ${dayBr(selected.startsAt)} ` : ''}{selected.endsAt ? `até ${dayBr(endDay(selected.endsAt))}` : 'sem prazo'} · {selected.responses} resposta(s)</p>
+            <p className="text-sm text-slate-600">{selected.referenceYear}{selected.unitName ? ` · ${selected.unitName}` : ''} · {selected.startsAt ? `de ${dayBr(selected.startsAt)} ` : ''}{selected.endsAt ? `até ${dayBr(endDay(selected.endsAt))}` : 'sem prazo'} · {nOf(selected.responses, 'resposta', 'respostas')}</p>
             {error && <ErrorBanner message={error} onRetry={() => void load()} />}
             {data && (
               <>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <Card className="shadow-sm"><CardContent className="space-y-1 p-4"><p className="text-xs font-medium uppercase tracking-wide text-slate-500">Participação estimada</p><p className="text-2xl font-bold tabular-nums">{data.participation.pct == null ? '—' : pctText(data.participation.pct)}</p><p className="text-xs text-slate-600">{data.eligible ? `${data.responses} de ${data.eligible} elegíveis` : `${data.responses} resposta(s) · informe os elegíveis em Configurar`}</p></CardContent></Card>
+                  <Card className="shadow-sm"><CardContent className="space-y-1 p-4"><p className="text-xs font-medium uppercase tracking-wide text-slate-500">Participação estimada</p><p className="text-2xl font-bold tabular-nums">{data.participation.pct == null ? '—' : pctText(data.participation.pct)}</p><p className="text-xs text-slate-600">{data.eligible ? `${data.responses} de ${data.eligible} elegíveis` : `${nOf(data.responses, 'resposta', 'respostas')} · informe os elegíveis em Configurar`}</p></CardContent></Card>
                   <RateTile label="Índice de inclusão" rate={data.indicators.inclusion} k={data.k} help="Concordo totalmente + parcialmente." />
                   <RateTile label="Igualdade de oportunidades" rate={data.indicators.equality} k={data.k} help="Concordo totalmente + parcialmente." />
                   <RateTile label="Canais de denúncia" rate={data.indicators.channels} k={data.k} help="Conhecem (Sim)." />

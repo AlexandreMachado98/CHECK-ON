@@ -12,6 +12,7 @@ import { isStaffGroup, score, surveyUrl, whatsappShare, type DimensionStats, typ
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { confirmAction, notify } from '@/components/feedback';
+import { nOf } from '@/lib/utils';
 
 type Question = {
   id: string; externalId: string; groupId: string; groupName: string; order: number; text: string; topicCodes: string[]; topicIds: string[];
@@ -212,7 +213,7 @@ export function QuestionsDialog({ surveyId, onClose }: { surveyId: string; onClo
                   <li key={q.id} className="space-y-1 p-3 text-sm">
                     <p><span className="mr-2 font-mono text-xs text-slate-500">{q.externalId}</span>{q.text}{q.required && <span className="ml-1 text-xs text-rose-700">(obrigatória)</span>}</p>
                     <p className="text-xs text-slate-600">
-                      {q.groupName} · {q.answers} resposta(s) · Impacto: {avg(q.impact)}{q.impact ? ` (${q.impact.valid} válidas, NA ${naPct(q.impact)})` : ''} · Financeira: {avg(q.financial)}{q.financial ? ` (${q.financial.valid} válidas, NA ${naPct(q.financial)})` : ''}
+                      {q.groupName} · {nOf(q.answers, 'resposta', 'respostas')} · Impacto: {avg(q.impact)}{q.impact ? ` (${nOf(q.impact.valid, 'válida', 'válidas')}, NA ${naPct(q.impact)})` : ''} · Financeira: {avg(q.financial)}{q.financial ? ` (${nOf(q.financial.valid, 'válida', 'válidas')}, NA ${naPct(q.financial)})` : ''}
                     </p>
                     <LinkEditor q={q} topics={data.topics} onSaved={() => void load()} />
                   </li>
