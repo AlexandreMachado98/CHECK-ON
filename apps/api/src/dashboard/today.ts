@@ -88,7 +88,7 @@ export class TodayService {
       this.prisma.scheduleMark.findMany({
         where: { day: dayDate, driver: { isActive: true } },
         orderBy: { driver: { name: 'asc' } },
-        select: { tenantId: true, code: true, driverId: true, driver: { select: { name: true } } },
+        select: { tenantId: true, code: true, driverId: true, driver: { select: { name: true, jobTitle: true, user: { select: { role: { select: { name: true } } } } } } },
       }),
     ]);
     // Nome de cada sigla pela legenda da empresa (a das próprias marcas, já filtradas pela empresa).
@@ -107,6 +107,10 @@ export class TodayService {
     const nowMin = localMinutes(now, timeZone);
     const notStarted = working.filter((a) => !begun(a.driverId));
     const late = notStarted.filter((a) => a.shiftStart && nowMin - toMin(a.shiftStart) > 30).length;
+    // Sem escala no dia, a meta é todo motorista: quem está ausente (férias, atestado...) e não veio sai dela.
+    const isDriver = (d: { jobTitle: string | null; user: { role: { name: string } | null } | null }) => d.jobTitle === 'MOTORISTA' || d.user?.role?.name === 'MOTORISTA';
+    const awayDrivers = new Set(marks.filter((m) => isDriver(m.driver) && !begun(m.driverId)).map((m) => m.driverId)).size;
+    const expectedDrivers = Math.max(0, drivers - awayDrivers);
 
     const fronts = new Map<string, { scheduled: number; started: number }>();
     for (const a of working) {
@@ -136,9 +140,9 @@ export class TodayService {
       hour: localHour(now, timeZone),
       // Com escala, o esperado é quem está escalado mais quem fez checklist fora da escala (chamado para cobrir uma
       // falta): assim o placar nunca passa de 100% (ex.: 12/10).
-      checklists: { done: checkedNow.size, expected: usesSchedule ? new Set([...working.map((a) => a.driverId), ...checkedNow]).size : Math.max(drivers, checkedNow.size), yesterday: checkedYesterday.size },
+      checklists: { done: checkedNow.size, expected: usesSchedule ? new Set([...working.map((a) => a.driverId), ...checkedNow]).size : Math.max(expectedDrivers, checkedNow.size), yesterday: checkedYesterday.size },
       inRoute: { now: openAt(now), yesterday: openAt(yNow) },
-      notStarted: { count: usesSchedule ? notStarted.length : Math.max(0, drivers - new Set([...checkedNow, ...startedToday]).size), late, usesSchedule },
+      notStarted: { count: usesSchedule ? notStarted.length : Math.max(0, expectedDrivers - new Set([...checkedNow, ...startedToday]).size), late, usesSchedule },
       fleet: { total: vehicles.length, released: byStatus('LIBERADO'), attention: byStatus('ATENCAO'), blocked: byStatus('BLOQUEADO'), list: attention },
       forgottenRoutes: forgotten.map((l) => ({
         id: l.id,

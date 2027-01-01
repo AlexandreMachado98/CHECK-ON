@@ -35,12 +35,26 @@ describe('painel do dia: ausentes hoje', () => {
     expect(prisma.tenant.findFirst).toHaveBeenCalledWith({ where: { id: 't1' }, select: { scheduleLegend: true } });
   });
 
-  it('só ausências (ninguém escalado): o quadro da escala aparece, sem mudar a meta de checklists', async () => {
+  it('só ausências (ninguém escalado): o quadro da escala aparece; ausência de quem não é motorista não muda a meta', async () => {
     const { service } = build({ marks: [{ tenantId: 't1', code: 'FER', driverId: 'e2', driver: { name: 'Bruna Lima' } }] });
     const out = await service.today(new Date('2027-02-03T15:00:00Z'));
     expect(out.schedule).toMatchObject({ scheduled: 0, absences: [{ code: 'FER' }] });
     expect(out.notStarted.usesSchedule).toBe(false);
     expect(out.checklists.expected).toBe(3);
+  });
+
+  it('sem escala no dia: motorista ausente sai da meta de checklists e de "não começaram"', async () => {
+    const motorista = (name: string) => ({ name, jobTitle: 'MOTORISTA', user: null });
+    const { service } = build({
+      marks: [
+        { tenantId: 't1', code: 'FER', driverId: 'e2', driver: motorista('Bruna Lima') },
+        // Colaborador que não é motorista não estava na meta.
+        { tenantId: 't1', code: 'FER', driverId: 'e9', driver: { name: 'Rita (RH)', jobTitle: 'ADMINISTRATIVO', user: { role: { name: 'GESTOR' } } } },
+      ],
+    });
+    const out = await service.today(new Date('2027-02-03T15:00:00Z'));
+    expect(out.checklists.expected).toBe(2);
+    expect(out.notStarted).toMatchObject({ count: 2, usesSchedule: false });
   });
 
   it('sem escala e sem ausências: sem quadro da escala', async () => {
