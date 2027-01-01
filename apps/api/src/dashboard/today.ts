@@ -8,7 +8,7 @@ import { ACTIVE_NC_STATUSES } from '../checklist/checklist-rules';
 import { localDay } from '../route/route-rules';
 import { dashboardTimeZone, startOfDayInTimeZone } from './time-zone';
 import { readableReason } from '../common/submission-issues';
-import { legendItems } from '../assignment/schedule-utils';
+import { absencesToday, legendItems } from '../assignment/schedule-utils';
 
 const DAY_MS = 86_400_000;
 
@@ -93,7 +93,16 @@ export class TodayService {
     ]);
     // Nome de cada sigla pela legenda da empresa (a das próprias marcas, já filtradas pela empresa).
     const legend = marks.length ? legendItems((await this.prisma.tenant.findFirst({ where: { id: marks[0].tenantId }, select: { scheduleLegend: true } }))?.scheduleLegend) : [];
-    const absences = marks.map((m) => ({ driverId: m.driverId, name: m.driver.name, code: m.code, label: legend.find((i) => i.code === m.code)?.label ?? null }));
+    // Até quando cada ausência vai: os dias seguidos com a mesma sigla (até 90 dias à frente).
+    const ahead = marks.length
+      ? await this.prisma.scheduleMark.findMany({
+          where: { day: { gt: dayDate, lte: new Date(dayDate.getTime() + 90 * DAY_MS) }, driverId: { in: marks.map((m) => m.driverId) } },
+          select: { driverId: true, day: true, code: true },
+        })
+      : [];
+    const iso = (d: Date) => d.toISOString().slice(0, 10);
+    const untilBy = absencesToday([...marks.map((m) => ({ driverId: m.driverId, day, code: m.code })), ...ahead.map((m) => ({ driverId: m.driverId, day: iso(m.day), code: m.code }))], day);
+    const absences = marks.map((m) => ({ driverId: m.driverId, name: m.driver.name, code: m.code, label: legend.find((i) => i.code === m.code)?.label ?? null, until: untilBy.get(m.driverId)?.until ?? day }));
 
     const drivenToday = (from: Date, to: Date) => new Set(checklists.filter((c) => c.completedAt && c.completedAt >= from && c.completedAt <= to).map((c) => c.driverId));
     const checkedNow = drivenToday(start, now);

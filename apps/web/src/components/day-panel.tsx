@@ -18,7 +18,7 @@ interface Today {
   fleet: { total: number; released: number; attention: number; blocked: number; list: { id: string; plate: string; status: string; reason: string }[] };
   departures: number[];
   /** absences: ausências marcadas hoje (férias, atestado...), com a sigla e o nome da legenda. */
-  schedule: { scheduled: number; started: number; fronts: { name: string; scheduled: number; started: number }[]; absences?: { driverId: string; name: string; code: string; label: string | null }[] } | null;
+  schedule: { scheduled: number; started: number; fronts: { name: string; scheduled: number; started: number }[]; absences?: { driverId: string; name: string; code: string; label: string | null; until?: string }[] } | null;
 }
 interface Pending { key: string; tone: 'warn' | 'bad' | 'info'; title: string; sub: string; action: string; href: string }
 
@@ -205,7 +205,11 @@ export function DayPanel() {
                   <li key={a.driverId} className="flex items-center gap-2 text-sm text-slate-700">
                     <span className="min-w-[2.6rem] rounded bg-amber-100 px-1.5 text-center text-xs font-bold text-amber-900">{a.code}</span>
                     <span className="truncate">{a.name}</span>
-                    {a.label && <span className="ml-auto shrink-0 text-xs text-slate-500">{a.label}</span>}
+                    {(a.label || a.until) && (
+                      <span className="ml-auto shrink-0 text-xs text-slate-500">
+                        {[a.label, a.until && a.until !== today.day ? `até ${a.until.slice(8, 10)}/${a.until.slice(5, 7)}` : null].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

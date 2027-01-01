@@ -23,7 +23,14 @@ data class ManagerPanel(
 )
 
 @Serializable
-data class PanelAbsence(val driverId: String = "", val name: String = "", val code: String = "", val label: String? = null)
+data class PanelAbsence(
+    val driverId: String = "",
+    val name: String = "",
+    val code: String = "",
+    val label: String? = null,
+    /** Último dia seguido da ausência (AAAA-MM-DD); igual a hoje quando volta amanhã. */
+    val until: String? = null,
+)
 
 @Serializable
 data class PanelChecklists(val done: Int = 0, val expected: Int = 0, val yesterday: Int = 0)
