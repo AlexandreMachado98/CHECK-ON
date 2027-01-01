@@ -1,13 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ExtraShiftService } from './extra-shift';
 
-function build(opts: { scheduled?: number; any?: number; extra?: unknown; authorizer?: unknown; existing?: unknown; published?: boolean } = {}) {
+function build(opts: { scheduled?: number; any?: number; extra?: unknown; authorizer?: unknown; existing?: unknown; published?: boolean; mark?: string } = {}) {
   const prisma = {
     user: {
       findFirst: vi.fn().mockImplementation(({ where }) => (where.role ? Promise.resolve(opts.authorizer ?? null) : Promise.resolve({ employeeId: 'emp-1', name: 'Ana' }))),
       findMany: vi.fn().mockResolvedValue([{ id: 'g1', name: 'Gestor', role: { name: 'GESTOR' } }]),
     },
-    assignment: { count: vi.fn().mockImplementation(({ where }) => Promise.resolve(where.day instanceof Date ? (opts.scheduled ?? 0) : (opts.any ?? 0))) },
+    assignment: {
+      count: vi.fn().mockImplementation(({ where }) => Promise.resolve(where.day instanceof Date ? (opts.scheduled ?? 0) : (opts.any ?? 0))),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    scheduleMark: {
+      findFirst: vi.fn().mockResolvedValue(opts.mark ? { code: opts.mark } : null),
+      findMany: vi.fn().mockImplementation(() => Promise.resolve(opts.mark ? [{ driverId: 'emp-1', day: new Date(), code: opts.mark }] : [])),
+    },
     extraShift: {
       findFirst: vi.fn().mockResolvedValue(opts.existing ?? opts.extra ?? null),
       upsert: vi.fn().mockImplementation(({ create }) => Promise.resolve({ id: 'x1', ...create })),
@@ -15,7 +22,10 @@ function build(opts: { scheduled?: number; any?: number; extra?: unknown; author
     },
     workFront: { count: vi.fn().mockResolvedValue(1) },
     // Escala lançada no app (padrão): função ligada e o mês publicado.
-    tenant: { findUnique: vi.fn().mockResolvedValue({ scheduleEnabled: true }) },
+    tenant: {
+      findUnique: vi.fn().mockResolvedValue({ scheduleEnabled: true }),
+      findFirst: vi.fn().mockResolvedValue({ scheduleLegend: { FE: { label: 'Férias', kind: 'AUSENCIA', color: 'azul' } } }),
+    },
     schedulePublication: { findFirst: vi.fn().mockResolvedValue(opts.published === false ? null : { id: 'p1' }) },
   };
   const cls = { get: vi.fn().mockReturnValue('tenant-1') };
@@ -29,6 +39,16 @@ describe('ExtraShiftService', () => {
     const status = await service.workStatusFor('u1');
     expect(status?.status).toBe('FOLGA');
     expect(status?.authorizers).toEqual([{ id: 'g1', name: 'Gestor', role: 'GESTOR' }]);
+  });
+
+  it('ausência marcada hoje (férias): folga com a sigla e o nome, mesmo sem escala no mês', async () => {
+    const now = new Date();
+    const { service, prisma } = build({ scheduled: 0, any: 0, mark: 'FE' });
+    prisma.scheduleMark.findMany.mockResolvedValue([{ driverId: 'emp-1', day: new Date(`${(await service.workStatusFor('u1', now))!.day}T00:00:00Z`), code: 'FE' }]);
+    const status = await service.workStatusFor('u1', now);
+    expect(status?.status).toBe('FOLGA');
+    expect(status?.absence).toEqual({ code: 'FE', label: 'Férias' });
+    expect((await build({ scheduled: 0, any: 5 }).service.workStatusFor('u1'))?.absence).toBeNull();
   });
 
   it('não aceita aviso de quem já está escalado hoje', async () => {

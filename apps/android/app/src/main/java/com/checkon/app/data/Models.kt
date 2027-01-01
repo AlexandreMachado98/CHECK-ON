@@ -549,7 +549,12 @@ data class WorkStatus(
     val authorizers: List<Authorizer> = emptyList(),
     /** Já marcado em "Quem liberou?" (o supervisor responsável, ou o único da lista). */
     val suggestedAuthorizerId: String? = null,
+    /** Ausência marcada hoje pelo gestor (férias, atestado...): a sigla da empresa e o nome. */
+    val absence: TodayAbsence? = null,
 )
+
+@Serializable
+data class TodayAbsence(val code: String, val label: String? = null)
 
 @Serializable
 data class ExtraShiftInfo(
