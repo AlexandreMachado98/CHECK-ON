@@ -8,6 +8,7 @@ import { ACTIVE_NC_STATUSES } from '../checklist/checklist-rules';
 import { localDay } from '../route/route-rules';
 import { dashboardTimeZone, startOfDayInTimeZone } from './time-zone';
 import { readableReason } from '../common/submission-issues';
+import { legendItems } from '../assignment/schedule-utils';
 
 const DAY_MS = 86_400_000;
 
@@ -51,7 +52,7 @@ export class TodayService {
     const yNow = new Date(now.getTime() - DAY_MS);
     const dayDate = new Date(`${day}T00:00:00Z`);
 
-    const [drivers, assignments, checklists, legs, vehicles, criticalNcs, forgotten, issues] = await Promise.all([
+    const [drivers, assignments, checklists, legs, vehicles, criticalNcs, forgotten, issues, marks] = await Promise.all([
       this.prisma.employee.count({ where: { isActive: true, OR: [{ jobTitle: 'MOTORISTA' }, { user: { role: { name: 'MOTORISTA' } } }] } }),
       this.prisma.assignment.findMany({
         where: { day: dayDate, driver: { isActive: true } },
@@ -83,7 +84,16 @@ export class TodayService {
         take: 30,
         select: { id: true, kind: true, userName: true, vehicleLabel: true, reason: true, accepted: true, createdAt: true },
       }),
+      // Ausências marcadas hoje na escala (férias, atestado...).
+      this.prisma.scheduleMark.findMany({
+        where: { day: dayDate, driver: { isActive: true } },
+        orderBy: { driver: { name: 'asc' } },
+        select: { tenantId: true, code: true, driverId: true, driver: { select: { name: true } } },
+      }),
     ]);
+    // Nome de cada sigla pela legenda da empresa (a das próprias marcas, já filtradas pela empresa).
+    const legend = marks.length ? legendItems((await this.prisma.tenant.findFirst({ where: { id: marks[0].tenantId }, select: { scheduleLegend: true } }))?.scheduleLegend) : [];
+    const absences = marks.map((m) => ({ driverId: m.driverId, name: m.driver.name, code: m.code, label: legend.find((i) => i.code === m.code)?.label ?? null }));
 
     const drivenToday = (from: Date, to: Date) => new Set(checklists.filter((c) => c.completedAt && c.completedAt >= from && c.completedAt <= to).map((c) => c.driverId));
     const checkedNow = drivenToday(start, now);
@@ -139,8 +149,8 @@ export class TodayService {
       })),
       submissionIssues: issues.map((i) => ({ ...i, reason: readableReason(i.reason), createdAt: i.createdAt.toISOString() })),
       departures: departuresByHour(legs.filter((l) => l.startedAt >= start).map((l) => l.startedAt), timeZone),
-      schedule: usesSchedule
-        ? { scheduled: working.length, started: working.filter((a) => begun(a.driverId)).length, fronts: [...fronts].map(([name, f]) => ({ name, ...f })).sort((a, b) => b.scheduled - a.scheduled) }
+      schedule: usesSchedule || absences.length
+        ? { scheduled: working.length, started: working.filter((a) => begun(a.driverId)).length, fronts: [...fronts].map(([name, f]) => ({ name, ...f })).sort((a, b) => b.scheduled - a.scheduled), absences }
         : null,
     };
   }

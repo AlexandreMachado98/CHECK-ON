@@ -1,0 +1,51 @@
+import { describe, expect, it, vi } from 'vitest';
+import { TodayService } from './today';
+
+function build(opts: { assignments?: unknown[]; marks?: unknown[] }) {
+  const empty = vi.fn().mockResolvedValue([]);
+  const prisma = {
+    employee: { count: vi.fn().mockResolvedValue(3) },
+    assignment: { findMany: vi.fn().mockResolvedValue(opts.assignments ?? []) },
+    checklist: { findMany: empty },
+    routeLeg: { findMany: empty },
+    vehicle: { findMany: empty },
+    nonConformity: { findMany: empty },
+    submissionIssue: { findMany: empty },
+    scheduleMark: { findMany: vi.fn().mockResolvedValue(opts.marks ?? []) },
+    tenant: { findFirst: vi.fn().mockResolvedValue({ scheduleLegend: { FER: { label: 'Férias', kind: 'AUSENCIA', color: 'azul' } } }) },
+  };
+  return { service: new TodayService(prisma as never), prisma };
+}
+
+describe('painel do dia: ausentes hoje', () => {
+  it('lista as ausências marcadas hoje com a sigla e o nome da legenda', async () => {
+    const { service, prisma } = build({
+      assignments: [{ driverId: 'e1', shiftStart: '07:00', workFront: { name: 'Norte' }, destinationName: null }],
+      marks: [
+        { tenantId: 't1', code: 'FER', driverId: 'e2', driver: { name: 'Bruna Lima' } },
+        { tenantId: 't1', code: 'AT', driverId: 'e3', driver: { name: 'Caio Reis' } },
+      ],
+    });
+    const out = await service.today(new Date('2027-02-03T15:00:00Z'));
+    expect(out.schedule?.absences).toEqual([
+      { driverId: 'e2', name: 'Bruna Lima', code: 'FER', label: 'Férias' },
+      { driverId: 'e3', name: 'Caio Reis', code: 'AT', label: null },
+    ]);
+    // A legenda vem da empresa das próprias marcas.
+    expect(prisma.tenant.findFirst).toHaveBeenCalledWith({ where: { id: 't1' }, select: { scheduleLegend: true } });
+  });
+
+  it('só ausências (ninguém escalado): o quadro da escala aparece, sem mudar a meta de checklists', async () => {
+    const { service } = build({ marks: [{ tenantId: 't1', code: 'FER', driverId: 'e2', driver: { name: 'Bruna Lima' } }] });
+    const out = await service.today(new Date('2027-02-03T15:00:00Z'));
+    expect(out.schedule).toMatchObject({ scheduled: 0, absences: [{ code: 'FER' }] });
+    expect(out.notStarted.usesSchedule).toBe(false);
+    expect(out.checklists.expected).toBe(3);
+  });
+
+  it('sem escala e sem ausências: sem quadro da escala', async () => {
+    const { service, prisma } = build({});
+    expect((await service.today(new Date('2027-02-03T15:00:00Z'))).schedule).toBeNull();
+    expect(prisma.tenant.findFirst).not.toHaveBeenCalled();
+  });
+});
