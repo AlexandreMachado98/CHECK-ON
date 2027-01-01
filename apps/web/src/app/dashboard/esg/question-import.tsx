@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { confirmAction, notify } from '@/components/feedback';
+import { nOf } from '@/lib/utils';
 
 export function downloadQuestionTemplate() {
   downloadCsv('modelo-questionario-materialidade.csv', TEMPLATE_ROWS);
@@ -58,7 +59,7 @@ function QuestionEditor({ q, index, total, codes, onChange, onMove, onRemove }: 
         <span className="text-slate-500">{q.options.map((o) => `${o.value} – ${o.label}`).join(' · ')}</span>
       </div>
       {!q.topicCodes.length && <p className="text-xs text-amber-700">Sem código de tema: vincule à matriz depois da importação.</p>}
-      {unknown.length > 0 && <p className="text-xs text-amber-700">Código(s) não cadastrado(s) na matriz deste ano: {unknown.join(', ')}. A pergunta entra; o vínculo fica para depois.</p>}
+      {unknown.length > 0 && <p className="text-xs text-amber-700">{unknown.length === 1 ? 'Código não cadastrado' : 'Códigos não cadastrados'} na matriz deste ano: {unknown.join(', ')}. A pergunta entra; o vínculo fica para depois.</p>}
       {q.topicCodes.length > 1 && <p className="text-xs text-sky-700">Vários temas: a gestão valida o vínculo antes de a nota entrar na média de cada tema.</p>}
     </li>
   );
@@ -141,7 +142,7 @@ export function QuestionImportDialog({ year, groups, topics, surveys, onClose, o
     if (target && !(await confirmAction({
       title: `Substituir as perguntas de "${target.title}"?`,
       message: target.responses
-        ? `O questionário tem ${target.responses} resposta(s): elas continuam guardadas na versão ${target.version}, e o questionário passa para a versão ${target.version + 1}. Perguntas com o mesmo pergunta_id são atualizadas, sem duplicar.`
+        ? `O questionário tem ${nOf(target.responses, 'resposta: ela continua guardada', 'respostas: elas continuam guardadas')} na versão ${target.version}, e o questionário passa para a versão ${target.version + 1}. Perguntas com o mesmo pergunta_id são atualizadas, sem duplicar.`
         : 'Perguntas com o mesmo pergunta_id são atualizadas; as que não estão no arquivo saem do questionário.',
       confirmLabel: 'Substituir perguntas',
     }))) return;
@@ -159,7 +160,7 @@ export function QuestionImportDialog({ year, groups, topics, surveys, onClose, o
         }),
       };
       const { data } = await api.post<ImportResult>('/esg/surveys/import', body);
-      notify(`${data.questions} perguntas importadas em "${data.survey.title}"${data.createdGroups.length ? `; públicos cadastrados: ${data.createdGroups.join(', ')}` : ''}${data.pendingLinks ? `; ${data.pendingLinks} vínculo(s) com a matriz aguardam validação` : ''}.`, 'success');
+      notify(`${data.questions} perguntas importadas em "${data.survey.title}"${data.createdGroups.length ? `; públicos cadastrados: ${data.createdGroups.join(', ')}` : ''}${data.pendingLinks ? `; ${data.pendingLinks === 1 ? '1 vínculo com a matriz aguarda' : `${data.pendingLinks} vínculos com a matriz aguardam`} validação` : ''}.`, 'success');
       onImported();
     } catch (e) {
       notify(apiErrorMessage(e, 'Não foi possível importar.'));
@@ -210,9 +211,9 @@ export function QuestionImportDialog({ year, groups, topics, surveys, onClose, o
             {sameTitle && <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">Já existe o questionário &quot;{sameTitle.title}&quot; neste ano. Mude o nome ou escolha atualizá-lo em Destino (evita duplicar).</p>}
 
             <div className="grid gap-2 rounded-lg border bg-slate-50 p-3 text-sm sm:grid-cols-3">
-              <p><strong>{total}</strong> pergunta(s) para importar</p>
-              <p><strong>{included.length}</strong> de {sections.length} público(s) marcados</p>
-              <p className={problems.length ? 'text-rose-700' : 'text-emerald-700'}><strong>{problems.length}</strong> erro(s) a corrigir</p>
+              <p><strong>{total}</strong> {total === 1 ? 'pergunta' : 'perguntas'} para importar</p>
+              <p><strong>{included.length}</strong> de {nOf(sections.length, 'público marcado', 'públicos marcados')}</p>
+              <p className={problems.length ? 'text-rose-700' : 'text-emerald-700'}><strong>{problems.length}</strong> {problems.length === 1 ? 'erro' : 'erros'} a corrigir</p>
             </div>
             {problems.length > 0 && (
               <ul className="max-h-40 list-disc space-y-0.5 overflow-y-auto rounded-md border border-rose-200 bg-rose-50 py-2 pl-6 pr-2 text-xs text-rose-800" role="alert">
@@ -230,7 +231,7 @@ export function QuestionImportDialog({ year, groups, topics, surveys, onClose, o
                     <input type="checkbox" checked={s.include} aria-label={`Incluir ${s.name}`} onClick={(e) => e.stopPropagation()} onChange={(e) => patchSection(s.key, { include: e.target.checked })} />
                     <span className="font-semibold">{s.name}</span>
                     <span className="font-mono text-xs text-slate-500">{s.key}</span>
-                    <span className="text-xs text-slate-600">· {list.length} pergunta(s)</span>
+                    <span className="text-xs text-slate-600">· {nOf(list.length, 'pergunta', 'perguntas')}</span>
                     {!s.include && <span className="text-xs text-slate-500">· fora desta aplicação (o cadastro do público não muda)</span>}
                   </summary>
                   <div className="space-y-3 border-t p-3">

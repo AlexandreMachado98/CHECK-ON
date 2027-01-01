@@ -132,7 +132,7 @@ export function QuestionsDialog({ surveyId, onClose }: { surveyId: string; onClo
   async function relink() {
     try {
       const { data: r } = await api.post<{ linked: number; direct: number; pending: number; withoutTopic: number }>(`/esg/surveys/${surveyId}/questions/relink`);
-      notify(r.linked ? `${r.linked} pergunta(s) ligadas: ${r.direct} direto e ${r.pending} aguardando validação${r.withoutTopic ? `; ${r.withoutTopic} com códigos que não existem na matriz do ano` : ''}.` : 'Nenhum código do arquivo existe na matriz deste ano. Confira os códigos dos temas cadastrados.', r.linked ? 'success' : 'info');
+      notify(r.linked ? `${nOf(r.linked, 'pergunta ligada', 'perguntas ligadas')}: ${r.direct} direto e ${r.pending} aguardando validação${r.withoutTopic ? `; ${r.withoutTopic} com códigos que não existem na matriz do ano` : ''}.` : 'Nenhum código do arquivo existe na matriz deste ano. Confira os códigos dos temas cadastrados.', r.linked ? 'success' : 'info');
       void load();
     } catch (e) {
       notify(apiErrorMessage(e, 'Não foi possível vincular.'));
@@ -141,10 +141,10 @@ export function QuestionsDialog({ surveyId, onClose }: { surveyId: string; onClo
 
   async function validateAll() {
     if (!data || !pending.length) return;
-    if (!(await confirmAction({ title: `Validar ${pending.length} vínculo(s)?`, message: 'As notas dessas perguntas passam a entrar na média de cada tema vinculado. Confira antes: uma pergunta ligada a vários temas soma a mesma nota em todos eles.', confirmLabel: 'Validar vínculos' }))) return;
+    if (!(await confirmAction({ title: `Validar ${nOf(pending.length, 'vínculo', 'vínculos')}?`, message: 'As notas dessas perguntas passam a entrar na média de cada tema vinculado. Confira antes: uma pergunta ligada a vários temas soma a mesma nota em todos eles.', confirmLabel: 'Validar vínculos' }))) return;
     try {
       const { data: r } = await api.post<{ validated: number }>(`/esg/surveys/${surveyId}/questions/validate-links`, { questionIds: pending.map((q) => q.id) });
-      notify(`${r.validated} vínculo(s) validados.`, 'success');
+      notify(`${nOf(r.validated, 'vínculo validado', 'vínculos validados')}.`, 'success');
       void load();
     } catch (e) {
       notify(apiErrorMessage(e, 'Não foi possível validar.'));
@@ -220,7 +220,7 @@ export function QuestionsDialog({ surveyId, onClose }: { surveyId: string; onClo
                 ))}
                 {!shown.length && <li className="p-3 text-sm text-slate-500">Nenhuma pergunta neste filtro.</li>}
               </ul>
-              {data.questions.some((q) => !q.active) && <p className="text-xs text-slate-500">{data.questions.filter((q) => !q.active).length} pergunta(s) retiradas numa reimportação ficam guardadas com as respostas delas (fora do formulário).</p>}
+              {data.questions.some((q) => !q.active) && <p className="text-xs text-slate-500">{nOf(data.questions.filter((q) => !q.active).length, 'pergunta retirada', 'perguntas retiradas')} numa reimportação ficam guardadas com as respostas (fora do formulário).</p>}
             </section>
           </div>
         )}

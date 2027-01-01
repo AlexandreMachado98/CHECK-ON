@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { confirmAction, notify } from '@/components/feedback';
+import { nOf } from '@/lib/utils';
 
 export const downloadCensusTemplate = () => downloadCsv('modelo-censo-diversidade.csv', TEMPLATE_ROWS);
 
@@ -125,7 +126,7 @@ export function CensusQuestionsDialog({ mode, year, existing, censuses, onClose,
         ...base, censusId: existing?.id, confirmReplace: !!existing, source: mode === 'import' ? 'csv' : 'manual',
         questions: questions.map((q, i) => ({ externalId: q.externalId.trim(), section: q.section.trim() || 'Geral', order: i + 1, text: q.text.trim(), type: q.type, options: q.type === 'TEXTO' ? [] : q.options, required: q.type !== 'TEXTO' && q.required, indicator: q.indicator })),
       });
-      notify(`${data.questions} pergunta(s) salvas em rascunho.`, 'success');
+      notify(`${nOf(data.questions, 'pergunta salva', 'perguntas salvas')} em rascunho.`, 'success');
       onSaved(data.id);
     } catch (e) {
       notify(apiErrorMessage(e, 'Não foi possível salvar.'));
@@ -161,9 +162,9 @@ export function CensusQuestionsDialog({ mode, year, existing, censuses, onClose,
             </div>
             {sameTitle && <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">Já existe &quot;{sameTitle.title}&quot; em {refYear}. Mude o título ou edite as perguntas do rascunho existente (evita duplicar).</p>}
             <div className="grid gap-2 rounded-lg border bg-slate-50 p-3 text-sm sm:grid-cols-3">
-              <p><strong>{questions.length}</strong> pergunta(s)</p>
-              <p><strong>{sections.length}</strong> seção(ões)</p>
-              <p className={problems.length ? 'text-rose-700' : 'text-emerald-700'}><strong>{problems.length}</strong> erro(s) a corrigir</p>
+              <p><strong>{questions.length}</strong> {questions.length === 1 ? 'pergunta' : 'perguntas'}</p>
+              <p><strong>{sections.length}</strong> {sections.length === 1 ? 'seção' : 'seções'}</p>
+              <p className={problems.length ? 'text-rose-700' : 'text-emerald-700'}><strong>{problems.length}</strong> {problems.length === 1 ? 'erro' : 'erros'} a corrigir</p>
             </div>
             {problems.length > 0 && <ul role="alert" className="max-h-40 list-disc overflow-y-auto rounded-md border border-rose-200 bg-rose-50 py-2 pl-6 pr-2 text-xs text-rose-800">{problems.map((p, i) => <li key={i}>{p.line ? `Linha ${p.line}: ` : ''}{p.message}</li>)}</ul>}
             {warnings.length > 0 && <ul className="max-h-32 list-disc overflow-y-auto rounded-md border border-amber-200 bg-amber-50 py-2 pl-6 pr-2 text-xs text-amber-900">{warnings.map((w, i) => <li key={i}>{w.line ? `Linha ${w.line}: ` : ''}{w.message}</li>)}</ul>}

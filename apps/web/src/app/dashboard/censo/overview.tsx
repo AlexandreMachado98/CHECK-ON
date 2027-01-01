@@ -36,7 +36,7 @@ export function CensusOverview({ censuses, selected, go }: CensusTabProps) {
   }
   for (const c of closed) {
     const pend = pendingPlans.filter((a) => a.censusId === c.id && a.status === 'RASCUNHO').length;
-    if (pend) steps.push({ text: `"${c.title}": ${pend} sugestão(ões) de plano de ação aguardando aprovação.`, tab: 'planos', censo: c.id, label: 'Ver sugestões' });
+    if (pend) steps.push({ text: `"${c.title}": ${nOf(pend, 'sugestão de plano de ação', 'sugestões de plano de ação')} aguardando aprovação.`, tab: 'planos', censo: c.id, label: 'Ver sugestões' });
     if (!c.validatedAt) steps.push({ text: `"${c.title}": encerrado; registre a análise e a validação da gestão antes do relatório.`, tab: 'relatorios', censo: c.id, label: 'Validar' });
   }
   return (

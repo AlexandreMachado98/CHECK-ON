@@ -17,6 +17,7 @@ import type { CensusTabProps } from './page';
 import { csvSafe } from '@/lib/csv';
 import { downloadSheet } from '@/lib/excel-kit';
 import { LateTag, PRIORITY_BADGE, PlanSummary, PlanTabs, isLate, isOpen, sortPlans, tabOf, type PlanTab } from '@/components/action-plans';
+import { nOf } from '@/lib/utils';
 
 type Plan = {
   id: string; censusId: string | null; referenceYear: number; indicator: string | null; opportunity: string | null; description: string; objective: string | null; goal: string | null;
@@ -56,11 +57,11 @@ export function CensusActions({ selected, year }: CensusTabProps) {
     try { await api.patch(`/censo/actions/${p.id}`, { status: 'PLANEJADO' }); notify('Aprovada: virou plano. Defina responsável e prazo em Editar.', 'success'); void load(); } catch (e) { notify(apiErrorMessage(e, 'Não foi possível aprovar.')); }
   }
   async function approveAll(list: Plan[]) {
-    if (!(await confirmAction({ title: `Aprovar ${list.length} sugestão(ões)?`, message: 'Todas viram planos "Planejado". Depois defina responsável e prazo de cada um.', confirmLabel: 'Aprovar todas' }))) return;
+    if (!(await confirmAction({ title: `Aprovar ${nOf(list.length, 'sugestão', 'sugestões')}?`, message: 'Todas viram planos "Planejado". Depois defina responsável e prazo de cada um.', confirmLabel: 'Aprovar todas' }))) return;
     let ok = 0;
     try {
       for (const p of list) { await api.patch(`/censo/actions/${p.id}`, { status: 'PLANEJADO' }); ok++; }
-      notify(`${ok} sugestão(ões) aprovadas. Defina responsável e prazo de cada plano.`, 'success');
+      notify(`${nOf(ok, 'sugestão aprovada', 'sugestões aprovadas')}. Defina responsável e prazo de cada plano.`, 'success');
       setTab('planos');
     } catch (e) { notify(apiErrorMessage(e, `${ok} de ${list.length} aprovadas; as demais falharam.`)); }
     void load();
@@ -103,7 +104,7 @@ export function CensusActions({ selected, year }: CensusTabProps) {
           extra={tab === 'sugestoes' && pending.length > 1 ? <Button size="sm" variant="outline" onClick={() => void approveAll(pending)}>Aprovar todas ({pending.length})</Button> : null} />
         {tab === 'planos' && <PlanSummary plans={plans} sug={SUG} out={OUT} />}
         {plans.length > 5 && <Input className="mb-2 h-9" placeholder="Buscar plano…" aria-label="Buscar planos" value={search} onChange={(e) => setSearch(e.target.value)} />}
-        {!shown.length && <p className="rounded-md border border-dashed p-4 text-center text-sm text-slate-500">{q ? 'Nada encontrado com essa busca.' : tab === 'sugestoes' ? 'Nenhuma sugestão aguardando aprovação.' : tab === 'descartadas' ? 'Nenhum plano descartado ou cancelado.' : counts.sugestoes ? `Nenhum plano em ${refYear} ainda. Há ${counts.sugestoes} sugestão(ões) aguardando aprovação na aba Sugestões.` : `Nenhum plano em ${refYear}.`}</p>}
+        {!shown.length && <p className="rounded-md border border-dashed p-4 text-center text-sm text-slate-500">{q ? 'Nada encontrado com essa busca.' : tab === 'sugestoes' ? 'Nenhuma sugestão aguardando aprovação.' : tab === 'descartadas' ? 'Nenhum plano descartado ou cancelado.' : counts.sugestoes ? `Nenhum plano em ${refYear} ainda. Há ${nOf(counts.sugestoes, 'sugestão', 'sugestões')} aguardando aprovação na aba Sugestões.` : `Nenhum plano em ${refYear}.`}</p>}
         <ul className="divide-y text-sm">
           {shown.map((p) => {
             const late = isLate(p, SUG, OUT);

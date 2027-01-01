@@ -7,6 +7,7 @@ import { apiErrorMessage } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { confirmAction, notify } from '@/components/feedback';
+import { nOf } from '@/lib/utils';
 
 type Result = { summary: string; findings: { title: string; evidence: string }[]; created: number; model: string };
 
@@ -76,7 +77,7 @@ export function AiAnalysisButton({ statusPath, run, disabled, onDone, what }: {
               </ul>
             )}
             <p className="rounded-md border border-violet-200 bg-violet-50 p-2 text-sm text-violet-900">
-              {result.created ? `${result.created} sugestão(ões) de plano de ação criadas, marcadas "Análise por IA". Aprove ou descarte em Planos de ação.` : 'Nenhuma sugestão nova: as ideias da IA já estavam entre os planos e sugestões existentes.'}
+              {result.created ? `${nOf(result.created, 'sugestão de plano de ação criada', 'sugestões de plano de ação criadas')}, marcadas "Análise por IA". Aprove ou descarte em Planos de ação.` : 'Nenhuma sugestão nova: as ideias da IA já estavam entre os planos e sugestões existentes.'}
             </p>
             <DialogFooter>
               <Button variant="outline" onClick={() => { void navigator.clipboard?.writeText([result.summary, ...result.findings.map((f) => `• ${f.title}: ${f.evidence}`)].join('\n')).then(() => notify('Análise copiada.', 'success')).catch(() => {}); }}>Copiar análise</Button>

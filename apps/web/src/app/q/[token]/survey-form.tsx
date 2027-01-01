@@ -5,6 +5,7 @@ import { CheckCircle2, Leaf, LoaderCircle, XCircle } from 'lucide-react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/types';
 import { isStaffGroup } from '@/lib/esg';
+import { nOf } from '@/lib/utils';
 
 type PublicTopic = { id: string; code: string; name: string; description: string | null; pillarLabel: string };
 type Option = { value: string; label: string };
@@ -153,6 +154,9 @@ export default function SurveyForm({ token, initialGroup }: { token: string; ini
   const staffGroups = survey?.groups.filter((g) => isStaff(g.name)) ?? [];
   const otherGroups = survey?.groups.filter((g) => !isStaff(g.name)) ?? [];
   const noun = questionMode ? 'pergunta' : 'tema';
+  const nouns = questionMode ? 'perguntas' : 'temas';
+  // "1 pergunta respondida" / "3 temas respondidos".
+  const answered = (n: number) => `${questionMode ? 'respondida' : 'respondido'}${n === 1 ? '' : 's'}`;
   // Artigos certos para cada caso ("da pergunta" / "do tema").
   const of = questionMode ? 'da pergunta' : 'do tema';
   const the = questionMode ? 'a pergunta' : 'o tema';
@@ -317,7 +321,7 @@ export default function SurveyForm({ token, initialGroup }: { token: string; ini
           {items.length > 0 && (
             <div className="sticky top-0 z-10 -mx-4 border-b bg-slate-50/95 px-4 py-2 backdrop-blur">
               <div className="flex items-center justify-between text-xs text-slate-600">
-                <span><strong className="text-slate-900">{doneCount}</strong> de {items.length} {noun}(s) respondido(s)</span>
+                <span><strong className="text-slate-900">{doneCount}</strong> de {nOf(items.length, noun, nouns)} {answered(items.length)}</span>
                 <span>cerca de {minutes} min</span>
               </div>
               <div className="mt-1 h-1.5 rounded bg-slate-200"><div className="h-1.5 rounded bg-emerald-600 transition-all" style={{ width: `${(doneCount / items.length) * 100}%` }} /></div>
@@ -369,7 +373,7 @@ export default function SurveyForm({ token, initialGroup }: { token: string; ini
                 <label htmlFor="q-website">Site</label>
                 <input id="q-website" tabIndex={-1} autoComplete="off" value={extra.website} onChange={(e) => setExtra({ ...extra, website: e.target.value })} />
               </div>
-              {items.length > 0 && doneCount < items.length && !error && <p className="text-xs text-slate-500">{doneCount ? `Faltam ${items.length - doneCount} ${noun}(s). Você pode enviar assim mesmo${items.some((t) => t.required) || survey.requireAllTopics ? ', menos os obrigatórios' : ''}: o que ficar sem resposta não conta na média.` : `Responda pelo menos ${one}.`}</p>}
+              {items.length > 0 && doneCount < items.length && !error && <p className="text-xs text-slate-500">{doneCount ? `${items.length - doneCount === 1 ? 'Falta' : 'Faltam'} ${nOf(items.length - doneCount, noun, nouns)}. Você pode enviar assim mesmo${items.some((t) => t.required) || survey.requireAllTopics ? ', menos os obrigatórios' : ''}: o que ficar sem resposta não conta na média.` : `Responda pelo menos ${one}.`}</p>}
               {error && <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 p-2 text-sm text-rose-800">{error}</p>}
               <button type="button" disabled={sending} onClick={() => void submit()} className="h-12 w-full rounded-md bg-emerald-700 font-semibold text-white disabled:opacity-60">{sending ? 'Enviando…' : 'Enviar respostas'}</button>
             </section>

@@ -4,6 +4,7 @@ import { FileDown, FileSpreadsheet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { todayLocal } from '@/lib/esg';
+import { nOf } from '@/lib/utils';
 
 /** Barra para gerar relatórios: data de envio (editável) e botões, com estado de "Gerando…". */
 export function ReportBar({ sentAt, onSentAt, busy, disabled, actions }: {
@@ -36,7 +37,7 @@ export function ReadinessList({ items }: { items: { ok: boolean; text: string; h
   const pending = items.filter((i) => !i.ok).length;
   return (
     <div className="space-y-1">
-      <p className={`text-sm font-medium ${pending ? 'text-amber-800' : 'text-emerald-800'}`}>{pending ? `${pending} pendência(s) antes de enviar` : 'Tudo pronto para enviar'}</p>
+      <p className={`text-sm font-medium ${pending ? 'text-amber-800' : 'text-emerald-800'}`}>{pending ? `${nOf(pending, 'pendência', 'pendências')} antes de enviar` : 'Tudo pronto para enviar'}</p>
       <ul className="grid gap-1 text-sm sm:grid-cols-2">
         {items.map((i) => (
           <li key={i.text} className="flex items-start gap-1.5">

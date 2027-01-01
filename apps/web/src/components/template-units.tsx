@@ -89,7 +89,7 @@ export function TemplateUnitsDialog({
 }
 
 /**
- * Copiar o modelo para outra(s) contrato(s): cria um modelo novo e independente, como rascunho.
+ * Copiar o modelo para outros contratos: cria um modelo novo e independente, como rascunho.
  * O original não muda. Quem é limitado escolhe entre os contratos dele.
  */
 export function CopyTemplateDialog({

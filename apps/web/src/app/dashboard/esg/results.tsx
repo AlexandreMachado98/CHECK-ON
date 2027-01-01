@@ -24,7 +24,7 @@ function Dim({ d, limit }: { d: DimensionStats; limit: number }) {
   const over = d.average >= limit;
   return (
     <span className="block min-w-36">
-      <span className="flex items-baseline gap-1.5"><strong className={`text-sm tabular-nums ${over ? 'text-slate-900' : 'text-slate-600'}`}>{two(d.average)}</strong><span>{d.band ?? '—'}</span><span className="text-slate-400">· {d.valid} válida(s)</span></span>
+      <span className="flex items-baseline gap-1.5"><strong className={`text-sm tabular-nums ${over ? 'text-slate-900' : 'text-slate-600'}`}>{two(d.average)}</strong><span>{d.band ?? '—'}</span><span className="text-slate-400">· {nOf(d.valid, 'válida', 'válidas')}</span></span>
       <span className="relative mt-1 block h-1.5 w-full rounded bg-slate-100">
         <span className={`absolute inset-y-0 left-0 rounded ${over ? 'bg-rose-500' : 'bg-slate-400'}`} style={{ width: `${(d.average / 5) * 100}%` }} />
         <span className="absolute -top-0.5 h-2.5 w-px bg-slate-700" style={{ left: `${(limit / 5) * 100}%` }} title={`Limite ${score(limit)}`} />
@@ -63,7 +63,7 @@ export function EsgResultsTab({ year }: { year: number }) {
     const min = minOverride ?? Number(minValid);
     if (!Number.isInteger(min) || min < 1) { notify('O mínimo de avaliações válidas deve ser um número inteiro a partir de 1.'); return; }
     if (data && min < RECOMMENDED_MIN && min < data.settings.minValidAnswers && !(await confirmAction({
-      title: `Reduzir o mínimo para ${min} avaliação(ões) válida(s)?`,
+      title: `Reduzir o mínimo para ${nOf(min, 'avaliação válida', 'avaliações válidas')}?`,
       message: `Abaixo de ${RECOMMENDED_MIN}, um tema passa a ser classificado com a opinião de ${min === 1 ? 'uma única pessoa' : `apenas ${min} pessoas`}:\n\n• uma resposta isolada pode tornar um tema material (ou tirá-lo da matriz);\n• a média muda muito a cada nova resposta, e a matriz fica instável;\n• o resultado perde força em auditoria e relatório ESG (o relatório mostra o mínimo usado);\n• com poucos respondentes por público, fica mais fácil deduzir quem respondeu.\n\nOs resultados são recalculados na hora e os temas com base pequena ficam marcados. Dá para voltar ao valor anterior quando quiser.`,
       confirmLabel: `Reduzir para ${min}`,
       danger: true,
@@ -116,7 +116,7 @@ export function EsgResultsTab({ year }: { year: number }) {
         <CardHeader className="flex flex-col gap-2 border-b sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="text-base">Resultados consolidados — {year}</CardTitle>
-            {data.topics.length > 0 && <p className="text-xs text-slate-500">{data.topics.length} tema(s) · {material} material(is){counts.PENDENTE ? ` · ${counts.PENDENTE} pendente(s) de avaliação` : ''}{smallCount ? ` · ${smallCount} com base pequena` : ''}</p>}
+            {data.topics.length > 0 && <p className="text-xs text-slate-500">{nOf(data.topics.length, 'tema', 'temas')} · {nOf(material, 'material', 'materiais')}{counts.PENDENTE ? ` · ${nOf(counts.PENDENTE, 'pendente', 'pendentes')} de avaliação` : ''}{smallCount ? ` · ${smallCount} com base pequena` : ''}</p>}
           </div>
           <Button variant="outline" onClick={exportCsv} disabled={!data.topics.length}><Download className="mr-1.5 h-4 w-4" />Exportar Excel</Button>
         </CardHeader>
@@ -149,7 +149,7 @@ export function EsgResultsTab({ year }: { year: number }) {
             <Button size="sm" variant="outline" disabled={saving || Number(minValid) === data.settings.minValidAnswers || !minValid} onClick={() => void saveSettings()}>{saving ? 'Aplicando…' : 'Aplicar'}</Button>
             <span className="text-xs text-slate-500">Recomendado: {RECOMMENDED_MIN} ou mais. Abaixo do mínimo o tema fica “Pendente de avaliação”.</span>
             {data.settings.minValidAnswers < RECOMMENDED_MIN && (
-              <span className="flex w-full items-center gap-1 text-xs text-amber-800"><AlertTriangle className="h-3.5 w-3.5" />Mínimo atual de {data.settings.minValidAnswers}: classificação com base pequena{smallCount ? ` em ${smallCount} tema(s), marcados abaixo` : ''}. Use só como leitura preliminar.</span>
+              <span className="flex w-full items-center gap-1 text-xs text-amber-800"><AlertTriangle className="h-3.5 w-3.5" />Mínimo atual de {data.settings.minValidAnswers}: classificação com base pequena{smallCount ? ` em ${nOf(smallCount, 'tema, marcado', 'temas, marcados')} abaixo` : ''}. Use só como leitura preliminar.</span>
             )}
           </div>
           <p className="px-4 pt-3 text-xs text-slate-600">

@@ -16,6 +16,7 @@ import { ReportBar } from '@/components/report-bar';
 import { Label } from '@/components/ui/label';
 import { confirmAction, notify } from '@/components/feedback';
 import { ErrorBanner } from '@/components/page-states';
+import { nOf } from '@/lib/utils';
 
 interface HistoryEntry { id: string; at: string; actorName: string | null; entity: string; action: string; detail: string | null }
 
@@ -49,7 +50,7 @@ export function EsgEvidence({ year }: { year: number }) {
     setSaving(true);
     try {
       const { data } = await api.post<{ suggestionsCreated?: number }>('/esg/validations', { referenceYear: year, responsibleName: form.responsibleName.trim(), responsibleRole: form.responsibleRole.trim() || null, decision: form.decision.trim(), approvedTopics: form.approved });
-      notify(`Validação registrada.${data?.suggestionsCreated ? ` ${data.suggestionsCreated} sugestão(ões) de plano de ação geradas: aprove em Planos de ação.` : ''}`, 'success');
+      notify(`Validação registrada.${data?.suggestionsCreated ? ` ${nOf(data.suggestionsCreated, 'sugestão de plano de ação gerada', 'sugestões de plano de ação geradas')}: aprove em Planos de ação.` : ''}`, 'success');
       setForm({ responsibleName: '', responsibleRole: '', decision: '', approved: [] });
       void load();
     } catch (e) {
@@ -173,7 +174,7 @@ export function EsgEvidence({ year }: { year: number }) {
         <CardHeader><CardTitle>Validação da gestão</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           {last
-            ? <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">Última validação: <strong>{last.responsibleName}</strong>{last.responsibleRole ? ` (${last.responsibleRole})` : ''} em {dayBr(last.validatedAt)} · {last.approvedTopics.length} tema(s) aprovado(s). Uma nova validação passa a valer no relatório.</p>
+            ? <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">Última validação: <strong>{last.responsibleName}</strong>{last.responsibleRole ? ` (${last.responsibleRole})` : ''} em {dayBr(last.validatedAt)} · {nOf(last.approvedTopics.length, 'tema aprovado', 'temas aprovados')}. Uma nova validação passa a valer no relatório.</p>
             : <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Nenhuma validação em {year}: o relatório sai como leitura preliminar até a gestão confirmar os temas materiais.</p>}
           <p className="text-xs text-slate-500">A consulta subsidia a decisão; a gestão confirma quais temas são materiais. Cada registro fica no histórico com data e responsável.</p>
           {last && !form.responsibleName && !form.approved.length && <button type="button" className="text-xs text-sky-700 underline" onClick={() => setForm({ ...form, responsibleName: last.responsibleName, responsibleRole: last.responsibleRole ?? '', approved: last.approvedTopics.filter((id) => topicName.has(id)) })}>Começar a partir da última validação (mesmo responsável e temas)</button>}
@@ -186,7 +187,7 @@ export function EsgEvidence({ year }: { year: number }) {
             <textarea id="v-decision" className="min-h-20 w-full rounded-md border border-slate-300 p-2 text-sm" maxLength={5000} value={form.decision} onChange={(e) => setForm({ ...form, decision: e.target.value })} />
           </div>
           <fieldset>
-            <legend className="text-sm font-medium">Temas aprovados como materiais ({form.approved.length} selecionado(s))</legend>
+            <legend className="text-sm font-medium">Temas aprovados como materiais ({nOf(form.approved.length, 'selecionado', 'selecionados')})</legend>
             {report.topics.length > 0 && (
               <div className="mt-1 flex flex-wrap gap-3 text-xs">
                 {material.size > 0 && <button type="button" className="text-sky-700 underline" onClick={() => setForm({ ...form, approved: [...material] })}>Marcar os {material.size} acima do limite</button>}
@@ -215,7 +216,7 @@ export function EsgEvidence({ year }: { year: number }) {
                 <p className="font-medium">{v.responsibleName}{v.responsibleRole ? ` (${v.responsibleRole})` : ''} · {dayBr(v.validatedAt)}</p>
                 <p className="text-xs text-slate-600">{v.decision}</p>
                 <p className="text-xs text-slate-500">
-                  {v.approvedTopics.length ? <button type="button" className="underline" onClick={() => setOpenValidation(openValidation === v.id ? null : v.id)}>{v.approvedTopics.length} tema(s) aprovado(s)</button> : 'Nenhum tema aprovado'}
+                  {v.approvedTopics.length ? <button type="button" className="underline" onClick={() => setOpenValidation(openValidation === v.id ? null : v.id)}>{nOf(v.approvedTopics.length, 'tema aprovado', 'temas aprovados')}</button> : 'Nenhum tema aprovado'}
                   {v.validatedByName ? ` · registrado por ${v.validatedByName}` : ''}
                 </p>
                 {openValidation === v.id && <ul className="mt-1 list-disc pl-5 text-xs text-slate-700">{v.approvedTopics.map((id) => <li key={id}>{topicName.get(id) ?? 'Tema excluído'}</li>)}</ul>}
@@ -228,7 +229,7 @@ export function EsgEvidence({ year }: { year: number }) {
       <Card>
         <CardHeader>
           <CardTitle>Evidências documentais</CardTitle>
-          {report.consultations.length > 0 && <p className="text-xs text-slate-500">{report.consultations.length} registro(s){noAttachment ? <span className="text-amber-700"> · {noAttachment} sem anexo comprobatório (anexe em <a className="underline" href={`?ano=${year}&aba=partes`}>Partes interessadas</a>)</span> : ' · todos com anexo'}</p>}
+          {report.consultations.length > 0 && <p className="text-xs text-slate-500">{nOf(report.consultations.length, 'registro', 'registros')}{noAttachment ? <span className="text-amber-700"> · {noAttachment} sem anexo comprobatório (anexe em <a className="underline" href={`?ano=${year}&aba=partes`}>Partes interessadas</a>)</span> : ' · todos com anexo'}</p>}
         </CardHeader>
         <CardContent className="text-sm">
           {!report.consultations.length && <p className="text-slate-500">Nenhuma consulta registrada em {year}. Registre atas, auditorias, entrevistas e documentos em <a className="underline" href={`?ano=${year}&aba=partes`}>Partes interessadas</a>.</p>}
