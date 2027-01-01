@@ -65,6 +65,13 @@ describe('ExtraShiftService', () => {
     prisma.schedulePublication.findFirst.mockImplementation(({ where }) => Promise.resolve(where.month === '2027-02' || where.month?.gte === '2027-02' ? { id: 'p1' } : null));
     const lastDay = await service.workStatusFor('u1', new Date('2027-02-28T15:00:00Z'));
     expect(lastDay?.tomorrow).toBeNull();
+    // Último dia do mês sem lançar, com o mês seguinte lançado: só o amanhã (sem situação de hoje).
+    prisma.schedulePublication.findFirst.mockImplementation(({ where }) => Promise.resolve(where.month === '2027-03' ? { id: 'p1' } : null));
+    prisma.assignment.findFirst.mockResolvedValue({ code: null, shiftStart: '07:00', shiftEnd: '15:00', destinationName: null, vehicle: null, workFront: null });
+    const onlyTomorrow = await service.workStatusFor('u1', new Date('2027-02-28T15:00:00Z'));
+    expect(onlyTomorrow).toMatchObject({ day: '2027-02-28', status: 'SEM_ESCALA', extraShift: null, tomorrow: { day: '2027-03-01', working: true, shiftStart: '07:00' } });
+    // No meio do mês sem lançar: nada.
+    expect(await service.workStatusFor('u1', new Date('2027-02-10T15:00:00Z'))).toBeNull();
   });
 
   it('não aceita aviso de quem já está escalado hoje', async () => {

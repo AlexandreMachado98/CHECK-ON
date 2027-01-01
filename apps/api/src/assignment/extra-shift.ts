@@ -126,9 +126,17 @@ export class ExtraShiftService {
     const account = await this.prisma.user.findFirst({ where: { id: userId }, select: { employeeId: true, employee: { select: { supervisorId: true } } } });
     if (!account?.employeeId) return null;
     const day = localDay(now, dashboardTimeZone());
-    // Escala não lançada no app (ou função desligada): nada de "escalado" ou "folga" para o colaborador.
-    if (!(await scheduleVisibleInApp(this.prisma as never, this.cls.get<string>('tenantId'), day))) return null;
     const date = dayDate(day);
+    const tenantId = this.cls.get<string>('tenantId');
+    // Amanhã (se o mês dele estiver lançado no app): o colaborador sabe o dia seguinte sem abrir a escala.
+    const next = new Date(date.getTime() + 86_400_000).toISOString().slice(0, 10);
+    const tomorrowFor = async () => ((await scheduleVisibleInApp(this.prisma as never, tenantId, next)) ? this.scheduledDay(account.employeeId!, next) : null);
+    // Mês de hoje não lançado no app (ou função desligada): nada de "escalado" ou "folga" hoje. No último dia do mês,
+    // com o mês seguinte já lançado, vai só o amanhã (o app não mostra cartão de hoje para SEM_ESCALA sem aviso).
+    if (!(await scheduleVisibleInApp(this.prisma as never, tenantId, day))) {
+      const tomorrow = next.slice(0, 7) !== day.slice(0, 7) ? await tomorrowFor() : null;
+      return tomorrow ? { day, status: 'SEM_ESCALA', absence: null, tomorrow, extraShift: null, authorizers: [], suggestedAuthorizerId: null } : null;
+    }
     const from = new Date(date.getTime() - 31 * 86_400_000);
     // Quem já vem marcado em "Quem liberou?": o login do supervisor responsável pelo colaborador, se tiver.
     const supervisorId = account.employee?.supervisorId ?? null;
@@ -148,9 +156,7 @@ export class ExtraShiftService {
       const sigla = (await daySiglas(this.prisma, tenant?.scheduleLegend, [account.employeeId], [day])).off(account.employeeId, day);
       absence = { code: sigla.code, label: sigla.codeLabel };
     }
-    // Amanhã (se o mês dele estiver lançado no app): o colaborador sabe o dia seguinte sem abrir a escala.
-    const next = new Date(date.getTime() + 86_400_000).toISOString().slice(0, 10);
-    const tomorrow = (await scheduleVisibleInApp(this.prisma as never, this.cls.get<string>('tenantId'), next)) ? await this.scheduledDay(account.employeeId, next) : null;
+    const tomorrow = await tomorrowFor();
     return {
       day,
       status: today ? 'ESCALADO' : any || absence ? 'FOLGA' : 'SEM_ESCALA',
