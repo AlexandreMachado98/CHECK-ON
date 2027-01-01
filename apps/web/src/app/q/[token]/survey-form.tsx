@@ -229,7 +229,16 @@ export default function SurveyForm({ token, initialGroup }: { token: string; ini
     </main>
   );
 
-  if (loadError) return shell(<div className="rounded-lg border border-rose-200 bg-white p-6 text-center"><XCircle className="mx-auto h-10 w-10 text-rose-600" /><p className="mt-2 font-medium">{loadError}</p></div>);
+  // Link errado, trocado ou encerrado: diz de onde é e o que fazer (quem abriu pode não saber quem mandou).
+  if (loadError) return shell(
+    <div className="rounded-lg border border-rose-200 bg-white p-6 text-center">
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">CHECK-ON</p>
+      <h1 className="mt-1 text-lg font-semibold">Questionário de materialidade</h1>
+      <XCircle className="mx-auto mt-4 h-10 w-10 text-rose-600" />
+      <p role="alert" className="mt-2 font-medium">{loadError}</p>
+      <p className="mt-2 text-sm text-slate-600">Confira se o link está completo. Se continuar assim, peça um novo link a quem enviou.</p>
+    </div>
+  );
   if (!survey) return shell(<p className="flex items-center justify-center gap-2 py-20 text-slate-500"><LoaderCircle className="h-5 w-5 animate-spin" />Carregando…</p>);
   if (protocol) return shell(
     <div className="rounded-lg border border-emerald-200 bg-white p-6 text-center">
