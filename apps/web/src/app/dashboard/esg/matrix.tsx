@@ -119,11 +119,12 @@ export function MatrixChart({ topics, limit, onSelect, selectedId, alert }: { to
 export function TopicDetail({ topicId, year, onClose }: { topicId: string; year: number; onClose: () => void }) {
   const [data, setData] = useState<{ topic: EsgTopic; answers: { impact: number | null; financial: number | null; justification: string | null; group: string; survey: string; submittedAt: string }[] } | null>(null);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
     api.get(`/esg/topics/${topicId}/detail`, { params: { year } }).then((r) => { if (alive) setData(r.data); }).catch((e) => { if (alive) setError(apiErrorMessage(e, 'Não foi possível carregar o tema.')); });
     return () => { alive = false; };
-  }, [topicId, year]);
+  }, [topicId, year, attempt]);
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
@@ -131,7 +132,7 @@ export function TopicDetail({ topicId, year, onClose }: { topicId: string; year:
           <DialogTitle>{data ? `${data.topic.code} — ${data.topic.name}` : 'Tema'}</DialogTitle>
           <DialogDescription>{data?.topic.description ?? 'Avaliações recebidas neste ano (sem identificar quem respondeu).'}</DialogDescription>
         </DialogHeader>
-        {error && <ErrorBanner message={error} />}
+        {error && <ErrorBanner message={error} onRetry={() => { setError(''); setAttempt((n) => n + 1); }} />}
         {data && (data.answers.length ? (
           <ul className="divide-y text-sm">
             {data.answers.map((a, i) => (

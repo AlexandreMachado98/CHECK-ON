@@ -33,6 +33,7 @@ FileUp,
 } from 'lucide-react';
 import { useAppOrigin, useStoredUser } from '@/lib/use-stored-user';
 import { ActionMenu, KpiStrip } from '@/components/ops';
+import { ErrorState } from '@/components/page-states';
 
 
 const ROLE_COLOR: Record<string, string> = {
@@ -623,6 +624,7 @@ function Employees() {
   // Contratos aparecem sempre que a empresa tem alguma (com um só, ele já vem marcado).
   const chooseUnit = units.length > 0;
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   // O formulário aberto tem dados digitados e ainda não salvos? Fechar sem salvar pergunta antes (um clique ou Esc sem querer não perde o cadastro).
   const dirtyRef = useRef(false);
@@ -669,10 +671,12 @@ function Employees() {
   async function fetchEmployees() {
     try {
       setLoading(true);
+      setLoadError('');
       const response = await api.get<Employee[]>('/employees');
       setEmployees(response.data);
     } catch (error) {
-      notify(apiErrorMessage(error, 'Não foi possível carregar a relação de colaboradores.'));
+      // Aviso no lugar da lista: só o toast deixava "Comece cadastrando sua equipe" na tela.
+      setLoadError(apiErrorMessage(error, 'Não foi possível carregar a relação de colaboradores.'));
     } finally {
       setLoading(false);
     }
@@ -903,6 +907,8 @@ function Employees() {
             <div className="flex flex-col items-center p-10 text-center text-sm text-slate-500">
               <Activity className="mb-2 h-6 w-6 animate-pulse text-brand-600" aria-hidden="true" /> Carregando colaboradores…
             </div>
+          ) : loadError ? (
+            <ErrorState message={loadError} onRetry={() => void fetchEmployees()} />
           ) : filteredEmployees.length === 0 ? (
             <div className="flex flex-col items-center bg-slate-50/50 px-6 py-14 text-center">
               <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-white text-brand-700 shadow-sm">
