@@ -84,6 +84,9 @@ function ScaleRow({ label, help, options, value, onChange }: { label: string; he
 export default function SurveyForm({ token, initialGroup }: { token: string; initialGroup?: string }) {
   const [survey, setSurvey] = useState<PublicSurvey | null>(null);
   const [loadError, setLoadError] = useState('');
+  // Sem resposta do servidor (internet ou servidor fora): não é problema do link, dá para tentar de novo.
+  const [offline, setOffline] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [groupId, setGroupId] = useState('');
   /** Relação com a empresa: 'STAFF' (funcionário, escolhe o grupo depois) ou o id do público externo. */
   const [relation, setRelation] = useState('');
@@ -123,11 +126,17 @@ export default function SurveyForm({ token, initialGroup }: { token: string; ini
         if (sent) { setProtocol(sent); return; }
         if (!res.data.closed) restoreDraft(res.data);
       })
-      .catch((e) => { if (alive) setLoadError(apiErrorMessage(e, 'Questionário não encontrado.')); });
+      .catch((e) => {
+        if (!alive) return;
+        const status = (e as { response?: { status?: number } }).response?.status;
+        const down = !status || status >= 500;
+        setOffline(down);
+        setLoadError(down ? 'Não foi possível abrir o questionário agora.' : apiErrorMessage(e, 'Questionário não encontrado.'));
+      });
     return () => { alive = false; };
     // restoreDraft só lê o rascunho deste link (token); recarregar só quando o link muda.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, initialGroup]);
+  }, [token, initialGroup, attempt]);
 
   // Rascunho só neste aparelho: se a página fechar (bateria, ligação), as respostas voltam ao abrir o link de novo.
   useEffect(() => {
@@ -244,7 +253,12 @@ export default function SurveyForm({ token, initialGroup }: { token: string; ini
       <h1 className="mt-1 text-lg font-semibold">Questionário de materialidade</h1>
       <XCircle className="mx-auto mt-4 h-10 w-10 text-rose-600" />
       <p role="alert" className="mt-2 font-medium">{loadError}</p>
-      <p className="mt-2 text-sm text-slate-600">Confira se o link está completo. Se continuar assim, peça um novo link a quem enviou.</p>
+      {offline ? (
+        <>
+          <p className="mt-2 text-sm text-slate-600">Confira a internet e tente de novo em instantes.</p>
+          <button type="button" onClick={() => { setLoadError(''); setOffline(false); setAttempt((n) => n + 1); }} className="mt-4 h-11 rounded-md bg-emerald-700 px-5 font-semibold text-white">Tentar de novo</button>
+        </>
+      ) : <p className="mt-2 text-sm text-slate-600">Confira se o link está completo. Se continuar assim, peça um novo link a quem enviou.</p>}
     </div>
   );
   if (!survey) return shell(<p className="flex items-center justify-center gap-2 py-20 text-slate-500"><LoaderCircle className="h-5 w-5 animate-spin" />Carregando…</p>);

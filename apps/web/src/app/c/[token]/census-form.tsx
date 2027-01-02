@@ -39,6 +39,9 @@ function markSent(token: string) {
 export default function CensusForm({ token }: { token: string }) {
   const [census, setCensus] = useState<PublicCensus | null>(null);
   const [loadError, setLoadError] = useState('');
+  // Sem resposta do servidor (internet ou servidor fora): não é problema do link, dá para tentar de novo.
+  const [offline, setOffline] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [accepted, setAccepted] = useState(false);
   const [relation, setRelation] = useState('');
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
@@ -56,9 +59,15 @@ export default function CensusForm({ token }: { token: string }) {
         // Já respondeu neste aparelho: abre no agradecimento, sem preencher tudo de novo para ser barrado no fim.
         if (alreadySent(token)) setDone(true);
       })
-      .catch((e) => { if (alive) setLoadError(apiErrorMessage(e, 'Censo não encontrado.')); });
+      .catch((e) => {
+        if (!alive) return;
+        const status = (e as { response?: { status?: number } }).response?.status;
+        const down = !status || status >= 500;
+        setOffline(down);
+        setLoadError(down ? 'Não foi possível abrir o censo agora.' : apiErrorMessage(e, 'Censo não encontrado.'));
+      });
     return () => { alive = false; };
-  }, [token]);
+  }, [token, attempt]);
 
   const get = (id: string): Answer => answers[id] ?? { values: [], text: '' };
   const choose = (q: Question, option: string) => setAnswers((prev) => {
@@ -111,7 +120,12 @@ export default function CensusForm({ token }: { token: string }) {
       <h1 className="mt-1 text-lg font-semibold">Censo de Diversidade e Inclusão</h1>
       <XCircle className="mx-auto mt-4 h-10 w-10 text-rose-600" />
       <p role="alert" className="mt-2 font-medium">{loadError}</p>
-      <p className="mt-2 text-sm text-slate-600">Confira se o link está completo. Se continuar assim, peça um novo link a quem enviou.</p>
+      {offline ? (
+        <>
+          <p className="mt-2 text-sm text-slate-600">Confira a internet e tente de novo em instantes.</p>
+          <button type="button" onClick={() => { setLoadError(''); setOffline(false); setAttempt((n) => n + 1); }} className="mt-4 h-11 rounded-md bg-emerald-700 px-5 font-semibold text-white">Tentar de novo</button>
+        </>
+      ) : <p className="mt-2 text-sm text-slate-600">Confira se o link está completo. Se continuar assim, peça um novo link a quem enviou.</p>}
     </div>
   );
   if (!census) return shell(<p className="flex items-center justify-center gap-2 py-20 text-slate-500"><LoaderCircle className="h-5 w-5 animate-spin" />Carregando…</p>);
