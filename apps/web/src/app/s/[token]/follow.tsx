@@ -38,6 +38,7 @@ const day = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00:00` : is
 export default function FollowSuggestion({ token }: { token: string }) {
   const [data, setData] = useState<Follow | null>(null);
   const [error, setError] = useState('');
+  const [offline, setOffline] = useState(false);
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
   const [sending, setSending] = useState(false);
@@ -49,7 +50,12 @@ export default function FollowSuggestion({ token }: { token: string }) {
   const load = useCallback(() => {
     api.get<Follow>(`/public/suggestions/${encodeURIComponent(token)}`)
       .then((res) => setData(res.data))
-      .catch((err) => setError(apiErrorMessage(err, 'Não foi possível abrir o protocolo. Confira a internet e tente de novo.')));
+      .catch((err) => {
+        const status = (err as { response?: { status?: number } }).response?.status;
+        const down = !status || status >= 500;
+        setOffline(down);
+        setError(down ? 'Não foi possível abrir o protocolo agora. Confira a internet e tente de novo.' : apiErrorMessage(err, 'Não foi possível abrir o protocolo.'));
+      });
   }, [token]);
 
   useEffect(() => { load(); }, [load]);
@@ -90,7 +96,10 @@ export default function FollowSuggestion({ token }: { token: string }) {
           {error ? (
             <div role="alert" className="flex items-start gap-3 text-sm text-rose-800">
               <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-              <p>{error}</p>
+              <div>
+                <p>{error}</p>
+                {offline && <button type="button" onClick={() => { setError(''); setOffline(false); load(); }} className="mt-3 h-10 rounded-md bg-slate-900 px-4 font-semibold text-white">Tentar de novo</button>}
+              </div>
             </div>
           ) : !data ? (
             <div className="flex justify-center py-8"><LoaderCircle className="h-6 w-6 animate-spin text-slate-400" aria-label="Carregando" /></div>
