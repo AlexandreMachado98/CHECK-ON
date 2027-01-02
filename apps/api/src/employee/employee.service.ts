@@ -15,6 +15,7 @@ import { absencesToday, legendItems } from '../assignment/schedule-utils';
 export { absencesToday };
 import { dashboardTimeZone } from '../dashboard/time-zone';
 import { localDay } from '../route/route-rules';
+import { nOf } from '../common/plural';
 
 const dateValue = (value?: string | null): Date | null | undefined =>
   value === undefined ? undefined : value === null || value === '' ? null : new Date(value);
@@ -67,7 +68,7 @@ export class EmployeeService implements OnApplicationBootstrap {
       await this.storage.deleteFile(row.photoUrl as string).catch(() => undefined);
       await this.prisma.employee.updateMany({ where: { id: row.id }, data: { photoUrl: null } });
     }
-    if (rows.length) this.logger.log(`${rows.length} foto(s) de perfil apagada(s).`);
+    if (rows.length) this.logger.log(`${nOf(rows.length, 'foto de perfil apagada', 'fotos de perfil apagadas')}.`);
     return rows.length;
   }
 

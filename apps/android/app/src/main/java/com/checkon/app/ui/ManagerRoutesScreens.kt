@@ -177,7 +177,7 @@ private fun MergeTripsDialog(vm: AppViewModel, tripIds: List<String>, onDone: (B
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val p = preview
                 if (p != null) {
-                    Muted("Fica assim (${p.removed} trecho(s) duplicado(s) saem):")
+                    Muted("Fica assim (${if (p.removed == 1) "1 trecho duplicado sai" else "${p.removed} trechos duplicados saem"}):")
                     p.legs.forEach { l -> Text("${l.label} · ${l.kmDriven?.let { ManagerRules.formatKm(it) } ?: "em rota"}", color = Palette.Text, fontSize = 14.sp) }
                 } else if (error == null) {
                     Muted("Conferindo...")

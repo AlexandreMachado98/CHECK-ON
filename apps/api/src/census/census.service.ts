@@ -12,6 +12,7 @@ import {
 } from './census-rules';
 import { VISTEC_2027_QUESTIONS, VISTEC_2027_TITLE, VISTEC_2027_YEAR } from './vistec-2027';
 import type { CensusActionDto, CensusActionPatchDto, CensusDto, CensusEvidenceDto, CensusPatchDto, CensusValidationDto, DpoDto, PublicCensusDto } from './census.dto';
+import { nOf } from '../common/plural';
 
 type Actor = { id: string };
 // Alto o bastante para muita gente respondendo pela mesma rede da empresa (mesmo IP); o reenvio é barrado por navegador.
@@ -573,7 +574,7 @@ export class CensusService {
   /** Análise por IA do consolidado do censo (já com supressão de grupos pequenos e sem comentários livres). */
   async aiAnalysis(id: string, actor: Actor) {
     const res = await this.results(id);
-    if (res.insufficient) throw new BadRequestException(`Só ${res.responses} resposta(s): abaixo do mínimo de ${res.k} para mostrar resultados. Amplie a participação antes da análise.`);
+    if (res.insufficient) throw new BadRequestException(`Só ${nOf(res.responses, 'resposta', 'respostas')}: abaixo do mínimo de ${res.k} para mostrar resultados. Amplie a participação antes da análise.`);
     const plans = await this.prisma.diActionPlan.findMany({ where: { censusId: id }, select: { description: true, status: true } });
     const data = stripIds({
       censo: res.title, ano: res.referenceYear, unidade: res.unitName, menorGrupoExibido: res.k, respostas: res.responses, participacao: res.participation,
@@ -587,7 +588,7 @@ export class CensusService {
     for (const x of todo) {
       await this.prisma.diActionPlan.create({ data: { censusId: id, referenceYear: res.referenceYear, indicator: x.ref ?? (x.indicator.slice(0, 150) || null), opportunity: `Análise por IA: ${x.situation}`.slice(0, 1000), description: x.description, objective: x.objective || null, goal: x.goal || null, priority: x.priority, status: 'RASCUNHO', suggested: true } as never });
     }
-    await this.log(actor, 'Plano de ação', null, 'ANÁLISE POR IA', `Análise de ${res.title}: ${todo.length} sugestão(ões)`);
+    await this.log(actor, 'Plano de ação', null, 'ANÁLISE POR IA', `Análise de ${res.title}: ${nOf(todo.length, 'sugestão', 'sugestões')}`);
     return { summary: out.summary, findings: out.findings, created: todo.length, model: out.model };
   }
 
@@ -596,7 +597,7 @@ export class CensusService {
     if (res.insufficient) {
       // Dados insuficientes também é uma situação: a sugestão é ampliar a participação.
       const exists = await this.prisma.diActionPlan.count({ where: { censusId: id, indicator: 'Participação', suggested: true } });
-      if (!exists) await this.prisma.diActionPlan.create({ data: { censusId: id, referenceYear: res.referenceYear, indicator: 'Participação', opportunity: `Só ${res.responses} resposta(s): abaixo do mínimo de ${res.k} para mostrar resultados.`, description: 'Ampliar a participação no censo (divulgação, prazo maior e apoio para responder)', objective: 'Ter respostas suficientes para resultados consolidados.', goal: `Pelo menos ${res.k} respostas válidas`, priority: 'ALTA', status: 'RASCUNHO', suggested: true } as never });
+      if (!exists) await this.prisma.diActionPlan.create({ data: { censusId: id, referenceYear: res.referenceYear, indicator: 'Participação', opportunity: `Só ${nOf(res.responses, 'resposta', 'respostas')}: abaixo do mínimo de ${res.k} para mostrar resultados.`, description: 'Ampliar a participação no censo (divulgação, prazo maior e apoio para responder)', objective: 'Ter respostas suficientes para resultados consolidados.', goal: `Pelo menos ${res.k} respostas válidas`, priority: 'ALTA', status: 'RASCUNHO', suggested: true } as never });
       await this.log(actor, 'Plano de ação', null, 'SUGERIR', `${exists ? 0 : 1} sugestão (dados insuficientes) em ${res.title}`);
       return { created: exists ? 0 : 1, skipped: exists ? 1 : 0 };
     }
@@ -633,7 +634,7 @@ export class CensusService {
     const seen = new Set(existing.map((e) => `${e.indicator}|${e.description}`));
     const todo = list.filter((s) => !seen.has(`${s.indicator}|${s.description}`));
     for (const sug of todo) await this.prisma.diActionPlan.create({ data: { ...sug, censusId: id, referenceYear: res.referenceYear, status: 'RASCUNHO', suggested: true } as never });
-    await this.log(actor, 'Plano de ação', null, 'SUGERIR', `${todo.length} sugestão(ões) em rascunho a partir de ${res.title}`);
+    await this.log(actor, 'Plano de ação', null, 'SUGERIR', `${nOf(todo.length, 'sugestão', 'sugestões')} em rascunho a partir de ${res.title}`);
     return { created: todo.length, skipped: list.length - todo.length };
   }
 
