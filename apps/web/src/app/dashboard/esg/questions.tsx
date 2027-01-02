@@ -8,6 +8,7 @@ import { apiErrorMessage } from '@/lib/types';
 import { csvSafe } from '@/lib/csv';
 import { downloadSheet } from '@/lib/excel-kit';
 import { downloadXlsx } from '@/lib/esg-excel';
+import { ErrorBanner } from '@/components/page-states';
 import { isStaffGroup, score, surveyUrl, whatsappShare, type DimensionStats, type Pillar } from '@/lib/esg';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -169,7 +170,7 @@ export function QuestionsDialog({ surveyId, onClose }: { surveyId: string; onClo
           <DialogTitle>Perguntas — {data?.survey.title ?? '…'}</DialogTitle>
           <DialogDescription>Cada público vê só as perguntas dele. Médias sem NA; tema sem resposta fica sem nota (nunca zero).</DialogDescription>
         </DialogHeader>
-        {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+        {error && <ErrorBanner message={error} onRetry={() => { setError(''); void load(); }} />}
         {!data ? <p className="text-sm text-slate-500">Carregando…</p> : (
           <div className="space-y-4">
             <section className="space-y-2">
