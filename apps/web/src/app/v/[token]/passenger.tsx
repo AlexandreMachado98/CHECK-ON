@@ -196,6 +196,8 @@ function RouteCard({ route }: { route: NonNullable<PublicVehicle['route']> }) {
 export default function PassengerPage({ token }: { token: string }) {
   const [data, setData] = useState<PublicVehicle | null>(null);
   const [error, setError] = useState('');
+  const [offline, setOffline] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [step, setStep] = useState<Step>('menu');
   const [driver, setDriver] = useState<DriverOption | null>(null);
   const [rating, setRating] = useState(0);
@@ -216,8 +218,14 @@ export default function PassengerPage({ token }: { token: string }) {
   useEffect(() => {
     api.get<PublicVehicle>(`/public/vehicles/${encodeURIComponent(token)}`)
       .then((res) => setData(res.data))
-      .catch((err) => setError(apiErrorMessage(err, 'Não foi possível abrir esta página. Confira a internet e leia o QR Code de novo.')));
-  }, [token]);
+      .catch((err) => {
+        // Sem resposta (ou erro do servidor): é a conexão, e vale tentar de novo sem ler o QR outra vez.
+        const status = (err as { response?: { status?: number } }).response?.status;
+        const down = !status || status >= 500;
+        setOffline(down);
+        setError(down ? 'Não foi possível abrir esta página agora. Confira a internet e tente de novo.' : apiErrorMessage(err, 'Não foi possível abrir esta página.'));
+      });
+  }, [token, attempt]);
 
   // Cada etapa entra no histórico do navegador. A página abre direto pelo QR Code, e sem isso o botão
   // Voltar do celular fechava o navegador. `depth` conta quantas etapas há acima do início.
@@ -345,7 +353,10 @@ export default function PassengerPage({ token }: { token: string }) {
           {error ? (
             <div role="alert" className="flex items-start gap-3 text-sm text-rose-800">
               <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-              <p>{error}</p>
+              <div>
+                <p>{error}</p>
+                {offline && <button type="button" onClick={() => { setError(''); setOffline(false); setAttempt((n) => n + 1); }} className="mt-3 h-10 rounded-md bg-slate-900 px-4 font-semibold text-white">Tentar de novo</button>}
+              </div>
             </div>
           ) : !data ? (
             <div className="flex justify-center py-8"><LoaderCircle className="h-6 w-6 animate-spin text-slate-400" aria-label="Carregando" /></div>
