@@ -20,10 +20,12 @@ import { CopyTemplateDialog, TemplateUnitsLabel } from '@/components/template-un
 import { seesAllUnits } from '@/lib/roles';
 import { notify, confirmAction } from '@/components/feedback';
 import { useStoredUser } from '@/lib/use-stored-user';
+import { ErrorState } from '@/components/page-states';
 
 export default function TemplatesPage() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [show, setShow] = useState<'ACTIVE' | 'INACTIVE' | 'ALL'>('ALL');
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -45,10 +47,12 @@ export default function TemplatesPage() {
   async function fetchTemplates() {
     try {
       setLoading(true);
+      setLoadError('');
       const res = await api.get<Template[]>('/templates');
       setTemplates(res.data);
-    } catch {
-      console.error('Falha ao carregar templates');
+    } catch (error) {
+      // Sem isso a tela dizia "Nenhum modelo criado", como se os modelos tivessem sumido.
+      setLoadError(apiErrorMessage(error, 'Não foi possível carregar os modelos.'));
     } finally {
       setLoading(false);
     }
@@ -196,6 +200,8 @@ export default function TemplatesPage() {
               <Activity className="h-6 w-6 animate-pulse text-slate-300 mb-2" />
               Buscando modelos...
             </div>
+          ) : loadError ? (
+            <ErrorState message={loadError} onRetry={() => void fetchTemplates()} />
           ) : templates.length === 0 ? (
             <div className="py-20 px-6 text-center flex flex-col items-center bg-slate-50/30">
               <div className="h-16 w-16 bg-white rounded-full flex items-center justify-center mb-4 border border-slate-200 shadow-sm">

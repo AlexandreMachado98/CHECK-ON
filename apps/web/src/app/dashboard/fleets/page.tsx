@@ -18,6 +18,7 @@ import { UnitBadges, UnitSelect, useUnits } from '@/components/unit-picker';
 import { notify, confirmAction } from '@/components/feedback';
 import { FleetImportDialog } from '@/components/fleet-import';
 import { useStoredUser } from '@/lib/use-stored-user';
+import { ErrorState } from '@/components/page-states';
 
 export default function FleetsPage() {
   // Supervisor consulta as frotas, mas não cadastra nem altera.
@@ -35,6 +36,7 @@ export default function FleetsPage() {
   if (units.length === 1 && !unitId) setUnitId(units[0].id);
   const [editUnitId, setEditUnitId] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   
   // Form state for Fleet
@@ -70,10 +72,12 @@ export default function FleetsPage() {
   async function fetchFleets() {
     try {
       setLoading(true);
+      setLoadError('');
       const response = await api.get('/fleets');
       setFleets(response.data);
-    } catch {
-      console.error('Failed to fetch fleets');
+    } catch (error) {
+      // Sem isso a tela dizia "Nenhuma frota cadastrada", como se as frotas tivessem sumido.
+      setLoadError(apiErrorMessage(error, 'Não foi possível carregar as frotas.'));
     } finally {
       setLoading(false);
     }
@@ -277,6 +281,8 @@ export default function FleetsPage() {
               <Activity className="h-6 w-6 animate-pulse text-slate-300 mb-2" />
               Carregando dados da frota...
             </div>
+          ) : loadError ? (
+            <ErrorState message={loadError} onRetry={() => void fetchFleets()} />
           ) : fleets.length === 0 ? (
             <div className="py-16 px-6 text-center flex flex-col items-center">
               <div className="h-16 w-16 bg-slate-50 rounded-full flex items-center justify-center mb-4 border border-slate-100">

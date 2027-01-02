@@ -55,6 +55,7 @@ export function EsgOverview({ year, onTab }: { year: number; onTab: (aba: string
   const [selected, setSelected] = useState<string | null>(null);
   const [plans, setPlans] = useState<{ topicId: string | null; status: string; dueDate: string | null }[]>([]);
   const [validated, setValidated] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
     Promise.all([
@@ -66,9 +67,9 @@ export function EsgOverview({ year, onTab }: { year: number; onTab: (aba: string
       .then(([o, r, a, v]) => { if (alive) { setData(o.data); setResults(r.data); setPlans(a.data); setValidated(v.data.length > 0); setError(''); } })
       .catch((e) => { if (alive) setError(apiErrorMessage(e, 'Não foi possível carregar a visão geral.')); });
     return () => { alive = false; };
-  }, [year]);
+  }, [year, attempt]);
 
-  if (error) return <ErrorBanner message={error} />;
+  if (error) return <ErrorBanner message={error} onRetry={() => { setError(''); setAttempt((n) => n + 1); }} />;
   if (!data || !results) return <p className="text-sm text-slate-500">Carregando…</p>;
   const t = data.totals;
   const maxPart = Math.max(1, ...data.participation.map((p) => p.responses));

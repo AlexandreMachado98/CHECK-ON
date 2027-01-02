@@ -24,6 +24,7 @@ import { localIsoToday } from '@/lib/electromechanical';
 import { KIND_LABEL, customColor, isCustomCode, shownCode, type DayMark, type LegendItem } from '@/lib/schedule-legend';
 import { useStoredUser } from '@/lib/use-stored-user';
 import { IssueList, legalRiskOf, useLegalRisk, type LegalIssue, type LegalRule } from './legal';
+import { ErrorBanner } from '@/components/page-states';
 
 interface Cell { code?: string | null; vehicle: string | null; vehicleId: string | null; front: string | null; workFrontId: string | null; destination: string | null; notes: string | null; start: string | null; end: string | null; breakStart?: string | null; breakEnd?: string | null; risk: string | null }
 interface MonthData { month: string; days: string[]; rows: { driver: { id: string; name: string; matricula: string | null; workScale?: string | null; isRelief?: boolean }; days: Record<string, Cell>; marks?: Record<string, DayMark>; issues: LegalIssue[] }[]; rules: LegalRule[]; vehicles: Options['vehicles']; fronts: Options['fronts']; units: { id: string; name: string }[]; scales: WorkScale[]; monthLimit: number; legend?: LegendItem[] }
@@ -238,12 +239,12 @@ export function MonthView({ initialMonth }: { initialMonth: string }) {
       <PublicationBar month={month} monthLabel={monthTitle(month).toLowerCase()} />
       {data && <ExtraShiftsPanel options={data} onChanged={() => void load()} />}
 
-      {error && <p className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+      {error && <ErrorBanner message={error} onRetry={() => void load()} />}
 
       <Card>
         <CardContent className="p-2 sm:p-3">
           {!data ? (
-            <p className="p-4 text-sm text-slate-500">Carregando…</p>
+            <p className="p-4 text-sm text-slate-500">{error ? 'A escala aparece aqui assim que carregar.' : 'Carregando…'}</p>
           ) : !rows.length ? (
             <p className="p-4 text-sm text-slate-500">{search.trim() ? 'Nenhum motorista com essa busca.' : 'Nenhum motorista cadastrado. Cadastre os motoristas em Colaboradores.'}</p>
           ) : !rows.some((r) => Object.keys(r.days).length > 0 || Object.keys(r.marks ?? {}).length > 0 || added.has(r.driver.id)) ? (
